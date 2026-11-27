@@ -195,8 +195,16 @@
         continue;
       }
 
-      // Multi-char operators relevant to regex disambiguation
-      if ((c === "+" && c2 === "+") || (c === "-" && c2 === "-") || (c === "=" && c2 === ">")) {
+      // Multi-char operators relevant to regex disambiguation and ASI continuations
+      if (
+        (c === "+" && c2 === "+") ||
+        (c === "-" && c2 === "-") ||
+        (c === "=" && c2 === ">") ||
+        (c === "&" && c2 === "&") ||
+        (c === "|" && c2 === "|") ||
+        (c === "?" && c2 === "?") ||
+        (c === "*" && c2 === "*")
+      ) {
         tokens.push({ type: "punct", value: c + c2, start: i, end: i + 2 });
         i += 2;
         continue;
@@ -239,7 +247,8 @@
       return val === "." || val === "," || val === "?" || val === ":" ||
         val === "+" || val === "-" || val === "*" || val === "/" || val === "%" ||
         val === "=" || val === "&" || val === "|" || val === "^" || val === "<" ||
-        val === ">" || val === "!" || val === "~" || val === "=>" || val === "(" || val === "[";
+        val === ">" || val === "!" || val === "~" || val === "=>" || val === "(" || val === "[" ||
+        val === "&&" || val === "||" || val === "??" || val === "**";
     }
 
     function findStatementEndIdx(startIdx) {
@@ -316,7 +325,11 @@
         if (k > startIdx && depth === 0 && t.lineBreakBefore) {
           var prevT = sig[k - 1];
           var prevCont = prevT.type === "punct" && isContinuationPunct(prevT.value);
-          var curCont = t.type === "punct" && (t.value === "." || t.value === "?" || t.value === ":" || t.value === "(" || t.value === "[");
+          var curCont = t.type === "punct" && (
+            t.value === "." || t.value === "?" || t.value === ":" || t.value === "(" || t.value === "[" ||
+            t.value === "&&" || t.value === "||" || t.value === "??" || t.value === "*" || t.value === "/" ||
+            t.value === "%" || t.value === "**"
+          );
           if (!prevCont && !curCont) return k - 1;
         }
         if (t.type === "punct") {
@@ -419,14 +432,40 @@
     return out;
   }
 
-  function buildSrcDoc(levelObj) {
+  function heroSourceToDataUrl(src) {
+    if (!src) return null;
+    if (typeof src === "string") {
+      return src.startsWith("data:image/") ? src : null;
+    }
+    try {
+      if (typeof HTMLCanvasElement !== "undefined" && src instanceof HTMLCanvasElement) {
+        if (src.width <= 0 || src.height <= 0) return null;
+        return src.toDataURL("image/png");
+      }
+      if (typeof HTMLImageElement !== "undefined" && src instanceof HTMLImageElement) {
+        const nw = src.naturalWidth || src.width;
+        const nh = src.naturalHeight || src.height;
+        if (nw <= 0 || nh <= 0) return null;
+        const scale = Math.min(1, 128 / Math.max(nw, nh));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(nw * scale));
+        c.height = Math.max(1, Math.round(nh * scale));
+        c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+        return c.toDataURL("image/png");
+      }
+    } catch {}
+    return null;
+  }
+
+  function buildSrcDoc(levelObj, heroImageDataUrl) {
     const payload = JSON.stringify({
       grid: levelObj.grid || [],
       sprites: levelObj.sprites || { hero: "🦊", coin: "🪙", foe: "👾", goal: "🏁" },
       theme: levelObj.theme || "pastel",
       difficultyScale: Number(levelObj.difficultyScale) || 1.0,
       code: levelObj.customGame?.code || "",
-      maxLoopTurns: MAX_LOOP_TURNS
+      maxLoopTurns: MAX_LOOP_TURNS,
+      heroImageDataUrl: heroImageDataUrl || levelObj.heroImageDataUrl || null
     }).replace(/<\/script/gi, "<\\/script");
 
     const instrumenterSource = instrumentLoops.toString().replace(/<\/script/gi, "<\\/script");
@@ -435,11 +474,19 @@
 <html>
 <head>
 <meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data:;" />
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #FAF9FE; font-family: system-ui, sans-serif; }
-  canvas { width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden; background: #FAF9FE;
+    font-family: system-ui, sans-serif;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  canvas {
+    width: 100%; height: 100%; display: block; touch-action: none; outline: none;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
 </style>
 </head>
 <body>
@@ -457,16 +504,50 @@
   var deaths = 0;
   var startTs = Date.now();
   var pausedAt = null;
+  var hiddenAt = null;
   var paused = false;
   var ended = false;
+  var fatalReported = false;
   var rafId = null;
   var actionPulseTimer = null;
 
   var shakeTimer = 0;
   var shakeDuration = 0.2;
   var shakeStrength = 0;
+  var flashTimer = 0;
+  var flashDuration = 0.16;
+  var flashColor = "#DE6B7D";
   var lastSfxTs = {};
   var inSmokeTest = false;
+  var lastHudScore = 0;
+  var lastHudTotal = 0;
+  var lastHudTimeLeft = null;
+  var lastHudSec = -1;
+  var asyncErrorCount = 0;
+
+  var heroImg = null;
+  var heroImgReady = false;
+
+  function loadHeroImage(dataUrl) {
+    if (typeof dataUrl !== "string" || dataUrl.indexOf("data:image/") !== 0) {
+      heroImg = null;
+      heroImgReady = false;
+      return;
+    }
+    var img = new Image();
+    img.onload = function () {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        heroImg = img;
+        heroImgReady = true;
+      }
+    };
+    img.onerror = function () {
+      heroImg = null;
+      heroImgReady = false;
+    };
+    img.src = dataUrl;
+  }
+  if (INIT.heroImageDataUrl) loadHeroImage(INIT.heroImageDataUrl);
 
   var pendingUpPress = false;
   var pendingActionPress = false;
@@ -482,13 +563,48 @@
     try { parent.postMessage({ type: type, data: data }, "*"); } catch (e) {}
   }
 
+  function reportFatalError(errMsg, opts) {
+    if (fatalReported) return;
+    fatalReported = true;
+    ended = true;
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    var o = opts || {};
+    post("arcade:error", {
+      error: String(errMsg || "Custom arcade error"),
+      freeze: Boolean(o.freeze),
+      repeated: Boolean(o.repeated),
+      stage: o.stage || "tick"
+    });
+  }
+
+  window.addEventListener("error", function (ev) {
+    ev.preventDefault();
+    asyncErrorCount++;
+    var msg = (ev && ev.message) || "Uncaught custom game error";
+    if (asyncErrorCount >= 3) {
+      reportFatalError(msg, { repeated: true, stage: "async" });
+    }
+  });
+  window.addEventListener("unhandledrejection", function (ev) {
+    ev.preventDefault();
+    asyncErrorCount++;
+    var reason = ev && ev.reason;
+    var msg = (reason && reason.message) || String(reason || "Unhandled rejection");
+    if (asyncErrorCount >= 3) {
+      reportFatalError(msg, { repeated: true, stage: "async" });
+    }
+  });
+
   function normalizeSfxName(raw) {
     var s = String(raw || "click").toLowerCase().trim();
-    if (s === "coin" || s === "gem" || s === "star" || s === "score" || s === "pickup" || s === "collect" || s === "point") return "coin";
-    if (s === "jump" || s === "flap" || s === "hop" || s === "bounce" || s === "boing") return "jump";
-    if (s === "laser" || s === "shoot" || s === "fire" || s === "pew" || s === "blast" || s === "shot") return "laser";
-    if (s === "hurt" || s === "hit" || s === "damage" || s === "crash" || s === "ouch" || s === "explode" || s === "lose" || s === "bonk") return "hurt";
-    if (s === "boost" || s === "turbo" || s === "powerup" || s === "dash" || s === "speed") return "boost";
+    if (s === "coin" || s === "gem" || s === "star" || s === "score" || s === "pickup" || s === "collect" || s === "point" || s === "ding" || s === "chime" || s === "pop") return "coin";
+    if (s === "jump" || s === "flap" || s === "hop" || s === "bounce" || s === "boing" || s === "paddle" || s === "spring") return "jump";
+    if (s === "laser" || s === "shoot" || s === "fire" || s === "pew" || s === "blast" || s === "shot" || s === "zap") return "laser";
+    if (s === "hurt" || s === "hit" || s === "damage" || s === "crash" || s === "ouch" || s === "explode" || s === "explosion" || s === "lose" || s === "bonk" || s === "boom" || s === "smash") return "hurt";
+    if (s === "boost" || s === "turbo" || s === "powerup" || s === "dash" || s === "speed" || s === "speedup" || s === "shield" || s === "levelup") return "boost";
     if (s === "win" || s === "victory" || s === "goal" || s === "clear" || s === "fanfare") return "win";
     return "click";
   }
@@ -522,9 +638,11 @@
 
   function toCanvasCoords(e) {
     var r = canvas.getBoundingClientRect();
+    var rawX = ((e.clientX - r.left) / Math.max(1, r.width)) * W;
+    var rawY = ((e.clientY - r.top) / Math.max(1, r.height)) * H;
     return {
-      x: ((e.clientX - r.left) / Math.max(1, r.width)) * W,
-      y: ((e.clientY - r.top) / Math.max(1, r.height)) * H
+      x: Math.max(0, Math.min(W, rawX)),
+      y: Math.max(0, Math.min(H, rawY))
     };
   }
 
@@ -534,6 +652,11 @@
     inputState.pointer.y = p.y;
     if (!inputState.pointer.down) pendingPointerPress = true;
     inputState.pointer.down = true;
+    try {
+      if (typeof canvas.setPointerCapture === "function" && e.pointerId != null) {
+        canvas.setPointerCapture(e.pointerId);
+      }
+    } catch (err) {}
   });
   canvas.addEventListener("pointermove", function (e) {
     var p = toCanvasCoords(e);
@@ -543,8 +666,20 @@
   window.addEventListener("pointerup", function () {
     inputState.pointer.down = false;
   });
+  window.addEventListener("pointercancel", function () {
+    inputState.pointer.down = false;
+  });
   window.addEventListener("blur", function () {
     clearInputs();
+  });
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      if (!paused && !ended && !hiddenAt) hiddenAt = Date.now();
+      clearInputs();
+    } else if (hiddenAt) {
+      startTs += Date.now() - hiddenAt;
+      hiddenAt = null;
+    }
   });
 
   function mapKeyToInput(e) {
@@ -558,6 +693,7 @@
   }
 
   window.addEventListener("keydown", function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     var mapped = mapKeyToInput(e);
     if (!mapped) return;
     e.preventDefault();
@@ -586,6 +722,8 @@
       }, 90);
     } else if (msg.type === "arcade:clear-input") {
       clearInputs();
+    } else if (msg.type === "arcade:hero-image") {
+      loadHeroImage(msg.dataUrl || null);
     } else if (msg.type === "arcade:pause") {
       if (!paused) {
         paused = true;
@@ -603,9 +741,9 @@
     }
   });
 
-  function spawnParticles(x, y, opts) {
-    var cfg = typeof opts === "string" ? { color: opts } : (opts || {});
-    var count = Math.max(1, Math.min(40, Math.round(Number(cfg.count) || 12)));
+  function spawnParticles(x, y, opts, countArg) {
+    var cfg = typeof opts === "string" ? { color: opts, count: countArg } : (opts || {});
+    var count = Math.max(1, Math.min(40, Math.round(Number(cfg.count != null ? cfg.count : countArg) || 12)));
     var speed = Number(cfg.speed);
     if (!isFinite(speed) || speed <= 0) speed = 2.4;
     var size = Math.max(1.5, Math.min(14, Number(cfg.size) || 4));
@@ -633,6 +771,25 @@
         color: colors[i % colors.length]
       });
     }
+  }
+
+  function drawHeroInternal(x, y, size, angle) {
+    var s = Math.max(10, Number(size) || 32);
+    ctx.save();
+    ctx.translate(x, y);
+    if (angle) ctx.rotate(angle);
+    if (heroImgReady && heroImg && heroImg.naturalWidth > 0) {
+      var aspect = heroImg.naturalWidth / heroImg.naturalHeight;
+      var dw = aspect >= 1 ? s : s * aspect;
+      var dh = aspect >= 1 ? s / aspect : s;
+      ctx.drawImage(heroImg, -dw / 2, -dh / 2, dw, dh);
+    } else {
+      ctx.font = Math.round(s) + "px 'Apple Color Emoji','Segoe UI Emoji',sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String((INIT.sprites && INIT.sprites.hero) || "🦊"), 0, 0);
+    }
+    ctx.restore();
   }
 
   var sdk = {
@@ -711,10 +868,21 @@
       }
       ctx.restore();
     },
-    text: function (str, x, y, opts, sizeArg) {
+    text: function (str, x, y, opts, fifthArg) {
       ctx.save();
-      var cfg = typeof opts === "string" ? { color: opts } : (opts || {});
-      var size = Math.max(8, Math.min(96, Number(sizeArg != null ? sizeArg : cfg.size) || 18));
+      var cfg;
+      var size;
+      if (typeof opts === "number") {
+        cfg = typeof fifthArg === "string" ? { color: fifthArg } : (fifthArg || {});
+        size = opts;
+      } else if (typeof opts === "string") {
+        cfg = { color: opts };
+        size = fifthArg;
+      } else {
+        cfg = opts || {};
+        size = fifthArg != null ? fifthArg : cfg.size;
+      }
+      size = Math.max(8, Math.min(96, Number(size) || 18));
       var weight = cfg.bold === false ? "500" : "700";
       if (typeof cfg.alpha === "number") ctx.globalAlpha = Math.max(0, Math.min(1, cfg.alpha));
       ctx.font = weight + " " + size + "px system-ui, -apple-system, sans-serif";
@@ -733,12 +901,21 @@
       else ctx.fillText(txt, x, y);
       ctx.restore();
     },
-    drawSprite: function (emoji, x, y, size) {
+    drawHero: function (x, y, size, angle) {
+      drawHeroInternal(x, y, size || 32, angle || 0);
+    },
+    drawSprite: function (emoji, x, y, size, angle) {
+      if (heroImgReady && emoji && INIT.sprites && emoji === INIT.sprites.hero) {
+        drawHeroInternal(x, y, size || 28, angle || 0);
+        return;
+      }
       ctx.save();
-      ctx.font = (size || 28) + "px 'Apple Color Emoji','Segoe UI Emoji',sans-serif";
+      ctx.translate(x, y);
+      if (angle) ctx.rotate(angle);
+      ctx.font = Math.round(Number(size) || 28) + "px 'Apple Color Emoji','Segoe UI Emoji',sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(String(emoji || "⭐"), x, y);
+      ctx.fillText(String(emoji || "⭐"), 0, 0);
       ctx.restore();
     },
     drawBar: function (x, y, w, h, ratio, color) {
@@ -762,8 +939,8 @@
       }
       ctx.restore();
     },
-    particles: function (x, y, opts) {
-      spawnParticles(x, y, opts);
+    particles: function (x, y, opts, countArg) {
+      spawnParticles(x, y, opts, countArg);
     },
     burst: function (x, y, color, count) {
       spawnParticles(x, y, { color: color || "#E5A93C", count: count || 12 });
@@ -775,6 +952,11 @@
       shakeDuration = Math.max(shakeDuration, d);
       shakeTimer = Math.max(shakeTimer, d);
     },
+    flash: function (color, duration) {
+      flashColor = typeof color === "string" && color ? color : "#DE6B7D";
+      flashDuration = Math.max(0.05, Math.min(0.6, Number(duration) || 0.16));
+      flashTimer = flashDuration;
+    },
     sfx: function (name) {
       emitSfx(name);
     },
@@ -784,21 +966,35 @@
     clamp: function (v, min, max) { return Math.max(min, Math.min(max, v)); },
     dist: function (x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); },
     overlap: function (ax, ay, ar, bx, by, br) { return Math.hypot(bx - ax, by - ay) < (ar + br); },
+    hitRect: function (ax, ay, aw, ah, bx, by, bw, bh) {
+      return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+    },
+    circleRect: function (cx, cy, cr, rx, ry, rw, rh) {
+      var nx = Math.max(rx, Math.min(cx, rx + rw));
+      var ny = Math.max(ry, Math.min(cy, ry + rh));
+      var dx = cx - nx, dy = cy - ny;
+      return dx * dx + dy * dy < cr * cr;
+    },
     hud: function (h) {
       if (inSmokeTest) return;
-      var elapsed = Math.floor((Date.now() - startTs) / 1000);
+      var elapsed = Math.max(0, Math.floor((Date.now() - startTs) / 1000));
+      lastHudScore = Number(h && h.score) || 0;
+      lastHudTotal = Number(h && h.total) || 0;
+      lastHudTimeLeft = typeof (h && h.timeLeftSec) === "number" ? h.timeLeftSec : null;
+      lastHudSec = elapsed;
       post("arcade:hud", {
-        coinsGot: Number(h && h.score) || 0,
-        coinsTotal: Number(h && h.total) || 0,
+        coinsGot: lastHudScore,
+        coinsTotal: lastHudTotal,
         deaths: typeof (h && h.deaths) === "number" ? h.deaths : deaths,
         timeSec: elapsed,
-        timeLeftSec: typeof (h && h.timeLeftSec) === "number" ? h.timeLeftSec : null
+        timeLeftSec: lastHudTimeLeft
       });
     },
     hurt: function () {
       if (inSmokeTest) return;
       deaths++;
       sdk.shake(6, 0.16);
+      sdk.flash("rgba(222, 107, 125, 0.35)", 0.16);
       emitSfx("hurt");
       post("arcade:hurt", { deaths: deaths });
     },
@@ -809,7 +1005,7 @@
       post("arcade:win", {
         stars: Math.max(1, Math.min(3, Math.round(Number(stars) || 3))),
         deaths: deaths,
-        timeSec: Math.floor((Date.now() - startTs) / 1000)
+        timeSec: Math.max(0, Math.floor((Date.now() - startTs) / 1000))
       });
     },
     lose: function (reason) {
@@ -819,18 +1015,25 @@
       post("arcade:lose", {
         reason: String(reason || "Game Over!"),
         deaths: deaths,
-        timeSec: Math.floor((Date.now() - startTs) / 1000)
+        timeSec: Math.max(0, Math.floor((Date.now() - startTs) / 1000))
       });
     }
   };
 
   var __LOOP_LIMIT = Number(INIT.maxLoopTurns) || 50000;
   var __loopOps = 0;
+  var __frameStartMs = 0;
+  var __frameBudgetMs = 450;
   function __stpLoopGuard() {
     if (++__loopOps > __LOOP_LIMIT) {
       var err = new Error("Loop limit exceeded (" + __LOOP_LIMIT + " turns)");
       err.__arcadeFreeze = true;
       throw err;
+    }
+    if ((__loopOps & 1023) === 0 && performance.now() - __frameStartMs > __frameBudgetMs) {
+      var tErr = new Error("Frame time budget exceeded");
+      tErr.__arcadeFreeze = true;
+      throw tErr;
     }
   }
 
@@ -844,10 +1047,18 @@
     deaths = 0;
     startTs = Date.now();
     pausedAt = null;
+    hiddenAt = null;
     paused = false;
     ended = false;
+    fatalReported = false;
+    asyncErrorCount = 0;
     shakeTimer = 0;
     shakeStrength = 0;
+    flashTimer = 0;
+    lastHudScore = 0;
+    lastHudTotal = 0;
+    lastHudTimeLeft = null;
+    lastHudSec = -1;
     pendingUpPress = false;
     pendingActionPress = false;
     pendingPointerPress = false;
@@ -868,21 +1079,27 @@
       userTick = fns.tick;
 
       __loopOps = 0;
+      __frameStartMs = performance.now();
+      __frameBudgetMs = 1200;
       userSetup(sdk);
 
       // 1-frame smoke test before starting the animation loop
       inSmokeTest = true;
       __loopOps = 0;
+      __frameStartMs = performance.now();
+      __frameBudgetMs = 450;
+      ctx.save();
       userTick(0.016, {
         left: false, right: false, up: false, down: false, action: false,
         upJustPressed: false, actionJustPressed: false,
         pointer: { x: 320, y: 210, down: false, justPressed: false }
       }, sdk);
+      ctx.restore();
       inSmokeTest = false;
     } catch (err) {
       inSmokeTest = false;
-      post("arcade:error", {
-        error: String((err && err.message) || err),
+      try { ctx.restore(); } catch (e) {}
+      reportFatalError((err && err.message) || err, {
         freeze: Boolean(err && err.__arcadeFreeze),
         stage: "smoke"
       });
@@ -896,10 +1113,11 @@
     var lastTs = performance.now();
 
     function loop(now) {
+      if (fatalReported) return;
       var dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
 
-      if (paused) {
+      if (paused || ended) {
         rafId = requestAnimationFrame(loop);
         return;
       }
@@ -922,10 +1140,12 @@
       }
 
       ctx.save();
-      if (sx || sy) ctx.translate(sx, sy);
+      ctx.setTransform(1, 0, 0, 1, sx, sy);
 
       try {
         __loopOps = 0;
+        __frameStartMs = performance.now();
+        __frameBudgetMs = 450;
         userTick(dt, inputState, sdk);
         consecutiveErrors = 0;
       } catch (err) {
@@ -934,8 +1154,7 @@
         consecutiveErrors++;
         totalErrors++;
         if (isFreeze || consecutiveErrors >= 3 || totalErrors >= 8) {
-          post("arcade:error", {
-            error: String((err && err.message) || err),
+          reportFatalError((err && err.message) || err, {
             freeze: isFreeze,
             repeated: !isFreeze,
             stage: "tick"
@@ -945,6 +1164,11 @@
         rafId = requestAnimationFrame(loop);
         return;
       }
+      ctx.restore();
+
+      // Render particles, popups, and screen flash in clean canvas state
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, sx, sy);
 
       var step = dt * 60;
       particles = particles.filter(function (p) { return p.life > 0; });
@@ -976,7 +1200,34 @@
         ctx.fillText(q.text, q.x, q.y);
       }
       ctx.globalAlpha = 1;
+
+      if (flashTimer > 0) {
+        flashTimer = Math.max(0, flashTimer - dt);
+        var fAlpha = flashDuration > 0 ? Math.min(0.45, (flashTimer / flashDuration) * 0.45) : 0;
+        if (fAlpha > 0.01) {
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalAlpha = fAlpha;
+          ctx.fillStyle = flashColor;
+          ctx.fillRect(0, 0, W, H);
+          ctx.globalAlpha = 1;
+        }
+      }
       ctx.restore();
+
+      // 1-second HUD clock heartbeat so the top timer ticks smoothly in every custom game
+      if (!ended) {
+        var elapsedNow = Math.max(0, Math.floor((Date.now() - startTs) / 1000));
+        if (elapsedNow > lastHudSec) {
+          lastHudSec = elapsedNow;
+          post("arcade:hud", {
+            coinsGot: lastHudScore,
+            coinsTotal: lastHudTotal,
+            deaths: deaths,
+            timeSec: elapsedNow,
+            timeLeftSec: lastHudTimeLeft
+          });
+        }
+      }
 
       rafId = requestAnimationFrame(loop);
     }
@@ -996,6 +1247,15 @@
     return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(el.isContentEditable);
   }
 
+  function isOverlayBlockingKeys() {
+    const blocking = document.querySelectorAll('.modal-bg.open, .win-sheet.show, [role="dialog"]:not([hidden])');
+    for (const el of blocking) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) return true;
+    }
+    return false;
+  }
+
   function mapParentKey(e) {
     const k = e.key;
     if (k === "ArrowLeft" || k === "a" || k === "A") return "left";
@@ -1009,12 +1269,14 @@
   function createHost(canvasEl, handlers = {}) {
     let iframe = null;
     let noticeEl = null;
+    let noticeTextEl = null;
     let noticeTimer = null;
     let active = false;
     let paused = false;
     let iframeReady = false;
     let pendingQueue = [];
     let currentFallbackGenre = "blaster";
+    let heroImageDataUrl = null;
     let lastStats = { coinsGot: 0, coinsTotal: 0, deaths: 0, timeSec: 0, finished: false };
 
     function ensureIframe() {
@@ -1025,6 +1287,7 @@
       iframe.setAttribute("tabindex", "0");
       iframe.className = "arcade-frame";
       iframe.style.width = "100%";
+      iframe.style.maxWidth = "100%";
       iframe.style.aspectRatio = `${canvasEl.width || 640} / ${canvasEl.height || 420}`;
       iframe.style.border = "1px solid var(--line, rgba(35,34,43,0.12))";
       iframe.style.borderRadius = "16px";
@@ -1057,14 +1320,31 @@
           "justify-content: space-between",
           "gap: 10px"
         ].join(";");
+        noticeTextEl = document.createElement("span");
+        const dismissBtn = document.createElement("button");
+        dismissBtn.type = "button";
+        dismissBtn.setAttribute("aria-label", "Dismiss notice");
+        dismissBtn.textContent = "×";
+        dismissBtn.style.cssText = [
+          "border: none",
+          "background: transparent",
+          "color: inherit",
+          "font-size: 1.15rem",
+          "line-height: 1",
+          "cursor: pointer",
+          "padding: 0 4px"
+        ].join(";");
+        dismissBtn.addEventListener("click", clearFriendlyNotice);
+        noticeEl.appendChild(noticeTextEl);
+        noticeEl.appendChild(dismissBtn);
         canvasEl.parentNode.insertBefore(noticeEl, canvasEl);
       }
-      noticeEl.textContent = message;
+      noticeTextEl.textContent = message;
       noticeEl.style.display = "flex";
       if (noticeTimer) clearTimeout(noticeTimer);
       noticeTimer = setTimeout(() => {
         if (noticeEl) noticeEl.style.display = "none";
-      }, 5500);
+      }, 6000);
     }
 
     function clearFriendlyNotice() {
@@ -1078,6 +1358,10 @@
     function postToFrame(msg) {
       if (!active || !iframe?.contentWindow) return;
       if (!iframeReady) {
+        const last = pendingQueue[pendingQueue.length - 1];
+        if (last && last.type === msg.type && last.name === msg.name && last.down === msg.down) {
+          return;
+        }
         if (pendingQueue.length < 32) pendingQueue.push(msg);
         return;
       }
@@ -1085,7 +1369,7 @@
     }
 
     function releaseButtonFocus() {
-      if (!active || paused) return;
+      if (!active || paused || lastStats.finished || isOverlayBlockingKeys()) return;
       if (isTypingElement(document.activeElement)) return;
       if (
         document.activeElement &&
@@ -1104,8 +1388,9 @@
     }
 
     function onParentKeyDown(e) {
-      if (!active || paused || !isFrameVisible()) return;
-      if (isTypingElement(document.activeElement)) return;
+      if (!active || paused || lastStats.finished || !isFrameVisible()) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTypingElement(document.activeElement) || isOverlayBlockingKeys()) return;
       const mapped = mapParentKey(e);
       if (!mapped) return;
       e.preventDefault();
@@ -1199,7 +1484,7 @@
         lastStats = { coinsGot: 0, coinsTotal: 0, deaths: 0, timeSec: 0, finished: false };
         canvasEl.style.display = "none";
         frame.style.display = "block";
-        frame.srcdoc = buildSrcDoc(levelObj);
+        frame.srcdoc = buildSrcDoc(levelObj, heroImageDataUrl);
         releaseButtonFocus();
       },
       hide() {
@@ -1223,6 +1508,12 @@
         paused = false;
         postToFrame({ type: "arcade:resume" });
         releaseButtonFocus();
+      },
+      setHeroImage(imgOrCanvasOrNull) {
+        heroImageDataUrl = heroSourceToDataUrl(imgOrCanvasOrNull);
+        if (active) {
+          postToFrame({ type: "arcade:hero-image", dataUrl: heroImageDataUrl });
+        }
       },
       sendInput(name, down) {
         postToFrame({ type: "arcade:input", name, down: Boolean(down) });
@@ -1254,6 +1545,7 @@
         if (noticeEl?.parentNode) noticeEl.parentNode.removeChild(noticeEl);
         iframe = null;
         noticeEl = null;
+        noticeTextEl = null;
         canvasEl.style.display = "block";
       }
     };

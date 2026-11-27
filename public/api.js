@@ -3,6 +3,32 @@
  * Documented in PARALLEL_BUILD.md for parallel UI integration.
  */
 (function (global) {
+  async function fetchWithTimeout(url, options = {}, timeoutMs = 45000) {
+    if (typeof AbortController !== "function") {
+      return fetch(url, options);
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } catch (err) {
+      if (err?.name === "AbortError") {
+        throw new Error("That took too long — please try again!");
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function audioFilename(blob) {
+    const t = String(blob?.type || "").toLowerCase();
+    if (t.includes("mp4") || t.includes("m4a")) return "idea.mp4";
+    if (t.includes("ogg")) return "idea.ogg";
+    if (t.includes("wav")) return "idea.wav";
+    return "idea.webm";
+  }
+
   function downscaleImage(file, maxDim = 1280) {
     return new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);
@@ -10,10 +36,13 @@
       img.onload = () => {
         URL.revokeObjectURL(url);
         let { width, height } = img;
+        if (!width || !height) {
+          return reject(new Error("Image appears to be empty"));
+        }
         if (width > maxDim || height > maxDim) {
           const scale = maxDim / Math.max(width, height);
-          width = Math.round(width * scale);
-          height = Math.round(height * scale);
+          width = Math.max(1, Math.round(width * scale));
+          height = Math.max(1, Math.round(height * scale));
         }
         const canvas = document.createElement("canvas");
         canvas.width = width;
@@ -45,7 +74,8 @@
   async function buildLevel({ file, imageDataUrl, prompt, audioBlob, preferredMode = "auto" }) {
     const fd = new FormData();
     if (file) {
-      fd.append("image", file, "sketch.jpg");
+      const imgName = file.type === "image/png" ? "sketch.png" : "sketch.jpg";
+      fd.append("image", file, imgName);
     } else if (imageDataUrl) {
       fd.append("imageDataUrl", imageDataUrl);
     }
@@ -53,11 +83,11 @@
       fd.append("prompt", prompt.trim());
     }
     if (audioBlob) {
-      fd.append("audio", audioBlob, "idea.webm");
+      fd.append("audio", audioBlob, audioFilename(audioBlob));
     }
     fd.append("preferredMode", preferredMode || "auto");
 
-    const res = await fetch("/api/level", { method: "POST", body: fd });
+    const res = await fetchWithTimeout("/api/level", { method: "POST", body: fd }, 75000);
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || "Could not build level");
@@ -66,11 +96,15 @@
   }
 
   async function adaptLevel(payload) {
-    const res = await fetch("/api/adapt", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
+    const res = await fetchWithTimeout(
+      "/api/adapt",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      },
+      50000
+    );
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || "Could not adapt level");
@@ -79,11 +113,15 @@
   }
 
   async function validateGrid({ grid, mode = "quest" }) {
-    const res = await fetch("/api/validate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ grid, mode })
-    });
+    const res = await fetchWithTimeout(
+      "/api/validate",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grid, mode })
+      },
+      12000
+    );
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || "Could not validate grid");
@@ -93,14 +131,18 @@
 
   async function transcribeVoice(audioBlob) {
     const fd = new FormData();
-    fd.append("audio", audioBlob, "idea.webm");
-    const res = await fetch("/api/voice", { method: "POST", body: fd });
-    if (!res.ok) return { text: "", source: "fallback" };
-    return res.json();
+    fd.append("audio", audioBlob, audioFilename(audioBlob));
+    try {
+      const res = await fetchWithTimeout("/api/voice", { method: "POST", body: fd }, 22000);
+      if (!res.ok) return { text: "", source: "fallback" };
+      return res.json();
+    } catch {
+      return { text: "", source: "fallback" };
+    }
   }
 
   async function fetchSamples() {
-    const res = await fetch("/api/samples");
+    const res = await fetchWithTimeout("/api/samples", {}, 12000);
     if (!res.ok) throw new Error("Failed to fetch samples");
     const data = await res.json();
     return data.samples || [];
@@ -137,6 +179,31 @@
     return new Uint8Array(buf);
   }
 
+  function normalizeShareHash(input) {
+    let raw = String(input == null ? "" : input).trim();
+    if (!raw) return "";
+    const hashPos = raw.indexOf("#");
+    if (hashPos > 0) raw = raw.slice(hashPos);
+    if (raw.startsWith("#lvlz%3D") || raw.startsWith("#lvlz%3d")) {
+      raw = "#lvlz=" + raw.slice(8);
+    } else if (raw.startsWith("#lvl%3D") || raw.startsWith("#lvl%3d")) {
+      raw = "#lvl=" + raw.slice(7);
+    }
+    return raw;
+  }
+
+  function compactSprites(sprites) {
+    if (!sprites || typeof sprites !== "object") return null;
+    const out = {};
+    if (sprites.hero && sprites.hero !== "🦊") out.hero = sprites.hero;
+    if (sprites.coin && sprites.coin !== "🪙") out.coin = sprites.coin;
+    if (sprites.foe && sprites.foe !== "👾") out.foe = sprites.foe;
+    if (sprites.goal && sprites.goal !== "🏁") out.goal = sprites.goal;
+    if (sprites.coinLabel && sprites.coinLabel !== "Coins") out.coinLabel = sprites.coinLabel;
+    if (sprites.foeLabel && sprites.foeLabel !== "Foes") out.foeLabel = sprites.foeLabel;
+    return Object.keys(out).length ? out : null;
+  }
+
   function buildCompactSharePayload(level, { maxUncompressedCustomChars = Infinity } = {}) {
     const hasCustom = Boolean(level.gameMode === "custom" && level.customGame?.code);
     const includeCustom = hasCustom && level.customGame.code.length <= maxUncompressedCustomChars;
@@ -151,7 +218,8 @@
     if (mode !== "quest") compact.m = mode;
     if (level.fallbackGenre && level.fallbackGenre !== "quest") compact.fg = level.fallbackGenre;
     if (level.physics && Object.values(level.physics).some(v => v !== 1)) compact.ph = level.physics;
-    if (level.sprites) compact.sp = level.sprites;
+    const sp = compactSprites(level.sprites);
+    if (sp) compact.sp = sp;
     if (includeCustom) compact.cg = level.customGame;
     if (typeof level.difficultyScale === "number" && level.difficultyScale !== 1) {
       compact.ds = level.difficultyScale;
@@ -168,7 +236,10 @@
       gameMode: obj.m || "quest",
       fallbackGenre: obj.fg || "quest",
       physics: obj.ph || null,
-      sprites: obj.sp || { hero: "🦊", coin: "🪙", foe: "👾", goal: "🏁" },
+      sprites: Object.assign(
+        { hero: "🦊", coin: "🪙", foe: "👾", goal: "🏁" },
+        obj.sp || {}
+      ),
       customGame: obj.cg || null,
       difficultyScale: typeof obj.ds === "number" ? obj.ds : 1.0,
       grid: obj.g,
@@ -210,12 +281,32 @@
   }
 
   /**
+   * Async helper returning the encoded share hash plus recommended QR error-correction level.
+   * QR version 40 byte capacity: ~2331 bytes at level M, ~2953 bytes at level L.
+   */
+  async function getShareInfo(level, baseUrl = `${global.location?.origin || ""}${global.location?.pathname || ""}`) {
+    const hash = await encodeShareHashAsync(level);
+    const url = `${baseUrl}${hash}`;
+    const totalLen = url.length;
+    const qrLevel = totalLen <= 2300 ? "M" : totalLen <= 2900 ? "L" : null;
+    return {
+      hash,
+      url,
+      compressed: hash.startsWith("#lvlz="),
+      length: totalLen,
+      qrLevel,
+      qrSafe: Boolean(qrLevel)
+    };
+  }
+
+  /**
    * Synchronous share hash decoder (handles legacy #lvl= links).
    */
   function decodeShareHash(hash = window.location.hash) {
-    if (!hash || !hash.startsWith("#lvl=")) return null;
+    const norm = normalizeShareHash(hash);
+    if (!norm || !norm.startsWith("#lvl=")) return null;
     try {
-      const bytes = base64UrlToBytes(hash.slice(5));
+      const bytes = base64UrlToBytes(norm.slice(5));
       const obj = JSON.parse(new TextDecoder().decode(bytes));
       return hydrateSharedLevel(obj);
     } catch {
@@ -227,14 +318,15 @@
    * Async share hash decoder handling both compressed #lvlz= (deflate-raw) and legacy #lvl= links.
    */
   async function decodeShareHashAsync(hash = window.location.hash) {
-    if (!hash) return null;
-    if (hash.startsWith("#lvl=")) {
-      return decodeShareHash(hash);
+    const norm = normalizeShareHash(hash);
+    if (!norm) return null;
+    if (norm.startsWith("#lvl=")) {
+      return decodeShareHash(norm);
     }
-    if (!hash.startsWith("#lvlz=")) return null;
+    if (!norm.startsWith("#lvlz=")) return null;
     if (typeof global.DecompressionStream !== "function") return null;
     try {
-      const compressed = base64UrlToBytes(hash.slice(6));
+      const compressed = base64UrlToBytes(norm.slice(6));
       const rawBytes = await inflateRawBytes(compressed);
       const obj = JSON.parse(new TextDecoder().decode(rawBytes));
       return hydrateSharedLevel(obj);
@@ -252,6 +344,7 @@
     fetchSamples,
     encodeShareHash,
     encodeShareHashAsync,
+    getShareInfo,
     decodeShareHash,
     decodeShareHashAsync
   };
