@@ -2,7 +2,9 @@
  * Sketch-to-Play Doodle Sprite Cutout (window.SketchDoodle)
  * Crops a kid's drawn character or goal from a sketch photo using Gemini's
  * normalized [ymin, xmin, ymax, xmax] (0..1000) bounding box, strips white/light
- * paper background, trims empty edges, and returns a transparent canvas <= 128px.
+ * paper background (even under uneven phone-camera shadows), cleans stray
+ * border wall slices, decontaminates edges, trims empty space, and returns
+ * a centered square transparent canvas <= 128px (or null).
  */
 (function (global) {
   const MAX_OUTPUT_PX = 128;
@@ -90,10 +92,39 @@
     return { ymin, xmin, ymax, xmax };
   }
 
-  function estimatePaperColor(data, w, h) {
-    const borderSamples = [];
+  function averageBrightestHalf(samples, fallback) {
+    if (!samples || samples.length === 0) return fallback;
+    samples.sort((a, b) => b.luma - a.luma);
+    const keepCount = Math.max(1, Math.ceil(samples.length * 0.5));
+    let sr = 0;
+    let sg = 0;
+    let sb = 0;
+    let sl = 0;
+    for (let i = 0; i < keepCount; i++) {
+      sr += samples[i].r;
+      sg += samples[i].g;
+      sb += samples[i].b;
+      sl += samples[i].luma;
+    }
+    return {
+      r: sr / keepCount,
+      g: sg / keepCount,
+      b: sb / keepCount,
+      luma: sl / keepCount
+    };
+  }
+
+  /**
+   * Estimates a 2x2 corner illumination field (TL, TR, BL, BR) from border pixels.
+   * Handles both uniform bright scans and shadowed phone-camera photos cleanly.
+   */
+  function estimatePaperField(data, w, h) {
+    const allSamples = [];
+    const quadSamples = [[], [], [], []]; // 0:TL, 1:TR, 2:BL, 3:BR
     let transparentBorder = 0;
     let totalBorder = 0;
+    const midX = w * 0.5;
+    const midY = h * 0.5;
 
     function pushPixel(x, y) {
       const idx = (y * w + x) * 4;
@@ -107,10 +138,13 @@
       const g = data[idx + 1];
       const b = data[idx + 2];
       const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-      borderSamples.push({ r, g, b, luma });
+      const sample = { r, g, b, luma };
+      allSamples.push(sample);
+      const qi = (y >= midY ? 2 : 0) + (x >= midX ? 1 : 0);
+      quadSamples[qi].push(sample);
     }
 
-    const ring = w >= 16 && h >= 16 ? 2 : 1;
+    const ring = w >= 20 && h >= 20 ? 3 : w >= 12 && h >= 12 ? 2 : 1;
     for (let t = 0; t < ring; t++) {
       for (let x = t; x < w - t; x++) {
         pushPixel(x, t);
@@ -123,80 +157,211 @@
     }
 
     if (totalBorder > 0 && transparentBorder / totalBorder > 0.55) {
-      return { alreadyTransparent: true, r: 255, g: 255, b: 255, luma: 255 };
+      return { alreadyTransparent: true };
     }
 
-    if (borderSamples.length === 0) {
-      return { alreadyTransparent: false, r: 250, g: 250, b: 250, luma: 250 };
+    const defaultPaper = { r: 250, g: 250, b: 250, luma: 250 };
+    const globalPaper = averageBrightestHalf(allSamples, defaultPaper);
+
+    // If the entire border is very dark (e.g. drawing on a black background), keep existing alpha
+    if (globalPaper.luma < 115) {
+      return { alreadyTransparent: true };
     }
 
-    // Use the brightest 50% of border pixels to ignore ink strokes that touch the box edge
-    borderSamples.sort((a, b) => b.luma - a.luma);
-    const keepCount = Math.max(1, Math.ceil(borderSamples.length * 0.5));
-    let sr = 0;
-    let sg = 0;
-    let sb = 0;
-    let sl = 0;
-    for (let i = 0; i < keepCount; i++) {
-      sr += borderSamples[i].r;
-      sg += borderSamples[i].g;
-      sb += borderSamples[i].b;
-      sl += borderSamples[i].luma;
-    }
+    const tl = averageBrightestHalf(quadSamples[0], globalPaper);
+    const tr = averageBrightestHalf(quadSamples[1], globalPaper);
+    const bl = averageBrightestHalf(quadSamples[2], globalPaper);
+    const br = averageBrightestHalf(quadSamples[3], globalPaper);
+
+    // Guard against a single quadrant being heavily covered in dark ink touching the edge
+    const clampCorner = c => (c.luma < globalPaper.luma - 70 ? globalPaper : c);
 
     return {
       alreadyTransparent: false,
-      r: sr / keepCount,
-      g: sg / keepCount,
-      b: sb / keepCount,
-      luma: sl / keepCount
+      tl: clampCorner(tl),
+      tr: clampCorner(tr),
+      bl: clampCorner(bl),
+      br: clampCorner(br),
+      avgLuma: globalPaper.luma
     };
   }
 
   function stripPaperBackground(imgData) {
     const { data, width: w, height: h } = imgData;
-    const paper = estimatePaperColor(data, w, h);
+    const field = estimatePaperField(data, w, h);
 
-    // If image already has transparent background or very dark backdrop, keep existing alpha
-    if (paper.alreadyTransparent || paper.luma < 130) {
+    if (field.alreadyTransparent) {
       return;
     }
 
-    // Adaptive thresholds: slightly gentler on dimmer phone photos, crisp on bright scans
-    const lowThresh = paper.luma > 230 ? 34 : 28;
-    const highThresh = paper.luma > 230 ? 64 : 56;
-    const span = highThresh - lowThresh;
+    const { tl, tr, bl, br } = field;
+    const invW = w > 1 ? 1 / (w - 1) : 0;
+    const invH = h > 1 ? 1 / (h - 1) : 0;
 
-    for (let i = 0; i < data.length; i += 4) {
-      const a = data[i + 3];
-      if (a < 16) {
-        data[i + 3] = 0;
-        continue;
+    for (let y = 0; y < h; y++) {
+      const v = y * invH;
+      const rowOff = y * w * 4;
+
+      for (let x = 0; x < w; x++) {
+        const i = rowOff + x * 4;
+        const a = data[i + 3];
+        if (a < 16) {
+          data[i + 3] = 0;
+          continue;
+        }
+
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+
+        // Always keep genuinely dark ink
+        if (luma < 82) continue;
+
+        const u = x * invW;
+        // Bilinear local paper color at (x, y)
+        const pr = (tl.r * (1 - u) + tr.r * u) * (1 - v) + (bl.r * (1 - u) + br.r * u) * v;
+        const pg = (tl.g * (1 - u) + tr.g * u) * (1 - v) + (bl.g * (1 - u) + br.g * u) * v;
+        const pb = (tl.b * (1 - u) + tr.b * u) * (1 - v) + (bl.b * (1 - u) + br.b * u) * v;
+        const pluma = 0.299 * pr + 0.587 * pg + 0.114 * pb;
+
+        const lowThresh = pluma > 225 ? 44 : 36;
+        const highThresh = pluma > 225 ? 76 : 64;
+        const span = highThresh - lowThresh;
+
+        const darkness = Math.max(0, pluma - luma);
+        const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+        const dr = r - pr;
+        const dg = g - pg;
+        const db = b - pb;
+        const colorDist = Math.sqrt(dr * dr + dg * dg + db * db);
+
+        // High inkScore for dark strokes OR vivid marker/crayon colors; low for paper & faint ruled/grid lines
+        const inkScore = Math.max(darkness * 1.15, chroma * 0.92, colorDist * 0.68);
+
+        if (inkScore <= lowThresh) {
+          data[i + 3] = 0;
+        } else if (inkScore < highThresh) {
+          const t = (inkScore - lowThresh) / span;
+          data[i + 3] = Math.round(a * t * t);
+          // Decontaminate paper color from anti-aliased edge pixels so dark backgrounds have no white halo
+          const invT = Math.max(0.32, t);
+          data[i] = Math.max(0, Math.min(255, Math.round((r - (1 - t) * pr) / invT)));
+          data[i + 1] = Math.max(0, Math.min(255, Math.round((g - (1 - t) * pg) / invT)));
+          data[i + 2] = Math.max(0, Math.min(255, Math.round((b - (1 - t) * pb) / invT)));
+        }
+      }
+    }
+  }
+
+  /**
+   * Removes disconnected stray wall/grid slices hugging the outer crop border
+   * (common when Gemini's bounding box slightly overlaps a neighboring maze wall)
+   * without touching genuine multi-stroke interior doodle features (eyes, dots, hats).
+   */
+  function pruneBorderArtifacts(imgData) {
+    const { data, width: w, height: h } = imgData;
+    const total = w * h;
+    if (total < 64) return;
+
+    const labels = new Int32Array(total);
+    const queue = new Int32Array(total);
+    const comps = [];
+    let nextLabel = 0;
+
+    for (let start = 0; start < total; start++) {
+      if (labels[start] !== 0 || data[start * 4 + 3] <= 28) continue;
+      nextLabel++;
+      let head = 0;
+      let tail = 0;
+      queue[tail++] = start;
+      labels[start] = nextLabel;
+
+      let count = 0;
+      let minX = w;
+      let maxX = -1;
+      let minY = h;
+      let maxY = -1;
+
+      while (head < tail) {
+        const idx = queue[head++];
+        const cx = idx % w;
+        const cy = (idx - cx) / w;
+        count++;
+        if (cx < minX) minX = cx;
+        if (cx > maxX) maxX = cx;
+        if (cy < minY) minY = cy;
+        if (cy > maxY) maxY = cy;
+
+        // 8-connected neighbors
+        const y0 = cy > 0 ? cy - 1 : 0;
+        const y1 = cy < h - 1 ? cy + 1 : h - 1;
+        const x0 = cx > 0 ? cx - 1 : 0;
+        const x1 = cx < w - 1 ? cx + 1 : w - 1;
+        for (let ny = y0; ny <= y1; ny++) {
+          const row = ny * w;
+          for (let nx = x0; nx <= x1; nx++) {
+            const nIdx = row + nx;
+            if (labels[nIdx] === 0 && data[nIdx * 4 + 3] > 28) {
+              labels[nIdx] = nextLabel;
+              queue[tail++] = nIdx;
+            }
+          }
+        }
       }
 
-      const r = data[i];
-      const g = data[i + 1];
-      const b = data[i + 2];
-      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+      comps.push({ label: nextLabel, count, minX, maxX, minY, maxY });
+    }
 
-      // Always keep genuinely dark ink
-      if (luma < 88) continue;
+    if (comps.length <= 1) return;
 
-      const darkness = Math.max(0, paper.luma - luma);
-      const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-      const dr = r - paper.r;
-      const dg = g - paper.g;
-      const db = b - paper.b;
-      const colorDist = Math.sqrt(dr * dr + dg * dg + db * db);
+    let mainComp = comps[0];
+    for (let i = 1; i < comps.length; i++) {
+      if (comps[i].count > mainComp.count) mainComp = comps[i];
+    }
 
-      // High inkScore for dark strokes OR vivid marker/crayon colors; low for paper & faint ruled lines
-      const inkScore = Math.max(darkness * 1.15, chroma * 0.92, colorDist * 0.72);
+    const dropLabels = new Set();
+    const edgeBandX = Math.max(3, w * 0.22);
+    const edgeBandY = Math.max(3, h * 0.22);
+    const padX = Math.max(4, w * 0.16);
+    const padY = Math.max(4, h * 0.16);
 
-      if (inkScore <= lowThresh) {
-        data[i + 3] = 0;
-      } else if (inkScore < highThresh) {
-        const t = (inkScore - lowThresh) / span;
-        data[i + 3] = Math.round(a * t);
+    for (const c of comps) {
+      if (c.label === mainComp.label) continue;
+
+      const touchesTop = c.minY === 0;
+      const touchesBottom = c.maxY === h - 1;
+      const touchesLeft = c.minX === 0;
+      const touchesRight = c.maxX === w - 1;
+      const touchesBorder = touchesTop || touchesBottom || touchesLeft || touchesRight;
+
+      // Case A: Thin wall sliver hugging an outer border of the crop
+      const isThinBorderSliver =
+        touchesBorder &&
+        c.count < mainComp.count * 0.45 &&
+        ((touchesTop && c.maxY < edgeBandY) ||
+          (touchesBottom && c.minY > h - 1 - edgeBandY) ||
+          (touchesLeft && c.maxX < edgeBandX) ||
+          (touchesRight && c.minX > w - 1 - edgeBandX));
+
+      // Case B: Tiny isolated stray speckle far outside the main doodle's bounding box
+      const farFromMain =
+        c.maxX < mainComp.minX - padX ||
+        c.minX > mainComp.maxX + padX ||
+        c.maxY < mainComp.minY - padY ||
+        c.minY > mainComp.maxY + padY;
+      const isStraySpeckle = c.count <= 5 && mainComp.count >= 36 && farFromMain;
+
+      if (isThinBorderSliver || isStraySpeckle) {
+        dropLabels.add(c.label);
+      }
+    }
+
+    if (dropLabels.size === 0) return;
+
+    for (let i = 0; i < total; i++) {
+      if (dropLabels.has(labels[i])) {
+        data[i * 4 + 3] = 0;
       }
     }
   }
@@ -212,7 +377,7 @@
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const a = data[(y * w + x) * 4 + 3];
-        if (a > 28) {
+        if (a > 56) {
           visibleCount++;
           if (x < minX) minX = x;
           if (x > maxX) maxX = x;
@@ -265,6 +430,7 @@
       }
 
       stripPaperBackground(imgData);
+      pruneBorderArtifacts(imgData);
       const bounds = findOpaqueBounds(imgData);
       if (!bounds) return null;
 

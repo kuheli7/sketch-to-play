@@ -5,12 +5,12 @@
  */
 (function (global) {
   const LOGICAL_W = 960;
-  const LOGICAL_H = 640;
-  const INK_COLOR = "#2A214A";
-  const PEN_WIDTH = 15;
-  const RECT_WIDTH = 15;
-  const ERASER_WIDTH = 38;
-  const MARGIN_X_RATIO = 0.115;
+  const LOGICAL_H = 720; // Exact 4:3 notebook proportion (matches 3-sketch.png & grid aspect)
+  const DEFAULT_INK = "#2A214A";
+  const PEN_WIDTH = 16;
+  const RECT_WIDTH = 16;
+  const ERASER_WIDTH = 40;
+  const MARGIN_X_RATIO = 0.118;
 
   let activeSession = null;
 
@@ -34,19 +34,19 @@
         align-items: center;
         justify-content: flex-start;
         background:
-          radial-gradient(circle at 88% 12%, rgba(213, 197, 248, 0.48), transparent 34%),
-          radial-gradient(circle at 12% 94%, rgba(206, 224, 250, 0.52), transparent 36%),
-          radial-gradient(circle at 54% 98%, rgba(250, 218, 226, 0.50), transparent 34%),
-          radial-gradient(circle at 90% 95%, rgba(252, 236, 208, 0.55), transparent 34%),
-          linear-gradient(180deg, #FAF7FF 0%, #F4EEFB 62%, #EFE8FA 100%);
+          radial-gradient(circle at 88% 10%, rgba(213, 197, 248, 0.50), transparent 34%),
+          radial-gradient(ellipse 46% 18% at 14% 98%, rgba(206, 224, 250, 0.72), transparent 72%),
+          radial-gradient(ellipse 48% 18% at 54% 99%, rgba(250, 214, 226, 0.68), transparent 72%),
+          radial-gradient(ellipse 44% 18% at 90% 98%, rgba(252, 232, 198, 0.72), transparent 72%),
+          linear-gradient(180deg, #FAF7FF 0%, #F4EEFB 64%, #EFE8FA 100%);
         color: #291B54;
         font-family: "DM Sans", system-ui, -apple-system, sans-serif;
-        padding: env(safe-area-inset-top, 10px) 14px env(safe-area-inset-bottom, 14px);
+        padding: max(8px, env(safe-area-inset-top, 8px)) 14px max(12px, env(safe-area-inset-bottom, 12px));
         overflow-y: auto;
         overscroll-behavior: contain;
         -webkit-user-select: none;
         user-select: none;
-        animation: spFadeIn 0.18s ease;
+        animation: spFadeIn 0.16s ease;
       }
 
       @keyframes spFadeIn {
@@ -56,13 +56,14 @@
 
       .sp-shell {
         width: 100%;
-        max-width: 680px;
+        max-width: 660px;
         min-height: 100%;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 10px;
-        padding: 4px 0 8px;
+        justify-content: center;
+        gap: 9px;
+        padding: 2px 0 6px;
       }
 
       .sp-topbar {
@@ -70,7 +71,6 @@
         display: grid;
         grid-template-columns: 44px 1fr 44px;
         align-items: center;
-        padding-top: 2px;
       }
 
       .sp-back-btn {
@@ -78,7 +78,7 @@
         height: 40px;
         border: none;
         border-radius: 14px;
-        background: rgba(255, 255, 255, 0.72);
+        background: rgba(255, 255, 255, 0.76);
         color: #291B54;
         display: grid;
         place-items: center;
@@ -117,7 +117,7 @@
         margin: 0;
         font-family: "Fraunces", "DM Sans", Georgia, serif;
         font-weight: 700;
-        font-size: clamp(1.5rem, 4.6vw, 2rem);
+        font-size: clamp(1.48rem, 4.8vw, 1.96rem);
         line-height: 1.1;
         color: #291B54;
         letter-spacing: -0.02em;
@@ -134,7 +134,7 @@
 
       .sp-subtitle {
         margin: 4px 0 0;
-        font-size: 0.9rem;
+        font-size: 0.89rem;
         font-weight: 600;
         color: #4D3F78;
       }
@@ -144,22 +144,43 @@
         flex-wrap: wrap;
         align-items: center;
         justify-content: center;
-        gap: 6px 10px;
-        padding: 6px 12px;
+        gap: 4px 6px;
+        padding: 4px 8px;
         border-radius: 999px;
-        background: rgba(255, 255, 255, 0.78);
+        background: rgba(255, 255, 255, 0.82);
         border: 1px solid rgba(114, 88, 179, 0.14);
         box-shadow: 0 4px 12px rgba(67, 45, 128, 0.06);
-        font-size: 0.76rem;
-        font-weight: 700;
-        color: #3E3068;
       }
 
-      .sp-legend-item {
+      .sp-legend-btn {
+        border: 1.5px solid transparent;
+        background: transparent;
+        border-radius: 999px;
+        padding: 3px 8px;
         display: inline-flex;
         align-items: center;
         gap: 4px;
         white-space: nowrap;
+        font-family: inherit;
+        font-size: 0.74rem;
+        font-weight: 700;
+        color: #3E3068;
+        cursor: pointer;
+        transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+      }
+
+      .sp-legend-btn:hover {
+        background: rgba(124, 92, 198, 0.09);
+      }
+
+      .sp-legend-btn:active {
+        transform: scale(0.95);
+      }
+
+      .sp-legend-btn.active {
+        background: rgba(124, 92, 198, 0.14);
+        border-color: rgba(107, 63, 184, 0.34);
+        color: #291B54;
       }
 
       .sp-legend-swatch {
@@ -175,11 +196,12 @@
         width: 11px;
         height: 11px;
         border-radius: 999px;
-        border: 2.5px solid #E5A93C;
+        border: 2.5px solid #D48A18;
       }
 
+      /* Constrain card width by BOTH available width and viewport height so 4:3 stage never stretches */
       .sp-paper-card {
-        width: 100%;
+        width: min(100%, calc(46vh * 4 / 3), 560px);
         background: #FFFFFF;
         border-radius: 24px;
         padding: 8px;
@@ -198,8 +220,7 @@
       .sp-stage {
         position: relative;
         width: 100%;
-        aspect-ratio: 3 / 2;
-        max-height: min(46vh, 430px);
+        aspect-ratio: 4 / 3;
         border-radius: 17px;
         overflow: hidden;
         background: #FFFFFF;
@@ -209,7 +230,7 @@
       }
 
       .sp-stage.sp-cursor-eraser {
-        cursor: cell;
+        cursor: none;
       }
 
       .sp-canvas {
@@ -231,10 +252,14 @@
 
       .sp-notice {
         min-height: 18px;
-        font-size: 0.8rem;
+        font-size: 0.79rem;
         font-weight: 700;
         color: #B73E56;
         text-align: center;
+      }
+
+      .sp-notice.sp-info {
+        color: #552D9C;
       }
 
       .sp-tools-row {
@@ -249,7 +274,7 @@
         height: 54px;
         border-radius: 18px;
         border: 1px solid rgba(114, 88, 179, 0.14);
-        background: rgba(255, 255, 255, 0.92);
+        background: rgba(255, 255, 255, 0.94);
         color: #291B54;
         display: inline-flex;
         flex-direction: column;
@@ -287,7 +312,7 @@
         font-size: 0.66rem;
         font-weight: 700;
         letter-spacing: 0.01em;
-        opacity: 0.85;
+        opacity: 0.88;
       }
 
       .sp-secondary-row {
@@ -302,7 +327,7 @@
         height: 46px;
         border-radius: 999px;
         border: 1px solid rgba(114, 88, 179, 0.15);
-        background: rgba(255, 255, 255, 0.92);
+        background: rgba(255, 255, 255, 0.94);
         color: #291B54;
         font-family: inherit;
         font-size: 0.92rem;
@@ -321,8 +346,8 @@
 
       .sp-pill-btn.active {
         background: #EAE0FA;
-        border-color: rgba(107, 63, 184, 0.32);
-        color: #552D9C;
+        border-color: rgba(107, 63, 184, 0.30);
+        color: #5A2FA6;
       }
 
       .sp-done-btn {
@@ -347,16 +372,18 @@
         transition: transform 0.12s ease, filter 0.15s ease;
       }
 
-      .sp-done-btn:hover { filter: brightness(1.04); }
-      .sp-done-btn:active { transform: translateY(2px); }
+      .sp-done-btn:hover:not(:disabled) { filter: brightness(1.04); }
+      .sp-done-btn:active:not(:disabled) { transform: translateY(2px); }
+      .sp-done-btn:disabled { opacity: 0.72; cursor: wait; }
 
       @media (max-width: 480px) {
-        .sp-shell { gap: 8px; }
-        .sp-stage { aspect-ratio: 3 / 2; max-height: 44vh; }
-        .sp-legend { font-size: 0.69rem; padding: 5px 10px; gap: 4px 7px; }
+        .sp-shell { justify-content: flex-start; gap: 8px; }
+        .sp-paper-card { width: min(100%, calc(48vh * 4 / 3)); }
+        .sp-legend { padding: 3px 6px; gap: 2px 3px; }
+        .sp-legend-btn { font-size: 0.68rem; padding: 2px 6px; }
         .sp-tool-btn { height: 50px; border-radius: 16px; }
-        .sp-pill-btn { height: 42px; font-size: 0.88rem; }
-        .sp-done-btn { height: 50px; font-size: 0.98rem; }
+        .sp-pill-btn { height: 43px; font-size: 0.88rem; }
+        .sp-done-btn { height: 52px; font-size: 1rem; }
       }
     `;
     document.head.appendChild(style);
@@ -385,7 +412,7 @@
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
 
-    // Faint square grid (like screen 3 of ui-target.png)
+    // Faint square notebook grid (exact squares: 48x48 on 960x720 = 20x15 cells)
     if (showGrid) {
       const step = 48;
       ctx.save();
@@ -416,13 +443,13 @@
 
     // Punched binder holes along the left margin
     const holeX = Math.round(marginX * 0.48);
-    const holeCount = 8;
-    const topPad = 46;
+    const holeCount = 9;
+    const topPad = 48;
     const holeGap = (LOGICAL_H - topPad * 2) / (holeCount - 1);
     for (let i = 0; i < holeCount; i++) {
       const hy = topPad + i * holeGap;
       ctx.fillStyle = "#EDE6F9";
-      ctx.strokeStyle = "rgba(128, 112, 184, 0.42)";
+      ctx.strokeStyle = "rgba(128, 112, 184, 0.44)";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(holeX, hy, 12.5, 0, Math.PI * 2);
@@ -433,6 +460,7 @@
   }
 
   function renderStroke(ctx, stroke, forExport) {
+    if (!stroke || stroke.tool === "clear") return;
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -454,8 +482,8 @@
     }
 
     ctx.globalCompositeOperation = "source-over";
-    ctx.strokeStyle = stroke.color || INK_COLOR;
-    ctx.fillStyle = stroke.color || INK_COLOR;
+    ctx.strokeStyle = stroke.color || DEFAULT_INK;
+    ctx.fillStyle = stroke.color || DEFAULT_INK;
     ctx.lineWidth = stroke.width;
 
     if (stroke.tool === "rect") {
@@ -502,6 +530,15 @@
     ctx.stroke();
   }
 
+  function getActiveStrokes(allStrokes) {
+    for (let i = allStrokes.length - 1; i >= 0; i--) {
+      if (allStrokes[i].tool === "clear") {
+        return allStrokes.slice(i + 1);
+      }
+    }
+    return allStrokes;
+  }
+
   function hasVisibleInk(drawCanvas) {
     const ctx = drawCanvas.getContext("2d", { willReadFrequently: true });
     const data = ctx.getImageData(0, 0, drawCanvas.width, drawCanvas.height).data;
@@ -533,11 +570,13 @@
     injectStyles();
 
     let tool = "pen";
+    let inkColor = DEFAULT_INK;
     let showGrid = true;
     let strokes = [];
     let currentStroke = null;
     let activePointerId = null;
     let settled = false;
+    let noticeTimer = null;
 
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -570,12 +609,22 @@
           <p class="sp-subtitle">Draw walls, paths, objects, and a goal.</p>
         </div>
 
-        <div class="sp-legend" aria-label="Symbol guide">
-          <span class="sp-legend-item"><span class="sp-legend-swatch"></span> Walls</span>
-          <span class="sp-legend-item"><span class="sp-legend-coin"></span> Coins</span>
-          <span class="sp-legend-item"><strong style="color:#E05263">✕</strong> Foe</span>
-          <span class="sp-legend-item"><strong style="color:#1E88C7">P</strong> Start</span>
-          <span class="sp-legend-item"><strong style="color:#3C9D6D">F</strong> Goal</span>
+        <div class="sp-legend" aria-label="Symbol guide and marker ink colors">
+          <button type="button" class="sp-legend-btn active" data-ink="#2A214A" title="Dark marker for walls &amp; outlines">
+            <span class="sp-legend-swatch"></span> Walls
+          </button>
+          <button type="button" class="sp-legend-btn" data-ink="#D48A18" title="Gold marker for coins">
+            <span class="sp-legend-coin"></span> Coins
+          </button>
+          <button type="button" class="sp-legend-btn" data-ink="#D93E53" title="Red marker for foes">
+            <strong style="color:#D93E53">✕</strong> Foe
+          </button>
+          <button type="button" class="sp-legend-btn" data-ink="#1877B5" title="Blue marker for P start">
+            <strong style="color:#1877B5">P</strong> Start
+          </button>
+          <button type="button" class="sp-legend-btn" data-ink="#268757" title="Green marker for F goal">
+            <strong style="color:#268757">F</strong> Goal
+          </button>
         </div>
 
         <div class="sp-paper-card" data-role="paper-card">
@@ -589,15 +638,15 @@
         <div class="sp-notice" data-role="notice" aria-live="polite"></div>
 
         <div class="sp-tools-row" role="toolbar" aria-label="Drawing tools">
-          <button type="button" class="sp-tool-btn active" data-tool="pen" data-testid="sketchpad-tool-pen" aria-label="Marker pen" title="Pen">
+          <button type="button" class="sp-tool-btn active" data-tool="pen" data-testid="sketchpad-tool-pen" aria-label="Marker pen" title="Pen (P)">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
             <span class="sp-tool-lbl">Pen</span>
           </button>
-          <button type="button" class="sp-tool-btn" data-tool="eraser" data-testid="sketchpad-tool-eraser" aria-label="Eraser" title="Eraser">
+          <button type="button" class="sp-tool-btn" data-tool="eraser" data-testid="sketchpad-tool-eraser" aria-label="Eraser" title="Eraser (E)">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
             <span class="sp-tool-lbl">Erase</span>
           </button>
-          <button type="button" class="sp-tool-btn" data-tool="rect" data-testid="sketchpad-tool-rect" aria-label="Wall box tool" title="Wall Box">
+          <button type="button" class="sp-tool-btn" data-tool="rect" data-testid="sketchpad-tool-rect" aria-label="Wall box tool" title="Wall Box (B)">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="16.2" cy="16.2" r="1.2" fill="currentColor" stroke="none"/></svg>
             <span class="sp-tool-lbl">Box</span>
           </button>
@@ -638,11 +687,24 @@
     const previewCtx = previewCanvas.getContext("2d");
     const undoBtn = overlay.querySelector('[data-action="undo"]');
     const gridBtn = overlay.querySelector('[data-action="grid"]');
+    const doneBtn = overlay.querySelector('[data-action="done"]');
     const toolBtns = Array.from(overlay.querySelectorAll("[data-tool]"));
+    const legendBtns = Array.from(overlay.querySelectorAll("[data-ink]"));
 
-    function setNotice(msg) {
+    function setNotice(msg, isInfo = false) {
+      if (noticeTimer) {
+        clearTimeout(noticeTimer);
+        noticeTimer = null;
+      }
       noticeEl.textContent = msg || "";
-      paperCard.classList.toggle("sp-warn", Boolean(msg));
+      noticeEl.classList.toggle("sp-info", Boolean(msg && isInfo));
+      paperCard.classList.toggle("sp-warn", Boolean(msg && !isInfo));
+      if (msg && isInfo) {
+        noticeTimer = setTimeout(() => {
+          noticeEl.textContent = "";
+          noticeEl.classList.remove("sp-info");
+        }, 3200);
+      }
     }
 
     function redrawPaper() {
@@ -651,7 +713,8 @@
 
     function redrawAllStrokes() {
       drawCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
-      for (const s of strokes) {
+      const visible = getActiveStrokes(strokes);
+      for (const s of visible) {
         renderStroke(drawCtx, s, false);
       }
       undoBtn.disabled = strokes.length === 0;
@@ -663,7 +726,20 @@
         btn.classList.toggle("active", btn.dataset.tool === tool);
       });
       stage.classList.toggle("sp-cursor-eraser", tool === "eraser");
+      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       playClick();
+    }
+
+    function setInkColor(color) {
+      inkColor = color || DEFAULT_INK;
+      legendBtns.forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.ink === inkColor);
+      });
+      if (tool === "eraser") {
+        setTool("pen");
+      } else {
+        playClick();
+      }
     }
 
     function clientToLogical(clientX, clientY) {
@@ -674,6 +750,60 @@
         x: Math.max(0, Math.min(LOGICAL_W, x)),
         y: Math.max(0, Math.min(LOGICAL_H, y))
       };
+    }
+
+    function drawEraserRing(pt) {
+      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      if (!pt || tool !== "eraser") return;
+      previewCtx.save();
+      previewCtx.strokeStyle = "rgba(89, 51, 149, 0.72)";
+      previewCtx.fillStyle = "rgba(255, 255, 255, 0.42)";
+      previewCtx.lineWidth = 2.5;
+      previewCtx.setLineDash([7, 5]);
+      previewCtx.beginPath();
+      previewCtx.arc(pt.x, pt.y, ERASER_WIDTH * 0.5, 0, Math.PI * 2);
+      previewCtx.fill();
+      previewCtx.stroke();
+      previewCtx.restore();
+    }
+
+    function eraseSegmentLive(p0, p1) {
+      drawCtx.save();
+      drawCtx.globalCompositeOperation = "destination-out";
+      drawCtx.lineCap = "round";
+      drawCtx.lineJoin = "round";
+      drawCtx.lineWidth = ERASER_WIDTH;
+      drawCtx.strokeStyle = "rgba(0,0,0,1)";
+      drawCtx.fillStyle = "rgba(0,0,0,1)";
+      if (!p1 || (p0.x === p1.x && p0.y === p1.y)) {
+        drawCtx.beginPath();
+        drawCtx.arc(p0.x, p0.y, ERASER_WIDTH * 0.5, 0, Math.PI * 2);
+        drawCtx.fill();
+      } else {
+        drawCtx.beginPath();
+        drawCtx.moveTo(p0.x, p0.y);
+        drawCtx.lineTo(p1.x, p1.y);
+        drawCtx.stroke();
+      }
+      drawCtx.restore();
+    }
+
+    function drawRectPreview(st) {
+      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      if (!st) return;
+      previewCtx.save();
+      previewCtx.strokeStyle = st.color || DEFAULT_INK;
+      previewCtx.lineWidth = RECT_WIDTH;
+      previewCtx.lineJoin = "round";
+      previewCtx.setLineDash([16, 10]);
+      const x = Math.min(st.x0, st.x1);
+      const y = Math.min(st.y0, st.y1);
+      const w = Math.abs(st.x1 - st.x0);
+      const h = Math.abs(st.y1 - st.y0);
+      previewCtx.beginPath();
+      previewCtx.roundRect(x, y, Math.max(2, w), Math.max(2, h), 8);
+      previewCtx.stroke();
+      previewCtx.restore();
     }
 
     function onPointerDown(e) {
@@ -689,7 +819,7 @@
       if (tool === "rect") {
         currentStroke = {
           tool: "rect",
-          color: INK_COLOR,
+          color: inkColor,
           width: RECT_WIDTH,
           x0: pt.x,
           y0: pt.y,
@@ -697,50 +827,62 @@
           y1: pt.y
         };
         drawRectPreview(currentStroke);
-      } else {
+      } else if (tool === "eraser") {
         currentStroke = {
-          tool,
-          color: INK_COLOR,
-          width: tool === "eraser" ? ERASER_WIDTH : PEN_WIDTH,
+          tool: "eraser",
+          width: ERASER_WIDTH,
           points: [pt]
         };
-        renderStroke(drawCtx, currentStroke, false);
+        eraseSegmentLive(pt, null);
+        drawEraserRing(pt);
+      } else {
+        currentStroke = {
+          tool: "pen",
+          color: inkColor,
+          width: PEN_WIDTH,
+          points: [pt]
+        };
+        previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+        renderStroke(previewCtx, currentStroke, false);
       }
     }
 
-    function drawRectPreview(st) {
-      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
-      if (!st) return;
-      previewCtx.save();
-      previewCtx.strokeStyle = INK_COLOR;
-      previewCtx.lineWidth = RECT_WIDTH;
-      previewCtx.lineJoin = "round";
-      previewCtx.setLineDash([16, 10]);
-      const x = Math.min(st.x0, st.x1);
-      const y = Math.min(st.y0, st.y1);
-      const w = Math.abs(st.x1 - st.x0);
-      const h = Math.abs(st.y1 - st.y0);
-      previewCtx.beginPath();
-      previewCtx.roundRect(x, y, Math.max(2, w), Math.max(2, h), 8);
-      previewCtx.stroke();
-      previewCtx.restore();
-    }
-
     function onPointerMove(e) {
-      if (!currentStroke || e.pointerId !== activePointerId) return;
-      e.preventDefault();
       const pt = clientToLogical(e.clientX, e.clientY);
+      if (!currentStroke) {
+        if (tool === "eraser" && e.pointerType !== "touch") {
+          drawEraserRing(pt);
+        }
+        return;
+      }
+      if (e.pointerId !== activePointerId) return;
+      e.preventDefault();
+
       if (currentStroke.tool === "rect") {
         currentStroke.x1 = pt.x;
         currentStroke.y1 = pt.y;
         drawRectPreview(currentStroke);
+      } else if (currentStroke.tool === "eraser") {
+        const pts = currentStroke.points;
+        const prev = pts[pts.length - 1];
+        if (Math.hypot(pt.x - prev.x, pt.y - prev.y) < 2.2) return;
+        pts.push(pt);
+        eraseSegmentLive(prev, pt);
+        drawEraserRing(pt);
       } else {
         const pts = currentStroke.points;
         const prev = pts[pts.length - 1];
         if (Math.hypot(pt.x - prev.x, pt.y - prev.y) < 2.2) return;
         pts.push(pt);
-        redrawAllStrokes();
-        renderStroke(drawCtx, currentStroke, false);
+        // Zero-lag live stroke preview on separate overlay canvas (never replays full history per frame)
+        previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+        renderStroke(previewCtx, currentStroke, false);
+      }
+    }
+
+    function onPointerLeave() {
+      if (!currentStroke && tool === "eraser") {
+        previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       }
     }
 
@@ -753,26 +895,30 @@
       }
       previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       strokes.push(currentStroke);
+      if (currentStroke.tool !== "eraser") {
+        renderStroke(drawCtx, currentStroke, false);
+      }
       currentStroke = null;
       activePointerId = null;
-      redrawAllStrokes();
+      undoBtn.disabled = strokes.length === 0;
     }
 
     function handleUndo() {
       if (strokes.length === 0) return;
-      strokes.pop();
-      setNotice("");
+      const removed = strokes.pop();
+      setNotice(removed.tool === "clear" ? "Drawing restored!" : "", true);
       redrawAllStrokes();
       playClick();
     }
 
     function handleClear() {
-      if (strokes.length === 0) return;
-      strokes = [];
+      const visible = getActiveStrokes(strokes);
+      if (visible.length === 0) return;
+      strokes.push({ tool: "clear" });
       currentStroke = null;
       previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
-      setNotice("");
       redrawAllStrokes();
+      setNotice("Cleared — tap Undo to bring it back", true);
       playClick();
     }
 
@@ -794,20 +940,23 @@
     }
 
     function handleDone() {
-      if (strokes.length === 0 || !hasVisibleInk(drawCanvas)) {
-        setNotice("Draw your walls, coins, P, and F first!");
+      if (settled) return;
+      const visible = getActiveStrokes(strokes);
+      if (visible.length === 0 || !hasVisibleInk(drawCanvas)) {
+        setNotice("Draw your walls, coins, P, and F first!", false);
         return;
       }
       playClick();
+      doneBtn.disabled = true;
 
-      // Export clean white paper + dark strokes PNG for maximum Gemini vision clarity
+      // Export clean white paper + crisp dark/colored strokes PNG for maximum Gemini vision clarity
       const exp = document.createElement("canvas");
       exp.width = LOGICAL_W;
       exp.height = LOGICAL_H;
       const ectx = exp.getContext("2d");
       ectx.fillStyle = "#FFFFFF";
       ectx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
-      for (const s of strokes) {
+      for (const s of visible) {
         renderStroke(ectx, s, true);
       }
 
@@ -836,13 +985,18 @@
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         handleUndo();
-      } else if (e.key.toLowerCase() === "g" && !e.ctrlKey && !e.metaKey) {
-        handleToggleGrid();
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        const k = e.key.toLowerCase();
+        if (k === "g") handleToggleGrid();
+        else if (k === "p") setTool("pen");
+        else if (k === "e") setTool("eraser");
+        else if (k === "b") setTool("rect");
       }
     }
 
     drawCanvas.addEventListener("pointerdown", onPointerDown);
     drawCanvas.addEventListener("pointermove", onPointerMove);
+    drawCanvas.addEventListener("pointerleave", onPointerLeave);
     drawCanvas.addEventListener("pointerup", finishStroke);
     drawCanvas.addEventListener("pointercancel", finishStroke);
     window.addEventListener("keydown", onKeyDown);
@@ -850,10 +1004,13 @@
     toolBtns.forEach(btn => {
       btn.addEventListener("click", () => setTool(btn.dataset.tool));
     });
+    legendBtns.forEach(btn => {
+      btn.addEventListener("click", () => setInkColor(btn.dataset.ink));
+    });
     undoBtn.addEventListener("click", handleUndo);
     overlay.querySelector('[data-action="clear"]').addEventListener("click", handleClear);
     gridBtn.addEventListener("click", handleToggleGrid);
-    overlay.querySelector('[data-action="done"]').addEventListener("click", handleDone);
+    doneBtn.addEventListener("click", handleDone);
     overlay.querySelector('[data-action="cancel"]').addEventListener("click", () => {
       playClick();
       finishWithResult(null);
@@ -865,8 +1022,10 @@
     activeSession = {
       onDone,
       cleanup() {
+        if (noticeTimer) clearTimeout(noticeTimer);
         drawCanvas.removeEventListener("pointerdown", onPointerDown);
         drawCanvas.removeEventListener("pointermove", onPointerMove);
+        drawCanvas.removeEventListener("pointerleave", onPointerLeave);
         drawCanvas.removeEventListener("pointerup", finishStroke);
         drawCanvas.removeEventListener("pointercancel", finishStroke);
         window.removeEventListener("keydown", onKeyDown);

@@ -1,43 +1,46 @@
 # Chat 4 Report (SketchPad, Doodle Cutout, Space Blaster)
 
-**Branch:** `s4-blaster` | **Port:** `8084` | **Last Run:** Run 1 (2026-11-28 01:05–01:25 IST)
+**Branch:** `s4-blaster` | **Port:** `8084` | **Last Run:** Run 2 (2026-11-28 01:26–01:41 IST)
 
 ## Done
 
 1. **Full-Screen Drawing Pad (`public/sketchpad.js`) — `window.SketchPad.open(onDone)`**
-   - Built a full-screen drawing overlay styled directly after Screen 3 of `docs/design/3-sketch.png`: soft lavender backdrop, cat-face logo header with back/cancel button, "Sketch Your Game" title with sparkle accent, single-line kid symbol legend (`Walls · Coins · X Foe · P Start · F Goal`), notebook paper card with binder holes, pink margin line, and toggleable faint grid.
-   - Tool row: **Pen** (thick dark marker `#2A214A` with smooth quadratic curve interpolation), **Erase** (erases strokes cleanly without erasing the notebook grid underneath), **Box** (drag-to-draw rectangular wall frames matching the 3rd icon in `3-sketch.png`), and **Undo** (vector-stroke stack, plus `Ctrl+Z` / `Cmd+Z`).
-   - Secondary pills: **Clear** and **Grid** toggle (`G` shortcut), plus bottom deep-purple pill **"Generate Game ✨"** (Done) and Cancel (`<` button or `Esc` key).
-   - Works smoothly with mouse, stylus, and touch (`PointerEvents` + `touch-action: none`), maintains a consistent `3:2` aspect ratio across desktop and mobile so circles never distort, blocks accidental empty submissions with an inline prompt, and exports a clean `960×640` white-paper (`#FFFFFF`) PNG `Blob` with crisp dark strokes (excluding decorative binder holes/margin lines so Gemini Vision reads only the kid's drawing).
-   - **How to test:** Open the page in a browser, run `SketchPad.open(b => console.log(b))` (or click Chat 7's "Draw here" button once merged), draw walls/coins/X/P/F, test Pen/Erase/Box/Undo/Clear/Grid, click "Generate Game ✨" and verify a `image/png` Blob is passed to `onDone` (and `null` on Cancel). Verified on 390×844 phone and 1280×800 desktop in real Chrome with Playwright.
+   - **Run 1:** Built the full-screen drawing overlay styled directly after Screen 3 of `docs/design/3-sketch.png`: soft lavender backdrop, cat-face logo header with back/cancel button, "Sketch Your Game" title with sparkle accent, notebook paper card with binder holes, pink margin line, and toggleable faint grid; Pen, Eraser, Wall Box, Undo, Clear, Grid toggle, and "Generate Game ✨" (Done).
+   - **Run 2 polish & fixes:**
+     - **Fixed canvas aspect-ratio stretching bug** on desktop/laptop viewports: upgraded logical notebook canvas to exact `4:3` (`960×720`, closer to `3-sketch.png` proportions and roomier on 390×844 phones) and constrained `.sp-paper-card` width using `min(100%, calc(46vh * 4 / 3), 560px)` instead of clamping `.sp-stage` height separately. Verified rendered aspect ratio `1.335–1.336` (exact `4:3`) on both phone and desktop, with the Done button fitting on-screen without scrolling.
+     - **Zero-lag live drawing (`O(1)` per move):** Live pen strokes now draw onto `previewCanvas` and commit to `drawCanvas` on pointer-up instead of replaying the full stroke history on every `pointermove`. Eraser erases incrementally on `drawCanvas` and renders a dashed circular eraser cursor ring on `previewCanvas`.
+     - **Undoable Clear:** Tapping **Clear** pushes a `{ tool: "clear" }` marker onto the history stack and shows `"Cleared — tap Undo to bring it back"`, so a kid who accidentally clears their drawing can recover the entire sketch with one tap of **Undo**.
+     - **Tappable Symbol-Legend Ink Swatches:** Defaults to thick dark marker (`#2A214A`) while letting kids optionally tap Coins (gold), Foe (red), Start (blue), or Goal (green) in the legend pill to color-code their sketch just like `docs/design/3-sketch.png` and `samples/2-kid-rough-doodle.png`. Added `P`/`E`/`B`/`G`/`Esc`/`Ctrl+Z` keyboard shortcuts and double-submit lock on Done.
+   - **How to test:** Call `SketchPad.open(b => console.log(b))`, draw with Box/Pen/color swatches, test Clear → Undo recovery, test Eraser + Undo, click "Generate Game ✨", and verify a `960×720` white-paper `image/png` Blob (and `null` on Cancel). Verified on 390×844 phone and 1280×800 desktop in real Chrome.
 
 2. **Doodle Sprite Cutout (`public/doodle.js`) — `window.SketchDoodle.cutout(source, box)`**
-   - Accepts `File`, `Blob`, image URL / data URL, `HTMLImageElement`, `HTMLCanvasElement`, or `ImageBitmap`, plus Gemini's normalized `[ymin, xmin, ymax, xmax]` (`0..1000`) bounding box.
-   - Crops the photo to the box, estimates local paper color from the brightest border pixels, strips white/light paper and faint notebook ruled lines while preserving both dark ink and vivid colored marker/crayon strokes with soft anti-aliased edge feathering.
-   - Trims empty edges, returns `null` for blank/invalid boxes, and outputs a centered square transparent `<canvas>` of at most `128×128 px` (preserving exact aspect ratio so square sprite renderers never stretch tall/wide doodles).
-   - **How to test:** In browser DevTools, call `await SketchDoodle.cutout("/samples/2-kid-rough-doodle.png", [200, 180, 360, 290])` and inspect the returned transparent canvas. Verified against `samples/1-grid-maze.png`, `samples/2-kid-rough-doodle.png`, `samples/3-simple-box-sketch.png`, `Blob` inputs, and blank/invalid boxes in real Chrome.
+   - **Run 1:** Built normalized `[ymin, xmin, ymax, xmax]` (`0..1000`) cropper for `File`, `Blob`, URL/data URL, `HTMLImageElement`, `HTMLCanvasElement`, and `ImageBitmap`, outputting a centered square transparent canvas `<= 128×128` (or `null` for blank/invalid boxes).
+   - **Run 2 upgrades:**
+     - **2×2 corner illumination plane (`estimatePaperField`):** Bilinearly interpolates local paper color across the 4 corners of the crop, cleanly stripping uneven desk shadows in real phone camera photos (verified on a synthetic `#F6F1E6 → #AAA59E` shaded lined-paper cat drawing).
+     - **Stray border wall-slice pruning (`pruneBorderArtifacts`):** Fast flat-array 8-connected component pass removes disconnected thin wall slivers hugging the outer crop border (fixing the stray top wall bar on `samples/1-grid-maze.png` `grid-P`, shrinking it from `48×48` to a spotless `26×26`) while preserving detached interior features like eyes and multi-stroke letters.
+     - **Refined ruled/grid line rejection + edge color decontamination:** Eliminates faint notebook ruled lines and gray grid lines, and removes paper color bleed from anti-aliased fringe pixels so cutouts look crisp on both light lavender floors and dark Space Blaster arenas.
+   - **How to test:** Call `await SketchDoodle.cutout("/samples/1-grid-maze.png", [220, 140, 340, 230])` or `await SketchDoodle.cutout("/samples/2-kid-rough-doodle.png", [200, 180, 360, 290])` and inspect the returned canvas on both light and dark backgrounds. Verified across all 3 `samples/*.png` files, synthetic shadowed lined paper, `Blob` inputs, and blank/invalid boxes in real Chrome.
 
 3. **Space Blaster Upgrade (`public/modes/blaster.js`)**
-   - **Enemy Waves:** Splits level `x` foes into a 2-wave battle (Wave 1 Scouts → Wave 2 reinforcement + 3-HP Commander UFO with twin spread shots) with safe distance checks from the player, 0.85s warp-in portal animation, `WAVE 1/2` status pill, and animated wave banner.
-   - **Dodgeable Enemy Shots:** Added a `0.4s` coral-orange charge-up telegraph ring before UFOs fire high-visibility glowing plasma orbs at dodgeable speeds (`3.6–3.85` tiles/s).
-   - **Hit Flashes & Juice:** Bright white hit-flash burst, expanding shockwave rings, subtle hit recoil, mini HP pips above damaged/Commander UFOs, `api.shake()` + `api.flash()` on damage/kills, and spawn-area bullet clearing on respawn.
-   - **Power-Up:** Added a spinning **⚡ Triple Laser** crystal pickup (drops on first defeated UFO and guarantees a spawn after 4s of play if none dropped yet) granting 8 seconds of 3-way fan lasers with a circular duration arc around the ship (alongside `o` Power Cells for Rapid Fire).
-   - **SFX & Custom Hero Ready:** Calls `SketchSFX.play("laser" | "hurt" | "coin" | "boost" | "win")` and renders the player via `api.drawHero(sx, sy, size, tilt)` with a directional aim chevron so Chat 1's `setHeroImage(doodleCanvas)` works automatically in Space Blaster.
-   - **How to test:** Play the Space Blaster sample (`star-blaster`) on desktop or phone (`npm run smoke -- --port 8084` passed with 0 errors across desktop & phone).
+   - **Run 1:** Added 2-wave UFO battles with Wave 2 Commander mini-boss, telegraphed dodgeable enemy plasma shots, hit flashes + shockwaves + recoil + HP pips, Triple-Laser power-up drop, `api.drawHero` support, `api.shake`/`api.flash`, and `SketchSFX` integration.
+   - **Run 2 polish & fixes:**
+     - **Corridor-aware UFO steering & distinct wave spawns:** UFOs now choose open non-reversing directions instead of bouncing against corners, and Wave 2 spawns spread across distinct tiles via an `occupied` list.
+     - **Corner-peek laser fix & subtle keyboard/D-pad aim assist:** Lasers spawn at `0.24` tiles ahead of ship center so peeking around cover never fizzles shots; keyboard/Space/Fire-button shots apply a gentle `±14°` line-of-sight aim assist toward UFOs (canvas tap-to-aim remains exact) plus snappy tap-fire queuing.
+     - **Visual & feel upgrades:** Replaced the tiny clipped Windows UFO emoji in the top status pill with a crisp vector status dot (`● WAVE 1/2 • 5 LEFT`), upgraded the Triple-Laser crystal with a high-contrast `"3×"` core readable on 390px phones, added a rotating gold shield ring & `"Commander inbound!"` wave banner for the Wave 2 Commander, added ship thruster trails, kill-streak popups (`DOUBLE BLAST!`, `MEGA BLAST!`), and an emerald Warp-Gate guide chevron + floor aura once all waves are cleared. Added `actionReady` to `getHudExtras`.
+   - **How to test:** Play the `star-blaster` sample on desktop or phone (`npm run smoke -- --port 8084` passed with 0 errors across all 8 samples on both desktop 1280×800 and phone 390×844).
 
 ## Decisions
 
-- **Exported SketchPad PNG omits decorative binder holes & pink margin:** Kept the notebook holes, margin line, and toggleable faint grid on a separate visual background canvas while exporting pure `#FFFFFF` paper + dark ink strokes. This prevents Gemini Vision from ever mistaking binder holes for `o` coins while keeping the on-screen notebook aesthetic identical to `docs/design/3-sketch.png`.
-- **3rd round tool button in SketchPad = Wall Box (`rect`) tool:** Matches the rounded-square icon in Screen 3 of `docs/design/3-sketch.png` and lets kids draw clean maze walls/rooms quickly with one drag.
-- **Scoped self-injected CSS in `sketchpad.js`:** Because Chat 4 only owns `public/sketchpad.js` (not `public/style.css`), `sketchpad.js` injects a scoped `#sketchpad-styles` sheet (`.sp-*` classes) so it renders pixel-accurately right away without touching Chat 7's CSS.
-- **Square centered output canvas in `doodle.js`:** Trimmed doodles are centered inside a square transparent canvas (`<= 128×128`) preserving aspect ratio so `api.drawHero` never stretches tall or wide drawings (like a narrow `P` or stick figure).
-- **Upright hero tilt in `blaster.js`:** Passed a gentle `±0.22 rad` lean to `api.drawHero` and added a rotating aim chevron around the ship, so a kid's hand-drawn hero stays upright instead of flipping upside down when aiming left.
-- **Blaster popups:** Kept `api.addPopup(...)` for colored feedback today alongside `api.shake(...)` and `api.flash(...)`, avoiding duplicate popups once Chat 1 wires up `api.pop(...)`.
+- **4:3 SketchPad canvas (`960×720`) with height-coupled card width:** Better matches the notebook paper proportions in `docs/design/3-sketch.png`, gives kids noticeably more vertical room on a 390×844 phone, and guarantees the CSS box always matches the logical canvas ratio with zero horizontal stretching.
+- **Undoable Clear via `{ tool: "clear" }` history marker:** Prevents accidental data loss if a kid taps Clear by mistake, without adding a jarring browser `confirm()` dialog.
+- **Optional ink swatches built directly into the legend pill:** Keeps the exact clean layout of `docs/design/3-sketch.png` with zero extra toolbars, defaults to thick dark `#2A214A` marker, and lets kids optionally color-code Coins/Foes/P/F if they want.
+- **Aim assist only for keyboard / D-pad fire (never canvas tap-to-aim):** Keeps manual mouse/touch aim 100% exact while making 8-way D-pad shooting feel forgiving and fun for a 9-year-old.
+- **Blaster popups:** Kept `api.addPopup(...)` alongside `api.shake(...)` and `api.flash(...)`, avoiding duplicate popups once Chat 1 wires up `api.pop(...)`.
 
 ## Requests for other chats
 
-- None right now. `SketchPad.open(onDone)` and `SketchDoodle.cutout(source, box)` follow the exact shared contracts in `SESSIONS.md` and are ready for Chat 7 to wire up and Chat 1's `setHeroImage` + `SketchSFX` to plug in.
+- None right now. `SketchPad.open(onDone)` and `SketchDoodle.cutout(source, box)` match all shared contracts in `SESSIONS.md` and `PARALLEL_BUILD.md`.
 
 ## Problems
 
-- None. All Playwright verifications and `npm run smoke -- --port 8084` passed with 0 console/page errors. (Note: in phone smoke screenshots, the existing sticky `.topbar` in `public/style.css` partially overlaps the top of Screen 3; that file is owned by Chat 7.)
+- None. Custom Playwright verification (`verify-chat4.mjs`) and `npm run smoke -- --port 8084` both passed with 0 console/page errors. (Note: in phone smoke screenshots, the existing sticky `.topbar` in `public/style.css` still partially overlaps the top of Screen 3 until Chat 7's UI redesign lands on `main`.)
