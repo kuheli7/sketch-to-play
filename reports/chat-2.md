@@ -1,39 +1,53 @@
 # Chat 2 Report — Drift Racer (`public/modes/racer.js`)
 
 ## Done
-All items from the Chat 2 prompt in `SESSIONS.md` are complete and verified in Run 1 (2026-11-28, 01:06–01:18 IST):
 
+### Run 1 (2026-11-28, 01:06–01:18 IST) — All Chat 2 Prompt Items Complete
 1. **Car rendered with `api.drawHero` rotated to heading**
-   - Replaced the plain rectangle car with `api.drawHero(cx, cy, tile * 0.68, car.angle)` over a subtle ground shadow, directional headlight cone, nose chevron, chassis aura, and flickering turbo exhaust flame so Gemini's chosen sprite or the kid's cutout doodle is always clearly visible and oriented.
+   - Replaced the plain rectangle car with `api.drawHero` over a soft ground shadow, directional headlight cone, nose chevron, chassis aura, and flickering turbo exhaust flame.
    - *How to test:* Open **Drift Racer (Turbo Paper Speedway)** and steer with Left/Right; confirm the hero sprite (`🏎️` or custom doodle) rotates with the car and headlights/nose point in the driving direction.
 2. **Turbo no longer forces throttle on**
-   - Changed throttle calculation from `(held.up || held.action ? 1 : 0) - (held.down ? 0.65 : 0)` to `(held.up ? 1 : 0) - (held.down ? 0.65 : 0)`.
-   - Triggering Turbo (`Space` / `⚡ Turbo` / canvas tap) activates boost acceleration/top speed and gives a forward kick only when already throttling or moving forward (and not braking); holding `Space` from rest no longer drives the car.
-   - *How to test:* Wait for `GO!`, then hold `Space` or `⚡ Turbo` without pressing `Up`/`W`; confirm Turbo fires visually/audibly without accelerating the car from rest.
+   - Strict throttle `(held.up ? 1 : 0) - (held.down ? 0.65 : 0)` — `held.action` never applies gas. Triggering Turbo only boosts forward velocity if already throttling or moving forward.
+   - *How to test:* Wait for `GO!`, then hold `Space` or `⚡ Turbo` without pressing `Up`/`W`; confirm the car stays at rest.
 3. **BFS halfway lap checkpoint placement**
-   - Replaced straight-line Manhattan checkpoint search with dual-BFS (`bfsDistances` from `P` and `F`):
-     - When `shortestLen >= 4`, picks the midpoint tile on a true shortest driving path (`distStart + distGoal === shortestLen`, closest to `shortestLen / 2`), breaking ties toward non-oil-slick tiles and wider track sections — never lands behind walls or inside dead ends.
-     - When `P` and `F` are adjacent (`shortestLen < 4`, closed loop tracks), picks the farthest reachable non-dead-end tile (`openNeighbors >= 2`).
-   - Added a glowing cyan `CP` checkpoint ring (turns emerald `✓ CP` when cleared), checkpoint burst/popup, and a throttled `"HIT CHECKPOINT!"` hint if the player touches `F` early on a multi-lap race.
-   - *How to test:* Open **Drift Racer** (2 laps); observe the `CP` ring halfway along the lower-left path (not in a dead end), drive through it to see `CHECKPOINT!` and `✓ CP`, then cross `F` to advance to Lap 2.
+   - Dual-BFS (`bfsDistances` from `P` and `F`) picks the midpoint on a true shortest path (`shortestLen >= 4`), or the farthest reachable non-dead-end tile on closed loops (`shortestLen < 4`). Never lands behind walls or inside dead ends.
+   - *How to test:* Open **Drift Racer** (2 laps), drive through the glowing cyan `CP` ring (turns emerald `✓ CP`), then cross `F` to advance to Lap 2.
 4. **3-2-1 countdown, lap times, drift skid marks, glowing boost pads, crash shake, and sounds**
-   - **3-2-1-GO! countdown:** Starting gantry traffic lights (red → amber → green) with pop-animated `3 · 2 · 1 · GO!` (0.65s per beat = 1.95s total). Movement is locked and the race clock stays at `0:00.0` until `GO!`.
-   - **Lap times & race telemetry HUD:** Real-time `dt`-accumulated lap clock (`LAP 1/2 · 0:02.2`), best lap tracking (`★ 0:11.8` once a lap finishes), lap completion popups, and a top-right `⚡ TURBO READY` / cooldown progress pill. Additive `lapTimes`, `bestLap`, `currentLapSec`, and `actionReady` fields added to `getHudExtras(S)`.
-   - **Drift skid marks:** Continuous dual rear-tire rubber ribbons (`S.skids` line segments) when drifting or spinning out, decaying via `dt` (pause-friendly) with subtle tire smoke puffs and warm orange rubber trails while boosting.
-   - **Glowing boost pads:** Pulsing radial glow, dark-gold plate, and scrolling triple speed chevrons drawn in `drawUnderTiles` under active `"o"` pads, plus dim dashed recharge outlines for spent pads until they respawn on the next lap. Also added start grid bracket under `P`, checkered finish strip under `F`, and iridescent oil sheen on `"x"`.
-   - **Crash shake & feedback:** Calls `api.shake(...)` (and `api.flash(...)` on hard impacts / oil spinouts) with a brief local car bump jolt, sparks, and `"BONK!"` / `"SPINOUT!"` popups, rate-limited by `crashSoundCd` so scraping walls never spams.
-   - **Sounds (`SketchSFX.play`):** Calls `"boost"` (manual Turbo, Nitro pads, `GO!`), `"hurt"` (oil slick spinout, hard wall crash), `"win"` (final lap finish), `"click"` (countdown beats 3-2-1), and `"coin"` (checkpoint & intermediate lap completion).
-   - *How to test:* Run `npm run smoke -- --port 8082` (passed with 0 console/page errors across all 8 samples on desktop `1280×800` and phone `390×844`) and inspect `test-results/desktop-turbo-drift-play.png` and `test-results/phone-turbo-drift-play.png`.
+   - Starting gantry traffic lights + `3 · 2 · 1 · GO!`, `dt`-based lap timer & best lap (`LAP 1/2 · 0:02.5 ★ ...`), dual rear-tire skid ribbons, glowing nitro pads, `api.shake`/`api.flash` on wall crashes & oil slicks, and `SketchSFX.play` (`boost`, `hurt`, `win`, `click`, `coin`).
+
+### Run 2 (2026-11-28, 01:19–01:32 IST) — Polish, Feel, Visuals & Edge-Case Hardening
+5. **Fixed left-facing vehicle emoji orientation (`🏎️`, `🚗`, etc.)**
+   - Standard Unicode vehicle emojis face left by default, so `🏎️` previously pointed backwards when driving right and flipped upside-down when driving left.
+   - Now, when `S.heroImage` is unset and `S.sprites.hero` is a left-facing vehicle emoji, `drawActors` orients the sprite nose-forward and right-side-up across all 360° while still rendering through `api.drawHero(x, y, size, angle)`. Custom kid doodles (`S.heroImage`) and non-vehicle emojis (`🦊`, `🚀`, etc.) continue to pass `car.angle` directly.
+   - *How to test:* Open **Drift Racer**; confirm `🏎️` faces right into the headlights at the start line and stays upright facing left when driving back across the lower straight.
+6. **F1 Racing Kerbs, Centerlines, Oriented Start Grid & Directional Boost Pads**
+   - Precomputed static `trackMeta` once per `init()` (zero per-frame BFS overhead):
+     - Crisp alternating red-and-white racing kerbs along road edges bordering `#` walls.
+     - Subtle painted dashed centerlines on 1-tile straightaways.
+     - Open-front F1 starting grid bracket oriented to the car's launch heading (`initAngle`), plus an emerald readiness glow under `F` whenever the finish line is unlocked.
+     - Boost pads (`"o"`) rotate their neon plate, side rails, and animated chevrons along the track's BFS corridor flow, cleanly framing `game.js`'s spinning gold core.
+   - *How to test:* Inspect `test-results/verify-racer-countdown.png` and `test-results/desktop-turbo-drift-play.png`; verify red/white kerbs, vertical left-lane boost pad, and horizontal top-lane boost pads.
+7. **Drift Mini-Turbo, Rocket Start, Corner Wall-Sliding & Phone-Friendly Coasting**
+   - **Drift Mini-Turbo:** Sustaining a drift (`0.55s`) charges a rear-bumper cyan→gold arc and tire sparks; straightening out while moving forward releases a `"DRIFT BOOST!"` mini-turbo surge with `"boost"` SFX.
+   - **Rocket Start:** Holding throttle (`Up`/`W`) as the `3-2-1` lights turn `GO!` awards a brief `"ROCKET START!"` launch burst (car remains completely locked during the countdown, and `Space`/Turbo alone still never applies throttle).
+   - **Corner Wall-Sliding:** Gently nudges around tiny wall-corner clips (`±0.095` tile) so kids don't snag on 1-tile hand-drawn corridors, while head-on impacts still bounce, shake, flash, and play `"hurt"`.
+   - **Phone D-Pad Corner Coasting:** Gentler coasting drag while steering without gas (`0.44` vs `0.24` straight coast) so single-thumb phone players gliding from `▲` to `◀`/`▶` carve corners smoothly.
+8. **Objective Waypoint Pip, Smart Popups & Edge-Case Fixes**
+   - Added a subtle orbiting waypoint chevron pointing toward `CP` (cyan) or `F` (emerald) when > 2.2 tiles away so kids always know where to drive on unfamiliar sketches.
+   - `smartPopup` flips popup offset below the car when `car.y < 1.9` so `"TURBO!"` / `"NITRO!"` never collide with the top wall or HUD pills, and uses high-contrast colors.
+   - Synced `S.startTs` and `S.elapsed` to `dt`-based `car.raceTime` inside `update()` so the top HUD timer and win-sheet time stay accurate across pause/resume.
+   - Capped `S.coinsGot` at `S.coinsTotal` when nitro pads respawn on Lap 2+ (tracked total hits in `car.nitroHits`) so the HUD never displays `7 / 5`.
+   - Hardened `checkpointRadius` on tiny 5×5 grids and guarded HUD pill widths against overlap on narrow canvases.
+   - *How to test:* Run `node test-results/verify-racer.mjs` (15/15 assertions passing) and `npm run smoke -- --port 8082` (0 console/page errors across all 8 samples on desktop `1280×800` and phone `390×844`).
 
 ## Decisions
-- **Countdown pacing (`0.65s` per beat, `1.95s` total):** Snappy Mario-Kart-style cadence so 9-year-olds aren't waiting 3 full seconds on every restart, and the smoke test (`exercisePlayControls`, ~2.55s) transitions cleanly into live driving before taking screenshots.
-- **`dt`-based lap timing and skid decay:** Accumulating `car.raceTime`, `car.countdown`, and skid lifetimes from `dt` inside `update()` guarantees everything pauses cleanly once Chat 1's `game.pause()` is wired up, and keeps animation timing identical across 60Hz/120Hz displays.
-- **Exhaust trail particle budget:** Replaced the original 45%-per-frame `api.burst()` (14 particles per call) with 2 directed rear exhaust particles per frame during boost so the boost trail looks crisp and never obscures the hero car sprite.
-- **Boost pads rendered in `drawUnderTiles`:** Because `public/game.js` handles `"o"` before calling `handler.drawTile`, rendering the glowing neon chevron boost pads in `drawUnderTiles` makes them shine underneath the spinning gold indicator without needing edits to `public/game.js`.
-- **Direct `car.angle` passed to `api.drawHero`:** Kept `car.angle` unflipped so custom kid doodles (`heroImage`) and forward-facing emojis orient accurately, paired with a clear headlight cone and white nose chevron so heading is obvious for every emoji (including left-facing `🏎️`).
+- **Keep left-facing vehicle flip strictly scoped to known vehicle emojis when `!S.heroImage`:** Guarantees kid doodle cutouts (`SketchDoodle.cutout`) and animal/rocket emojis are never unexpectedly mirrored, while making default `🏎️`/`🚗` racers look immediately polished and upright in every heading.
+- **Precompute `trackMeta` (kerbs, centerlines, pad flow angles) in `init()`:** Keeps 60fps canvas rendering smooth on phones with zero extra BFS allocations per frame.
+- **Keep standard arcade steering in reverse (Left = CCW, Right = CW):** More predictable for 9-year-olds in top-down 2D tracks than inverted car-style reverse steering.
+- **Cap `S.coinsGot` at `S.coinsTotal` across multi-lap pad respawns:** Preserves clean `5 / 5` HUD presentation and 3-star win logic while still allowing players to reuse respawned nitro pads on Lap 2 and Lap 3.
 
 ## Requests for other chats
-- None needed. Everything works cleanly against the shared contracts (`api.drawHero`, `api.shake`, `api.flash`, `SketchSFX.play`) both with the current stubs and once Chat 1's implementations merge.
+- None needed. Everything integrates cleanly with the shared `SketchModes`, `api`, and `SketchSFX` contracts.
 
 ## Problems
-- None. All smoke tests (desktop + phone) and racer-specific verification checks pass with 0 errors.
+- None. All smoke tests (desktop + phone) and racer unit/integration checks pass with 0 errors.
