@@ -353,7 +353,14 @@ Each run is **one merge round plus one item from step 3**. The runner waits abou
   - **18:30–21:00:** phone test, rehearse DEMO.md, final README, submit
 
 ## Requests (Chat 8 copies these from the reports; check for your chat number)
-- (none yet)
+- **Chat 6, high priority (from the user): backup API key.** After the hackathon the lab key will be switched off, and the submitted URL can't be changed.
+  - Support an optional env var `GEMINI_API_KEY_BACKUP`.
+  - If a Gemini call fails because the key is invalid, disabled or not allowed (401/403, API_KEY_INVALID, PERMISSION_DENIED), switch to the backup key for the rest of the server's life.
+  - On the backup key, use only the fallback models (gemini-3.8-flash and flash-lite), because the Gemini 4 models aren't available on normal keys.
+  - Keep today's behaviour exactly when the backup isn't set.
+  - Put which key slot (`primary` or `backup`) and which model actually ran in the response's `decision`. Never put the key itself anywhere.
+  - Add it to `.env.example` with an empty value. Cover it with a unit test that uses a fake failing client.
+  - Note it in your report so Chat 8 documents it in the README.
 
 ## Bug list (Chat 8 keeps this)
 - (empty)
