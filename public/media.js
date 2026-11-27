@@ -7,6 +7,8 @@
   const STATUS_WAIT_CAP_MS = 700;
   const TRAILER_POLL_MS = 3500;
   const TRAILER_MAX_WAIT_MS = 120000;
+  const TRAILER_CACHE_TTL_MS = 4 * 60 * 1000;
+  const TRAILER_CACHE_MAX = 8;
   const CACHE_MAX = 24;
   const SKETCH_DOWNSCALE_THRESHOLD = 100000; // ~75 KB binary
   const SKETCH_MAX_DIM = 384;
@@ -30,6 +32,7 @@
   const imageCache = new Map();
   const pendingCache = new Map();
   const dataUrlCache = new Map();
+  const trailerCache = new Map();
 
   let statusResolved = false;
   let statusKnown = false;
@@ -81,6 +84,13 @@
       // Fail soft; keep defaults
     } finally {
       statusResolved = true;
+      try {
+        if (typeof global.dispatchEvent === "function" && typeof CustomEvent === "function") {
+          global.dispatchEvent(new CustomEvent("sketchmedia:ready", { detail: { ...available } }));
+        }
+      } catch {
+        // Ignore event dispatch errors
+      }
     }
     return available;
   })();
@@ -308,20 +318,61 @@
     }
   }
 
-  async function trailer(level, options = {}) {
-    if (trailerActive) return null;
-    trailerActive = true;
-    const onProgress = typeof options?.onProgress === "function" ? options.onProgress : null;
-    const signal = options?.signal || null;
+  function getCachedTrailer(key) {
+    const hit = trailerCache.get(key);
+    if (!hit) return null;
+    if (Date.now() - hit.ts > TRAILER_CACHE_TTL_MS) {
+      trailerCache.delete(key);
+      return null;
+    }
+    trailerCache.delete(key);
+    trailerCache.set(key, hit);
+    return { url: hit.url, model: hit.model };
+  }
+
+  function setCachedTrailer(key, result) {
+    if (!result?.url) return;
+    if (trailerCache.has(key)) {
+      trailerCache.delete(key);
+    } else if (trailerCache.size >= TRAILER_CACHE_MAX) {
+      const oldest = trailerCache.keys().next().value;
+      if (oldest !== undefined) trailerCache.delete(oldest);
+    }
+    trailerCache.set(key, {
+      url: result.url,
+      model: result.model || "gemini-omni-1.2-flash",
+      ts: Date.now()
+    });
+  }
+
+  function getCachedBackdrop(level) {
     try {
       if (!level || typeof level !== "object") return null;
-      if (signal?.aborted) return null;
+      return boundedGet(imageCache, makeCacheKey(level)) || null;
+    } catch {
+      return null;
+    }
+  }
 
-      await waitForStatusBriefly();
+  async function trailer(level, options = {}) {
+    if (trailerActive) return null;
+    const onProgress = typeof options?.onProgress === "function" ? options.onProgress : null;
+    const signal = options?.signal || null;
+    if (!level || typeof level !== "object" || signal?.aborted) return null;
+
+    const key = makeCacheKey(level);
+    const cachedTrailer = getCachedTrailer(key);
+    if (cachedTrailer) {
+      if (onProgress) onProgress("completed");
+      return cachedTrailer;
+    }
+
+    trailerActive = true;
+    try {
+      await raceWithAbort(waitForStatusBriefly(), signal);
       if (signal?.aborted) return null;
       if (statusKnown && !available.trailer) return null;
 
-      const key = makeCacheKey(level);
       const artDataUrl =
         (typeof level.artDataUrl === "string" && level.artDataUrl.startsWith("data:image/")
           ? level.artDataUrl
@@ -331,19 +382,24 @@
 
       if (onProgress) onProgress("starting");
 
+      const body = {
+        title: level.title || "",
+        story: level.story || "",
+        theme: level.theme || "pastel",
+        gameMode: level.gameMode || "quest",
+        palette: level.palette || null,
+        artDataUrl
+      };
+      if (level.twist) {
+        body.twist = level.twist;
+      }
+
       const start = await fetchJsonSoft(
         "/api/trailer",
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: level.title || "",
-            story: level.story || "",
-            theme: level.theme || "pastel",
-            gameMode: level.gameMode || "quest",
-            palette: level.palette || null,
-            artDataUrl
-          })
+          body: JSON.stringify(body)
         },
         20000,
         signal
@@ -353,7 +409,10 @@
         return null;
       }
       if (start.status === "completed" && start.url) {
-        return { url: start.url, model: start.model || "gemini-omni-1.2-flash" };
+        const done = { url: start.url, model: start.model || "gemini-omni-1.2-flash" };
+        setCachedTrailer(key, done);
+        if (onProgress) onProgress("completed");
+        return done;
       }
       if (!start.id) {
         return null;
@@ -375,7 +434,10 @@
           return null;
         }
         if (poll.status === "completed" && poll.url) {
-          return { url: poll.url, model: start.model || "gemini-omni-1.2-flash" };
+          const done = { url: poll.url, model: start.model || "gemini-omni-1.2-flash" };
+          setCachedTrailer(key, done);
+          if (onProgress) onProgress("completed");
+          return done;
         }
       }
       return null;
@@ -388,6 +450,7 @@
 
   global.SketchMedia = {
     backdrop,
+    getCachedBackdrop,
     trailer,
     available,
     ready,

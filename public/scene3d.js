@@ -9,6 +9,10 @@
   const VENDOR_THREE_URL = "/vendor/three.module.min.js";
 
   let threePromise = null;
+  let sharedRenderer = null;
+  let sharedRendererMobile = null;
+  let webglChecked = false;
+  let webglAvailable = true;
   let active = null;
   let pendingMount = null;
   let mountSeq = 0;
@@ -21,6 +25,52 @@
       });
     }
     return threePromise;
+  }
+
+  function acquireSharedRenderer(THREE, mobile) {
+    if (sharedRenderer && sharedRendererMobile === mobile) {
+      const gl = sharedRenderer.getContext?.();
+      if (gl && !gl.isContextLost?.()) {
+        return sharedRenderer;
+      }
+      try {
+        sharedRenderer.dispose();
+      } catch {
+        // Ignore disposal errors
+      }
+      sharedRenderer = null;
+    } else if (sharedRenderer) {
+      try {
+        sharedRenderer.dispose();
+      } catch {
+        // Ignore disposal errors
+      }
+      sharedRenderer = null;
+    }
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !mobile,
+      alpha: true,
+      powerPreference: "low-power"
+    });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.domElement.style.cssText =
+      "display:block;width:100%;height:100%;pointer-events:none;";
+    sharedRenderer = renderer;
+    sharedRendererMobile = mobile;
+    return renderer;
+  }
+
+  function discardSharedRenderer(renderer) {
+    if (sharedRenderer === renderer) {
+      sharedRenderer = null;
+      sharedRendererMobile = null;
+    }
+    try {
+      renderer?.dispose?.();
+    } catch {
+      // Ignore disposal errors
+    }
   }
 
   function parseHexRgb(hex) {
@@ -51,6 +101,49 @@
 
   function isDarkPalette(palette) {
     return getLuminance(palette?.bg) < 0.36;
+  }
+
+  function rgbToHsl(r, g, b) {
+    const rn = r / 255;
+    const gn = g / 255;
+    const bn = b / 255;
+    const max = Math.max(rn, gn, bn);
+    const min = Math.min(rn, gn, bn);
+    const l = (max + min) / 2;
+    const d = max - min;
+    if (d === 0) return { h: 0, s: 0, l };
+    const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    let h = 0;
+    if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) * 60;
+    else if (max === gn) h = ((bn - rn) / d + 2) * 60;
+    else h = ((rn - gn) / d + 4) * 60;
+    return { h, s, l };
+  }
+
+  function inferWorldMood(palette, theme = "", gameMode = "") {
+    const t = String(theme || "").toLowerCase().trim();
+    const gm = String(gameMode || "").toLowerCase().trim();
+    if (t === "space" || t === "galaxy" || gm === "blaster") return "space";
+    if (t === "ocean" || t === "coastal") return "ocean";
+    if (t === "moss" || t === "jungle" || t === "forest" || t === "meadow") return "nature";
+    if (t === "terracotta" || t === "lava" || t === "desert" || t === "sunset") return "warm";
+
+    const accentRgb = parseHexRgb(palette?.accent);
+    const bgRgb = parseHexRgb(palette?.bg);
+    const dark = isDarkPalette(palette);
+    if (accentRgb) {
+      const aHsl = rgbToHsl(accentRgb[0], accentRgb[1], accentRgb[2]);
+      const bHsl = bgRgb ? rgbToHsl(bgRgb[0], bgRgb[1], bgRgb[2]) : null;
+      if (aHsl.s > 0.16) {
+        if (dark && aHsl.h >= 212 && aHsl.h <= 245 && aHsl.s > 0.24) return "space";
+        if (aHsl.h >= 172 && aHsl.h <= 211) return "ocean";
+        if (aHsl.h >= 82 && aHsl.h <= 171) return "nature";
+        if ((aHsl.h <= 28 || aHsl.h >= 348) && (!bHsl || bHsl.h <= 42 || bHsl.h >= 340)) {
+          return "warm";
+        }
+      }
+    }
+    return "dreamy";
   }
 
   function normalizePalette(raw) {
@@ -85,17 +178,16 @@
   }
 
   function hasWebGL() {
+    if (webglChecked) return webglAvailable;
+    webglChecked = true;
     try {
-      const c = document.createElement("canvas");
-      const gl =
-        c.getContext("webgl2", { failIfMajorPerformanceCaveat: false }) ||
-        c.getContext("webgl", { failIfMajorPerformanceCaveat: false }) ||
-        c.getContext("experimental-webgl");
-      if (!gl) return false;
-      const ext = gl.getExtension("WEBGL_lose_context");
-      if (ext) ext.loseContext();
-      return true;
+      webglAvailable = Boolean(
+        typeof global.WebGL2RenderingContext === "function" ||
+          typeof global.WebGLRenderingContext === "function"
+      );
+      return webglAvailable;
     } catch {
+      webglAvailable = false;
       return false;
     }
   }
@@ -204,13 +296,39 @@
       shape.lineTo(0, -0.42);
       shape.lineTo(-0.28, 0);
       shape.closePath();
+    } else if (kind === "sparkle") {
+      const outer = 0.42;
+      const inner = 0.13;
+      for (let i = 0; i < 8; i++) {
+        const r = i % 2 === 0 ? outer : inner;
+        const a = (i / 8) * Math.PI * 2 - Math.PI / 2;
+        const x = Math.cos(a) * r;
+        const y = Math.sin(a) * r;
+        if (i === 0) shape.moveTo(x, y);
+        else shape.lineTo(x, y);
+      }
+      shape.closePath();
+    } else if (kind === "leaf") {
+      shape.moveTo(0, -0.44);
+      shape.bezierCurveTo(0.36, -0.26, 0.38, 0.22, 0, 0.46);
+      shape.bezierCurveTo(-0.38, 0.22, -0.36, -0.26, 0, -0.44);
+      shape.closePath();
+    } else if (kind === "ring") {
+      shape.absarc(0, 0, 0.42, 0, Math.PI * 2, false);
+      const hole = new THREE.Path();
+      hole.absarc(0, 0, 0.25, 0, Math.PI * 2, true);
+      shape.holes.push(hole);
+    } else if (kind === "wave") {
+      shape.moveTo(-1.65, -1.25);
+      shape.quadraticCurveTo(-1.18, 0.28, -0.64, 0.08);
+      shape.quadraticCurveTo(-0.22, -0.1, 0.14, 0.28);
+      shape.quadraticCurveTo(0.58, 0.52, 1.02, 0.02);
+      shape.quadraticCurveTo(1.36, -0.36, 1.65, -1.25);
+      shape.closePath();
     } else if (kind === "hill") {
-      shape.moveTo(-1.45, -1.25);
-      shape.lineTo(-1.45, -0.35);
-      shape.quadraticCurveTo(-0.92, 0.42, -0.18, 0.48);
-      shape.quadraticCurveTo(0.48, 0.52, 0.96, 0.08);
-      shape.quadraticCurveTo(1.28, -0.22, 1.45, -0.38);
-      shape.lineTo(1.45, -1.25);
+      shape.moveTo(-1.65, -1.25);
+      shape.bezierCurveTo(-1.18, 0.24, -0.58, 0.56, 0.04, 0.48);
+      shape.bezierCurveTo(0.68, 0.4, 1.24, -0.14, 1.65, -1.25);
       shape.closePath();
     } else {
       shape.absellipse(0, 0, 0.44, 0.28, 0, Math.PI * 2, false, 0);
@@ -350,54 +468,156 @@
     };
   }
 
-  function getCutoutLayout(portrait, dark) {
+  function getCutoutLayout(portrait, dark, mood = "dreamy") {
+    if (mood === "space") {
+      if (portrait) {
+        return [
+          { kind: "crescent", x: 1.28, y: 2.58, z: -2.6, s: 0.78, role: "primary", op: 0.86 },
+          { kind: "ring", x: -1.25, y: 2.42, z: -2.5, s: 0.76, role: "accent", op: 0.64 },
+          { kind: "ring", x: 1.28, y: -2.42, z: -2.7, s: 0.68, role: "secondary", op: 0.56 },
+          { kind: "star", x: -1.16, y: 1.78, z: -1.8, s: 0.36, role: "primary", op: 0.82 },
+          { kind: "sparkle", x: 1.18, y: 1.66, z: -1.9, s: 0.36, role: "primary", op: 0.78 },
+          { kind: "star", x: -1.22, y: -2.18, z: -2.0, s: 0.38, role: "accent", op: 0.74 },
+          { kind: "sparkle", x: 1.16, y: -1.78, z: -1.85, s: 0.36, role: "accent", op: 0.76 }
+        ];
+      }
+      return [
+        { kind: "crescent", x: 6.18, y: 2.48, z: -3.1, s: 0.96, role: "primary", op: 0.86 },
+        { kind: "ring", x: -6.15, y: 2.28, z: -3.0, s: 0.94, role: "accent", op: 0.64 },
+        { kind: "ring", x: 6.22, y: -2.1, z: -2.85, s: 0.86, role: "secondary", op: 0.56 },
+        { kind: "star", x: -5.62, y: 1.05, z: -1.9, s: 0.44, role: "primary", op: 0.82 },
+        { kind: "sparkle", x: 5.58, y: 1.15, z: -2.0, s: 0.44, role: "primary", op: 0.78 },
+        { kind: "sparkle", x: -5.72, y: -0.92, z: -1.8, s: 0.42, role: "accent", op: 0.74 },
+        { kind: "star", x: 5.65, y: -0.78, z: -1.85, s: 0.4, role: "primary", op: 0.78 },
+        { kind: "diamond", x: -5.95, y: -2.35, z: -2.4, s: 0.44, role: "accent", op: 0.62 },
+        { kind: "sparkle", x: 5.85, y: 3.15, z: -2.5, s: 0.38, role: "accent", op: 0.7 }
+      ];
+    }
+
+    if (mood === "ocean") {
+      if (portrait) {
+        return [
+          { kind: "wave", x: -1.36, y: -3.48, z: -3.55, s: 1.2, role: "secondary", op: 0.42, grounded: true },
+          { kind: "wave", x: 1.42, y: -3.55, z: -3.45, s: 1.14, role: "accent", op: 0.34, grounded: true },
+          { kind: "cloud", x: -1.28, y: 2.68, z: -2.6, s: 0.72, role: "secondary", op: 0.56 },
+          { kind: dark ? "crescent" : "cloud", x: 1.32, y: 2.55, z: -2.75, s: 0.76, role: "primary", op: dark ? 0.8 : 0.58 },
+          { kind: "ring", x: -1.18, y: 1.76, z: -1.9, s: 0.36, role: "primary", op: 0.68 },
+          { kind: "ring", x: 1.22, y: -1.78, z: -1.9, s: 0.34, role: "accent", op: 0.64 },
+          { kind: "sparkle", x: 1.22, y: 1.66, z: -2.0, s: 0.32, role: "primary", op: 0.68 },
+          { kind: "ring", x: -1.24, y: -2.14, z: -2.05, s: 0.3, role: "accent", op: 0.6 }
+        ];
+      }
+      return [
+        { kind: "wave", x: -5.75, y: -3.28, z: -3.65, s: 1.72, role: "secondary", op: 0.42, grounded: true },
+        { kind: "wave", x: 5.8, y: -3.36, z: -3.5, s: 1.64, role: "accent", op: 0.36, grounded: true },
+        { kind: "cloud", x: -6.12, y: 2.45, z: -3.1, s: 0.96, role: "secondary", op: 0.56 },
+        { kind: dark ? "crescent" : "cloud", x: 6.18, y: 2.38, z: -3.15, s: dark ? 0.92 : 1.0, role: "primary", op: dark ? 0.82 : 0.6 },
+        { kind: "ring", x: -5.62, y: 1.05, z: -1.9, s: 0.44, role: "primary", op: 0.68 },
+        { kind: "ring", x: 5.64, y: 1.15, z: -2.0, s: 0.42, role: "accent", op: 0.64 },
+        { kind: "ring", x: -5.74, y: -0.95, z: -1.75, s: 0.36, role: "accent", op: 0.62 },
+        { kind: "sparkle", x: 5.66, y: -0.78, z: -1.8, s: 0.4, role: "primary", op: 0.7 },
+        { kind: "sparkle", x: -5.85, y: -2.15, z: -2.3, s: 0.38, role: "primary", op: 0.62 },
+        { kind: "ring", x: 5.95, y: -2.05, z: -2.35, s: 0.4, role: "secondary", op: 0.58 }
+      ];
+    }
+
+    if (mood === "nature") {
+      if (portrait) {
+        return [
+          { kind: "hill", x: -1.36, y: -3.48, z: -3.55, s: 1.2, role: "secondary", op: 0.42, grounded: true },
+          { kind: "hill", x: 1.42, y: -3.55, z: -3.45, s: 1.14, role: "accent", op: 0.35, grounded: true },
+          { kind: "cloud", x: -1.28, y: 2.68, z: -2.6, s: 0.72, role: "secondary", op: 0.52 },
+          { kind: dark ? "crescent" : "cloud", x: 1.32, y: 2.55, z: -2.75, s: 0.76, role: "primary", op: dark ? 0.82 : 0.56 },
+          { kind: "leaf", x: -1.18, y: 1.76, z: -1.85, s: 0.42, role: "accent", op: 0.72 },
+          { kind: "leaf", x: 1.2, y: -1.78, z: -1.85, s: 0.4, role: "accent", op: 0.7 },
+          { kind: "sparkle", x: 1.22, y: 1.66, z: -2.0, s: 0.34, role: "primary", op: 0.72 },
+          { kind: "sparkle", x: -1.2, y: -2.05, z: -2.05, s: 0.32, role: "primary", op: 0.68 }
+        ];
+      }
+      return [
+        { kind: "hill", x: -5.75, y: -3.26, z: -3.65, s: 1.72, role: "secondary", op: 0.42, grounded: true },
+        { kind: "hill", x: 5.8, y: -3.34, z: -3.5, s: 1.64, role: "accent", op: 0.35, grounded: true },
+        { kind: "cloud", x: -6.12, y: 2.45, z: -3.1, s: 0.96, role: "secondary", op: 0.54 },
+        { kind: dark ? "crescent" : "cloud", x: 6.18, y: 2.38, z: -3.15, s: dark ? 0.92 : 1.0, role: "primary", op: dark ? 0.84 : 0.58 },
+        { kind: "leaf", x: -5.6, y: 1.08, z: -1.9, s: 0.48, role: "accent", op: 0.74 },
+        { kind: "leaf", x: 5.64, y: 1.18, z: -2.0, s: 0.46, role: "accent", op: 0.7 },
+        { kind: "leaf", x: -5.74, y: -0.88, z: -1.75, s: 0.42, role: "secondary", op: 0.64 },
+        { kind: "sparkle", x: 5.66, y: -0.76, z: -1.8, s: 0.4, role: "primary", op: 0.74 },
+        { kind: "sparkle", x: -5.88, y: -2.1, z: -2.25, s: 0.4, role: "primary", op: 0.68 },
+        { kind: "leaf", x: 5.95, y: -2.02, z: -2.35, s: 0.44, role: "accent", op: 0.62 }
+      ];
+    }
+
+    if (mood === "warm") {
+      if (portrait) {
+        return [
+          { kind: "hill", x: -1.36, y: -3.48, z: -3.55, s: 1.2, role: "secondary", op: 0.42, grounded: true },
+          { kind: "hill", x: 1.42, y: -3.56, z: -3.45, s: 1.14, role: "accent", op: 0.35, grounded: true },
+          { kind: "cloud", x: -1.28, y: 2.65, z: -2.6, s: 0.72, role: "secondary", op: 0.5 },
+          { kind: dark ? "crescent" : "cloud", x: 1.32, y: 2.55, z: -2.75, s: 0.76, role: "primary", op: dark ? 0.82 : 0.54 },
+          { kind: "diamond", x: -1.18, y: 1.78, z: -1.85, s: 0.36, role: "accent", op: 0.7 },
+          { kind: "sparkle", x: 1.2, y: -1.76, z: -1.85, s: 0.36, role: "primary", op: 0.74 },
+          { kind: "diamond", x: 1.24, y: 1.66, z: -2.0, s: 0.32, role: "primary", op: 0.64 },
+          { kind: "diamond", x: -1.22, y: -2.05, z: -2.05, s: 0.32, role: "accent", op: 0.62 }
+        ];
+      }
+      return [
+        { kind: "hill", x: -5.75, y: -3.28, z: -3.65, s: 1.72, role: "secondary", op: 0.42, grounded: true },
+        { kind: "hill", x: 5.8, y: -3.36, z: -3.5, s: 1.64, role: "accent", op: 0.35, grounded: true },
+        { kind: "cloud", x: -6.12, y: 2.45, z: -3.1, s: 0.96, role: "secondary", op: 0.54 },
+        { kind: dark ? "crescent" : "cloud", x: 6.18, y: 2.38, z: -3.15, s: dark ? 0.94 : 1.0, role: "primary", op: dark ? 0.84 : 0.58 },
+        { kind: "diamond", x: -5.6, y: 1.08, z: -1.9, s: 0.46, role: "accent", op: 0.72 },
+        { kind: "sparkle", x: 5.64, y: 1.18, z: -2.0, s: 0.44, role: "primary", op: 0.74 },
+        { kind: "sparkle", x: -5.74, y: -0.88, z: -1.75, s: 0.4, role: "primary", op: 0.7 },
+        { kind: "diamond", x: 5.66, y: -0.78, z: -1.8, s: 0.42, role: "accent", op: 0.68 },
+        { kind: "diamond", x: -5.9, y: -2.18, z: -2.25, s: 0.42, role: "primary", op: 0.6 },
+        { kind: "sparkle", x: 5.88, y: 3.1, z: -2.4, s: 0.4, role: "accent", op: 0.64 }
+      ];
+    }
+
     const topRightKind = dark ? "crescent" : "cloud";
     if (portrait) {
       return [
-        { kind: "hill", x: -1.42, y: -3.55, z: -3.65, s: 1.15, role: "secondary", op: 0.32, grounded: true },
-        { kind: "hill", x: 1.48, y: -3.62, z: -3.5, s: 1.1, role: "accent", op: 0.26, grounded: true },
-        { kind: "cloud", x: -1.42, y: 2.65, z: -2.6, s: 0.7, role: "secondary", op: 0.5 },
-        { kind: topRightKind, x: 1.45, y: 2.52, z: -2.9, s: dark ? 0.72 : 0.76, role: "primary", op: dark ? 0.78 : 0.52 },
-        { kind: "cloud", x: -1.48, y: -2.42, z: -2.6, s: 0.64, role: "secondary", op: 0.42 },
-        { kind: "cloud", x: 1.44, y: -2.32, z: -2.9, s: 0.68, role: "secondary", op: 0.44 },
-        { kind: "star", x: -1.18, y: 1.82, z: -1.8, s: 0.34, role: "primary", op: 0.7 },
-        { kind: "star", x: 1.22, y: -1.75, z: -1.8, s: 0.32, role: "accent", op: 0.62 },
-        { kind: "diamond", x: 1.35, y: 1.56, z: -2.1, s: 0.28, role: "accent", op: 0.52 },
-        { kind: "diamond", x: -1.24, y: -1.88, z: -2.1, s: 0.28, role: "primary", op: 0.55 }
+        { kind: "hill", x: -1.36, y: -3.5, z: -3.55, s: 1.18, role: "secondary", op: 0.38, grounded: true },
+        { kind: "hill", x: 1.42, y: -3.58, z: -3.45, s: 1.12, role: "accent", op: 0.32, grounded: true },
+        { kind: "cloud", x: -1.28, y: 2.68, z: -2.6, s: 0.74, role: "secondary", op: 0.56 },
+        { kind: topRightKind, x: 1.32, y: 2.55, z: -2.75, s: dark ? 0.76 : 0.78, role: "primary", op: dark ? 0.84 : 0.58 },
+        { kind: "cloud", x: -1.36, y: -2.48, z: -2.6, s: 0.66, role: "secondary", op: 0.48 },
+        { kind: "cloud", x: 1.34, y: -2.38, z: -2.75, s: 0.7, role: "secondary", op: 0.5 },
+        { kind: "sparkle", x: -1.16, y: 1.82, z: -1.8, s: 0.38, role: "primary", op: 0.78 },
+        { kind: "star", x: 1.18, y: -1.78, z: -1.8, s: 0.34, role: "accent", op: 0.68 },
+        { kind: "diamond", x: 1.24, y: 1.64, z: -2.0, s: 0.3, role: "accent", op: 0.58 },
+        { kind: "sparkle", x: -1.2, y: -1.96, z: -2.0, s: 0.32, role: "primary", op: 0.64 }
       ];
     }
     return [
-      { kind: "hill", x: -5.1, y: -3.28, z: -3.7, s: 1.62, role: "secondary", op: 0.32, grounded: true },
-      { kind: "hill", x: 5.15, y: -3.36, z: -3.55, s: 1.54, role: "accent", op: 0.26, grounded: true },
-      { kind: "cloud", x: -5.1, y: 2.35, z: -3.2, s: 0.95, role: "secondary", op: 0.54 },
-      { kind: topRightKind, x: 5.15, y: 2.28, z: -3.3, s: dark ? 0.9 : 1.02, role: "primary", op: dark ? 0.8 : 0.56 },
-      { kind: "cloud", x: -5.6, y: -1.8, z: -2.6, s: 0.82, role: "secondary", op: 0.44 },
-      { kind: "cloud", x: 5.4, y: -1.9, z: -2.8, s: 0.86, role: "secondary", op: 0.44 },
-      { kind: "star", x: -4.3, y: 1.35, z: -1.9, s: 0.44, role: "primary", op: 0.68 },
-      { kind: "star", x: 4.4, y: 1.5, z: -2.1, s: 0.42, role: "accent", op: 0.62 },
-      { kind: "star", x: -4.7, y: -0.65, z: -1.6, s: 0.36, role: "accent", op: 0.56 },
-      { kind: "star", x: 4.7, y: -0.55, z: -1.7, s: 0.38, role: "primary", op: 0.64 },
-      { kind: "diamond", x: -3.9, y: -2.15, z: -2.2, s: 0.4, role: "accent", op: 0.48 },
-      { kind: "diamond", x: 4.0, y: 2.5, z: -2.4, s: 0.4, role: "primary", op: 0.52 }
+      { kind: "hill", x: -5.75, y: -3.28, z: -3.65, s: 1.7, role: "secondary", op: 0.38, grounded: true },
+      { kind: "hill", x: 5.8, y: -3.36, z: -3.5, s: 1.62, role: "accent", op: 0.32, grounded: true },
+      { kind: "cloud", x: -6.12, y: 2.45, z: -3.1, s: 0.98, role: "secondary", op: 0.58 },
+      { kind: topRightKind, x: 6.18, y: 2.38, z: -3.15, s: dark ? 0.94 : 1.04, role: "primary", op: dark ? 0.84 : 0.6 },
+      { kind: "cloud", x: -6.28, y: -1.85, z: -2.6, s: 0.86, role: "secondary", op: 0.5 },
+      { kind: "cloud", x: 6.22, y: -1.92, z: -2.7, s: 0.88, role: "secondary", op: 0.5 },
+      { kind: "sparkle", x: -5.58, y: 1.08, z: -1.9, s: 0.44, role: "primary", op: 0.76 },
+      { kind: "star", x: 5.62, y: 1.18, z: -2.0, s: 0.42, role: "accent", op: 0.68 },
+      { kind: "star", x: -5.72, y: -0.82, z: -1.7, s: 0.38, role: "accent", op: 0.62 },
+      { kind: "sparkle", x: 5.66, y: -0.72, z: -1.75, s: 0.42, role: "primary", op: 0.72 },
+      { kind: "diamond", x: -5.85, y: -2.25, z: -2.25, s: 0.42, role: "accent", op: 0.54 },
+      { kind: "diamond", x: 5.88, y: 3.12, z: -2.4, s: 0.4, role: "primary", op: 0.58 }
     ];
   }
 
-  function mountWebGLDiorama(THREE, el, { image, palette }, onContextLost) {
+  function mountWebGLDiorama(THREE, el, { image, palette, theme, gameMode }, onContextLost) {
     const layer = ensureLayerContainer(el, palette);
     const mobile = isMobileViewport();
-    const reduced = prefersReducedMotion();
+    const reducedQuery = global.matchMedia?.("(prefers-reduced-motion: reduce)") || null;
+    let reduced = Boolean(reducedQuery ? reducedQuery.matches : prefersReducedMotion());
     let currentPalette = palette;
     let currentImage = image;
+    let currentTheme = theme || "";
+    let currentGameMode = gameMode || "";
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !mobile,
-      alpha: true,
-      powerPreference: "low-power"
-    });
+    const renderer = acquireSharedRenderer(THREE, mobile);
     renderer.setPixelRatio(Math.min(global.devicePixelRatio || 1, mobile ? 1.5 : 2));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.domElement.style.cssText =
-      "display:block;width:100%;height:100%;pointer-events:none;";
     layer.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -436,6 +656,7 @@
 
     // Overlay art mesh so generated art fades smoothly over the gradient
     const artMat = new THREE.MeshBasicMaterial({
+      color: palCols.dark ? 0xe6e2f2 : 0xffffff,
       transparent: true,
       opacity: 0,
       depthWrite: false
@@ -447,6 +668,10 @@
 
     let activeArtTex = null;
     let artTargetOpacity = 0;
+
+    function getArtMaxOpacity() {
+      return palCols.dark ? 0.84 : 0.94;
+    }
 
     function applyArtTexture(nextImage) {
       currentImage = nextImage;
@@ -471,7 +696,7 @@
         activeArtTex = tex;
         artMat.map = tex;
         artMat.needsUpdate = true;
-        artTargetOpacity = 0.92;
+        artTargetOpacity = getArtMaxOpacity();
         if (reduced) {
           artMat.opacity = artTargetOpacity;
           renderOnce();
@@ -503,12 +728,16 @@
       }
     }
 
-    // 2. Layered paper-doodle cutouts around the perimeter wings
+    // 2. Layered paper-doodle cutouts around the perimeter wings (world-mood aware)
     const geoCache = {
       cloud: createPaperShape(THREE, "cloud"),
       star: createPaperShape(THREE, "star"),
+      sparkle: createPaperShape(THREE, "sparkle"),
       diamond: createPaperShape(THREE, "diamond"),
       crescent: createPaperShape(THREE, "crescent"),
+      leaf: createPaperShape(THREE, "leaf"),
+      ring: createPaperShape(THREE, "ring"),
+      wave: createPaperShape(THREE, "wave"),
       hill: createPaperShape(THREE, "hill")
     };
     Object.values(geoCache).forEach(g => disposables.push(g));
@@ -518,6 +747,7 @@
     let cutouts = [];
     let currentLayoutPortrait = null;
     let currentLayoutDark = null;
+    let currentLayoutMood = null;
 
     function clearCutouts() {
       for (const c of cutouts) {
@@ -534,11 +764,13 @@
       }
     }
 
-    function buildCutouts(portrait, colors) {
+    function buildCutouts(portrait, colors, mood) {
       clearCutouts();
       currentLayoutPortrait = portrait;
       currentLayoutDark = colors.dark;
-      const configs = getCutoutLayout(portrait, colors.dark);
+      currentLayoutMood = mood;
+      layer.dataset.mood = mood;
+      const configs = getCutoutLayout(portrait, colors.dark, mood);
       configs.forEach((cfg, idx) => {
         const col = colors[cfg.role] || colors.primary;
         const mat = new THREE.MeshStandardMaterial({
@@ -570,19 +802,31 @@
       });
     }
 
-    function recolorScene(nextPalette) {
+    function recolorScene(nextPalette, nextTheme, nextGameMode) {
       currentPalette = nextPalette;
+      if (nextTheme !== undefined) currentTheme = nextTheme || "";
+      if (nextGameMode !== undefined) currentGameMode = nextGameMode || "";
       palCols = computePaletteColors(THREE, nextPalette);
+      const nextMood = inferWorldMood(nextPalette, currentTheme, currentGameMode);
+
       ambient.intensity = palCols.ambientIntensity;
       hemi.intensity = palCols.hemiIntensity;
       hemi.groundColor.set(nextPalette.surface);
       dir.intensity = palCols.dirIntensity;
 
+      artMat.color.set(palCols.dark ? 0xe6e2f2 : 0xffffff);
+      if (activeArtTex) {
+        artTargetOpacity = getArtMaxOpacity();
+        if (artMat.opacity > artTargetOpacity) {
+          artMat.opacity = artTargetOpacity;
+        }
+      }
+
       const aspect = width > 0 && height > 0 ? width / height : 16 / 9;
       const portrait = currentLayoutPortrait ?? height > width * 1.05;
 
-      if (currentLayoutDark !== palCols.dark) {
-        buildCutouts(portrait, palCols);
+      if (currentLayoutDark !== palCols.dark || currentLayoutMood !== nextMood) {
+        buildCutouts(portrait, palCols, nextMood);
         applyWingSpread(aspect, portrait);
       } else {
         for (const c of cutouts) {
@@ -639,7 +883,8 @@
       const portrait = h > w * 1.05;
 
       if (portrait !== currentLayoutPortrait) {
-        buildCutouts(portrait, palCols);
+        const mood = currentLayoutMood || inferWorldMood(currentPalette, currentTheme, currentGameMode);
+        buildCutouts(portrait, palCols, mood);
         applyWingSpread(aspect, portrait);
       }
 
@@ -698,9 +943,30 @@
       }
     }
 
+    function onPointerReset() {
+      targetX = 0;
+      targetY = 0;
+    }
+
+    function onReducedMotionChange(e) {
+      reduced = Boolean(e?.matches);
+      if (reduced) {
+        if (rafId) {
+          global.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        if (activeArtTex) artMat.opacity = artTargetOpacity;
+        renderOnce();
+      } else if (!paused && !destroyed && !rafId && el.isConnected) {
+        lastFrameMs = performance.now();
+        rafId = global.requestAnimationFrame(step);
+      }
+    }
+
     function handleContextLost(e) {
       if (e && typeof e.preventDefault === "function") e.preventDefault();
       if (destroyed) return;
+      discardSharedRenderer(renderer);
       if (typeof onContextLost === "function") {
         onContextLost({ el, image: currentImage, palette: currentPalette });
       }
@@ -708,8 +974,13 @@
 
     renderer.domElement.addEventListener("webglcontextlost", handleContextLost, false);
     global.addEventListener("pointermove", onPointerMove, { passive: true });
+    global.addEventListener("blur", onPointerReset, { passive: true });
+    document.addEventListener("pointerleave", onPointerReset, { passive: true });
     global.addEventListener("deviceorientation", onDeviceOrientation, { passive: true });
     global.addEventListener("resize", updateSize, { passive: true });
+    if (reducedQuery?.addEventListener) {
+      reducedQuery.addEventListener("change", onReducedMotionChange);
+    }
 
     let resizeObserver = null;
     if (typeof ResizeObserver === "function") {
@@ -804,7 +1075,7 @@
       el,
       mode: "webgl",
       layer,
-      update({ image: nextImage, palette: nextPalette }) {
+      update({ image: nextImage, palette: nextPalette, theme: nextTheme, gameMode: nextGameMode }) {
         if (nextPalette) {
           const p = normalizePalette(nextPalette);
           layer.style.background = `linear-gradient(180deg, ${p.bg} 0%, ${p.surface} 65%, ${p.bg} 100%)`;
@@ -814,7 +1085,9 @@
           backdropMat.needsUpdate = true;
           if (gradTex) gradTex.dispose();
           gradTex = nextGrad;
-          recolorScene(p);
+          recolorScene(p, nextTheme, nextGameMode);
+        } else if (nextTheme !== undefined || nextGameMode !== undefined) {
+          recolorScene(currentPalette, nextTheme, nextGameMode);
         }
         if (nextImage !== undefined) {
           applyArtTexture(nextImage);
@@ -827,8 +1100,13 @@
         renderer.domElement.removeEventListener("webglcontextlost", handleContextLost, false);
         document.removeEventListener("visibilitychange", onVisibilityChange);
         global.removeEventListener("pointermove", onPointerMove);
+        global.removeEventListener("blur", onPointerReset);
+        document.removeEventListener("pointerleave", onPointerReset);
         global.removeEventListener("deviceorientation", onDeviceOrientation);
         global.removeEventListener("resize", updateSize);
+        if (reducedQuery?.removeEventListener) {
+          reducedQuery.removeEventListener("change", onReducedMotionChange);
+        }
         if (resizeObserver) resizeObserver.disconnect();
         clearCutouts();
         if (gradTex) {
@@ -846,10 +1124,13 @@
             // Ignore disposal errors
           }
         }
+        // Detach shared renderer cleanly without forcing context loss so rapid stage opens
+        // never hit Chromium's per-tab WebGL context limit or leak GPU memory.
         try {
-          renderer.dispose();
+          renderer.renderLists?.dispose?.();
+          renderer.domElement?.remove?.();
         } catch {
-          // Ignore renderer disposal errors
+          // Ignore detach errors
         }
         layer.remove();
       }
@@ -885,14 +1166,20 @@
       if (!el || typeof el.prepend !== "function") return null;
       const hasPaletteOpt = Boolean(opts && Object.prototype.hasOwnProperty.call(opts, "palette"));
       const hasImageOpt = Boolean(opts && Object.prototype.hasOwnProperty.call(opts, "image"));
+      const hasThemeOpt = Boolean(opts && Object.prototype.hasOwnProperty.call(opts, "theme"));
+      const hasModeOpt = Boolean(opts && Object.prototype.hasOwnProperty.call(opts, "gameMode"));
       const palette = normalizePalette(opts?.palette);
       const image = hasImageOpt ? opts.image : null;
+      const theme = hasThemeOpt ? String(opts.theme || "") : "";
+      const gameMode = hasModeOpt ? String(opts.gameMode || "") : "";
 
       // Update in place if already mounted on the same container
       if (active && active.el === el) {
         active.update({
           image: hasImageOpt ? opts.image : undefined,
-          palette: hasPaletteOpt ? palette : undefined
+          palette: hasPaletteOpt ? palette : undefined,
+          theme: hasThemeOpt ? theme : undefined,
+          gameMode: hasModeOpt ? gameMode : undefined
         });
         return { mode: active.mode };
       }
@@ -901,6 +1188,8 @@
       if (pendingMount && pendingMount.el === el) {
         if (hasPaletteOpt) pendingMount.palette = palette;
         if (hasImageOpt) pendingMount.image = opts.image;
+        if (hasThemeOpt) pendingMount.theme = theme;
+        if (hasModeOpt) pendingMount.gameMode = gameMode;
         pendingMount.placeholder?.update({
           image: hasImageOpt ? pendingMount.image : undefined,
           palette: hasPaletteOpt ? pendingMount.palette : undefined
@@ -918,7 +1207,7 @@
 
       // Mount an instant CSS/image placeholder immediately so there is zero flash while three.js loads
       const placeholder = mountFlatFallback(el, { image, palette });
-      const state = { el, image, palette, placeholder, promise: null };
+      const state = { el, image, palette, theme, gameMode, placeholder, promise: null };
 
       state.promise = (async () => {
         const THREE = await loadThree();
@@ -929,6 +1218,8 @@
 
         const finalImage = state.image;
         const finalPalette = state.palette;
+        const finalTheme = state.theme;
+        const finalGameMode = state.gameMode;
 
         if (!THREE) {
           pendingMount = null;
@@ -940,7 +1231,7 @@
           const diorama = mountWebGLDiorama(
             THREE,
             el,
-            { image: finalImage, palette: finalPalette },
+            { image: finalImage, palette: finalPalette, theme: finalTheme, gameMode: finalGameMode },
             lostState => {
               if (active === diorama) {
                 diorama.destroy();
