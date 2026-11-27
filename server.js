@@ -395,7 +395,7 @@ app.post(
         checks: [...(validated.verification?.checks || [])]
       };
       if (customGame && data.customGame?.smokeTested) {
-        verification.checks.push("Custom ArcadeSDK 3-frame sandbox test passed");
+        verification.checks.push("Custom ArcadeSDK 4-frame sandbox test passed");
       }
       if (decision?.selfHealed) {
         verification.checks.push("Self-healed custom game code via previous_interaction_id");
@@ -591,10 +591,25 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
     const basePhysics = clampPhysics(physics);
     const physicsChanged = JSON.stringify(nextPhysics) !== JSON.stringify(basePhysics);
 
+    const spriteBase = sprites && typeof sprites === "object" ? sprites : {};
+    let nextSprites = null;
+    if (data.heroEmoji || data.coinEmoji || data.foeEmoji || data.goalEmoji) {
+      const merged = {
+        ...spriteBase,
+        ...(data.heroEmoji ? { hero: sanitizeSpriteEmoji(data.heroEmoji, spriteBase.hero || "🦊") } : {}),
+        ...(data.coinEmoji ? { coin: sanitizeSpriteEmoji(data.coinEmoji, spriteBase.coin || "🪙") } : {}),
+        ...(data.foeEmoji ? { foe: sanitizeSpriteEmoji(data.foeEmoji, spriteBase.foe || "👾") } : {}),
+        ...(data.goalEmoji ? { goal: sanitizeSpriteEmoji(data.goalEmoji, spriteBase.goal || "🏁") } : {})
+      };
+      if (JSON.stringify(merged) !== JSON.stringify(spriteBase)) {
+        nextSprites = merged;
+      }
+    }
+
     if (!validated || !validated.ok) {
       const hasUsefulNonGridAdaptation =
         (safeMode === "custom" && Boolean(adaptedCustom)) ||
-        Boolean(nextTheme || nextPalette || physicsChanged || (cleanRequest && data.hint));
+        Boolean(nextTheme || nextPalette || nextSprites || physicsChanged || (cleanRequest && data.hint));
       if (hasUsefulNonGridAdaptation) {
         validated = baseCheck;
       } else {
@@ -626,7 +641,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       checks: [...(validated.verification?.checks || [])]
     };
     if (adaptedCustom?.smokeTested) {
-      adaptVerification.checks.push("Custom ArcadeSDK 3-frame sandbox test passed");
+      adaptVerification.checks.push("Custom ArcadeSDK 4-frame sandbox test passed");
     }
     if (selfHealed) {
       adaptVerification.checks.push("Self-healed custom game code via previous_interaction_id");
@@ -637,6 +652,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       physics: nextPhysics,
       ...(nextTheme ? { theme: nextTheme } : {}),
       ...(nextPalette ? { palette: nextPalette } : {}),
+      ...(nextSprites ? { sprites: nextSprites } : {}),
       customGame: adaptedCustom
         ? {
             genreLabel: adaptedCustom.genreLabel,
