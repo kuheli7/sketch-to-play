@@ -1,14 +1,16 @@
 /**
  * Lazy-loaded 3D storybook diorama background exposed as window.SketchScene3D.
- * Renders generated backdrop art on a gently curved cyclorama with layered
- * paper-doodle cutouts, soft drifting particles, and pointer/tilt parallax.
- * Fails soft to a flat image/gradient when WebGL is unavailable.
+ * Renders generated backdrop art on a gently curved full-bleed cyclorama with
+ * layered paper-doodle cutouts, soft drifting particles, and pointer/tilt parallax.
+ * Adapts to light pastel vs. dark nocturnal themes, handles viewport rotation,
+ * guards against WebGL context loss, and fails soft to a flat image/gradient.
  */
 (function (global) {
   const VENDOR_THREE_URL = "/vendor/three.module.min.js";
 
   let threePromise = null;
   let active = null;
+  let pendingMount = null;
   let mountSeq = 0;
 
   function loadThree() {
@@ -19,6 +21,36 @@
       });
     }
     return threePromise;
+  }
+
+  function parseHexRgb(hex) {
+    if (typeof hex !== "string") return null;
+    const s = hex.trim().replace(/^#/, "");
+    if (s.length === 3 && /^[0-9a-fA-F]{3}$/.test(s)) {
+      return [
+        parseInt(s[0] + s[0], 16),
+        parseInt(s[1] + s[1], 16),
+        parseInt(s[2] + s[2], 16)
+      ];
+    }
+    if (s.length >= 6 && /^[0-9a-fA-F]{6}/.test(s)) {
+      return [
+        parseInt(s.slice(0, 2), 16),
+        parseInt(s.slice(2, 4), 16),
+        parseInt(s.slice(4, 6), 16)
+      ];
+    }
+    return null;
+  }
+
+  function getLuminance(hex) {
+    const rgb = parseHexRgb(hex);
+    if (!rgb) return 0.85;
+    return (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+  }
+
+  function isDarkPalette(palette) {
+    return getLuminance(palette?.bg) < 0.36;
   }
 
   function normalizePalette(raw) {
@@ -81,13 +113,14 @@
   }
 
   function makeGradientCanvas(palette) {
+    const dark = isDarkPalette(palette);
     const c = document.createElement("canvas");
     c.width = 512;
     c.height = 288;
     const ctx = c.getContext("2d");
     const grad = ctx.createLinearGradient(0, 0, 0, c.height);
     grad.addColorStop(0, palette.bg);
-    grad.addColorStop(0.62, palette.surface);
+    grad.addColorStop(0.58, palette.surface);
     grad.addColorStop(1, palette.bg);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, c.width, c.height);
@@ -95,15 +128,30 @@
     const glow = ctx.createRadialGradient(
       c.width * 0.5,
       c.height * 0.45,
-      20,
+      18,
       c.width * 0.5,
       c.height * 0.45,
       c.width * 0.56
     );
-    glow.addColorStop(0, "rgba(255,255,255,0.34)");
-    glow.addColorStop(1, "rgba(255,255,255,0)");
+    glow.addColorStop(0, dark ? "rgba(255, 244, 214, 0.14)" : "rgba(255, 255, 255, 0.36)");
+    glow.addColorStop(1, "rgba(255, 255, 255, 0)");
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, c.width, c.height);
+
+    // Subtle soft perimeter vignette for diorama depth
+    const vig = ctx.createRadialGradient(
+      c.width * 0.5,
+      c.height * 0.5,
+      c.width * 0.3,
+      c.width * 0.5,
+      c.height * 0.5,
+      c.width * 0.72
+    );
+    vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+    vig.addColorStop(1, dark ? "rgba(8, 10, 20, 0.32)" : "rgba(44, 34, 68, 0.09)");
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, c.width, c.height);
+
     return c;
   }
 
@@ -113,8 +161,8 @@
     c.height = 64;
     const ctx = c.getContext("2d");
     const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-    g.addColorStop(0, "rgba(255, 255, 255, 0.95)");
-    g.addColorStop(0.45, "rgba(255, 255, 255, 0.45)");
+    g.addColorStop(0, "rgba(255, 255, 255, 0.96)");
+    g.addColorStop(0.45, "rgba(255, 255, 255, 0.46)");
     g.addColorStop(1, "rgba(255, 255, 255, 0)");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 64);
@@ -145,6 +193,11 @@
       shape.quadraticCurveTo(0.74, 0.2, 0.68, -0.02);
       shape.quadraticCurveTo(0.65, -0.18, 0.46, -0.18);
       shape.lineTo(-0.55, -0.15);
+    } else if (kind === "crescent") {
+      shape.absarc(0, 0, 0.42, Math.PI * 0.28, Math.PI * 1.72, false);
+      shape.quadraticCurveTo(-0.08, -0.22, -0.08, 0);
+      shape.quadraticCurveTo(-0.08, 0.22, Math.cos(Math.PI * 0.28) * 0.42, Math.sin(Math.PI * 0.28) * 0.42);
+      shape.closePath();
     } else if (kind === "diamond") {
       shape.moveTo(0, 0.42);
       shape.lineTo(0.28, 0);
@@ -152,7 +205,6 @@
       shape.lineTo(-0.28, 0);
       shape.closePath();
     } else {
-      // Soft rounded paper hill / pebble
       shape.absellipse(0, 0, 0.44, 0.28, 0, Math.PI * 2, false, 0);
     }
     const extrudeOpts = {
@@ -167,15 +219,16 @@
   }
 
   function createCurvedBackdropGeometry(THREE) {
-    const geom = new THREE.PlaneGeometry(18.5, 10.6, 28, 12);
+    // 16:9 base geometry scaled dynamically in updateSize() for full-bleed cover across all aspects
+    const geom = new THREE.PlaneGeometry(16, 9, 28, 14);
     const pos = geom.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const y = pos.getY(i);
-      const nx = x / 9.25;
-      const ny = y / 5.3;
+      const nx = x / 8;
+      const ny = y / 4.5;
       // Gentle concave storybook cyclorama curve
-      const zCurve = (nx * nx * 1.45) + (ny * ny * 0.28);
+      const zCurve = nx * nx * 1.15 + ny * ny * 0.22;
       pos.setZ(i, zCurve);
     }
     geom.computeVertexNormals();
@@ -257,10 +310,72 @@
     };
   }
 
-  function mountWebGLDiorama(THREE, el, { image, palette }) {
+  function computePaletteColors(THREE, palette) {
+    const dark = isDarkPalette(palette);
+    const baseAccent = new THREE.Color(palette.accent);
+    const baseSurface = new THREE.Color(palette.surface);
+    if (dark) {
+      return {
+        dark: true,
+        primary: new THREE.Color("#f6e7c1").lerp(baseAccent, 0.35),
+        secondary: baseSurface.clone().lerp(new THREE.Color("#ffffff"), 0.18),
+        accent: baseAccent.clone().lerp(new THREE.Color("#fff5d6"), 0.25),
+        particle: new THREE.Color("#fff6d6").lerp(baseAccent, 0.3),
+        ambientIntensity: 0.95,
+        hemiIntensity: 0.65,
+        dirIntensity: 0.65,
+        emissiveIntensity: 0.36,
+        opacityScale: 0.72
+      };
+    }
+    return {
+      dark: false,
+      primary: new THREE.Color("#fffcf6"),
+      secondary: baseSurface.clone().lerp(new THREE.Color("#ffffff"), 0.45),
+      accent: baseAccent.clone().lerp(new THREE.Color("#ffffff"), 0.28),
+      particle: new THREE.Color("#fffcf6").lerp(baseAccent, 0.35),
+      ambientIntensity: 1.55,
+      hemiIntensity: 0.95,
+      dirIntensity: 0.85,
+      emissiveIntensity: 0.28,
+      opacityScale: 1.0
+    };
+  }
+
+  function getCutoutLayout(portrait, dark) {
+    const topRightKind = dark ? "crescent" : "cloud";
+    if (portrait) {
+      return [
+        { kind: "cloud", x: -1.42, y: 2.65, z: -2.6, s: 0.7, role: "secondary", op: 0.5 },
+        { kind: topRightKind, x: 1.45, y: 2.48, z: -2.9, s: dark ? 0.72 : 0.76, role: "primary", op: dark ? 0.78 : 0.52 },
+        { kind: "cloud", x: -1.48, y: -2.6, z: -2.6, s: 0.68, role: "secondary", op: 0.46 },
+        { kind: "cloud", x: 1.44, y: -2.45, z: -2.9, s: 0.72, role: "secondary", op: 0.48 },
+        { kind: "star", x: -1.18, y: 1.82, z: -1.8, s: 0.34, role: "primary", op: 0.7 },
+        { kind: "star", x: 1.22, y: -1.75, z: -1.8, s: 0.32, role: "accent", op: 0.62 },
+        { kind: "diamond", x: 1.28, y: 1.9, z: -2.1, s: 0.3, role: "accent", op: 0.52 },
+        { kind: "diamond", x: -1.24, y: -1.88, z: -2.1, s: 0.28, role: "primary", op: 0.55 }
+      ];
+    }
+    return [
+      { kind: "cloud", x: -5.1, y: 2.35, z: -3.2, s: 0.95, role: "secondary", op: 0.54 },
+      { kind: topRightKind, x: 5.15, y: 2.28, z: -3.3, s: dark ? 0.9 : 1.02, role: "primary", op: dark ? 0.8 : 0.56 },
+      { kind: "cloud", x: -5.6, y: -1.95, z: -2.6, s: 0.85, role: "secondary", op: 0.46 },
+      { kind: "cloud", x: 5.4, y: -2.05, z: -2.8, s: 0.9, role: "secondary", op: 0.46 },
+      { kind: "star", x: -4.3, y: 1.35, z: -1.9, s: 0.44, role: "primary", op: 0.68 },
+      { kind: "star", x: 4.4, y: 1.5, z: -2.1, s: 0.42, role: "accent", op: 0.62 },
+      { kind: "star", x: -4.7, y: -0.65, z: -1.6, s: 0.36, role: "accent", op: 0.56 },
+      { kind: "star", x: 4.7, y: -0.55, z: -1.7, s: 0.38, role: "primary", op: 0.64 },
+      { kind: "diamond", x: -3.9, y: -2.35, z: -2.2, s: 0.42, role: "accent", op: 0.48 },
+      { kind: "diamond", x: 4.0, y: 2.5, z: -2.4, s: 0.4, role: "primary", op: 0.52 }
+    ];
+  }
+
+  function mountWebGLDiorama(THREE, el, { image, palette }, onContextLost) {
     const layer = ensureLayerContainer(el, palette);
     const mobile = isMobileViewport();
     const reduced = prefersReducedMotion();
+    let currentPalette = palette;
+    let currentImage = image;
 
     const renderer = new THREE.WebGLRenderer({
       antialias: !mobile,
@@ -279,31 +394,35 @@
     camera.lookAt(0, 0, -2.5);
 
     const disposables = [];
+    let palCols = computePaletteColors(THREE, palette);
 
-    // Bright, airy studio lighting so paper cutouts stay luminous and pastel (never muddy grey)
-    const ambient = new THREE.AmbientLight(0xffffff, 1.55);
+    const ambient = new THREE.AmbientLight(0xffffff, palCols.ambientIntensity);
     scene.add(ambient);
-    const hemi = new THREE.HemisphereLight(0xfffdf8, new THREE.Color(palette.surface), 0.95);
+    const hemi = new THREE.HemisphereLight(
+      0xfffdf8,
+      new THREE.Color(palette.surface),
+      palCols.hemiIntensity
+    );
     scene.add(hemi);
-    const dir = new THREE.DirectionalLight(0xfffaf0, 0.85);
+    const dir = new THREE.DirectionalLight(0xfffaf0, palCols.dirIntensity);
     dir.position.set(-3, 5, 10);
     scene.add(dir);
 
-    // 1. Gently curved painted backdrop cyclorama
+    // 1. Gently curved painted backdrop cyclorama (full-bleed cover scaled in updateSize)
     const backdropGeo = createCurvedBackdropGeometry(THREE);
-    const gradTex = new THREE.CanvasTexture(makeGradientCanvas(palette));
+    let gradTex = new THREE.CanvasTexture(makeGradientCanvas(palette));
     gradTex.colorSpace = THREE.SRGBColorSpace;
     const backdropMat = new THREE.MeshBasicMaterial({
       map: gradTex,
       transparent: true,
-      opacity: 0.94
+      opacity: 0.96
     });
     const backdropMesh = new THREE.Mesh(backdropGeo, backdropMat);
     backdropMesh.position.set(0, 0, -5.2);
     scene.add(backdropMesh);
-    disposables.push(backdropGeo, backdropMat, gradTex);
+    disposables.push(backdropGeo, backdropMat);
 
-    // Optional overlay art mesh so generated art fades smoothly over the gradient
+    // Overlay art mesh so generated art fades smoothly over the gradient
     const artMat = new THREE.MeshBasicMaterial({
       transparent: true,
       opacity: 0,
@@ -318,6 +437,7 @@
     let artTargetOpacity = 0;
 
     function applyArtTexture(nextImage) {
+      currentImage = nextImage;
       if (activeArtTex) {
         activeArtTex.dispose();
         activeArtTex = null;
@@ -331,10 +451,11 @@
       }
 
       const bindTexture = imgObj => {
-        if (!imgObj) return;
+        if (destroyed || !imgObj) return;
         const tex = new THREE.Texture(imgObj);
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.needsUpdate = true;
+        if (activeArtTex) activeArtTex.dispose();
         activeArtTex = tex;
         artMat.map = tex;
         artMat.needsUpdate = true;
@@ -368,76 +489,92 @@
       }
     }
 
-    // 2. Layered paper-doodle cutouts placed ONLY around the perimeter wings
-    const accentCol = new THREE.Color(palette.accent).lerp(new THREE.Color("#ffffff"), 0.28);
-    const surfaceCol = new THREE.Color(palette.surface).lerp(new THREE.Color("#ffffff"), 0.45);
-    const creamCol = new THREE.Color("#fffcf6");
-
-    const cutoutConfigs = mobile
-      ? [
-          { kind: "cloud", x: -1.45, y: 2.55, z: -2.6, s: 0.72, col: creamCol, op: 0.5 },
-          { kind: "cloud", x: 1.5, y: 2.35, z: -3.0, s: 0.78, col: surfaceCol, op: 0.46 },
-          { kind: "cloud", x: -1.5, y: -2.55, z: -2.6, s: 0.7, col: surfaceCol, op: 0.46 },
-          { kind: "cloud", x: 1.45, y: -2.4, z: -2.9, s: 0.75, col: creamCol, op: 0.48 },
-          { kind: "star", x: -1.2, y: 1.75, z: -1.8, s: 0.34, col: creamCol, op: 0.62 },
-          { kind: "star", x: 1.25, y: -1.7, z: -1.8, s: 0.32, col: accentCol, op: 0.58 },
-          { kind: "diamond", x: 1.3, y: 1.85, z: -2.1, s: 0.32, col: accentCol, op: 0.5 },
-          { kind: "diamond", x: -1.25, y: -1.85, z: -2.1, s: 0.3, col: creamCol, op: 0.5 }
-        ]
-      : [
-          { kind: "cloud", x: -5.1, y: 2.35, z: -3.2, s: 0.95, col: creamCol, op: 0.56 },
-          { kind: "cloud", x: 5.2, y: 2.25, z: -3.5, s: 1.02, col: surfaceCol, op: 0.52 },
-          { kind: "cloud", x: -5.6, y: -1.95, z: -2.6, s: 0.85, col: creamCol, op: 0.48 },
-          { kind: "cloud", x: 5.4, y: -2.05, z: -2.8, s: 0.9, col: surfaceCol, op: 0.48 },
-          { kind: "star", x: -4.3, y: 1.35, z: -1.9, s: 0.44, col: creamCol, op: 0.62 },
-          { kind: "star", x: 4.4, y: 1.5, z: -2.1, s: 0.42, col: accentCol, op: 0.58 },
-          { kind: "star", x: -4.7, y: -0.65, z: -1.6, s: 0.36, col: accentCol, op: 0.54 },
-          { kind: "star", x: 4.7, y: -0.55, z: -1.7, s: 0.38, col: creamCol, op: 0.58 },
-          { kind: "diamond", x: -3.9, y: -2.35, z: -2.2, s: 0.42, col: accentCol, op: 0.46 },
-          { kind: "diamond", x: 4.0, y: 2.5, z: -2.4, s: 0.4, col: creamCol, op: 0.48 }
-        ];
-
+    // 2. Layered paper-doodle cutouts around the perimeter wings
     const geoCache = {
       cloud: createPaperShape(THREE, "cloud"),
       star: createPaperShape(THREE, "star"),
-      diamond: createPaperShape(THREE, "diamond")
+      diamond: createPaperShape(THREE, "diamond"),
+      crescent: createPaperShape(THREE, "crescent")
     };
     Object.values(geoCache).forEach(g => disposables.push(g));
 
-    const cutouts = [];
-    cutoutConfigs.forEach((cfg, idx) => {
-      const mat = new THREE.MeshStandardMaterial({
-        color: cfg.col.clone(),
-        emissive: cfg.col.clone(),
-        emissiveIntensity: 0.28,
-        roughness: 0.88,
-        metalness: 0.0,
-        transparent: true,
-        opacity: cfg.op
+    const cutoutGroup = new THREE.Group();
+    scene.add(cutoutGroup);
+    let cutouts = [];
+    let currentLayoutPortrait = null;
+    let currentLayoutDark = null;
+
+    function clearCutouts() {
+      for (const c of cutouts) {
+        cutoutGroup.remove(c.mesh);
+        c.mesh.material.dispose();
+      }
+      cutouts = [];
+    }
+
+    function buildCutouts(portrait, colors) {
+      clearCutouts();
+      currentLayoutPortrait = portrait;
+      currentLayoutDark = colors.dark;
+      const configs = getCutoutLayout(portrait, colors.dark);
+      configs.forEach((cfg, idx) => {
+        const col = colors[cfg.role] || colors.primary;
+        const mat = new THREE.MeshStandardMaterial({
+          color: col.clone(),
+          emissive: col.clone(),
+          emissiveIntensity: colors.emissiveIntensity,
+          roughness: 0.88,
+          metalness: 0.0,
+          transparent: true,
+          opacity: Math.min(0.85, cfg.op * colors.opacityScale)
+        });
+        const mesh = new THREE.Mesh(geoCache[cfg.kind] || geoCache.cloud, mat);
+        mesh.position.set(cfg.x, cfg.y, cfg.z);
+        mesh.scale.setScalar(cfg.s);
+        mesh.rotation.z = (idx % 2 === 0 ? 1 : -1) * 0.14;
+        cutoutGroup.add(mesh);
+        cutouts.push({
+          mesh,
+          role: cfg.role,
+          baseOp: cfg.op,
+          baseX: cfg.x,
+          baseY: cfg.y,
+          baseRot: mesh.rotation.z,
+          speed: 0.45 + (idx % 4) * 0.16,
+          phase: idx * 1.17,
+          amp: 0.14 + (idx % 3) * 0.05
+        });
       });
-      const mesh = new THREE.Mesh(geoCache[cfg.kind], mat);
-      mesh.position.set(cfg.x, cfg.y, cfg.z);
-      mesh.scale.setScalar(cfg.s);
-      mesh.rotation.z = (idx % 2 === 0 ? 1 : -1) * 0.14;
-      scene.add(mesh);
-      disposables.push(mat);
-      cutouts.push({
-        mesh,
-        baseX: cfg.x,
-        baseY: cfg.y,
-        baseRot: mesh.rotation.z,
-        speed: 0.45 + (idx % 4) * 0.16,
-        phase: idx * 1.17,
-        amp: 0.14 + (idx % 3) * 0.05
-      });
-    });
+    }
+
+    function recolorScene(nextPalette) {
+      currentPalette = nextPalette;
+      palCols = computePaletteColors(THREE, nextPalette);
+      ambient.intensity = palCols.ambientIntensity;
+      hemi.intensity = palCols.hemiIntensity;
+      hemi.groundColor.set(nextPalette.surface);
+      dir.intensity = palCols.dirIntensity;
+
+      if (currentLayoutDark !== palCols.dark) {
+        buildCutouts(currentLayoutPortrait ?? height > width, palCols);
+      } else {
+        for (const c of cutouts) {
+          const col = palCols[c.role] || palCols.primary;
+          c.mesh.material.color.copy(col);
+          c.mesh.material.emissive.copy(col);
+          c.mesh.material.emissiveIntensity = palCols.emissiveIntensity;
+          c.mesh.material.opacity = Math.min(0.85, c.baseOp * palCols.opacityScale);
+        }
+      }
+      pMat.color.copy(palCols.particle);
+      pMat.opacity = palCols.dark ? 0.72 : 0.6;
+    }
 
     // 3. Soft drifting particles across depth layers
     const particleCount = mobile ? 28 : 54;
     const pPositions = new Float32Array(particleCount * 3);
     const pSeeds = new Float32Array(particleCount);
     for (let i = 0; i < particleCount; i++) {
-      // Spread softly across wide diorama volume
       pPositions[i * 3] = (Math.random() - 0.5) * 13.5;
       pPositions[i * 3 + 1] = (Math.random() - 0.5) * 7.2;
       pPositions[i * 3 + 2] = -0.8 - Math.random() * 3.8;
@@ -449,9 +586,9 @@
     const pMat = new THREE.PointsMaterial({
       size: mobile ? 0.24 : 0.28,
       map: pTex,
-      color: creamCol.clone().lerp(accentCol, 0.35),
+      color: palCols.particle.clone(),
       transparent: true,
-      opacity: 0.62,
+      opacity: palCols.dark ? 0.72 : 0.6,
       depthWrite: false,
       blending: THREE.AdditiveBlending
     });
@@ -459,20 +596,49 @@
     scene.add(particles);
     disposables.push(pGeo, pTex, pMat);
 
-    // Sizing
-    let width = 1;
-    let height = 1;
+    // Sizing with full-bleed cover scaling & automatic portrait/landscape cutout adaptation
+    let width = 0;
+    let height = 0;
     function updateSize() {
+      if (destroyed) return;
       const rect = layer.getBoundingClientRect();
       const w = Math.max(1, Math.round(rect.width || el.clientWidth || global.innerWidth || 640));
       const h = Math.max(1, Math.round(rect.height || el.clientHeight || global.innerHeight || 360));
+      const aspect = w / h;
+      const portrait = h > w * 1.05;
+
+      if (portrait !== currentLayoutPortrait) {
+        buildCutouts(portrait, palCols);
+      }
+
       if (w === width && h === height) return;
       width = w;
       height = h;
-      camera.aspect = w / h;
+      camera.aspect = aspect;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
-      if (reduced) renderOnce();
+
+      // Compute exact full-bleed cover scale for the 16x9 curved backdrop at z = -5.2 (+ sway margin)
+      const vFovRad = (camera.fov * Math.PI) / 180;
+      const dist = camera.position.z - backdropMesh.position.z;
+      const visH = 2 * dist * Math.tan(vFovRad / 2);
+      const visW = visH * aspect;
+      const coverScale = Math.max((visH * 1.24) / 9, (visW * 1.24) / 16);
+      backdropMesh.scale.set(coverScale, coverScale, 1);
+      artMesh.scale.set(coverScale, coverScale, 1);
+
+      // Keep landscape perimeter cutouts hugging the outer wings from 4:3 tablets to 21:9 ultrawides
+      const wingSpreadX = portrait ? 1 : Math.max(0.84, Math.min(1.5, aspect / 1.6));
+      for (let i = 0; i < cutouts.length; i++) {
+        cutouts[i].mesh.position.x = cutouts[i].baseX * wingSpreadX;
+      }
+
+      if (reduced) {
+        renderOnce();
+      } else if (!paused && !rafId && el.isConnected) {
+        lastFrameMs = performance.now();
+        rafId = global.requestAnimationFrame(step);
+      }
     }
 
     // Pointer + phone tilt tracking
@@ -497,6 +663,15 @@
       }
     }
 
+    function handleContextLost(e) {
+      if (e && typeof e.preventDefault === "function") e.preventDefault();
+      if (destroyed) return;
+      if (typeof onContextLost === "function") {
+        onContextLost({ el, image: currentImage, palette: currentPalette });
+      }
+    }
+
+    renderer.domElement.addEventListener("webglcontextlost", handleContextLost, false);
     global.addEventListener("pointermove", onPointerMove, { passive: true });
     global.addEventListener("deviceorientation", onDeviceOrientation, { passive: true });
     global.addEventListener("resize", updateSize, { passive: true });
@@ -521,7 +696,11 @@
     }
 
     function step(now) {
-      if (destroyed || paused || reduced) {
+      if (destroyed || paused || reduced || !el.isConnected) {
+        rafId = 0;
+        return;
+      }
+      if (layer.offsetWidth === 0 && layer.offsetHeight === 0) {
         rafId = 0;
         return;
       }
@@ -539,8 +718,8 @@
       // Gentle camera sway + pointer/tilt parallax
       curX += (targetX - curX) * Math.min(1, dt * 3.2);
       curY += (targetY - curY) * Math.min(1, dt * 3.2);
-      camera.position.x = Math.sin(t * 0.28) * 0.28 + curX * 0.48;
-      camera.position.y = Math.cos(t * 0.22) * 0.16 + curY * 0.32;
+      camera.position.x = Math.sin(t * 0.28) * 0.26 + curX * 0.44;
+      camera.position.y = Math.cos(t * 0.22) * 0.15 + curY * 0.28;
       camera.lookAt(0, 0, -2.5);
 
       // Paper-doodle gentle bobbing
@@ -567,7 +746,7 @@
       if (paused && rafId) {
         global.cancelAnimationFrame(rafId);
         rafId = 0;
-      } else if (!paused && !reduced && !destroyed && !rafId) {
+      } else if (!paused && !reduced && !destroyed && !rafId && el.isConnected) {
         lastFrameMs = performance.now();
         rafId = global.requestAnimationFrame(step);
       }
@@ -592,11 +771,11 @@
           layer.style.background = `linear-gradient(180deg, ${p.bg} 0%, ${p.surface} 65%, ${p.bg} 100%)`;
           const nextGrad = new THREE.CanvasTexture(makeGradientCanvas(p));
           nextGrad.colorSpace = THREE.SRGBColorSpace;
-          const oldMap = backdropMat.map;
           backdropMat.map = nextGrad;
           backdropMat.needsUpdate = true;
-          if (oldMap) oldMap.dispose();
-          disposables.push(nextGrad);
+          if (gradTex) gradTex.dispose();
+          gradTex = nextGrad;
+          recolorScene(p);
         }
         if (nextImage !== undefined) {
           applyArtTexture(nextImage);
@@ -606,12 +785,21 @@
       destroy() {
         destroyed = true;
         if (rafId) global.cancelAnimationFrame(rafId);
+        renderer.domElement.removeEventListener("webglcontextlost", handleContextLost, false);
         document.removeEventListener("visibilitychange", onVisibilityChange);
         global.removeEventListener("pointermove", onPointerMove);
         global.removeEventListener("deviceorientation", onDeviceOrientation);
         global.removeEventListener("resize", updateSize);
         if (resizeObserver) resizeObserver.disconnect();
-        if (activeArtTex) activeArtTex.dispose();
+        clearCutouts();
+        if (gradTex) {
+          gradTex.dispose();
+          gradTex = null;
+        }
+        if (activeArtTex) {
+          activeArtTex.dispose();
+          activeArtTex = null;
+        }
         for (const d of disposables) {
           try {
             d.dispose();
@@ -629,8 +817,20 @@
     };
   }
 
+  function clearPending() {
+    if (pendingMount) {
+      try {
+        pendingMount.placeholder?.destroy();
+      } catch {
+        // Fail soft
+      }
+      pendingMount = null;
+    }
+  }
+
   function unmount() {
     mountSeq += 1;
+    clearPending();
     if (active) {
       try {
         active.destroy();
@@ -644,39 +844,87 @@
   async function mount(el, opts = {}) {
     try {
       if (!el || typeof el.prepend !== "function") return null;
+      const hasPaletteOpt = Boolean(opts && Object.prototype.hasOwnProperty.call(opts, "palette"));
+      const hasImageOpt = Boolean(opts && Object.prototype.hasOwnProperty.call(opts, "image"));
       const palette = normalizePalette(opts?.palette);
-      const image = opts?.image ?? null;
+      const image = hasImageOpt ? opts.image : null;
 
       // Update in place if already mounted on the same container
       if (active && active.el === el) {
-        active.update({ image, palette });
+        active.update({
+          image: hasImageOpt ? opts.image : undefined,
+          palette: hasPaletteOpt ? palette : undefined
+        });
         return { mode: active.mode };
+      }
+
+      // If Three.js is currently lazy-loading for this same container, update pending state in place
+      if (pendingMount && pendingMount.el === el) {
+        if (hasPaletteOpt) pendingMount.palette = palette;
+        if (hasImageOpt) pendingMount.image = opts.image;
+        pendingMount.placeholder?.update({
+          image: hasImageOpt ? pendingMount.image : undefined,
+          palette: hasPaletteOpt ? pendingMount.palette : undefined
+        });
+        return await pendingMount.promise;
       }
 
       unmount();
       const token = ++mountSeq;
 
-      // Always mount an instant flat backdrop first so there's zero flash while three.js loads lazily
       if (!hasWebGL()) {
         active = mountFlatFallback(el, { image, palette });
         return { mode: "flat" };
       }
 
-      const THREE = await loadThree();
-      if (token !== mountSeq) return null;
+      // Mount an instant CSS/image placeholder immediately so there is zero flash while three.js loads
+      const placeholder = mountFlatFallback(el, { image, palette });
+      const state = { el, image, palette, placeholder, promise: null };
 
-      if (!THREE) {
-        active = mountFlatFallback(el, { image, palette });
-        return { mode: "flat" };
-      }
+      state.promise = (async () => {
+        const THREE = await loadThree();
+        if (token !== mountSeq) {
+          placeholder.destroy();
+          return null;
+        }
 
-      try {
-        active = mountWebGLDiorama(THREE, el, { image, palette });
-        return { mode: "webgl" };
-      } catch {
-        active = mountFlatFallback(el, { image, palette });
-        return { mode: "flat" };
-      }
+        const finalImage = state.image;
+        const finalPalette = state.palette;
+
+        if (!THREE) {
+          pendingMount = null;
+          active = placeholder;
+          return { mode: "flat" };
+        }
+
+        try {
+          const diorama = mountWebGLDiorama(
+            THREE,
+            el,
+            { image: finalImage, palette: finalPalette },
+            lostState => {
+              if (active === diorama) {
+                diorama.destroy();
+                active = mountFlatFallback(lostState.el, {
+                  image: lostState.image,
+                  palette: lostState.palette
+                });
+              }
+            }
+          );
+          placeholder.destroy();
+          pendingMount = null;
+          active = diorama;
+          return { mode: "webgl" };
+        } catch {
+          pendingMount = null;
+          active = placeholder;
+          return { mode: "flat" };
+        }
+      })();
+
+      pendingMount = state;
+      return await state.promise;
     } catch {
       return null;
     }
