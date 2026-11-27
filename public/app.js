@@ -102,6 +102,8 @@
   let activeTemplateFilter = "all";
   let game = null;
   let painting = false;
+  let lastPaintedKey = "";
+  let currentHeroCanvas = null;
   let lastProtectToastAt = 0;
   let genStepTimers = [];
   let pendingUnusableLevel = null;
@@ -311,6 +313,11 @@
 
   window.addEventListener("pointerup", () => {
     painting = false;
+    lastPaintedKey = "";
+  });
+  window.addEventListener("pointercancel", () => {
+    painting = false;
+    lastPaintedKey = "";
   });
 
   // Voice Input (Item 8: wait for recording to finish + skip audio when SpeechRecognition got text)
@@ -454,6 +461,8 @@
   function showPhotoTip(level, previewUrl) {
     clearGenTimers();
     pendingUnusableLevel = { level, previewUrl };
+    const backBtn = $("backBtn");
+    if (backBtn) backBtn.hidden = false;
     const list = $("genChecklist");
     if (list) list.hidden = true;
     const tipText = $("photoTipText");
@@ -680,17 +689,23 @@
 
   // Hero Doodle Cutout (Item 7)
   async function updateHeroCutout(level, previewUrl) {
+    currentHeroCanvas = null;
+    const badge = $("heroCutoutBadge");
+    if (badge) badge.hidden = true;
     if (!game?.setHeroImage) return;
+    game.setHeroImage(null);
     if (level?.heroBox && previewUrl && window.SketchDoodle?.cutout) {
       try {
         const cutoutCanvas = await window.SketchDoodle.cutout(previewUrl, level.heroBox);
-        game.setHeroImage(cutoutCanvas || null);
+        if (currentLevel !== level) return;
+        currentHeroCanvas = cutoutCanvas || null;
+        game.setHeroImage(currentHeroCanvas);
+        if (badge) badge.hidden = !currentHeroCanvas;
         return;
       } catch {
         // Fallback to emoji hero
       }
     }
-    game.setHeroImage(null);
   }
 
   function acceptLevel(level, previewUrl) {
@@ -782,6 +797,13 @@
       return toast("Type or speak a game idea first, or draw/upload a sketch!");
     }
     runSketchBuild(null);
+  });
+
+  $("ideaInput")?.addEventListener("keydown", e => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      $("ideaOnlyBtn")?.click();
+    }
   });
 
   document.querySelectorAll(".test-sketch-btn").forEach(btn => {
@@ -964,24 +986,48 @@
       row.forEach((sym, x) => {
         const cell = document.createElement("button");
         cell.type = "button";
+        cell.dataset.x = String(x);
+        cell.dataset.y = String(y);
         cell.className = `tile-btn ${sym === "#" ? "is-wall" : ""} ${sym === "P" ? "is-start" : ""} ${sym === "F" ? "is-goal" : ""}`;
-        if (sym === "o") cell.textContent = "🪙";
-        else if (sym === "x") cell.textContent = "❌";
-        else if (sym === "P") cell.textContent = "P";
-        else if (sym === "F") cell.textContent = "🏁";
+        if (sym === "o") cell.innerHTML = '<span class="t-coin" aria-hidden="true"></span>';
+        else if (sym === "x") cell.innerHTML = '<span class="t-foe" aria-hidden="true">✕</span>';
+        else if (sym === "P") cell.innerHTML = '<span class="t-start">P</span>';
+        else if (sym === "F") cell.innerHTML = '<span class="t-goal" aria-hidden="true">🏁</span>';
 
         cell.addEventListener("pointerdown", e => {
           e.preventDefault();
           painting = true;
+          lastPaintedKey = `${y},${x}`;
           applyStamp(y, x);
         });
         cell.addEventListener("pointerenter", () => {
-          if (painting) applyStamp(y, x);
+          if (painting) {
+            const key = `${y},${x}`;
+            if (key !== lastPaintedKey) {
+              lastPaintedKey = key;
+              applyStamp(y, x);
+            }
+          }
         });
         board.appendChild(cell);
       });
     });
   }
+
+  // Smooth touch-drag painting across tiles on mobile phones & tablets
+  $("stampBoard")?.addEventListener("pointermove", e => {
+    if (!painting) return;
+    const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".tile-btn");
+    if (!hit) return;
+    const y = Number(hit.dataset.y);
+    const x = Number(hit.dataset.x);
+    if (!Number.isInteger(y) || !Number.isInteger(x)) return;
+    const key = `${y},${x}`;
+    if (key !== lastPaintedKey) {
+      lastPaintedKey = key;
+      applyStamp(y, x);
+    }
+  });
 
   function renderDecisionCard() {
     const safeBadge = $("decisionSafeBadge");
@@ -1044,23 +1090,30 @@
   function renderStampView() {
     $("editTitlePreview").textContent = currentLevel.title || "Your Level";
     const box = $("stampPhotoBox");
+    const previewCard = $("sketchPreviewCard");
     const underlayBar = $("underlayBar");
     const underlayImg = $("stampUnderlayImg");
+    const stampBoard = $("stampBoard");
 
     if (uploadedDataUrl) {
+      previewCard?.classList.remove("no-photo");
       box.innerHTML = `<img src="${uploadedDataUrl}" alt="Uploaded drawing preview" />`;
       if (underlayBar && underlayImg) {
+        const op = Number($("underlayRange")?.value ?? 20);
         underlayBar.hidden = false;
         underlayImg.src = uploadedDataUrl;
         underlayImg.hidden = false;
-        underlayImg.style.opacity = String((Number($("underlayRange")?.value) || 20) / 100);
+        underlayImg.style.opacity = String(op / 100);
+        stampBoard?.classList.toggle("has-underlay", op > 0);
       }
     } else {
+      previewCard?.classList.add("no-photo");
       box.innerHTML = buildSampleMiniSvg(editGrid.map(r => r.join("")));
       if (underlayBar && underlayImg) {
         underlayBar.hidden = true;
         underlayImg.hidden = true;
       }
+      stampBoard?.classList.remove("has-underlay");
     }
 
     renderDecisionCard();
@@ -1076,8 +1129,10 @@
   }
 
   $("underlayRange")?.addEventListener("input", e => {
+    const val = Number(e.target.value);
     const underlayImg = $("stampUnderlayImg");
-    if (underlayImg) underlayImg.style.opacity = String(Number(e.target.value) / 100);
+    if (underlayImg) underlayImg.style.opacity = String(val / 100);
+    $("stampBoard")?.classList.toggle("has-underlay", val > 0);
   });
 
   $("changeSketchBtn").addEventListener("click", () => {
@@ -1128,6 +1183,23 @@
       const mins = Math.floor(secVal / 60);
       const secs = String(secVal % 60).padStart(2, "0");
       $("hudTime").textContent = `${mins}:${secs}`;
+
+      const extraEl = $("hudExtra");
+      if (extraEl) {
+        if (hud.lapsTotal && hud.lapsTotal > 0) {
+          extraEl.textContent = `🏁 Lap ${hud.lap || 1}/${hud.lapsTotal}`;
+          extraEl.hidden = false;
+        } else if (typeof hud.foesRemaining === "number") {
+          extraEl.textContent = hud.foesRemaining > 0 ? `👾 ${hud.foesRemaining} left` : "🌀 Warp Open!";
+          extraEl.hidden = false;
+        } else if (hud.mode === "treasure") {
+          extraEl.textContent = hud.locked ? "🔒 Locked" : "🔓 Goal Open";
+          extraEl.hidden = false;
+        } else {
+          extraEl.hidden = true;
+        }
+      }
+
       if (typeof hud.actionReady === "boolean") {
         $("actionBtn")?.classList.toggle("cooling", !hud.actionReady);
       }
@@ -1139,6 +1211,7 @@
     },
     onWin: stats => {
       try { game?.pause?.(); } catch {}
+      if ($("winBadge")) $("winBadge").textContent = "🏆";
       $("resultHeading").textContent = `Level Cleared! ${"⭐".repeat(stats.stars || 3)}`;
       $("winStats").innerHTML = `
         <span class="hud-chip coins">🪙 ${stats.coinsGot}/${stats.coinsTotal}</span>
@@ -1149,6 +1222,7 @@
     },
     onLoss: stats => {
       try { game?.pause?.(); } catch {}
+      if ($("winBadge")) $("winBadge").textContent = "⏱️";
       $("resultHeading").textContent = stats.reason || "Time's Up!";
       $("winStats").innerHTML = `
         <span class="hud-chip coins">🪙 ${stats.coinsGot}/${stats.coinsTotal}</span>
@@ -1158,7 +1232,14 @@
     }
   });
 
+  function blurActiveButton() {
+    if (document.activeElement && document.activeElement.tagName === "BUTTON") {
+      document.activeElement.blur();
+    }
+  }
+
   function launchPlay() {
+    blurActiveButton();
     $("winSheet").classList.remove("show");
     const gm = currentLevel.gameMode || "quest";
     $("playTitle").textContent = currentLevel.title || "Sketch Game";
@@ -1186,17 +1267,22 @@
       $("coachNote").textContent = T.defaultCoachNotes[gm] || T.defaultCoachNotes.quest;
     }
     game.loadLevel(currentLevel);
+    if (currentHeroCanvas && game?.setHeroImage) {
+      try { game.setHeroImage(currentHeroCanvas); } catch {}
+    }
     try { game?.resume?.(); } catch {}
   }
 
   $("restartBtn").addEventListener("click", () => {
     sfxClick();
+    blurActiveButton();
     $("winSheet").classList.remove("show");
     game.restart();
     try { game?.resume?.(); } catch {}
   });
   $("winReplayBtn").addEventListener("click", () => {
     sfxClick();
+    blurActiveButton();
     $("winSheet").classList.remove("show");
     game.restart();
     try { game?.resume?.(); } catch {}
@@ -1204,6 +1290,24 @@
   $("editTilesBtn").addEventListener("click", () => {
     sfxClick();
     goStep(2);
+  });
+
+  $("fullscreenBtn")?.addEventListener("click", async () => {
+    sfxClick();
+    blurActiveButton();
+    const card = document.querySelector("#screen3 .board-card");
+    if (!card) return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (card.requestFullscreen) {
+        await card.requestFullscreen();
+      } else {
+        toast("Fullscreen isn't supported in this browser");
+      }
+    } catch {
+      toast("Could not toggle fullscreen");
+    }
   });
 
   document.addEventListener("visibilitychange", () => {
@@ -1235,6 +1339,10 @@
   };
 
   window.addEventListener("keydown", e => {
+    if (e.key === "Escape" && $("qrModal")?.classList.contains("open")) {
+      closeQrModal();
+      return;
+    }
     if (!$("screen3").classList.contains("active")) return;
     const tag = document.activeElement?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
@@ -1254,17 +1362,44 @@
     if (dir) game.setInput(dir, false);
   });
 
+  window.addEventListener("blur", () => {
+    ["left", "right", "up", "down", "action"].forEach(d => {
+      try { game.setInput(d, false); } catch {}
+    });
+  });
+
   document.querySelectorAll(".dpad-btn").forEach(btn => {
     const dir = btn.dataset.dir;
+    let repeatDelay = null;
+    let repeatTick = null;
+    const stopRepeat = () => {
+      clearTimeout(repeatDelay);
+      clearInterval(repeatTick);
+      repeatDelay = null;
+      repeatTick = null;
+    };
     btn.addEventListener("pointerdown", e => {
       e.preventDefault();
+      stopRepeat();
       if (isActiveMaze()) {
-        game.step(Number(btn.dataset.dx), Number(btn.dataset.dy));
+        const dx = Number(btn.dataset.dx);
+        const dy = Number(btn.dataset.dy);
+        game.step(dx, dy);
+        repeatDelay = setTimeout(() => {
+          repeatTick = setInterval(() => {
+            if ($("screen3").classList.contains("active") && isActiveMaze()) {
+              game.step(dx, dy);
+            } else {
+              stopRepeat();
+            }
+          }, 150);
+        }, 260);
       } else if (dir) {
         game.setInput(dir, true);
       }
     });
     const release = () => {
+      stopRepeat();
       if (dir) game.setInput(dir, false);
     };
     btn.addEventListener("pointerup", release);
@@ -1365,20 +1500,28 @@
     }
   });
 
-  // Share + QR Modal (pauses game while open)
+  // Share + QR Modal (pauses game while open; supports sync & async CompressionStream share hashes)
   let latestShareUrl = window.location.href;
-  $("shareBtn").addEventListener("click", () => {
+  $("shareBtn").addEventListener("click", async () => {
     if (!currentLevel) return;
     sfxClick();
     try { game?.pause?.(); } catch {}
-    const hash = window.SketchAPI.encodeShareHash(currentLevel);
-    latestShareUrl = `${window.location.origin}${window.location.pathname}${hash}`;
+    try {
+      const hash = await window.SketchAPI.encodeShareHash(currentLevel);
+      latestShareUrl = `${window.location.origin}${window.location.pathname}${hash}`;
+    } catch {
+      latestShareUrl = window.location.href;
+    }
     const qrBox = $("qrBox");
     if (window.qrcode) {
-      const qr = window.qrcode(0, "M");
-      qr.addData(latestShareUrl);
-      qr.make();
-      qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2 });
+      try {
+        const qr = window.qrcode(0, "M");
+        qr.addData(latestShareUrl);
+        qr.make();
+        qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+      } catch {
+        qrBox.innerHTML = `<div style="font-size:0.8rem; word-break:break-all;">Game link is ready — tap Copy Link below!</div>`;
+      }
     } else {
       qrBox.innerHTML = `<div style="font-size:0.8rem; word-break:break-all;">${latestShareUrl}</div>`;
     }
@@ -1406,12 +1549,15 @@
     if (e.target === $("qrModal")) closeQrModal();
   });
 
-  const shared = window.SketchAPI.decodeShareHash();
-  loadSamples().then(() => {
-    if (shared) {
+  (async () => {
+    const [shared] = await Promise.all([
+      Promise.resolve(window.SketchAPI.decodeShareHash()).catch(() => null),
+      loadSamples()
+    ]);
+    if (shared && Array.isArray(shared.grid)) {
       acceptLevel(shared, null);
       goStep(3);
       toast("Loaded shared game!");
     }
-  });
+  })();
 })();
