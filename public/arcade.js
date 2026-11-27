@@ -1,34 +1,501 @@
 /**
  * Sketch-to-Play Sandboxed Custom Any-Game Runner (window.SketchArcade)
  * Executes Gemini-generated setup(sdk) / tick(dt, input, sdk) inside an isolated
- * <iframe sandbox="allow-scripts"> with strict CSP and automatic error fallback.
+ * <iframe sandbox="allow-scripts"> with strict CSP, loop freeze protection,
+ * seamless keyboard/focus bridging, rich ArcadeSDK helpers, and friendly fallback.
  */
 (function (global) {
-  function buildSrcDoc(levelObj) {
+  const MAX_LOOP_TURNS = 50000;
+
+  const GENRE_LABELS = {
+    racer: "Drift Racer",
+    platformer: "Platformer",
+    blaster: "Space Blaster",
+    quest: "Maze Quest",
+    treasure: "Treasure Lock",
+    chase: "Monster Tag",
+    rush: "Time Dash"
+  };
+
+  /**
+   * Tokenizer-aware JS loop instrumenter.
+   * Inserts __stpLoopGuard() checks into while, do...while, C-style for, and for...in/of loops
+   * without corrupting strings, template literals, comments, or regex literals.
+   * Pure function (also serialized into the sandboxed iframe).
+   */
+  function instrumentLoops(src) {
+    if (typeof src !== "string" || !src) return src;
+
+    var REGEX_PREV_KEYWORDS = {
+      return: 1, throw: 1, case: 1, typeof: 1, void: 1, delete: 1,
+      in: 1, of: 1, instanceof: 1, new: 1, else: 1, do: 1, yield: 1, await: 1
+    };
+
+    var tokens = [];
+    var i = 0;
+    var n = src.length;
+    var braceStack = []; // 'tpl' for ${...} inside template literal, 'blk' for normal {
+
+    function lastSigToken() {
+      for (var k = tokens.length - 1; k >= 0; k--) {
+        if (tokens[k].type !== "ws" && tokens[k].type !== "comment") return tokens[k];
+      }
+      return null;
+    }
+
+    function canStartRegex(prev) {
+      if (!prev) return true;
+      if (prev.type === "ident") return Boolean(REGEX_PREV_KEYWORDS[prev.value]);
+      if (prev.type === "number" || prev.type === "string" || prev.type === "tpl_tail" || prev.type === "regex") {
+        return false;
+      }
+      if (prev.type === "punct") {
+        var v = prev.value;
+        if (v === ")" || v === "]" || v === "++" || v === "--") return false;
+        return true;
+      }
+      return true;
+    }
+
+    function readTemplateChunk(startPos, isContinuation) {
+      var j = startPos + 1;
+      while (j < n) {
+        var ch = src[j];
+        if (ch === "\\") {
+          j += 2;
+          continue;
+        }
+        if (ch === "`") {
+          tokens.push({ type: isContinuation ? "tpl_tail" : "string", value: src.slice(startPos, j + 1), start: startPos, end: j + 1 });
+          return j + 1;
+        }
+        if (ch === "$" && src[j + 1] === "{") {
+          tokens.push({ type: isContinuation ? "tpl_mid" : "tpl_head", value: src.slice(startPos, j + 2), start: startPos, end: j + 2 });
+          braceStack.push("tpl");
+          return j + 2;
+        }
+        j++;
+      }
+      tokens.push({ type: "string", value: src.slice(startPos, n), start: startPos, end: n });
+      return n;
+    }
+
+    while (i < n) {
+      var c = src[i];
+      var c2 = src[i + 1] || "";
+
+      // Whitespace
+      if (c === " " || c === "\t" || c === "\r" || c === "\n" || c === "\f" || c === "\v") {
+        var wsStart = i;
+        while (i < n && (src[i] === " " || src[i] === "\t" || src[i] === "\r" || src[i] === "\n" || src[i] === "\f" || src[i] === "\v")) i++;
+        tokens.push({ type: "ws", value: src.slice(wsStart, i), start: wsStart, end: i });
+        continue;
+      }
+
+      // Line comment
+      if (c === "/" && c2 === "/") {
+        var lcStart = i;
+        i += 2;
+        while (i < n && src[i] !== "\n" && src[i] !== "\r") i++;
+        tokens.push({ type: "comment", value: src.slice(lcStart, i), start: lcStart, end: i });
+        continue;
+      }
+
+      // Block comment
+      if (c === "/" && c2 === "*") {
+        var bcStart = i;
+        i += 2;
+        while (i < n && !(src[i] === "*" && src[i + 1] === "/")) i++;
+        i = Math.min(n, i + 2);
+        tokens.push({ type: "comment", value: src.slice(bcStart, i), start: bcStart, end: i });
+        continue;
+      }
+
+      // Strings
+      if (c === "'" || c === '"') {
+        var q = c;
+        var sStart = i++;
+        while (i < n && src[i] !== q) {
+          if (src[i] === "\\") i++;
+          i++;
+        }
+        i = Math.min(n, i + 1);
+        tokens.push({ type: "string", value: src.slice(sStart, i), start: sStart, end: i });
+        continue;
+      }
+
+      // Template literal
+      if (c === "`") {
+        i = readTemplateChunk(i, false);
+        continue;
+      }
+
+      // Closing brace of a template literal ${...}
+      if (c === "}" && braceStack.length > 0 && braceStack[braceStack.length - 1] === "tpl") {
+        braceStack.pop();
+        i = readTemplateChunk(i, true);
+        continue;
+      }
+
+      // Regex literal vs division
+      if (c === "/" && canStartRegex(lastSigToken())) {
+        var rStart = i++;
+        var inClass = false;
+        while (i < n) {
+          var rc = src[i];
+          if (rc === "\\") {
+            i += 2;
+            continue;
+          }
+          if (rc === "[") inClass = true;
+          else if (rc === "]") inClass = false;
+          else if (rc === "/" && !inClass) {
+            i++;
+            while (i < n && /[a-z]/i.test(src[i])) i++;
+            break;
+          } else if (rc === "\n" || rc === "\r") {
+            break;
+          }
+          i++;
+        }
+        tokens.push({ type: "regex", value: src.slice(rStart, i), start: rStart, end: i });
+        continue;
+      }
+
+      // Identifier
+      if ((c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c === "_" || c === "$") {
+        var idStart = i++;
+        while (i < n && /[A-Za-z0-9_$]/.test(src[i])) i++;
+        tokens.push({ type: "ident", value: src.slice(idStart, i), start: idStart, end: i });
+        continue;
+      }
+
+      // Number
+      if ((c >= "0" && c <= "9") || (c === "." && c2 >= "0" && c2 <= "9")) {
+        var numStart = i++;
+        while (i < n && /[0-9a-fA-FxXoObB_.eE]/.test(src[i])) {
+          if ((src[i] === "e" || src[i] === "E") && (src[i + 1] === "+" || src[i + 1] === "-")) i++;
+          i++;
+        }
+        tokens.push({ type: "number", value: src.slice(numStart, i), start: numStart, end: i });
+        continue;
+      }
+
+      // Braces tracking for template literals
+      if (c === "{") {
+        braceStack.push("blk");
+        tokens.push({ type: "punct", value: "{", start: i, end: i + 1 });
+        i++;
+        continue;
+      }
+      if (c === "}") {
+        if (braceStack.length > 0) braceStack.pop();
+        tokens.push({ type: "punct", value: "}", start: i, end: i + 1 });
+        i++;
+        continue;
+      }
+
+      // Multi-char operators relevant to regex disambiguation and ASI continuations
+      if (
+        (c === "+" && c2 === "+") ||
+        (c === "-" && c2 === "-") ||
+        (c === "=" && c2 === ">") ||
+        (c === "&" && c2 === "&") ||
+        (c === "|" && c2 === "|") ||
+        (c === "?" && c2 === "?") ||
+        (c === "*" && c2 === "*")
+      ) {
+        tokens.push({ type: "punct", value: c + c2, start: i, end: i + 2 });
+        i += 2;
+        continue;
+      }
+
+      tokens.push({ type: "punct", value: c, start: i, end: i + 1 });
+      i++;
+    }
+
+    // Collect significant tokens with newline info between them
+    var sig = [];
+    var sawNewline = false;
+    for (var ti = 0; ti < tokens.length; ti++) {
+      var tok = tokens[ti];
+      if (tok.type === "ws" || tok.type === "comment") {
+        if (tok.value.indexOf("\n") !== -1 || tok.value.indexOf("\r") !== -1) sawNewline = true;
+        continue;
+      }
+      tok.lineBreakBefore = sawNewline;
+      sawNewline = false;
+      sig.push(tok);
+    }
+
+    function matchGroup(openIdx) {
+      var openVal = sig[openIdx].value;
+      var closeVal = openVal === "(" ? ")" : openVal === "{" ? "}" : "]";
+      var depth = 0;
+      for (var k = openIdx; k < sig.length; k++) {
+        var v = sig[k].value;
+        if (v === openVal) depth++;
+        else if (v === closeVal) {
+          depth--;
+          if (depth === 0) return k;
+        }
+      }
+      return -1;
+    }
+
+    function isContinuationPunct(val) {
+      return val === "." || val === "," || val === "?" || val === ":" ||
+        val === "+" || val === "-" || val === "*" || val === "/" || val === "%" ||
+        val === "=" || val === "&" || val === "|" || val === "^" || val === "<" ||
+        val === ">" || val === "!" || val === "~" || val === "=>" || val === "(" || val === "[" ||
+        val === "&&" || val === "||" || val === "??" || val === "**";
+    }
+
+    function findStatementEndIdx(startIdx) {
+      if (startIdx >= sig.length) return sig.length - 1;
+      var first = sig[startIdx];
+
+      if (first.type === "punct" && first.value === "{") {
+        var closeBrace = matchGroup(startIdx);
+        return closeBrace !== -1 ? closeBrace : sig.length - 1;
+      }
+      if (first.type === "punct" && first.value === ";") {
+        return startIdx;
+      }
+      if (first.type === "ident" && first.value === "if") {
+        if (sig[startIdx + 1]?.value === "(") {
+          var condEnd = matchGroup(startIdx + 1);
+          if (condEnd !== -1) {
+            var consEnd = findStatementEndIdx(condEnd + 1);
+            if (sig[consEnd + 1]?.type === "ident" && sig[consEnd + 1].value === "else") {
+              return findStatementEndIdx(consEnd + 2);
+            }
+            return consEnd;
+          }
+        }
+      }
+      if (first.type === "ident" && (first.value === "while" || first.value === "for" || first.value === "with")) {
+        var pIdx = startIdx + 1;
+        if (first.value === "for" && sig[pIdx]?.type === "ident" && sig[pIdx].value === "await") pIdx++;
+        if (sig[pIdx]?.value === "(") {
+          var headEnd = matchGroup(pIdx);
+          if (headEnd !== -1) return findStatementEndIdx(headEnd + 1);
+        }
+      }
+      if (first.type === "ident" && first.value === "do") {
+        var bodyEnd = findStatementEndIdx(startIdx + 1);
+        if (sig[bodyEnd + 1]?.type === "ident" && sig[bodyEnd + 1].value === "while" && sig[bodyEnd + 2]?.value === "(") {
+          var wEnd = matchGroup(bodyEnd + 2);
+          if (wEnd !== -1) {
+            return sig[wEnd + 1]?.value === ";" ? wEnd + 1 : wEnd;
+          }
+        }
+        return bodyEnd;
+      }
+      if (first.type === "ident" && first.value === "switch") {
+        if (sig[startIdx + 1]?.value === "(") {
+          var swHead = matchGroup(startIdx + 1);
+          if (swHead !== -1 && sig[swHead + 1]?.value === "{") {
+            var swBody = matchGroup(swHead + 1);
+            if (swBody !== -1) return swBody;
+          }
+        }
+      }
+      if (first.type === "ident" && first.value === "try") {
+        if (sig[startIdx + 1]?.value === "{") {
+          var curEnd = matchGroup(startIdx + 1);
+          if (curEnd !== -1) {
+            if (sig[curEnd + 1]?.type === "ident" && sig[curEnd + 1].value === "catch") {
+              var cIdx = curEnd + 2;
+              if (sig[cIdx]?.value === "(") cIdx = matchGroup(cIdx) + 1;
+              if (sig[cIdx]?.value === "{") curEnd = matchGroup(cIdx);
+            }
+            if (sig[curEnd + 1]?.type === "ident" && sig[curEnd + 1].value === "finally" && sig[curEnd + 2]?.value === "{") {
+              curEnd = matchGroup(curEnd + 2);
+            }
+            return curEnd;
+          }
+        }
+      }
+
+      // Simple statement: scan at nesting depth 0 until ';' or ASI newline or enclosing '}'
+      var depth = 0;
+      for (var k = startIdx; k < sig.length; k++) {
+        var t = sig[k];
+        if (k > startIdx && depth === 0 && t.lineBreakBefore) {
+          var prevT = sig[k - 1];
+          var prevCont = prevT.type === "punct" && isContinuationPunct(prevT.value);
+          var curCont = t.type === "punct" && (
+            t.value === "." || t.value === "?" || t.value === ":" || t.value === "(" || t.value === "[" ||
+            t.value === "&&" || t.value === "||" || t.value === "??" || t.value === "*" || t.value === "/" ||
+            t.value === "%" || t.value === "**"
+          );
+          if (!prevCont && !curCont) return k - 1;
+        }
+        if (t.type === "punct") {
+          if (t.value === "(" || t.value === "[" || t.value === "{") {
+            depth++;
+          } else if (t.value === ")" || t.value === "]" || t.value === "}") {
+            if (depth === 0) return Math.max(startIdx, k - 1);
+            depth--;
+          } else if (t.value === ";" && depth === 0) {
+            return k;
+          }
+        }
+      }
+      return sig.length - 1;
+    }
+
+    var edits = [];
+    var editSeq = 0;
+    function addEdit(pos, text, isClose) {
+      edits.push({ pos: pos, text: text, isClose: Boolean(isClose), seq: editSeq++ });
+    }
+
+    for (var sIdx = 0; sIdx < sig.length; sIdx++) {
+      var tk = sig[sIdx];
+      if (tk.type !== "ident") continue;
+      var prevSig = sIdx > 0 ? sig[sIdx - 1] : null;
+      if (prevSig && prevSig.type === "punct" && prevSig.value === ".") continue;
+
+      if (tk.value === "while") {
+        if (sig[sIdx + 1]?.type === "punct" && sig[sIdx + 1].value === "(") {
+          var wClose = matchGroup(sIdx + 1);
+          if (wClose !== -1) {
+            addEdit(sig[sIdx + 1].end, "(__stpLoopGuard(), (", false);
+            addEdit(sig[wClose].start, "))", true);
+          }
+        }
+      } else if (tk.value === "for") {
+        var fOpen = sIdx + 1;
+        if (sig[fOpen]?.type === "ident" && sig[fOpen].value === "await") fOpen++;
+        if (sig[fOpen]?.type === "punct" && sig[fOpen].value === "(") {
+          var fClose = matchGroup(fOpen);
+          if (fClose === -1) continue;
+
+          // Check for top-level semicolons inside for(...)
+          var semis = [];
+          var d = 0;
+          for (var j = fOpen + 1; j < fClose; j++) {
+            var tv = sig[j].value;
+            if (tv === "(" || tv === "[" || tv === "{") d++;
+            else if (tv === ")" || tv === "]" || tv === "}") d--;
+            else if (tv === ";" && d === 0) semis.push(j);
+          }
+
+          if (semis.length === 2) {
+            var s1 = semis[0];
+            var s2 = semis[1];
+            if (s2 > s1 + 1) {
+              addEdit(sig[s1].end, " (__stpLoopGuard(), (", false);
+              addEdit(sig[s2].start, "))", true);
+            } else {
+              addEdit(sig[s1].end, " (__stpLoopGuard(), true)", false);
+            }
+          } else {
+            // for...in or for...of
+            var bodyStartIdx = fClose + 1;
+            if (bodyStartIdx < sig.length) {
+              if (sig[bodyStartIdx].type === "punct" && sig[bodyStartIdx].value === "{") {
+                addEdit(sig[bodyStartIdx].end, " __stpLoopGuard();", false);
+              } else {
+                var bodyEndIdx = findStatementEndIdx(bodyStartIdx);
+                addEdit(sig[bodyStartIdx].start, "{ __stpLoopGuard(); ", false);
+                addEdit(sig[bodyEndIdx].end, " }", true);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if (edits.length === 0) return src;
+
+    // Sort left-to-right; at the same offset:
+    // - closing braces come before opening braces? No: for nested wraps at identical end pos,
+    //   inner close (higher seq) MUST come before outer close (lower seq).
+    // - for nested opens at identical start pos, outer open (lower seq) MUST come before inner open (higher seq).
+    edits.sort(function (a, b) {
+      if (a.pos !== b.pos) return a.pos - b.pos;
+      if (a.isClose !== b.isClose) return a.isClose ? -1 : 1;
+      return a.isClose ? b.seq - a.seq : a.seq - b.seq;
+    });
+
+    var out = "";
+    var cursor = 0;
+    for (var ei = 0; ei < edits.length; ei++) {
+      var ed = edits[ei];
+      out += src.slice(cursor, ed.pos) + ed.text;
+      cursor = ed.pos;
+    }
+    out += src.slice(cursor);
+    return out;
+  }
+
+  function heroSourceToDataUrl(src) {
+    if (!src) return null;
+    if (typeof src === "string") {
+      return src.startsWith("data:image/") ? src : null;
+    }
+    try {
+      if (typeof HTMLCanvasElement !== "undefined" && src instanceof HTMLCanvasElement) {
+        if (src.width <= 0 || src.height <= 0) return null;
+        return src.toDataURL("image/png");
+      }
+      if (typeof HTMLImageElement !== "undefined" && src instanceof HTMLImageElement) {
+        const nw = src.naturalWidth || src.width;
+        const nh = src.naturalHeight || src.height;
+        if (nw <= 0 || nh <= 0) return null;
+        const scale = Math.min(1, 128 / Math.max(nw, nh));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(nw * scale));
+        c.height = Math.max(1, Math.round(nh * scale));
+        c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+        return c.toDataURL("image/png");
+      }
+    } catch {}
+    return null;
+  }
+
+  function buildSrcDoc(levelObj, heroImageDataUrl) {
     const payload = JSON.stringify({
       grid: levelObj.grid || [],
       sprites: levelObj.sprites || { hero: "🦊", coin: "🪙", foe: "👾", goal: "🏁" },
       theme: levelObj.theme || "pastel",
       difficultyScale: Number(levelObj.difficultyScale) || 1.0,
-      code: levelObj.customGame?.code || ""
+      code: levelObj.customGame?.code || "",
+      maxLoopTurns: MAX_LOOP_TURNS,
+      heroImageDataUrl: heroImageDataUrl || levelObj.heroImageDataUrl || null
     }).replace(/<\/script/gi, "<\\/script");
+
+    const instrumenterSource = instrumentLoops.toString().replace(/<\/script/gi, "<\\/script");
 
     return `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data:;" />
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #FAF9FE; font-family: system-ui, sans-serif; }
-  canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden; background: #FAF9FE;
+    font-family: system-ui, sans-serif;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  canvas {
+    width: 100%; height: 100%; display: block; touch-action: none; outline: none;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
 </style>
 </head>
 <body>
-<canvas id="c" width="640" height="420"></canvas>
+<canvas id="c" width="640" height="420" tabindex="0"></canvas>
 <script>
 (function () {
   var INIT = ${payload};
+  ${instrumenterSource}
+
   var canvas = document.getElementById("c");
   var ctx = canvas.getContext("2d");
   var W = 640, H = 420;
@@ -36,11 +503,55 @@
   var popups = [];
   var deaths = 0;
   var startTs = Date.now();
+  var pausedAt = null;
+  var hiddenAt = null;
+  var paused = false;
   var ended = false;
+  var fatalReported = false;
   var rafId = null;
-  var prevUp = false;
-  var prevAction = false;
-  var prevPointerDown = false;
+  var actionPulseTimer = null;
+
+  var shakeTimer = 0;
+  var shakeDuration = 0.2;
+  var shakeStrength = 0;
+  var flashTimer = 0;
+  var flashDuration = 0.16;
+  var flashColor = "#DE6B7D";
+  var lastSfxTs = {};
+  var inSmokeTest = false;
+  var lastHudScore = 0;
+  var lastHudTotal = 0;
+  var lastHudTimeLeft = null;
+  var lastHudSec = -1;
+  var asyncErrorCount = 0;
+
+  var heroImg = null;
+  var heroImgReady = false;
+
+  function loadHeroImage(dataUrl) {
+    if (typeof dataUrl !== "string" || dataUrl.indexOf("data:image/") !== 0) {
+      heroImg = null;
+      heroImgReady = false;
+      return;
+    }
+    var img = new Image();
+    img.onload = function () {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        heroImg = img;
+        heroImgReady = true;
+      }
+    };
+    img.onerror = function () {
+      heroImg = null;
+      heroImgReady = false;
+    };
+    img.src = dataUrl;
+  }
+  if (INIT.heroImageDataUrl) loadHeroImage(INIT.heroImageDataUrl);
+
+  var pendingUpPress = false;
+  var pendingActionPress = false;
+  var pendingPointerPress = false;
 
   var inputState = {
     left: false, right: false, up: false, down: false, action: false,
@@ -52,11 +563,86 @@
     try { parent.postMessage({ type: type, data: data }, "*"); } catch (e) {}
   }
 
+  function reportFatalError(errMsg, opts) {
+    if (fatalReported) return;
+    fatalReported = true;
+    ended = true;
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    var o = opts || {};
+    post("arcade:error", {
+      error: String(errMsg || "Custom arcade error"),
+      freeze: Boolean(o.freeze),
+      repeated: Boolean(o.repeated),
+      stage: o.stage || "tick"
+    });
+  }
+
+  window.addEventListener("error", function (ev) {
+    ev.preventDefault();
+    asyncErrorCount++;
+    var msg = (ev && ev.message) || "Uncaught custom game error";
+    if (asyncErrorCount >= 3) {
+      reportFatalError(msg, { repeated: true, stage: "async" });
+    }
+  });
+  window.addEventListener("unhandledrejection", function (ev) {
+    ev.preventDefault();
+    asyncErrorCount++;
+    var reason = ev && ev.reason;
+    var msg = (reason && reason.message) || String(reason || "Unhandled rejection");
+    if (asyncErrorCount >= 3) {
+      reportFatalError(msg, { repeated: true, stage: "async" });
+    }
+  });
+
+  function normalizeSfxName(raw) {
+    var s = String(raw || "click").toLowerCase().trim();
+    if (s === "coin" || s === "gem" || s === "star" || s === "score" || s === "pickup" || s === "collect" || s === "point" || s === "ding" || s === "chime" || s === "pop") return "coin";
+    if (s === "jump" || s === "flap" || s === "hop" || s === "bounce" || s === "boing" || s === "paddle" || s === "spring") return "jump";
+    if (s === "laser" || s === "shoot" || s === "fire" || s === "pew" || s === "blast" || s === "shot" || s === "zap") return "laser";
+    if (s === "hurt" || s === "hit" || s === "damage" || s === "crash" || s === "ouch" || s === "explode" || s === "explosion" || s === "lose" || s === "bonk" || s === "boom" || s === "smash") return "hurt";
+    if (s === "boost" || s === "turbo" || s === "powerup" || s === "dash" || s === "speed" || s === "speedup" || s === "shield" || s === "levelup") return "boost";
+    if (s === "win" || s === "victory" || s === "goal" || s === "clear" || s === "fanfare") return "win";
+    return "click";
+  }
+
+  function emitSfx(name) {
+    if (inSmokeTest) return;
+    var norm = normalizeSfxName(name);
+    var now = performance.now();
+    if (lastSfxTs[norm] && now - lastSfxTs[norm] < 45) return;
+    lastSfxTs[norm] = now;
+    post("arcade:sfx", { name: norm });
+  }
+
+  function setKeyState(name, isDown) {
+    var next = Boolean(isDown);
+    if (next && !inputState[name]) {
+      if (name === "up") pendingUpPress = true;
+      if (name === "action") pendingActionPress = true;
+    }
+    inputState[name] = next;
+  }
+
+  function clearInputs() {
+    inputState.left = false;
+    inputState.right = false;
+    inputState.up = false;
+    inputState.down = false;
+    inputState.action = false;
+    inputState.pointer.down = false;
+  }
+
   function toCanvasCoords(e) {
     var r = canvas.getBoundingClientRect();
+    var rawX = ((e.clientX - r.left) / Math.max(1, r.width)) * W;
+    var rawY = ((e.clientY - r.top) / Math.max(1, r.height)) * H;
     return {
-      x: ((e.clientX - r.left) / Math.max(1, r.width)) * W,
-      y: ((e.clientY - r.top) / Math.max(1, r.height)) * H
+      x: Math.max(0, Math.min(W, rawX)),
+      y: Math.max(0, Math.min(H, rawY))
     };
   }
 
@@ -64,7 +650,13 @@
     var p = toCanvasCoords(e);
     inputState.pointer.x = p.x;
     inputState.pointer.y = p.y;
+    if (!inputState.pointer.down) pendingPointerPress = true;
     inputState.pointer.down = true;
+    try {
+      if (typeof canvas.setPointerCapture === "function" && e.pointerId != null) {
+        canvas.setPointerCapture(e.pointerId);
+      }
+    } catch (err) {}
   });
   canvas.addEventListener("pointermove", function (e) {
     var p = toCanvasCoords(e);
@@ -74,22 +666,43 @@
   window.addEventListener("pointerup", function () {
     inputState.pointer.down = false;
   });
+  window.addEventListener("pointercancel", function () {
+    inputState.pointer.down = false;
+  });
+  window.addEventListener("blur", function () {
+    clearInputs();
+  });
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) {
+      if (!paused && !ended && !hiddenAt) hiddenAt = Date.now();
+      clearInputs();
+    } else if (hiddenAt) {
+      startTs += Date.now() - hiddenAt;
+      hiddenAt = null;
+    }
+  });
+
+  function mapKeyToInput(e) {
+    var k = e.key;
+    if (k === "ArrowLeft" || k === "a" || k === "A") return "left";
+    if (k === "ArrowRight" || k === "d" || k === "D") return "right";
+    if (k === "ArrowUp" || k === "w" || k === "W") return "up";
+    if (k === "ArrowDown" || k === "s" || k === "S") return "down";
+    if (k === " " || e.code === "Space" || k === "Enter") return "action";
+    return null;
+  }
 
   window.addEventListener("keydown", function (e) {
-    var k = e.key;
-    if (k === "ArrowLeft" || k === "a" || k === "A") inputState.left = true;
-    if (k === "ArrowRight" || k === "d" || k === "D") inputState.right = true;
-    if (k === "ArrowUp" || k === "w" || k === "W") inputState.up = true;
-    if (k === "ArrowDown" || k === "s" || k === "S") inputState.down = true;
-    if (k === " " || k === "Enter") { inputState.action = true; e.preventDefault(); }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var mapped = mapKeyToInput(e);
+    if (!mapped) return;
+    e.preventDefault();
+    if (!e.repeat) setKeyState(mapped, true);
   });
   window.addEventListener("keyup", function (e) {
-    var k = e.key;
-    if (k === "ArrowLeft" || k === "a" || k === "A") inputState.left = false;
-    if (k === "ArrowRight" || k === "d" || k === "D") inputState.right = false;
-    if (k === "ArrowUp" || k === "w" || k === "W") inputState.up = false;
-    if (k === "ArrowDown" || k === "s" || k === "S") inputState.down = false;
-    if (k === " " || k === "Enter") inputState.action = false;
+    var mapped = mapKeyToInput(e);
+    if (!mapped) return;
+    setKeyState(mapped, false);
   });
 
   window.addEventListener("message", function (ev) {
@@ -97,15 +710,87 @@
     if (msg.type === "arcade:input") {
       var n = msg.name;
       if (n === "left" || n === "right" || n === "up" || n === "down" || n === "action") {
-        inputState[n] = Boolean(msg.down);
+        setKeyState(n, msg.down);
       }
     } else if (msg.type === "arcade:action") {
+      pendingActionPress = true;
       inputState.action = true;
-      setTimeout(function () { inputState.action = false; }, 90);
+      if (actionPulseTimer) clearTimeout(actionPulseTimer);
+      actionPulseTimer = setTimeout(function () {
+        inputState.action = false;
+        actionPulseTimer = null;
+      }, 90);
+    } else if (msg.type === "arcade:clear-input") {
+      clearInputs();
+    } else if (msg.type === "arcade:hero-image") {
+      loadHeroImage(msg.dataUrl || null);
+    } else if (msg.type === "arcade:pause") {
+      if (!paused) {
+        paused = true;
+        pausedAt = Date.now();
+        clearInputs();
+      }
+    } else if (msg.type === "arcade:resume") {
+      if (paused) {
+        paused = false;
+        if (pausedAt) startTs += Date.now() - pausedAt;
+        pausedAt = null;
+      }
     } else if (msg.type === "arcade:restart") {
       bootUserGame();
     }
   });
+
+  function spawnParticles(x, y, opts, countArg) {
+    var cfg = typeof opts === "string" ? { color: opts, count: countArg } : (opts || {});
+    var count = Math.max(1, Math.min(40, Math.round(Number(cfg.count != null ? cfg.count : countArg) || 12)));
+    var speed = Number(cfg.speed);
+    if (!isFinite(speed) || speed <= 0) speed = 2.4;
+    var size = Math.max(1.5, Math.min(14, Number(cfg.size) || 4));
+    var gravity = isFinite(Number(cfg.gravity)) ? Number(cfg.gravity) : 0;
+    var life = Math.max(6, Math.min(90, Math.round(Number(cfg.life) || 22)));
+    var spread = isFinite(Number(cfg.spread)) ? Number(cfg.spread) : Math.PI * 2;
+    var baseAngle = isFinite(Number(cfg.angle)) ? Number(cfg.angle) : 0;
+    var colors = Array.isArray(cfg.color) && cfg.color.length ? cfg.color : [cfg.color || "#E5A93C"];
+
+    for (var i = 0; i < count; i++) {
+      if (particles.length >= 180) particles.shift();
+      var a = spread >= Math.PI * 1.99
+        ? (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.3
+        : baseAngle + (Math.random() - 0.5) * spread;
+      var spd = speed * (0.55 + Math.random() * 0.85);
+      particles.push({
+        x: Number(x) || 0,
+        y: Number(y) || 0,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        size: size,
+        gravity: gravity,
+        life: life,
+        maxLife: life,
+        color: colors[i % colors.length]
+      });
+    }
+  }
+
+  function drawHeroInternal(x, y, size, angle) {
+    var s = Math.max(10, Number(size) || 32);
+    ctx.save();
+    ctx.translate(x, y);
+    if (angle) ctx.rotate(angle);
+    if (heroImgReady && heroImg && heroImg.naturalWidth > 0) {
+      var aspect = heroImg.naturalWidth / heroImg.naturalHeight;
+      var dw = aspect >= 1 ? s : s * aspect;
+      var dh = aspect >= 1 ? s / aspect : s;
+      ctx.drawImage(heroImg, -dw / 2, -dh / 2, dw, dh);
+    } else {
+      ctx.font = Math.round(s) + "px 'Apple Color Emoji','Segoe UI Emoji',sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String((INIT.sprites && INIT.sprites.hero) || "🦊"), 0, 0);
+    }
+    ctx.restore();
+  }
 
   var sdk = {
     width: W,
@@ -136,29 +821,144 @@
       return out;
     },
     clear: function (bg) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = bg || "#FAF9FE";
       ctx.fillRect(0, 0, W, H);
+      ctx.restore();
     },
-    drawSprite: function (emoji, x, y, size) {
+    rect: function (x, y, w, h, fill, opts) {
       ctx.save();
-      ctx.font = (size || 28) + "px 'Apple Color Emoji','Segoe UI Emoji',sans-serif";
+      var cfg = typeof opts === "number" ? { r: opts } : (opts || {});
+      if (typeof cfg.alpha === "number") ctx.globalAlpha = Math.max(0, Math.min(1, cfg.alpha));
+      var r = Math.max(0, Number(cfg.r != null ? cfg.r : cfg.radius) || 0);
+      ctx.beginPath();
+      if (r > 0 && typeof ctx.roundRect === "function") {
+        ctx.roundRect(x, y, w, h, r);
+      } else {
+        ctx.rect(x, y, w, h);
+      }
+      if (fill !== null && fill !== "none") {
+        ctx.fillStyle = fill || "#7C74BD";
+        ctx.fill();
+      }
+      if (cfg.stroke) {
+        ctx.strokeStyle = cfg.stroke;
+        ctx.lineWidth = Number(cfg.lineWidth) || 2;
+        ctx.stroke();
+      }
+      ctx.restore();
+    },
+    circle: function (x, y, r, fill, opts) {
+      var rad = Math.max(0, Number(r) || 0);
+      if (rad <= 0) return;
+      ctx.save();
+      var cfg = typeof opts === "string" ? { stroke: opts } : (opts || {});
+      if (typeof cfg.alpha === "number") ctx.globalAlpha = Math.max(0, Math.min(1, cfg.alpha));
+      ctx.beginPath();
+      ctx.arc(x, y, rad, 0, Math.PI * 2);
+      if (fill !== null && fill !== "none") {
+        ctx.fillStyle = fill || "#E5A93C";
+        ctx.fill();
+      }
+      if (cfg.stroke) {
+        ctx.strokeStyle = cfg.stroke;
+        ctx.lineWidth = Number(cfg.lineWidth) || 2;
+        ctx.stroke();
+      }
+      ctx.restore();
+    },
+    text: function (str, x, y, opts, fifthArg) {
+      ctx.save();
+      var cfg;
+      var size;
+      if (typeof opts === "number") {
+        cfg = typeof fifthArg === "string" ? { color: fifthArg } : (fifthArg || {});
+        size = opts;
+      } else if (typeof opts === "string") {
+        cfg = { color: opts };
+        size = fifthArg;
+      } else {
+        cfg = opts || {};
+        size = fifthArg != null ? fifthArg : cfg.size;
+      }
+      size = Math.max(8, Math.min(96, Number(size) || 18));
+      var weight = cfg.bold === false ? "500" : "700";
+      if (typeof cfg.alpha === "number") ctx.globalAlpha = Math.max(0, Math.min(1, cfg.alpha));
+      ctx.font = weight + " " + size + "px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = cfg.align || "center";
+      ctx.textBaseline = cfg.baseline || "middle";
+      var txt = String(str == null ? "" : str);
+      if (cfg.stroke) {
+        ctx.strokeStyle = cfg.stroke;
+        ctx.lineWidth = Number(cfg.lineWidth) || 3;
+        ctx.lineJoin = "round";
+        if (cfg.maxWidth) ctx.strokeText(txt, x, y, cfg.maxWidth);
+        else ctx.strokeText(txt, x, y);
+      }
+      ctx.fillStyle = cfg.color || "#23222B";
+      if (cfg.maxWidth) ctx.fillText(txt, x, y, cfg.maxWidth);
+      else ctx.fillText(txt, x, y);
+      ctx.restore();
+    },
+    drawHero: function (x, y, size, angle) {
+      drawHeroInternal(x, y, size || 32, angle || 0);
+    },
+    drawSprite: function (emoji, x, y, size, angle) {
+      if (heroImgReady && emoji && INIT.sprites && emoji === INIT.sprites.hero) {
+        drawHeroInternal(x, y, size || 28, angle || 0);
+        return;
+      }
+      ctx.save();
+      ctx.translate(x, y);
+      if (angle) ctx.rotate(angle);
+      ctx.font = Math.round(Number(size) || 28) + "px 'Apple Color Emoji','Segoe UI Emoji',sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(String(emoji || "⭐"), x, y);
+      ctx.fillText(String(emoji || "⭐"), 0, 0);
       ctx.restore();
     },
     drawBar: function (x, y, w, h, ratio, color) {
       var r = Math.max(0, Math.min(1, Number(ratio) || 0));
+      ctx.save();
       ctx.fillStyle = "rgba(35,34,43,0.14)";
-      ctx.fillRect(x, y, w, h);
-      ctx.fillStyle = color || "#4B9F78";
-      ctx.fillRect(x, y, w * r, h);
-    },
-    burst: function (x, y, color) {
-      for (var i = 0; i < 12; i++) {
-        var a = (Math.PI * 2 * i) / 12;
-        particles.push({ x: x, y: y, vx: Math.cos(a) * (1.4 + Math.random() * 2.2), vy: Math.sin(a) * (1.4 + Math.random() * 2.2), life: 22, color: color || "#E5A93C" });
+      if (typeof ctx.roundRect === "function") {
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, Math.min(6, h / 2));
+        ctx.fill();
+        ctx.fillStyle = color || "#4B9F78";
+        if (w * r > 0) {
+          ctx.beginPath();
+          ctx.roundRect(x, y, w * r, h, Math.min(6, h / 2));
+          ctx.fill();
+        }
+      } else {
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = color || "#4B9F78";
+        ctx.fillRect(x, y, w * r, h);
       }
+      ctx.restore();
+    },
+    particles: function (x, y, opts, countArg) {
+      spawnParticles(x, y, opts, countArg);
+    },
+    burst: function (x, y, color, count) {
+      spawnParticles(x, y, { color: color || "#E5A93C", count: count || 12 });
+    },
+    shake: function (strength, duration) {
+      var s = Math.max(1, Math.min(28, Number(strength) || 8));
+      var d = Math.max(0.05, Math.min(1.0, Number(duration) || 0.22));
+      shakeStrength = Math.max(shakeStrength, s);
+      shakeDuration = Math.max(shakeDuration, d);
+      shakeTimer = Math.max(shakeTimer, d);
+    },
+    flash: function (color, duration) {
+      flashColor = typeof color === "string" && color ? color : "#DE6B7D";
+      flashDuration = Math.max(0.05, Math.min(0.6, Number(duration) || 0.16));
+      flashTimer = flashDuration;
+    },
+    sfx: function (name) {
+      emitSfx(name);
     },
     popup: function (x, y, text, color) {
       popups.push({ x: x, y: y, text: String(text || ""), color: color || "#23222B", life: 34 });
@@ -166,39 +966,76 @@
     clamp: function (v, min, max) { return Math.max(min, Math.min(max, v)); },
     dist: function (x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); },
     overlap: function (ax, ay, ar, bx, by, br) { return Math.hypot(bx - ax, by - ay) < (ar + br); },
+    hitRect: function (ax, ay, aw, ah, bx, by, bw, bh) {
+      return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+    },
+    circleRect: function (cx, cy, cr, rx, ry, rw, rh) {
+      var nx = Math.max(rx, Math.min(cx, rx + rw));
+      var ny = Math.max(ry, Math.min(cy, ry + rh));
+      var dx = cx - nx, dy = cy - ny;
+      return dx * dx + dy * dy < cr * cr;
+    },
     hud: function (h) {
-      var elapsed = Math.floor((Date.now() - startTs) / 1000);
+      if (inSmokeTest) return;
+      var elapsed = Math.max(0, Math.floor((Date.now() - startTs) / 1000));
+      lastHudScore = Number(h && h.score) || 0;
+      lastHudTotal = Number(h && h.total) || 0;
+      lastHudTimeLeft = typeof (h && h.timeLeftSec) === "number" ? h.timeLeftSec : null;
+      lastHudSec = elapsed;
       post("arcade:hud", {
-        coinsGot: Number(h && h.score) || 0,
-        coinsTotal: Number(h && h.total) || 0,
+        coinsGot: lastHudScore,
+        coinsTotal: lastHudTotal,
         deaths: typeof (h && h.deaths) === "number" ? h.deaths : deaths,
         timeSec: elapsed,
-        timeLeftSec: typeof (h && h.timeLeftSec) === "number" ? h.timeLeftSec : null
+        timeLeftSec: lastHudTimeLeft
       });
     },
     hurt: function () {
+      if (inSmokeTest) return;
       deaths++;
+      sdk.shake(6, 0.16);
+      sdk.flash("rgba(222, 107, 125, 0.35)", 0.16);
+      emitSfx("hurt");
       post("arcade:hurt", { deaths: deaths });
     },
     win: function (stars) {
-      if (ended) return;
+      if (inSmokeTest || ended) return;
       ended = true;
+      emitSfx("win");
       post("arcade:win", {
         stars: Math.max(1, Math.min(3, Math.round(Number(stars) || 3))),
         deaths: deaths,
-        timeSec: Math.floor((Date.now() - startTs) / 1000)
+        timeSec: Math.max(0, Math.floor((Date.now() - startTs) / 1000))
       });
     },
     lose: function (reason) {
-      if (ended) return;
+      if (inSmokeTest || ended) return;
       ended = true;
+      emitSfx("hurt");
       post("arcade:lose", {
         reason: String(reason || "Game Over!"),
         deaths: deaths,
-        timeSec: Math.floor((Date.now() - startTs) / 1000)
+        timeSec: Math.max(0, Math.floor((Date.now() - startTs) / 1000))
       });
     }
   };
+
+  var __LOOP_LIMIT = Number(INIT.maxLoopTurns) || 50000;
+  var __loopOps = 0;
+  var __frameStartMs = 0;
+  var __frameBudgetMs = 450;
+  function __stpLoopGuard() {
+    if (++__loopOps > __LOOP_LIMIT) {
+      var err = new Error("Loop limit exceeded (" + __LOOP_LIMIT + " turns)");
+      err.__arcadeFreeze = true;
+      throw err;
+    }
+    if ((__loopOps & 1023) === 0 && performance.now() - __frameStartMs > __frameBudgetMs) {
+      var tErr = new Error("Frame time budget exceeded");
+      tErr.__arcadeFreeze = true;
+      throw tErr;
+    }
+  }
 
   var userSetup = null;
   var userTick = null;
@@ -209,54 +1046,143 @@
     popups = [];
     deaths = 0;
     startTs = Date.now();
+    pausedAt = null;
+    hiddenAt = null;
+    paused = false;
     ended = false;
+    fatalReported = false;
+    asyncErrorCount = 0;
+    shakeTimer = 0;
+    shakeStrength = 0;
+    flashTimer = 0;
+    lastHudScore = 0;
+    lastHudTotal = 0;
+    lastHudTimeLeft = null;
+    lastHudSec = -1;
+    pendingUpPress = false;
+    pendingActionPress = false;
+    pendingPointerPress = false;
+    clearInputs();
     sdk.state = {};
+
     try {
-      var factory = new Function(INIT.code + "\\nreturn { setup: typeof setup === 'function' ? setup : null, tick: typeof tick === 'function' ? tick : null };");
-      var fns = factory();
+      var guardedCode = instrumentLoops(INIT.code);
+      var factory = new Function(
+        "__stpLoopGuard",
+        guardedCode + "\\nreturn { setup: typeof setup === 'function' ? setup : null, tick: typeof tick === 'function' ? tick : null };"
+      );
+      var fns = factory(__stpLoopGuard);
       if (!fns || typeof fns.setup !== "function" || typeof fns.tick !== "function") {
         throw new Error("Custom game missing setup or tick");
       }
       userSetup = fns.setup;
       userTick = fns.tick;
+
+      __loopOps = 0;
+      __frameStartMs = performance.now();
+      __frameBudgetMs = 1200;
       userSetup(sdk);
-      // 1-frame smoke check before scheduling animation loop
+
+      // 1-frame smoke test before starting the animation loop
+      inSmokeTest = true;
+      __loopOps = 0;
+      __frameStartMs = performance.now();
+      __frameBudgetMs = 450;
+      ctx.save();
       userTick(0.016, {
         left: false, right: false, up: false, down: false, action: false,
         upJustPressed: false, actionJustPressed: false,
         pointer: { x: 320, y: 210, down: false, justPressed: false }
       }, sdk);
+      ctx.restore();
+      inSmokeTest = false;
     } catch (err) {
-      post("arcade:error", { error: String((err && err.message) || err) });
+      inSmokeTest = false;
+      try { ctx.restore(); } catch (e) {}
+      reportFatalError((err && err.message) || err, {
+        freeze: Boolean(err && err.__arcadeFreeze),
+        stage: "smoke"
+      });
       return;
     }
 
+    post("arcade:ready", {});
+
+    var consecutiveErrors = 0;
+    var totalErrors = 0;
     var lastTs = performance.now();
+
     function loop(now) {
+      if (fatalReported) return;
       var dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
-      inputState.upJustPressed = inputState.up && !prevUp;
-      inputState.actionJustPressed = inputState.action && !prevAction;
-      inputState.pointer.justPressed = inputState.pointer.down && !prevPointerDown;
-      prevUp = inputState.up;
-      prevAction = inputState.action;
-      prevPointerDown = inputState.pointer.down;
 
-      try {
-        userTick(dt, inputState, sdk);
-      } catch (err) {
-        post("arcade:error", { error: String((err && err.message) || err) });
+      if (paused || ended) {
+        rafId = requestAnimationFrame(loop);
         return;
       }
 
+      inputState.upJustPressed = pendingUpPress;
+      inputState.actionJustPressed = pendingActionPress;
+      inputState.pointer.justPressed = pendingPointerPress;
+      pendingUpPress = false;
+      pendingActionPress = false;
+      pendingPointerPress = false;
+
+      var sx = 0, sy = 0;
+      if (shakeTimer > 0) {
+        shakeTimer = Math.max(0, shakeTimer - dt);
+        var ratio = shakeDuration > 0 ? shakeTimer / shakeDuration : 0;
+        var mag = shakeStrength * ratio;
+        sx = (Math.random() * 2 - 1) * mag;
+        sy = (Math.random() * 2 - 1) * mag;
+        if (shakeTimer <= 0) shakeStrength = 0;
+      }
+
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, sx, sy);
+
+      try {
+        __loopOps = 0;
+        __frameStartMs = performance.now();
+        __frameBudgetMs = 450;
+        userTick(dt, inputState, sdk);
+        consecutiveErrors = 0;
+      } catch (err) {
+        ctx.restore();
+        var isFreeze = Boolean(err && err.__arcadeFreeze);
+        consecutiveErrors++;
+        totalErrors++;
+        if (isFreeze || consecutiveErrors >= 3 || totalErrors >= 8) {
+          reportFatalError((err && err.message) || err, {
+            freeze: isFreeze,
+            repeated: !isFreeze,
+            stage: "tick"
+          });
+          return;
+        }
+        rafId = requestAnimationFrame(loop);
+        return;
+      }
+      ctx.restore();
+
+      // Render particles, popups, and screen flash in clean canvas state
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, sx, sy);
+
+      var step = dt * 60;
       particles = particles.filter(function (p) { return p.life > 0; });
       for (var i = 0; i < particles.length; i++) {
         var p = particles[i];
-        p.x += p.vx; p.y += p.vy; p.life--;
-        ctx.globalAlpha = p.life / 22;
+        p.x += p.vx * step;
+        p.y += p.vy * step;
+        if (p.gravity) p.vy += p.gravity * step;
+        p.life -= step;
+        if (p.life <= 0) continue;
+        ctx.globalAlpha = Math.max(0, Math.min(1, p.life / (p.maxLife || 22)));
         ctx.fillStyle = p.color;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, p.size || 4, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
@@ -264,14 +1190,44 @@
       popups = popups.filter(function (p) { return p.life > 0; });
       for (var j = 0; j < popups.length; j++) {
         var q = popups[j];
-        q.y -= 0.7; q.life--;
-        ctx.globalAlpha = Math.min(1, q.life / 14);
+        q.y -= 0.7 * step;
+        q.life -= step;
+        if (q.life <= 0) continue;
+        ctx.globalAlpha = Math.max(0, Math.min(1, q.life / 14));
         ctx.fillStyle = q.color;
         ctx.font = "700 13px system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.fillText(q.text, q.x, q.y);
       }
       ctx.globalAlpha = 1;
+
+      if (flashTimer > 0) {
+        flashTimer = Math.max(0, flashTimer - dt);
+        var fAlpha = flashDuration > 0 ? Math.min(0.45, (flashTimer / flashDuration) * 0.45) : 0;
+        if (fAlpha > 0.01) {
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalAlpha = fAlpha;
+          ctx.fillStyle = flashColor;
+          ctx.fillRect(0, 0, W, H);
+          ctx.globalAlpha = 1;
+        }
+      }
+      ctx.restore();
+
+      // 1-second HUD clock heartbeat so the top timer ticks smoothly in every custom game
+      if (!ended) {
+        var elapsedNow = Math.max(0, Math.floor((Date.now() - startTs) / 1000));
+        if (elapsedNow > lastHudSec) {
+          lastHudSec = elapsedNow;
+          post("arcade:hud", {
+            coinsGot: lastHudScore,
+            coinsTotal: lastHudTotal,
+            deaths: deaths,
+            timeSec: elapsedNow,
+            timeLeftSec: lastHudTimeLeft
+          });
+        }
+      }
 
       rafId = requestAnimationFrame(loop);
     }
@@ -285,9 +1241,42 @@
 </html>`;
   }
 
+  function isTypingElement(el) {
+    if (!el) return false;
+    const tag = el.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(el.isContentEditable);
+  }
+
+  function isOverlayBlockingKeys() {
+    const blocking = document.querySelectorAll('.modal-bg.open, .win-sheet.show, [role="dialog"]:not([hidden])');
+    for (const el of blocking) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) return true;
+    }
+    return false;
+  }
+
+  function mapParentKey(e) {
+    const k = e.key;
+    if (k === "ArrowLeft" || k === "a" || k === "A") return "left";
+    if (k === "ArrowRight" || k === "d" || k === "D") return "right";
+    if (k === "ArrowUp" || k === "w" || k === "W") return "up";
+    if (k === "ArrowDown" || k === "s" || k === "S") return "down";
+    if (k === " " || e.code === "Space" || k === "Enter") return "action";
+    return null;
+  }
+
   function createHost(canvasEl, handlers = {}) {
     let iframe = null;
+    let noticeEl = null;
+    let noticeTextEl = null;
+    let noticeTimer = null;
     let active = false;
+    let paused = false;
+    let iframeReady = false;
+    let pendingQueue = [];
+    let currentFallbackGenre = "blaster";
+    let heroImageDataUrl = null;
     let lastStats = { coinsGot: 0, coinsTotal: 0, deaths: 0, timeSec: 0, finished: false };
 
     function ensureIframe() {
@@ -295,23 +1284,154 @@
       iframe = document.createElement("iframe");
       iframe.setAttribute("sandbox", "allow-scripts");
       iframe.setAttribute("title", "Custom Arcade Sandbox");
+      iframe.setAttribute("tabindex", "0");
       iframe.className = "arcade-frame";
       iframe.style.width = "100%";
+      iframe.style.maxWidth = "100%";
       iframe.style.aspectRatio = `${canvasEl.width || 640} / ${canvasEl.height || 420}`;
       iframe.style.border = "1px solid var(--line, rgba(35,34,43,0.12))";
       iframe.style.borderRadius = "16px";
       iframe.style.display = "none";
       iframe.style.background = "#FAF9FE";
+      iframe.style.outline = "none";
       if (canvasEl.parentNode) {
         canvasEl.parentNode.insertBefore(iframe, canvasEl.nextSibling);
       }
       return iframe;
     }
 
+    function showFriendlyNotice(message) {
+      if (!canvasEl.parentNode) return;
+      if (!noticeEl) {
+        noticeEl = document.createElement("div");
+        noticeEl.dataset.testid = "arcade-fallback-notice";
+        noticeEl.setAttribute("role", "status");
+        noticeEl.style.cssText = [
+          "margin: 0 0 10px 0",
+          "padding: 10px 14px",
+          "border-radius: 12px",
+          "background: #FDF6E4",
+          "border: 1px solid rgba(229, 169, 60, 0.45)",
+          "color: #23222B",
+          "font-size: 0.86rem",
+          "font-weight: 700",
+          "display: flex",
+          "align-items: center",
+          "justify-content: space-between",
+          "gap: 10px"
+        ].join(";");
+        noticeTextEl = document.createElement("span");
+        const dismissBtn = document.createElement("button");
+        dismissBtn.type = "button";
+        dismissBtn.setAttribute("aria-label", "Dismiss notice");
+        dismissBtn.textContent = "×";
+        dismissBtn.style.cssText = [
+          "border: none",
+          "background: transparent",
+          "color: inherit",
+          "font-size: 1.15rem",
+          "line-height: 1",
+          "cursor: pointer",
+          "padding: 0 4px"
+        ].join(";");
+        dismissBtn.addEventListener("click", clearFriendlyNotice);
+        noticeEl.appendChild(noticeTextEl);
+        noticeEl.appendChild(dismissBtn);
+        canvasEl.parentNode.insertBefore(noticeEl, canvasEl);
+      }
+      noticeTextEl.textContent = message;
+      noticeEl.style.display = "flex";
+      if (noticeTimer) clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => {
+        if (noticeEl) noticeEl.style.display = "none";
+      }, 6000);
+    }
+
+    function clearFriendlyNotice() {
+      if (noticeTimer) {
+        clearTimeout(noticeTimer);
+        noticeTimer = null;
+      }
+      if (noticeEl) noticeEl.style.display = "none";
+    }
+
+    function postToFrame(msg) {
+      if (!active || !iframe?.contentWindow) return;
+      if (!iframeReady) {
+        const last = pendingQueue[pendingQueue.length - 1];
+        if (last && last.type === msg.type && last.name === msg.name && last.down === msg.down) {
+          return;
+        }
+        if (pendingQueue.length < 32) pendingQueue.push(msg);
+        return;
+      }
+      iframe.contentWindow.postMessage(msg, "*");
+    }
+
+    function releaseButtonFocus() {
+      if (!active || paused || lastStats.finished || isOverlayBlockingKeys()) return;
+      if (isTypingElement(document.activeElement)) return;
+      if (
+        document.activeElement &&
+        document.activeElement !== iframe &&
+        document.activeElement !== document.body &&
+        typeof document.activeElement.blur === "function"
+      ) {
+        document.activeElement.blur();
+      }
+    }
+
+    function isFrameVisible() {
+      if (!active || !iframe || iframe.style.display === "none") return false;
+      const r = iframe.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    }
+
+    function onParentKeyDown(e) {
+      if (!active || paused || lastStats.finished || !isFrameVisible()) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isTypingElement(document.activeElement) || isOverlayBlockingKeys()) return;
+      const mapped = mapParentKey(e);
+      if (!mapped) return;
+      e.preventDefault();
+      if (!e.repeat) {
+        postToFrame({ type: "arcade:input", name: mapped, down: true });
+      }
+    }
+
+    function onParentKeyUp(e) {
+      if (!active || !isFrameVisible()) return;
+      if (isTypingElement(document.activeElement)) return;
+      const mapped = mapParentKey(e);
+      if (!mapped) return;
+      postToFrame({ type: "arcade:input", name: mapped, down: false });
+    }
+
+    function onParentBlur() {
+      if (!active) return;
+      setTimeout(() => {
+        if (active && document.activeElement !== iframe) {
+          postToFrame({ type: "arcade:clear-input" });
+        }
+      }, 0);
+    }
+
     function onMessage(ev) {
       if (!active || !iframe || ev.source !== iframe.contentWindow) return;
       const msg = ev.data || {};
-      if (msg.type === "arcade:hud") {
+      if (msg.type === "arcade:ready") {
+        iframeReady = true;
+        if (pendingQueue.length > 0 && iframe.contentWindow) {
+          const queued = pendingQueue.slice();
+          pendingQueue = [];
+          for (const item of queued) {
+            iframe.contentWindow.postMessage(item, "*");
+          }
+        }
+        releaseButtonFocus();
+      } else if (msg.type === "arcade:sfx") {
+        global.SketchSFX?.play?.(msg.data?.name || "click");
+      } else if (msg.type === "arcade:hud") {
         lastStats = { ...lastStats, ...(msg.data || {}) };
         handlers.onHud?.(lastStats);
       } else if (msg.type === "arcade:hurt") {
@@ -338,54 +1458,98 @@
           mode: "custom"
         });
       } else if (msg.type === "arcade:error") {
+        const fbLabel = GENRE_LABELS[currentFallbackGenre] || "Arcade";
+        const friendlyMsg = msg.data?.freeze
+          ? `Whoa, that custom game got stuck in a loop! Switched to ${fbLabel} so you can keep playing.`
+          : `That custom game hit a tiny glitch! Switched to ${fbLabel} so you can keep playing.`;
+        showFriendlyNotice(friendlyMsg);
         handlers.onError?.(msg.data?.error || "Custom arcade error");
       }
     }
 
     window.addEventListener("message", onMessage);
+    window.addEventListener("keydown", onParentKeyDown, true);
+    window.addEventListener("keyup", onParentKeyUp, true);
+    window.addEventListener("blur", onParentBlur);
 
     return {
       mount(levelObj) {
         const frame = ensureIframe();
+        clearFriendlyNotice();
         active = true;
+        paused = false;
+        iframeReady = false;
+        pendingQueue = [];
+        currentFallbackGenre = levelObj?.fallbackGenre || "blaster";
         lastStats = { coinsGot: 0, coinsTotal: 0, deaths: 0, timeSec: 0, finished: false };
         canvasEl.style.display = "none";
         frame.style.display = "block";
-        frame.srcdoc = buildSrcDoc(levelObj);
+        frame.srcdoc = buildSrcDoc(levelObj, heroImageDataUrl);
+        releaseButtonFocus();
       },
       hide() {
         active = false;
+        paused = false;
+        iframeReady = false;
+        pendingQueue = [];
         if (iframe) {
           iframe.style.display = "none";
           iframe.srcdoc = "";
         }
         canvasEl.style.display = "block";
       },
+      pause() {
+        if (!active || paused) return;
+        paused = true;
+        postToFrame({ type: "arcade:pause" });
+      },
+      resume() {
+        if (!active || !paused) return;
+        paused = false;
+        postToFrame({ type: "arcade:resume" });
+        releaseButtonFocus();
+      },
+      setHeroImage(imgOrCanvasOrNull) {
+        heroImageDataUrl = heroSourceToDataUrl(imgOrCanvasOrNull);
+        if (active) {
+          postToFrame({ type: "arcade:hero-image", dataUrl: heroImageDataUrl });
+        }
+      },
       sendInput(name, down) {
-        if (!active || !iframe?.contentWindow) return;
-        iframe.contentWindow.postMessage({ type: "arcade:input", name, down: Boolean(down) }, "*");
+        postToFrame({ type: "arcade:input", name, down: Boolean(down) });
       },
       triggerAction() {
-        if (!active || !iframe?.contentWindow) return;
-        iframe.contentWindow.postMessage({ type: "arcade:action" }, "*");
+        postToFrame({ type: "arcade:action" });
       },
       restart() {
         if (!active || !iframe?.contentWindow) return;
+        paused = false;
         lastStats = { coinsGot: 0, coinsTotal: 0, deaths: 0, timeSec: 0, finished: false };
-        iframe.contentWindow.postMessage({ type: "arcade:restart" }, "*");
+        postToFrame({ type: "arcade:restart" });
+        releaseButtonFocus();
       },
       getStats() {
         return { ...lastStats, mode: "custom" };
       },
       destroy() {
         active = false;
+        paused = false;
+        iframeReady = false;
+        pendingQueue = [];
+        clearFriendlyNotice();
         window.removeEventListener("message", onMessage);
+        window.removeEventListener("keydown", onParentKeyDown, true);
+        window.removeEventListener("keyup", onParentKeyUp, true);
+        window.removeEventListener("blur", onParentBlur);
         if (iframe?.parentNode) iframe.parentNode.removeChild(iframe);
+        if (noticeEl?.parentNode) noticeEl.parentNode.removeChild(noticeEl);
         iframe = null;
+        noticeEl = null;
+        noticeTextEl = null;
         canvasEl.style.display = "block";
       }
     };
   }
 
-  global.SketchArcade = { createHost };
+  global.SketchArcade = { createHost, instrumentLoops };
 })(window);
