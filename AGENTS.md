@@ -1,6 +1,6 @@
 # Sketch-to-Play – project rules
 
-Gemini 4 Sprints hackathon. Submission due **11:59 PM today**: public Cloud Run URL, source repo, architecture overview (README). Working software only, no mockups.
+Gemini 4 Sprints hackathon. Submission due **10:00 PM IST on 28-11-2026**: public Cloud Run URL, source repo, architecture overview (README). Working software only, no mockups.
 
 ## What we're building
 The player draws a maze on grid paper, uploads a photo, Gemini turns it into a level, and they play it in the browser.
@@ -25,13 +25,14 @@ Symbols: `#` wall, `.` floor, `o` coin, `x` enemy, `P` start, `F` finish.
 - Listen on `process.env.PORT` (default 8080).
 - Deploy: `gcloud run deploy sketch-to-play --source . --region asia-south1 --allow-unauthenticated --env-vars-file env.yaml` (or use Secret Manager).
 - **Billing & Updates:** On your personal Google account (outside the temporary lab project), link the Cloud project to the **`GDP Event Credit: Gemini 4 Sprints`** billing account in the Google account where the credit was claimed. Note that `git push` alone does not redeploy Cloud Run unless GitHub Continuous Deployment is enabled — otherwise re-run `gcloud run deploy` after changes.
-- Deploy early and redeploy often.
+- **Only Session 8 (the main folder, branch `main`) deploys or pushes.** Every other session must never run `gcloud` or `git push`.
 
 ## Working style
 - Get the full end-to-end flow working first (upload → level → play → adapt), then polish.
 - Small commits. No AI co-author or "generated with" lines in commit messages.
 
 ## Parallel Chat Coordination
+- **8-session build is active: read [SESSIONS.md](./SESSIONS.md) first. Its ownership table overrides the two-chat rules below.**
 - Two Antigravity chats may work on this repo simultaneously (UI polish in `ui-preview/` vs. core backend & game engine).
 - **Read [PARALLEL_BUILD.md](./PARALLEL_BUILD.md) and [GAME_SCOPE.md](./GAME_SCOPE.md) first** before editing `public/`, `ui-preview/`, or `/api/*` contracts so both chats stay synchronized.
 - Never modify `ui-preview/` from the core build chat, and never modify `server.js` or `lib/` from the UI chat without updating `PARALLEL_BUILD.md`.

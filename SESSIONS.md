@@ -1,0 +1,323 @@
+# 8-chat build (night of 27-11-2026, running unattended overnight)
+
+Deadline: **28-11-2026, 10:00 PM IST**. Aim to submit by 9:00 PM.
+Every chat reads AGENTS.md and this file first, then follows **only its own prompt** below.
+
+## How the chats run (unattended, all night)
+- A runner script starts every chat over and over until 07:30. **Each run starts with no memory of the last one.**
+  - `reports/chat-N.md` is your memory. Read it first. Update and commit it before your run ends.
+  - Do one solid chunk of work per run (about 30–60 minutes), commit, update the report, then end. The runner starts you again.
+- **Chat 8 does Part A (separation) first** in the main folder. It ends with a commit on `main` whose message starts with `SEPARATION DONE` or `SEPARATION PARTIAL`.
+- **Chats 1–7 are only started after that commit exists.** Before each run the runner merges main for you.
+- If the message says `SEPARATION PARTIAL`, game.js was not split. Use the **fallback rules** at the end of this file.
+
+## What the judges score (keep this in mind for every change)
+1. **A specific person:** a 9-year-old who draws game levels in a notebook and wants to play and tweak them in seconds, with no coding.
+2. **Real Gemini 4 work:**
+   - calibrated routing with Decision 1
+   - escalation to Gemini 4 Neon when unsure
+   - a solver that proves the level can be finished
+   - generated game code that runs in a sandbox
+3. **People stay in control:** the Screen 2 tap-to-fix editor, sandboxed games and the kid-safety gate.
+4. **Runs live with real input in under 3 minutes:**
+   - no dead buttons, no freezes
+   - sound on
+   - a backup way to draw if the camera fails
+
+**Ignore:** accounts, login, databases, billing, and extra models just to tick boxes.
+
+---
+
+## Rules for all chats
+- **Work on your own. Never stop to ask the user anything; the user is asleep.**
+  - Make the sensible choice, write it in your report, and keep going.
+  - Never do anything that deletes files you don't own or touches `.env` or keys.
+- **Your report:** keep `reports/chat-N.md` (N = your chat number) up to date and commit it with your work. It has 4 sections:
+  - **Done:** each item, plus how to test it
+  - **Decisions:** choices you made yourself
+  - **Requests for other chats:** exact changes you need in their files
+  - **Problems:** anything still broken
+- Edit **only** the files you own (table below). Everything else is read-only for you. **Make minimal diffs.** Never reformat or move code you don't own.
+- **Chats 1–7: never deploy, never push, never run `gcloud`.** Only Chat 8 does that.
+- Commit each working step to your branch with `git add <your files>`. Never use `git add -A`, `git add .` or `commit -a`. No AI co-author or "generated with" lines.
+- **Test every change in a real browser:**
+  - Run `npm run smoke -- --port 808N` (N = your chat number). It drives the installed Chrome, plays every sample on desktop and phone sizes, and fails on console errors.
+  - **Look at the screenshots** in `test-results/` to check that your change looks right.
+  - Also run `npm test` if you changed anything in `lib/` or `server.js`.
+- **Stay up to date:**
+  - After each commit, run `git merge main`. Branches are local, so this gets everyone's merged work instantly.
+  - If package.json changed, run `npm install`.
+  - If the merge conflicts in a file you don't own, take main's version with `git checkout --theirs <file>` and finish the merge.
+  - Then check the **Requests** section at the bottom of this file for your chat number.
+- **Real uploads (live Gemini calls)** all use one API key. Chats 6 and 8 may make them freely. Everyone else makes at most a few, with `npm run smoke -- --port 808N --live`, and otherwise tests with the sample cards.
+- No new npm dependencies, except `playwright-core`, which Chat 8 adds for testing. API changes must be **additive only**: new optional fields, never renamed or removed ones.
+- **Keep every `data-testid` attribute working.** The smoke test depends on them.
+- Kid-friendly, smooth on a phone, works with touch and keyboard.
+- Never print or read `.env` or `env.yaml`.
+- Work through your list **in order**. The top items matter most.
+- **When your list is done,** run the smoke test, fix what you find, then keep improving your own area: feel, looks, phone layout, edge cases. Commit as you go.
+- If the runner tells you a merge from main has conflicts, finish that merge first (rule above), then work.
+- On the run that starts at or after **07:30** (check with `Get-Date`), make no new changes. Just write a final summary in your report and commit it.
+
+## Who owns what
+| Chat | Folder (branch) | Port | Owns |
+|---|---|---|---|
+| 1 | `../stp-1-engine` (s1-engine) | 8081 | `public/game.js`, `public/modes/maze.js`, `public/sfx.js` |
+| 2 | `../stp-2-racer` (s2-racer) | 8082 | `public/modes/racer.js` |
+| 3 | `../stp-3-platformer` (s3-platformer) | 8083 | `public/modes/platformer.js` |
+| 4 | `../stp-4-blaster` (s4-blaster) | 8084 | `public/sketchpad.js`, `public/doodle.js`, `public/modes/blaster.js` |
+| 5 | `../stp-5-arcade` (s5-arcade) | 8085 | `public/arcade.js`, `public/api.js`, `lib/arcade-prompt.js` |
+| 6 | `../stp-6-gemini` (s6-gemini) | 8086 | `lib/` (except arcade-prompt.js), `server.js`, `config.js` |
+| 7 | `../stp-7-ui` (s7-ui) | 8087 | `public/index.html`, `public/app.js`, `public/style.css`, `public/print.html` |
+| 8 | main folder (main) | 8088 | everything until Part A is done; afterwards `README.md`, `DEMO.md`, `docs/`, `scripts/`, `package.json`, `.gitignore`, `SESSIONS.md`, `PARALLEL_BUILD.md`, `AGENTS.md`; merging, pushing, deploying |
+
+Every chat also owns its own `reports/chat-N.md`.
+
+## Shared contracts (everyone codes against these)
+- **Mode helpers:** `api.shake(n)`, `api.flash(color)`, `api.pop(gx, gy, text)`, `api.drawHero(x, y, size, angle)`. Chat 1 makes them real; the mode chats just call them.
+- **Game:** `game.pause()`, `game.resume()`, `game.setHeroImage(canvasOrNull)`. Chat 1 builds them and Chat 7 calls them.
+- **Sound:** `SketchSFX.play("coin" | "jump" | "laser" | "hurt" | "boost" | "win" | "click")` and `SketchSFX.setMuted(bool)`.
+- **Drawing pad:** `SketchPad.open(onDone)` opens a full-screen drawing canvas. It calls `onDone(pngBlob)` (white background, dark strokes), or `onDone(null)` if cancelled.
+- **Doodle:** `SketchDoodle.cutout(imageFileOrUrl, box)` returns a transparent canvas or null. `box` is `[ymin, xmin, ymax, xmax]`, from 0 to 1000.
+- **`/api/level`** gets new optional fields:
+  - `heroBox`, `goalBox`
+  - `decision.unusablePhoto`, `decision.photoTip`
+  - `decision.escalated` (true when sent to Neon)
+  - `verification: { solvable, pathLength, wallsOpened, checks: [string] }`
+- **New `POST /api/validate`:** takes `{ grid, mode }` and returns `{ grid, verification, changed }`. It runs the same server validator, for the Screen 2 editor.
+- **`/api/adapt`** gets a new optional input: `request`, free text like "add lava" or "make me faster".
+- **Platformer reach:** the player can always jump at least **3 tiles up** and **4 tiles across**. Chat 3 keeps the physics at least this strong, and Chat 6 checks levels against these numbers.
+
+---
+
+## Prompt for Chat 8, Part A: test tool and separation (do this first, in the main folder)
+
+Goal: give every chat a real browser test, and split the code so 8 chats can work at the same time without editing the same file. The split must have **zero behaviour change**. Time box: 75 minutes. If a run ends before Part A is finished, the runner starts you again: check `git status` and `git log` and continue where you stopped.
+
+1. **Test tool first.**
+   - Run `npm i -D playwright-core`. It drives the installed Google Chrome with `chromium.launch({ channel: "chrome" })`, so no browser download is needed.
+   - Write `scripts/smoke.mjs` and add `"smoke": "node scripts/smoke.mjs"` to package.json. It:
+     - starts `node server.js` on `--port` (default 8090), waits until the server answers, and stops it at the end
+     - runs twice, at desktop 1280×800 and phone 390×844
+     - takes screenshots of the landing page, Screen 2 and the Play screen of every sample card
+     - on each Play screen, holds the arrow keys and Space for a few seconds
+     - clicks a `[data-testid=more-modes]` button first if one exists
+     - saves screenshots to `test-results/<size>-<name>.png`
+     - collects console errors and page errors, prints a summary and exits non-zero if there are any
+     - with `--live`, also uploads `samples/2-kid-rough-doodle.png` through the real flow
+   - Add `data-testid` attributes to the elements it needs (sample cards, Play Level, upload input, action button, coach buttons). Add `test-results*/` to `.gitignore`.
+   - Run it on the current code and copy the screenshots to `test-results-baseline/`.
+2. **Split `public/game.js`.** Today every mode lives inside one `mount()` closure. Change it to:
+   - `public/game.js`: the shared core only. It keeps the loop, input, layout, tile drawing, particles, HUD, win/death and the public `SketchGame` API, with the same names and signatures.
+   - `public/modes/maze.js`: quest, treasure, chase and rush (step, moveFoes, maze drawing).
+   - `public/modes/racer.js` (move `findCheckpointTile` here if only the racer uses it), `public/modes/platformer.js` and `public/modes/blaster.js`.
+   - Put the shared state in one object (for example `S`), so the mode files don't need closure variables.
+   - Each mode registers itself on `window.SketchModes`, for example `{ init(S, api), update(S, api, dt), drawActors(S, api, ctx, layout), onAction(S, api) }`. Add whatever hooks the current `draw()` branches need.
+   - The custom mode stays in the core and arcade.js as it is.
+3. **Add stubs that do nothing yet:**
+   - In the `api` object passed to modes: `api.shake(strength)`, `api.flash(color)` and `api.pop(gx, gy, text)` do nothing. `api.drawHero(x, y, size, angle)` draws the current emoji hero.
+   - On the `SketchGame` instance: `pause()`, `resume()` and `setHeroImage(img)` do nothing.
+   - New `public/sfx.js`: `window.SketchSFX = { play(name) {}, setMuted(on) {}, muted: false }`.
+   - New `public/doodle.js`: `window.SketchDoodle = { async cutout(source, box) { return null; } }`.
+   - New `public/sketchpad.js`: `window.SketchPad = { open(onDone) { onDone(null); } }`.
+   - New `reports/README.md` that says "Each chat writes reports/chat-N.md".
+4. **Script tags in `public/index.html`, in this order:** api.js, sfx.js, doodle.js, sketchpad.js, arcade.js, game.js, modes/maze.js, modes/racer.js, modes/platformer.js, modes/blaster.js, app.js. Check that `print.html` and any other page still work.
+5. **Move the custom-game prompt text** (the ArcadeSDK instructions Gemini receives) from `lib/gemini.js` into a new `lib/arcade-prompt.js` that exports it. Import it in gemini.js. Change nothing else.
+6. **Test:**
+   - Run `npm test`, `npm run smoke` and `npm run smoke -- --live`.
+   - There must be no errors.
+   - Compare the new screenshots with `test-results-baseline/`. They must look the same.
+7. **Commit:**
+   - If everything matches, commit (including `SESSIONS.md` and `AGENTS.md`) with a message starting with `SEPARATION DONE`.
+   - If the game.js split still isn't working after 60 minutes:
+     1. Undo only the split: run `git checkout -- public/game.js` and delete `public/modes/`.
+     2. Remove the modes/*.js script tags.
+     3. Keep everything else from steps 1, 3, 4 and 5.
+     4. Commit with a message starting with `SEPARATION PARTIAL`.
+8. Run `git push`, then deploy (command in AGENTS.md) only if the smoke tests pass. Then continue with Part B.
+
+## Prompt for Chat 8, Part B: merge, test, deploy, demo
+Each run is **one merge round plus one item from step 3**. The runner waits about 25 minutes between runs.
+1. **Merge round:**
+   - Merge whatever each branch has committed, in this order: s1, s2, s3, s4, s6, s5, s7.
+   - After each merge, run `npm test` and `npm run smoke`. At the end of the round, also run `npm run smoke -- --live`.
+   - If a merge broke something, run `git revert -m 1 <merge commit>` and add it to the bug list for that chat.
+   - If everything passes:
+     1. Run `git push`.
+     2. Deploy with the command in AGENTS.md.
+     3. Fetch the live URL and check that it returns 200.
+     4. Run `git tag good-HHMM` (current time) so the user can roll back to a working version.
+2. **Each round:** read every `reports/chat-N.md`. Copy any "Requests for other chats" into the Requests section below, then commit.
+3. **Between rounds:**
+   - **`DEMO.md`:** a 2.5-minute live script for one specific kid:
+     1. draw or snap a rough doodle and speak an idea
+     2. show the decision card, then Gemini's View tap-to-fix
+     3. play for 10 seconds with sound
+     4. Coach Adapt
+     5. show the QR code for judges to scan
+   - **README:**
+     - a screenshot at the top, taken from `test-results/`
+     - "Who it's for"
+     - "How it uses Gemini 4", mapped to the 4 judging tests above
+     - "How to try it"
+   - add `[External]*.pdf` to `.gitignore`
+   - record the new contracts in PARALLEL_BUILD.md
+4. **Final run (the runner starts it at 08:15, after the other chats have stopped):** feature freeze.
+   - Do a final round, deploy and tag.
+   - Write `reports/MORNING.md` for the user:
+     - what was built
+     - the last good tag and the live URL
+     - the open bugs
+     - what to check by hand
+
+**Not tonight:** streaming progress (Chat 7's timed steps cover it), sketchbook and campaign.
+
+---
+
+## Prompt for Chat 1: engine, maze modes, sound
+1. **The maze "⚡ Dash" button currently does nothing.** No maze mode reads `actionQueued`. Make it a 2-tile dash with a 3-second cooldown, and add `actionReady` to the HUD data.
+2. **Pause:** the timer and the foe ticker (`setInterval(moveFoes, 440)`) stop while the player isn't on the Play screen or the win/lose sheet is open. Use `pause()` and `resume()`.
+3. `sfx.js`: a small Web Audio synthesizer with no files and no dependencies.
+   - Sounds: coin, jump, laser, hurt, boost, win, click.
+   - It starts after the first user input, is quiet, and remembers mute in localStorage.
+   - Use it in the maze modes.
+4. Make the effect helpers real:
+   - `shake` and `flash` on death
+   - `pop` for coins
+   - a nice win overlay with stars, time and deaths
+5. `setHeroImage(img)`: when set, `api.drawHero` draws that image (the kid's own doodle) instead of the emoji, in every mode.
+6. Make the maze modes feel different:
+   - **treasure:** the key and lock are clear
+   - **chase:** smarter but fair foes
+   - **rush:** a visible countdown
+
+## Prompt for Chat 2: racer
+1. Draw the car with `api.drawHero`, rotated to its heading. Right now it's a plain rectangle and ignores Gemini's chosen sprite.
+2. Turbo must not force the throttle on. Today `held.action` counts as gas.
+3. Place the lap checkpoint halfway along the real driving path (BFS), not by straight-line distance, which ignores walls and can land in a dead end.
+4. Add:
+   - a 3-2-1 countdown
+   - lap times
+   - skid marks when drifting, glowing boost pads
+   - `shake` on crashes
+   - boost, hurt and win sounds
+
+## Prompt for Chat 3: platformer
+1. If the start `P` is floating in the air, move the player down onto the nearest floor at level start.
+2. Add coyote time, jump buffering and variable jump height. Keep the platformer reach numbers above.
+3. Add:
+   - stomping on foes, coin bounce
+   - a camera that follows when the level is wider than the screen
+   - jump, coin and hurt sounds
+
+## Prompt for Chat 4: drawing pad, doodle sprite, blaster
+1. **`sketchpad.js`, the backup for live judging when the camera fails:** `SketchPad.open(onDone)`.
+   - A full-screen canvas that works with mouse and touch.
+   - Thick dark marker, undo, clear, Done and Cancel.
+   - A small legend reminding kids of the symbols (walls, circles = coins, X = foe, P, F).
+   - Done returns a PNG blob that looks like a photo of paper: white background, dark strokes.
+2. **`doodle.js`, the main new feature (the kid's own drawing becomes the player):** `SketchDoodle.cutout(source, box)`.
+   - Crop the photo to the box.
+   - Make white or light paper transparent and trim the empty edges.
+   - Return a canvas of at most 128 px, or null.
+   - Test with `samples/*.png` and a hard-coded box.
+3. Blaster:
+   - enemy waves, enemy shots the player can dodge
+   - hit flashes, one power-up
+   - laser and hurt sounds
+
+## Prompt for Chat 5: custom arcade and sharing
+1. **Bug:** in the Flappy sample, Space and the arrow keys only work after clicking the game first. Fix the focus between the page and the sandbox iframe. If the fix needs `app.js`, put the exact change under Requests in your report for Chat 7.
+2. **Freeze protection:**
+   - Before running generated code, insert loop counters into `while`, `for` and `do` loops. A loop throws after about 50,000 turns.
+   - Run a 1-frame smoke test.
+   - If `tick` throws repeatedly, show a friendly message and load `fallbackGenre`.
+3. **Richer SDK:** add `sdk.rect`, `sdk.circle`, `sdk.text`, `sdk.sfx(name)` (forwarded to the page's SketchSFX), shake and particles. Document them in `lib/arcade-prompt.js` so Gemini writes shorter code with fewer errors.
+4. **Share links:**
+   - `encodeShareHash` silently drops custom code longer than 1,400 characters, so a judge who scans the QR code gets a different game. Compress instead with `CompressionStream("deflate-raw")` and base64url.
+   - Old links must still open.
+   - Fall back cleanly if the browser has no CompressionStream.
+
+## Prompt for Chat 6: Gemini backend
+1. **Escalate when unsure:** the guide says low-confidence cases must go to Gemini 4 Neon. Today escalation only checks `complexityScore >= 1.5`. Also escalate when `decision.confidence < 0.75`, and set `decision.escalated`.
+2. **Show the proof:**
+   - Return `verification` from `validateGrid`: solvable, path length, walls opened, and the checks passed.
+   - Add `POST /api/validate` (contract above) for the Screen 2 editor.
+3. **Speed:**
+   - `generateLevelFromSketch` always waits for `routeSketchWithDecision`, even when the kid picked a mode. Skip that wait when a mode is chosen.
+   - Otherwise run them in parallel where it's safe.
+   - Keep the kid-safety check.
+4. **Self-healing custom games:**
+   - If the custom code fails `sanitizeAndValidateArcadeCode`, retry once and pass the error back (`previous_interaction_id`).
+   - If it fails again, use the fallback.
+5. **Bad photos:** ask the router whether the photo is blank, blurry or dark. Return `decision.unusablePhoto` and a friendly `decision.photoTip`.
+6. **Doodle boxes:**
+   - Return `heroBox` and `goalBox` for the kid's drawn hero and goal when they're visible.
+   - Use the box format from the gemini-api-dev skill's image-understanding page.
+7. **Platformer check** in `lib/grid.js`:
+   - `P` stands on a wall tile.
+   - `F` is reachable with the reach numbers above.
+   - If not, add stepping-stone ledges.
+8. `/api/adapt`: accept the optional `request` text and apply it using the stored interaction.
+9. Run `npm test` before each commit. Check accuracy with real uploads of the sketches in `samples/`.
+10. **Optional, only when everything else is done:** `POST /api/tts` for a 🔊 Listen button. Check the gemini-api-dev skill for the right TTS model.
+
+## Prompt for Chat 7: UI
+1. **Screen 2 editor:**
+   - Painting over `P` or `F` must never erase them; block it or move them.
+   - On Play Level and on a mode change, call `POST /api/validate`.
+   - If it fixed something, show a friendly note. If the request fails, use a simple local check (one P, one F, F reachable).
+2. **"Draw here" button on Screen 1** next to upload: it calls `SketchPad.open`, then sends the PNG through the same build path as a photo.
+3. **Screen 2 "Gemini's decision" card** (judges score this):
+   - kid-safe ✓, the chosen engine and the confidence
+   - "escalated to Gemini 4 Neon" when `decision.escalated`
+   - a badge like "Solver verified: 12-step path · 1 wall opened" from `verification`
+4. **Front page:**
+   - Auto, upload and Draw as the main actions
+   - 4 sample cards: Sunny Maze, Drift Racer, Platformer, Flappy Arcade
+   - the rest behind a "More modes" button with `data-testid="more-modes"`
+5. **Loading and bad photos:** timed loading steps during the build ("Reading your sketch → Checking it's solvable → Building the game"). If `decision.unusablePhoto`, show `photoTip`.
+6. **Coach:**
+   - rename "Maze Coach" to "Coach", with text that fits each mode
+   - add a "Tell Coach what to change" box that sends `request` to `/api/adapt`
+7. **Wiring:**
+   - Call `game.pause()` and `game.resume()` when leaving or returning to Play, and around the win sheet.
+   - Add a mute button that calls `SketchSFX.setMuted`.
+   - After a build with `heroBox`, call `SketchDoodle.cutout(photo, heroBox)`, then `game.setHeroImage(result)`.
+8. **Voice:**
+   - Wait for the recording to finish before building.
+   - Don't send the audio if speech recognition already produced text.
+9. **Polish:**
+   - a bigger game canvas
+   - looks right at 390 px wide
+   - cleaner spacing, type and colours, with fewer emoji
+10. **Optional:**
+    - show the photo under the Screen 2 grid with an opacity slider
+    - a 🔊 Listen button if Chat 6 adds `/api/tts`
+
+---
+
+## Fallback rules (only if main says `SEPARATION PARTIAL`)
+- Chats 1–4 share `public/game.js`:
+  - **Chat 1:** the shared code plus the maze functions (step, moveFoes, maze branches)
+  - **Chat 2:** `updateRacer` and the `mode === "racer"` branches
+  - **Chat 3:** `updatePlatformer` and the platformer branches
+  - **Chat 4:** `updateBlaster`, `spawnPlayerLaser` and the blaster branches
+- Stay strictly inside your own functions and branches. Put new helpers right after your update function, prefixed with your mode name.
+- Merge main after every commit. Chat 8 merges s1–s4 every 30 minutes.
+
+## Schedule
+- **Tonight:**
+  - the user starts all 8 runners together; Chat 8 does Part A first (about 75 min) and the other runners wait for it
+  - after that, merge and deploy rounds about every 30–45 minutes
+  - **07:30:** Chats 1–7 stop; **08:15:** Chat 8's final round, deploy and `reports/MORNING.md`
+- **Tomorrow:**
+  - the user is at another event from 10:00 to 18:30, with 2 chats: Chat 8, and one fix chat working through the bug list
+  - no new features
+  - **18:30–21:00:** phone test, rehearse DEMO.md, final README, submit
+
+## Requests (Chat 8 copies these from the reports; check for your chat number)
+- (none yet)
+
+## Bug list (Chat 8 keeps this)
+- (empty)
