@@ -4,71 +4,106 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sketch-to-Play — Printable Sketch Sheet</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='24' font-size='24'%3E%E2%9C%8F%EF%B8%8F%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M7 14 L9 5 L15 10 Q18 9 21 10 L27 5 L29 14 Q32 18 30 24 Q28 30 18 30 Q8 30 6 24 Q4 18 7 14 Z' fill='%23F7F2FF' stroke='%233A2272' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;700&family=Plus+Jakarta+Sans:wght@800&display=swap" rel="stylesheet" />
   <style>
     body {
-      font-family: system-ui, -apple-system, sans-serif;
-      color: #23222B;
-      background: #F5F4FA;
+      font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+      color: #2C1A57;
+      background: linear-gradient(180deg, #F6F0FF 0%, #EFE6FF 100%);
       margin: 0;
-      padding: 24px;
+      padding: 24px 16px;
       display: flex;
       flex-direction: column;
       align-items: center;
+      min-height: 100vh;
     }
     .sheet {
-      background: #fff;
-      border: 1px solid #D8D4EB;
-      border-radius: 18px;
-      padding: 24px;
+      background: #FFFFFF;
+      border: 1.5px solid rgba(114, 83, 186, 0.2);
+      border-radius: 26px;
+      padding: 26px;
       max-width: 780px;
       width: 100%;
+      box-shadow: 0 18px 40px -18px rgba(72, 43, 138, 0.22);
     }
-    h1 { margin: 0 0 6px; font-size: 1.5rem; }
-    p { margin: 0 0 16px; color: #5C596B; }
+    .head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+    h1 {
+      font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
+      margin: 0;
+      font-size: 1.5rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    p { margin: 0 0 16px; color: #5D4E82; font-weight: 600; }
     .legend {
       display: flex;
-      gap: 18px;
+      gap: 16px;
       flex-wrap: wrap;
       margin-top: 16px;
       font-weight: 700;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
+      background: #F6F2FF;
+      padding: 12px 16px;
+      border-radius: 16px;
     }
     .btn-row {
       margin-top: 18px;
       display: flex;
       gap: 10px;
+      flex-wrap: wrap;
     }
     button, a {
-      padding: 10px 18px;
+      padding: 11px 22px;
       border-radius: 999px;
-      border: 1px solid #7C74BD;
-      background: #7C74BD;
-      color: #fff;
+      border: 1.5px solid transparent;
+      background: linear-gradient(180deg, #7D4CE0 0%, #5B2EB8 100%);
+      color: #FFFFFF;
+      font-family: inherit;
       font-weight: 700;
       cursor: pointer;
       text-decoration: none;
       font-size: 0.9rem;
     }
-    a { background: #fff; color: #23222B; border-color: #CCC; }
+    a {
+      background: #FFFFFF;
+      color: #2C1A57;
+      border-color: rgba(114, 83, 186, 0.25);
+    }
     @media print {
-      body { background: #fff; padding: 0; }
-      .sheet { border: none; padding: 0; }
+      body { background: #FFFFFF; padding: 0; }
+      .sheet { border: none; box-shadow: none; padding: 0; }
+      .legend { background: #FFFFFF; border: 1px solid #CBD5E1; }
       .btn-row { display: none; }
     }
   </style>
 </head>
 <body>
   <div class="sheet">
-    <h1>Sketch-to-Play — Draw Your Game Level!</h1>
-    <p>Shade boxes (or draw thick lines) for walls, and add coins, foes, Start (P), and Goal (F).</p>
+    <div class="head">
+      <svg width="32" height="30" viewBox="0 0 36 34" fill="none" aria-hidden="true">
+        <path d="M6.5 13.5L8.8 4.8L15 9.8C16.9 9.2 19.1 9.2 21 9.8L27.2 4.8L29.5 13.5C31.8 16.5 31.6 22 29.2 25.4C26.8 28.8 22.8 30 18 30C13.2 30 9.2 28.8 6.8 25.4C4.4 22 4.2 16.5 6.5 13.5Z" fill="#FFFFFF" stroke="#361E6B" stroke-width="2.5" stroke-linejoin="round" />
+        <circle cx="13.8" cy="18.8" r="1.7" fill="#361E6B" />
+        <circle cx="22.2" cy="18.8" r="1.7" fill="#361E6B" />
+        <path d="M15.8 21.8C16.5 22.8 17.4 22.8 18 21.9C18.6 22.8 19.5 22.8 20.2 21.8" stroke="#361E6B" stroke-width="1.9" stroke-linecap="round" />
+      </svg>
+      <h1>Sketch-to-Play — Draw Your Game Level!</h1>
+    </div>
+    <p>Shade boxes (or draw thick dark lines) for walls, and add coins, foes, Start (P), and Goal (F).</p>
     <svg viewBox="0 0 640 400" width="100%" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <pattern id="g" width="40" height="40" patternUnits="userSpaceOnUse">
-          <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#CBD5E1" stroke-width="1.4" />
+          <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#D5CCF0" stroke-width="1.4" />
         </pattern>
       </defs>
-      <rect x="0" y="0" width="640" height="400" fill="url(#g)" stroke="#23222B" stroke-width="3" />
+      <rect x="0" y="0" width="640" height="400" fill="url(#g)" stroke="#2C1A57" stroke-width="3" rx="6" />
     </svg>
     <div class="legend">
       <span>⬛ Shaded = Wall (#)</span>
