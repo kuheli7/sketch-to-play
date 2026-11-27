@@ -26,6 +26,7 @@
   const COUNTDOWN_TOTAL_SEC = COUNTDOWN_BEAT_SEC * 3;
   const GO_BANNER_SEC = 0.72;
   const DRIFT_CHARGE_SEC = 0.55;
+  const SUPER_DRIFT_EXTRA_SEC = 0.65;
 
   function hash2(x, y, salt = 0) {
     let n = (Math.imul(x + 37, 374761393) ^ Math.imul(y + 91, 668265263) ^ Math.imul(salt + 13, 2147483647)) >>> 0;
@@ -89,7 +90,10 @@
     if (car.effects.length > 24) car.effects.splice(0, car.effects.length - 24);
   }
 
-  function hasActiveBackdrop(S, colors) {
+  function hasActiveBackdrop(S, colors, api) {
+    if (api && typeof api.hasBackdrop === "function" && api.hasBackdrop()) {
+      return true;
+    }
     const img =
       S?.backdrop || S?.backdropImage || S?.backdropImg || S?.bgImage || S?.bgImg || null;
     if (img) {
@@ -104,16 +108,41 @@
     return typeof val === "string" && /^#[0-9a-fA-F]{6}$/.test(val.trim());
   }
 
+  function mixHexColor(hexA, hexB, t) {
+    if (!isSafeHexAccent(hexA) || !isSafeHexAccent(hexB)) return hexA;
+    const a = hexA.trim().slice(1);
+    const b = hexB.trim().slice(1);
+    const k = Math.max(0, Math.min(1, t));
+    const ch = idx => {
+      const va = parseInt(a.slice(idx, idx + 2), 16);
+      const vb = parseInt(b.slice(idx, idx + 2), 16);
+      return Math.round(va + (vb - va) * k)
+        .toString(16)
+        .padStart(2, "0");
+    };
+    return `#${ch(0)}${ch(2)}${ch(4)}`;
+  }
+
   function resolveCircuitPalette(S) {
     // Prefer live swatch attribute (app.js syncs it to level.theme on load & updates it on swatch click)
-    const swatch = document.body?.getAttribute("data-swatch") || "";
-    const levelTheme = S.currentLevelObj?.theme || "";
-    const theme = (swatch || levelTheme || "pastel").toLowerCase();
-    const rawAccent = S.currentLevelObj?.palette?.accent;
+    const swatch = (document.body?.getAttribute("data-swatch") || "").toLowerCase();
+    const levelTheme = (S.currentLevelObj?.theme || "").toLowerCase();
+    const theme = swatch || levelTheme || "pastel";
+    const levelPalette = S.currentLevelObj?.palette;
+    // Apply level.palette only while user hasn't manually switched to a different swatch
+    const allowLevelPalette = Boolean(
+      levelPalette &&
+        typeof levelPalette === "object" &&
+        (!swatch || swatch === (levelTheme || "pastel"))
+    );
+    const rawAccent = allowLevelPalette ? levelPalette.accent : null;
     const levelAccent = isSafeHexAccent(rawAccent) ? rawAccent.trim() : null;
+    const rawBg = allowLevelPalette ? levelPalette.bg || levelPalette.surface : null;
+    const levelBgTint = isSafeHexAccent(rawBg) ? rawBg.trim() : null;
 
+    let base;
     if (theme === "space" || theme === "lantern" || theme === "castle") {
-      return {
+      base = {
         grassA: "#3E555E",
         grassB: "#465F69",
         grassShadow: "rgba(14, 20, 26, 0.34)",
@@ -129,10 +158,8 @@
         tireA: levelAccent || "#7EA6C6",
         tireB: "#EAEFF5"
       };
-    }
-
-    if (theme === "coastal" || theme === "ocean") {
-      return {
+    } else if (theme === "coastal" || theme === "ocean") {
+      base = {
         grassA: "#648E88",
         grassB: "#6F9993",
         grassShadow: "rgba(22, 42, 42, 0.26)",
@@ -148,10 +175,8 @@
         tireA: levelAccent || "#689EB8",
         tireB: "#EFF3F6"
       };
-    }
-
-    if (theme === "lava") {
-      return {
+    } else if (theme === "lava") {
+      base = {
         grassA: "#7D635B",
         grassB: "#886D64",
         grassShadow: "rgba(32, 20, 18, 0.3)",
@@ -167,10 +192,8 @@
         tireA: levelAccent || "#D27A56",
         tireB: "#F0E9DE"
       };
-    }
-
-    if (theme === "moss" || theme === "jungle") {
-      return {
+    } else if (theme === "moss" || theme === "jungle") {
+      base = {
         grassA: "#5D8566",
         grassB: "#679070",
         grassShadow: "rgba(22, 40, 26, 0.28)",
@@ -186,10 +209,8 @@
         tireA: levelAccent || "#C49A54",
         tireB: "#EEF2EB"
       };
-    }
-
-    if (theme === "candy") {
-      return {
+    } else if (theme === "candy") {
+      base = {
         grassA: "#7BA093",
         grassB: "#86ABA0",
         grassShadow: "rgba(38, 48, 52, 0.24)",
@@ -205,10 +226,8 @@
         tireA: levelAccent || "#CF7A9B",
         tireB: "#F7F1F4"
       };
-    }
-
-    if (theme === "terracotta") {
-      return {
+    } else if (theme === "terracotta") {
+      base = {
         grassA: "#73926B",
         grassB: "#7D9D75",
         grassShadow: "rgba(28, 44, 28, 0.25)",
@@ -224,24 +243,31 @@
         tireA: levelAccent || "#C96A5B",
         tireB: "#F2EFE8"
       };
+    } else {
+      base = {
+        grassA: "#6E9270",
+        grassB: "#789B7A",
+        grassShadow: "rgba(28, 44, 30, 0.24)",
+        verge: "#C2B69C",
+        asphalt: "#3B3F4D",
+        asphaltSpeckLight: "rgba(255, 255, 255, 0.048)",
+        asphaltSpeckDark: "rgba(16, 18, 26, 0.12)",
+        kerbA: levelAccent || "#C96B70",
+        kerbB: "#F1EFE9",
+        treeDark: "#4B6E4F",
+        treeMid: "#5D8260",
+        treeLight: "#80A381",
+        tireA: levelAccent || "#C96B70",
+        tireB: "#F1EFE9"
+      };
     }
 
-    return {
-      grassA: "#6E9270",
-      grassB: "#789B7A",
-      grassShadow: "rgba(28, 44, 30, 0.24)",
-      verge: "#C2B69C",
-      asphalt: "#3B3F4D",
-      asphaltSpeckLight: "rgba(255, 255, 255, 0.048)",
-      asphaltSpeckDark: "rgba(16, 18, 26, 0.12)",
-      kerbA: levelAccent || "#C96B70",
-      kerbB: "#F1EFE9",
-      treeDark: "#4B6E4F",
-      treeMid: "#5D8260",
-      treeLight: "#80A381",
-      tireA: levelAccent || "#C96B70",
-      tireB: "#F1EFE9"
-    };
+    if (levelBgTint) {
+      base.grassA = mixHexColor(base.grassA, levelBgTint, 0.22);
+      base.grassB = mixHexColor(base.grassB, levelBgTint, 0.22);
+      base.verge = mixHexColor(base.verge, levelBgTint, 0.18);
+    }
+    return base;
   }
 
   /**
@@ -808,6 +834,7 @@
         checkpoint: cp,
         checkpointRadius,
         nitroHits: 0,
+        nitroChain: 0,
         collectedPads: new Set(),
         // Countdown & lap timing state
         countdown: COUNTDOWN_TOTAL_SEC,
@@ -972,7 +999,10 @@
 
       if (car.invuln > 0) car.invuln = Math.max(0, car.invuln - dt);
       if (car.boostCooldown > 0) car.boostCooldown = Math.max(0, car.boostCooldown - dt);
-      if (car.boostTimer > 0) car.boostTimer = Math.max(0, car.boostTimer - dt);
+      if (car.boostTimer > 0) {
+        car.boostTimer = Math.max(0, car.boostTimer - dt);
+        if (car.boostTimer === 0) car.nitroChain = 0;
+      }
 
       const fx = Math.cos(car.angle);
       const fy = Math.sin(car.angle);
@@ -1042,10 +1072,23 @@
         let nextFwd = forwardVel;
         if (Math.abs(sideVel) > 0.8 && curSpd > 1.65) {
           isDrifting = true;
-          car.driftCharge = Math.min(1, car.driftCharge + dt / DRIFT_CHARGE_SEC);
+          if (car.driftCharge < 1) {
+            car.driftCharge = Math.min(1, car.driftCharge + dt / DRIFT_CHARGE_SEC);
+          } else {
+            car.driftCharge = Math.min(2, car.driftCharge + dt / SUPER_DRIFT_EXTRA_SEC);
+          }
         } else {
-          // Release a charged Drift Mini-Turbo when straightening out while moving forward!
-          if (car.driftCharge >= 1 && forwardVel > 1.2 && !held.down) {
+          // Release a charged Drift Mini-Turbo (Tier 1) or Super Drift (Tier 2) when straightening out!
+          if (car.driftCharge >= 2 && forwardVel > 1.2 && !held.down) {
+            car.boostTimer = Math.max(car.boostTimer, 0.88);
+            nextFwd = Math.min(boostMax, forwardVel + 1.75);
+            playSfx("boost");
+            spawnRing(car, car.x, car.y, "#E07BE0", 1.26, 0.46);
+            spawnRing(car, car.x, car.y, "#FFE57F", 0.9, 0.34);
+            api.burst(car.x - nfx * 0.25, car.y - nfy * 0.25, "#E07BE0");
+            smartPopup(api, car.x, car.y, "SUPER DRIFT!", "#9333EA");
+            car.driftCharge = 0;
+          } else if (car.driftCharge >= 1 && forwardVel > 1.2 && !held.down) {
             car.boostTimer = Math.max(car.boostTimer, 0.58);
             nextFwd = Math.min(boostMax, forwardVel + 1.25);
             playSfx("boost");
@@ -1058,6 +1101,14 @@
           }
         }
 
+        // Single-thumb phone cornering assist: carve cleanly through turns at speed without scrubbing all momentum
+        // (strictly never accelerates from rest or while braking!)
+        const cornerCruise = gas === 0 && steer !== 0 && forwardVel > 0.85;
+        if (cornerCruise) {
+          const lateralScrub = Math.abs(sideVel - dampedSide);
+          nextFwd += lateralScrub * 0.68;
+        }
+
         car.vx = nfx * nextFwd + nrx * dampedSide;
         car.vy = nfy * nextFwd + nry * dampedSide;
 
@@ -1067,8 +1118,10 @@
           car.vx = (car.vx / spd) * maxSpd;
           car.vy = (car.vy / spd) * maxSpd;
         }
-        // Gentler coasting while steering so single-thumb phone D-pad cornering feels smooth
-        const drag = Math.pow(gas !== 0 ? 0.68 : steer !== 0 ? 0.44 : 0.24, dt);
+        const drag = Math.pow(
+          gas !== 0 ? 0.68 : cornerCruise ? 0.78 : steer !== 0 ? 0.44 : 0.24,
+          dt
+        );
         car.vx *= drag;
         car.vy *= drag;
       }
@@ -1080,6 +1133,7 @@
           const dLeft = Math.hypot(tires.lx - car.prevTires.lx, tires.ly - car.prevTires.ly);
           if (dLeft > 0.02 && dLeft < 0.8) {
             const maxLife = 2.4;
+            const superHot = car.driftCharge >= 2;
             const hot = car.boostTimer > 0 || car.driftCharge >= 1;
             const charged = car.driftCharge >= 0.4 && car.boostTimer <= 0;
             S.skids.push(
@@ -1090,6 +1144,7 @@
                 y2: tires.ly,
                 life: maxLife,
                 maxLife,
+                superHot,
                 hot,
                 charged
               },
@@ -1100,6 +1155,7 @@
                 y2: tires.ry,
                 life: maxLife,
                 maxLife,
+                superHot,
                 hot,
                 charged
               }
@@ -1114,13 +1170,15 @@
           const layout = api.getLayout();
           const pScale = Math.max(0.65, layout.tile / 38);
           const sparkCol =
-            car.driftCharge >= 1
-              ? "#FFD166"
-              : car.driftCharge >= 0.45
-                ? "#6CE0FF"
-                : car.boostTimer > 0
-                  ? "#F4A261"
-                  : "rgba(225, 228, 240, 0.75)";
+            car.driftCharge >= 2
+              ? "#E07BE0"
+              : car.driftCharge >= 1
+                ? "#FFD166"
+                : car.driftCharge >= 0.45
+                  ? "#6CE0FF"
+                  : car.boostTimer > 0
+                    ? "#F4A261"
+                    : "rgba(225, 228, 240, 0.75)";
           S.particles.push({
             x: layout.offX + ((tires.lx + tires.rx) * 0.5) * layout.tile,
             y: layout.offY + ((tires.ly + tires.ry) * 0.5) * layout.tile,
@@ -1231,6 +1289,7 @@
       if (tileCh === "o") {
         S.playGrid[ty][tx] = ".";
         car.nitroHits++;
+        car.nitroChain = car.boostTimer > 0 ? Math.min(5, (car.nitroChain || 0) + 1) : 1;
         const padKey = `${tx},${ty}`;
         if (!car.collectedPads.has(padKey)) {
           car.collectedPads.add(padKey);
@@ -1239,8 +1298,17 @@
         car.boostTimer = 1.5;
         playSfx("boost");
         spawnRing(car, tx + 0.5, ty + 0.5, "#FFD166", 1.15, 0.42);
-        api.burst(car.x, car.y, "#E5A93C");
-        smartPopup(api, car.x, car.y, "NITRO!", "#D97706");
+        if (car.nitroChain >= 2) {
+          spawnRing(car, tx + 0.5, ty + 0.5, "#F4A261", 1.42, 0.5);
+        }
+        api.burst(car.x, car.y, car.nitroChain >= 2 ? "#F59E0B" : "#E5A93C");
+        smartPopup(
+          api,
+          car.x,
+          car.y,
+          car.nitroChain >= 2 ? `NITRO x${car.nitroChain}!` : "NITRO!",
+          car.nitroChain >= 2 ? "#B45309" : "#D97706"
+        );
         const nfx = Math.cos(car.angle);
         const nfy = Math.sin(car.angle);
         const curFwd = car.vx * nfx + car.vy * nfy;
@@ -1255,6 +1323,7 @@
         car.invuln = 1.4;
         car.bumpTimer = 0.22;
         car.boostTimer = 0;
+        car.nitroChain = 0;
         car.driftCharge = 0;
         playSfx("hurt");
         api.shake?.(9);
@@ -1353,7 +1422,7 @@
       const cw = S.canvas.width;
       const ch = S.canvas.height;
       const pal = resolveCircuitPalette(S);
-      const backdropActive = hasActiveBackdrop(S, colors);
+      const backdropActive = hasActiveBackdrop(S, colors, api);
 
       ctx.save();
       // 1. Cross-fade outer stadium grass out smoothly as a painted Gemini backdrop fades in
@@ -1671,8 +1740,9 @@
       }
 
       // Rounded outer corner kerb arcs (clockwise B -> A meets incoming A and outgoing B seamlessly)
+      // Plus matching 2.5D bevel highlight/shadow & continuous inner track-limit line!
       const arcR = Math.max(2, rOut - kw * 0.5);
-      ctx.lineWidth = kw;
+      const outerLimitR = Math.max(1.5, rOut - kw - limitW * 0.5);
       ctx.lineCap = "butt";
       for (const oc of meta.outerCurves) {
         const px = offX + oc.x * tile;
@@ -1695,16 +1765,38 @@
           cy = py + tile - rOut;
           startAng = Math.PI / 2;
         }
+        const endAng = startAng + Math.PI / 2;
+        ctx.lineWidth = kw;
         for (let seg = 0; seg < 2; seg++) {
           ctx.strokeStyle = seg === 0 ? pal.kerbB : pal.kerbA;
           ctx.beginPath();
           ctx.arc(cx, cy, arcR, startAng + seg * (Math.PI / 4) - 0.03, startAng + (seg + 1) * (Math.PI / 4) + 0.03);
           ctx.stroke();
         }
+        // 2.5D top-left sunlit outer rim + darker inner lip
+        ctx.lineWidth = kerbBevel;
+        ctx.strokeStyle = oc.corner === 2 ? "rgba(16, 18, 28, 0.34)" : "rgba(255, 255, 255, 0.24)";
+        ctx.beginPath();
+        ctx.arc(cx, cy, arcR + kw * 0.34, startAng - 0.02, endAng + 0.02);
+        ctx.stroke();
+
+        ctx.strokeStyle = oc.corner === 0 ? "rgba(16, 18, 28, 0.28)" : "rgba(255, 255, 255, 0.16)";
+        ctx.beginPath();
+        ctx.arc(cx, cy, Math.max(1.5, arcR - kw * 0.34), startAng - 0.02, endAng + 0.02);
+        ctx.stroke();
+
+        // Continuous subtle white track-limit line around bend
+        ctx.lineWidth = limitW;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
+        ctx.beginPath();
+        ctx.arc(cx, cy, outerLimitR, startAng - 0.02, endAng + 0.02);
+        ctx.stroke();
       }
 
       // Tangent-matched curved inner apex kerb arcs (clockwise A -> B meets touching B and A seamlessly)
+      // Plus matching 2.5D bevel & continuous outer track-limit arc!
       const apexR = rIn + kw * 0.5;
+      const apexLimitR = rIn + kw + limitW * 0.5;
       for (const f of meta.innerFillets) {
         const px = offX + f.x * tile;
         const py = offY + f.y * tile;
@@ -1726,12 +1818,32 @@
           cy = py + tile - rIn;
           startAng = Math.PI / 2;
         }
+        const endAng = startAng + Math.PI / 2;
+        ctx.lineWidth = kw;
         for (let seg = 0; seg < 2; seg++) {
           ctx.strokeStyle = seg === 0 ? pal.kerbA : pal.kerbB;
           ctx.beginPath();
           ctx.arc(cx, cy, apexR, startAng + seg * (Math.PI / 4) - 0.04, startAng + (seg + 1) * (Math.PI / 4) + 0.04);
           ctx.stroke();
         }
+        // 2.5D bevel rim around inner apex kerb
+        ctx.lineWidth = kerbBevel;
+        ctx.strokeStyle = f.corner === 0 ? "rgba(255, 255, 255, 0.26)" : "rgba(16, 18, 28, 0.26)";
+        ctx.beginPath();
+        ctx.arc(cx, cy, apexR + kw * 0.34, startAng - 0.02, endAng + 0.02);
+        ctx.stroke();
+
+        ctx.strokeStyle = f.corner === 2 ? "rgba(255, 255, 255, 0.22)" : "rgba(16, 18, 28, 0.24)";
+        ctx.beginPath();
+        ctx.arc(cx, cy, Math.max(1.5, apexR - kw * 0.34), startAng - 0.02, endAng + 0.02);
+        ctx.stroke();
+
+        // Continuous white track-limit line around inner apex
+        ctx.lineWidth = limitW;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
+        ctx.beginPath();
+        ctx.arc(cx, cy, apexLimitR, startAng - 0.02, endAng + 0.02);
+        ctx.stroke();
       }
 
       ctx.restore();
@@ -1773,6 +1885,20 @@
         ctx.moveTo(-half * 0.72, half * 0.48);
         ctx.lineTo(-half * 0.32, half * 0.48);
         ctx.stroke();
+
+        // Subtle F1 start-box corner lights synced with countdown / GO!
+        if (car && (car.countdown > 0 || car.goTimer > 0)) {
+          const beat = car.countdown <= 0 ? 0 : Math.ceil(car.countdown / COUNTDOWN_BEAT_SEC);
+          const ledCol =
+            beat === 0 ? "#4CE08A" : beat === 1 ? "#FFD166" : "#FF5C72";
+          const ledR = Math.max(2, tile * 0.068);
+          for (const side of [-1, 1]) {
+            ctx.fillStyle = ledCol;
+            ctx.beginPath();
+            ctx.arc(half, side * half, ledR, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
         ctx.restore();
       }
 
@@ -1835,11 +1961,13 @@
         ctx.lineWidth = Math.max(2, tile * 0.085);
         for (const s of S.skids) {
           const frac = Math.max(0, Math.min(1, s.life / (s.maxLife || 2.4)));
-          ctx.strokeStyle = s.hot
-            ? `rgba(244, 140, 65, ${frac * 0.65})`
-            : s.charged
-              ? `rgba(108, 224, 255, ${frac * 0.5})`
-              : `rgba(14, 14, 20, ${frac * 0.58})`;
+          ctx.strokeStyle = s.superHot
+            ? `rgba(216, 118, 224, ${frac * 0.72})`
+            : s.hot
+              ? `rgba(244, 140, 65, ${frac * 0.65})`
+              : s.charged
+                ? `rgba(108, 224, 255, ${frac * 0.5})`
+                : `rgba(14, 14, 20, ${frac * 0.58})`;
           ctx.beginPath();
           ctx.moveTo(offX + s.x1 * tile, offY + s.y1 * tile);
           ctx.lineTo(offX + s.x2 * tile, offY + s.y2 * tile);
@@ -1924,58 +2052,66 @@
       const pal = resolveCircuitPalette(S);
 
       // 1. Grass terrain tiles (#) — NEVER draw square maze blocks!
-      // When a painted backdrop is active, keep only sleek corner safety barriers so the world art shines through.
+      // When a painted backdrop is active, keep all off-track space 100% clear so the painted world shines cleanly behind the floating 2.5D track.
       if (ch === "#") {
+        if (hasActiveBackdrop(S, colors, api)) return true;
         const prop = car?.trackMeta?.grassProps?.[`${x},${y}`];
         if (!prop) return true;
-        if (hasActiveBackdrop(S, colors) && prop.kind !== "barrier") return true;
 
         const cx = px + (0.5 + prop.ox) * tile;
         const cy = py + (0.5 + prop.oy) * tile;
+        const swayX = Math.sin(ts / 920 + x * 1.3 + y * 0.9) * Math.max(0.45, tile * 0.018);
+        const swayY = Math.cos(ts / 1180 + x * 0.7 + y * 1.1) * Math.max(0.3, tile * 0.011);
 
         ctx.save();
         if (prop.kind === "tree") {
           const rad = tile * 0.28 * prop.scale;
-          // Soft ground shadow
-          ctx.fillStyle = "rgba(18, 42, 22, 0.28)";
+          // Soft 2.5D top-left-lit ground shadow (cast bottom-right)
+          ctx.fillStyle = "rgba(18, 42, 22, 0.3)";
           ctx.beginPath();
-          ctx.ellipse(cx + rad * 0.2, cy + rad * 0.26, rad * 1.05, rad * 0.85, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx + rad * 0.24, cy + rad * 0.3, rad * 1.06, rad * 0.86, 0, 0, Math.PI * 2);
           ctx.fill();
 
           // Dark outer foliage ring
           ctx.fillStyle = pal.treeDark;
           ctx.beginPath();
-          ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+          ctx.arc(cx + swayX * 0.4, cy + swayY * 0.4, rad, 0, Math.PI * 2);
           ctx.fill();
 
-          // Mid foliage crown
+          // Mid foliage crown (shifts subtly with breeze)
           ctx.fillStyle = pal.treeMid;
           ctx.beginPath();
-          ctx.arc(cx - rad * 0.08, cy - rad * 0.08, rad * 0.76, 0, Math.PI * 2);
+          ctx.arc(cx - rad * 0.09 + swayX * 0.8, cy - rad * 0.1 + swayY * 0.8, rad * 0.76, 0, Math.PI * 2);
           ctx.fill();
 
-          // Sunlit treetop highlight
+          // Sunlit top-left treetop highlight
           ctx.fillStyle = pal.treeLight;
           ctx.beginPath();
-          ctx.arc(cx - rad * 0.22, cy - rad * 0.22, rad * 0.36, 0, Math.PI * 2);
+          ctx.arc(cx - rad * 0.24 + swayX, cy - rad * 0.24 + swayY, rad * 0.38, 0, Math.PI * 2);
           ctx.fill();
         } else if (prop.kind === "bush") {
           const rad = tile * 0.19 * prop.scale;
-          ctx.fillStyle = "rgba(18, 42, 22, 0.22)";
+          ctx.fillStyle = "rgba(18, 42, 22, 0.24)";
           ctx.beginPath();
-          ctx.ellipse(cx + 1.5, cy + 2, rad * 1.15, rad * 0.85, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx + 2, cy + 2.5, rad * 1.16, rad * 0.85, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = pal.treeDark;
+          ctx.beginPath();
+          ctx.arc(cx - rad * 0.4 + swayX * 0.4, cy + rad * 0.12, rad * 0.72, 0, Math.PI * 2);
+          ctx.arc(cx + rad * 0.4 + swayX * 0.4, cy + rad * 0.12, rad * 0.72, 0, Math.PI * 2);
           ctx.fill();
 
           ctx.fillStyle = pal.treeMid;
           ctx.beginPath();
-          ctx.arc(cx - rad * 0.42, cy + rad * 0.06, rad * 0.72, 0, Math.PI * 2);
-          ctx.arc(cx + rad * 0.42, cy + rad * 0.06, rad * 0.72, 0, Math.PI * 2);
-          ctx.arc(cx, cy - rad * 0.24, rad * 0.78, 0, Math.PI * 2);
+          ctx.arc(cx - rad * 0.42 + swayX * 0.6, cy + rad * 0.04, rad * 0.7, 0, Math.PI * 2);
+          ctx.arc(cx + rad * 0.42 + swayX * 0.6, cy + rad * 0.04, rad * 0.7, 0, Math.PI * 2);
+          ctx.arc(cx + swayX * 0.7, cy - rad * 0.24 + swayY * 0.5, rad * 0.76, 0, Math.PI * 2);
           ctx.fill();
 
           ctx.fillStyle = pal.treeLight;
           ctx.beginPath();
-          ctx.arc(cx - rad * 0.12, cy - rad * 0.32, rad * 0.36, 0, Math.PI * 2);
+          ctx.arc(cx - rad * 0.14 + swayX * 0.8, cy - rad * 0.34 + swayY * 0.6, rad * 0.36, 0, Math.PI * 2);
           ctx.fill();
         } else if (prop.kind === "barrier") {
           // 2.5D extruded F1 safety foam barrier block (lit top-left: light top face, darker front side face, soft shadow)
@@ -2151,6 +2287,41 @@
           }
         }
         ctx.globalAlpha = 1;
+
+        // 2.5D top-left-lit Finish Gantry Pylons flanking the checkered line with status LEDs
+        const pylonR = Math.max(2.6, tile * 0.088);
+        const pylonOffsets = vertRoad
+          ? [
+              [-tile * 0.46, 0],
+              [tile * 0.46, 0]
+            ]
+          : [
+              [0, -tile * 0.46],
+              [0, tile * 0.46]
+            ];
+        for (const [pdx, pdy] of pylonOffsets) {
+          const gx = cx + pdx;
+          const gy = cy + pdy;
+          ctx.fillStyle = "rgba(10, 12, 20, 0.44)";
+          ctx.beginPath();
+          ctx.arc(gx + 1.8, gy + 2.4, pylonR * 1.05, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "#484E64";
+          ctx.beginPath();
+          ctx.arc(gx, gy + 1.2, pylonR, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "#D9DFEC";
+          ctx.beginPath();
+          ctx.arc(gx, gy, pylonR, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = locked ? "#F07052" : "#5DF29B";
+          ctx.beginPath();
+          ctx.arc(gx, gy, pylonR * 0.54, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         if (locked) {
           const lockBob = Math.sin(ts / 290) * Math.max(0.8, tile * 0.03);
@@ -2336,16 +2507,23 @@
       ctx.closePath();
       ctx.fill();
 
-      // Drift mini-turbo charge arc behind rear bumper
+      // Drift mini-turbo (Tier 1) & Super Drift (Tier 2) charge arc behind rear bumper
       if (car.driftCharge > 0.15 && car.spinTimer <= 0) {
-        const span = Math.PI * 0.58 * Math.min(1, car.driftCharge);
+        const superReady = car.driftCharge >= 2;
         const charged = car.driftCharge >= 1;
-        ctx.strokeStyle = charged
-          ? Math.floor(ts / 90) % 2 === 0
-            ? "#FFE57F"
-            : "#FF9F43"
-          : "#6CE0FF";
-        ctx.lineWidth = Math.max(2.4, tile * 0.08);
+        const span = superReady
+          ? Math.PI * 0.74
+          : Math.PI * 0.58 * Math.min(1, car.driftCharge);
+        ctx.strokeStyle = superReady
+          ? Math.floor(ts / 75) % 2 === 0
+            ? "#E88CE8"
+            : "#FFE57F"
+          : charged
+            ? Math.floor(ts / 90) % 2 === 0
+              ? "#FFE57F"
+              : "#FF9F43"
+            : "#6CE0FF";
+        ctx.lineWidth = Math.max(superReady ? 3 : 2.4, tile * (superReady ? 0.095 : 0.08));
         ctx.lineCap = "round";
         ctx.beginPath();
         ctx.arc(0, 0, tile * 0.45, Math.PI - span / 2, Math.PI + span / 2);
@@ -2389,19 +2567,23 @@
       const underGlow =
         car.boostTimer > 0
           ? "rgba(255, 176, 66, 0.42)"
-          : car.driftCharge >= 1
-            ? "rgba(255, 214, 102, 0.38)"
-            : car.driftCharge > 0.2
-              ? "rgba(108, 224, 255, 0.34)"
-              : "rgba(92, 198, 242, 0.26)";
+          : car.driftCharge >= 2
+            ? "rgba(224, 123, 224, 0.42)"
+            : car.driftCharge >= 1
+              ? "rgba(255, 214, 102, 0.38)"
+              : car.driftCharge > 0.2
+                ? "rgba(108, 224, 255, 0.34)"
+                : "rgba(92, 198, 242, 0.26)";
       const underStroke =
         car.boostTimer > 0
           ? "#FFC857"
-          : car.driftCharge >= 1
-            ? "#FFE57F"
-            : car.driftCharge > 0.2
-              ? "#6CE0FF"
-              : colors.heroCol;
+          : car.driftCharge >= 2
+            ? "#E88CE8"
+            : car.driftCharge >= 1
+              ? "#FFE57F"
+              : car.driftCharge > 0.2
+                ? "#6CE0FF"
+                : colors.heroCol;
       ctx.fillStyle = underGlow;
       ctx.strokeStyle = underStroke;
       ctx.lineWidth = Math.max(1.6, tile * 0.055);
@@ -2476,8 +2658,8 @@
       // On-canvas Race Telemetry HUD (drawn above particles & popups)
       drawRacerHud(S, ctx, layout, ts);
 
-      // 3-2-1-GO! Countdown overlay
-      if (car.countdown > 0 || car.goTimer > 0) {
+      // 3-2-1-GO! Countdown overlay (hidden while S.paused so Full-Screen Stage shows one clean start screen)
+      if (!S.paused && (car.countdown > 0 || car.goTimer > 0)) {
         drawCountdownOverlay(car, ctx, S.canvas);
       }
     }
@@ -2486,7 +2668,7 @@
   function drawSpeedLines(ctx, canvas, ts, intensity) {
     const cw = canvas.width;
     const ch = canvas.height;
-    const scale = Math.max(0.85, Math.min(2.4, Math.min(cw / 640, ch / 420)));
+    const scale = Math.max(0.85, Math.min(1.5, Math.min(cw / 640, ch / 420)));
     ctx.save();
     ctx.strokeStyle = `rgba(255, 240, 178, ${(0.22 * intensity).toFixed(3)})`;
     ctx.lineWidth = 2 * scale;
@@ -2517,7 +2699,8 @@
     const cssW = S.canvas?.clientWidth || cw;
     const narrowCanvas = cw < 460;
     const phoneScaled = !narrowCanvas && cssW > 0 && cssW < 420 && cw / cssW > 1.18;
-    const scale = Math.max(0.85, Math.min(2.4, Math.min(cw / 640, ch / 420)));
+    // Cap scale at 1.38 so full-screen desktop canvases (1280x800+) keep sleek pills clear of track kerbs
+    const scale = Math.max(0.85, Math.min(1.38, Math.min(cw / 640, ch / 420)));
     const pad = Math.round(8 * scale);
     const strokeW = Math.max(1.2, 1.25 * scale);
     const curLapSec = Math.max(0, car.raceTime - car.lapStartTime);
@@ -2559,23 +2742,39 @@
     }
     if ((narrowCanvas || phoneScaled) && turboText === "⚡ TURBO READY") turboText = "⚡ READY";
 
-    const pillH = Math.round((narrowCanvas ? 24 : phoneScaled ? 30 : 28) * scale);
-    const spPillH = Math.round((narrowCanvas ? 21 : phoneScaled ? 26 : 24) * scale);
+    let pillH = Math.round((narrowCanvas ? 24 : phoneScaled ? 30 : 28) * scale);
+    let spPillH = Math.round((narrowCanvas ? 21 : phoneScaled ? 26 : 24) * scale);
 
-    // Anchor HUD pills to track margins on tall portrait / ultra-wide full-screen stages
-    // so they never collide with floating stage controls, while staying pinned on 640x420!
+    // Anchor HUD pills cleanly into track margins without ever colliding with the top/bottom kerbs
+    const trackBot = offY + rows * tile;
+    const topSpace = Math.floor(offY);
+    const botSpace = Math.floor(ch - trackBot);
+    if (topSpace >= 28 && topSpace < pillH + pad * 1.5) {
+      pillH = Math.max(22, topSpace - 8);
+      fontSize = Math.min(fontSize, Math.round(pillH * 0.48 * 10) / 10);
+      ctx.font = `700 ${fontSize}px 'DM Sans', sans-serif`;
+    }
+    if (botSpace >= 26 && botSpace < spPillH + pad * 1.5) {
+      spPillH = Math.max(20, botSpace - 8);
+    }
+
     const hudLeftX = offX > pad * 4 ? Math.max(pad, Math.round(offX - tile * 0.1)) : pad;
     const hudRightEdge =
       offX > pad * 4 ? Math.min(cw - pad, Math.round(offX + cols * tile + tile * 0.1)) : cw - pad;
     const availW = Math.max(200, hudRightEdge - hudLeftX);
 
     const topY =
-      offY - pillH - pad > pad * 2.2 ? Math.round(offY - pillH - pad) : pad;
-    const trackBot = offY + rows * tile;
+      offY - pillH - pad > pad * 2.2
+        ? Math.round(offY - pillH - pad)
+        : topSpace >= pillH + 6
+          ? Math.max(4, Math.round((topSpace - pillH) * 0.5))
+          : pad;
     const spY =
-      ch - trackBot - spPillH - pad > pad * 2.2
+      botSpace - spPillH - pad > pad * 2.2
         ? Math.min(ch - pad - spPillH, Math.round(trackBot + pad))
-        : ch - pad - spPillH;
+        : botSpace >= spPillH + 6
+          ? Math.min(ch - spPillH - 4, Math.round(trackBot + (botSpace - spPillH) * 0.5))
+          : ch - pad - spPillH;
 
     let padX = Math.round(20 * scale);
     let leftW = Math.ceil(ctx.measureText(leftText).width) + padX;
@@ -2696,12 +2895,29 @@
       let objBarCol = "rgba(108, 224, 255, 0.34)";
 
       if (car.driftCharge > 0.14 && car.spinTimer <= 0) {
+        const superReady = car.driftCharge >= 2;
         const charged = car.driftCharge >= 1;
-        objText = charged ? "🔥 DRIFT READY!" : "💨 DRIFT CHARGE";
-        objTextCol = charged ? "#FFE57F" : "#B8EEFF";
-        objStroke = charged ? "rgba(255, 214, 102, 0.85)" : "rgba(108, 224, 255, 0.72)";
-        objBarFrac = Math.min(1, car.driftCharge);
-        objBarCol = charged ? "rgba(255, 180, 62, 0.46)" : "rgba(108, 224, 255, 0.34)";
+        objText = superReady
+          ? "⚡ SUPER DRIFT!"
+          : charged
+            ? "🔥 DRIFT READY!"
+            : "💨 DRIFT CHARGE";
+        objTextCol = superReady ? "#F5C2FF" : charged ? "#FFE57F" : "#B8EEFF";
+        objStroke = superReady
+          ? "rgba(224, 123, 224, 0.9)"
+          : charged
+            ? "rgba(255, 214, 102, 0.85)"
+            : "rgba(108, 224, 255, 0.72)";
+        objBarFrac = superReady
+          ? 1
+          : charged
+            ? Math.min(1, car.driftCharge - 1)
+            : Math.min(1, car.driftCharge);
+        objBarCol = superReady
+          ? "rgba(216, 118, 224, 0.5)"
+          : charged
+            ? "rgba(255, 180, 62, 0.46)"
+            : "rgba(108, 224, 255, 0.34)";
       } else if (car.lapsTotal > 1) {
         if (!car.hitCheckpoint) {
           objText = narrowCanvas ? "◎ HIT CP" : "◎ NEXT: CHECKPOINT";
