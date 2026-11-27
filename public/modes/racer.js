@@ -27,6 +27,59 @@
   const GO_BANNER_SEC = 0.72;
   const DRIFT_CHARGE_SEC = 0.55;
   const SUPER_DRIFT_EXTRA_SEC = 0.65;
+  const GHOST_SAMPLE_SEC = 0.12;
+  const MAX_GHOST_SAMPLES = 1000;
+  // In-memory per-track session best-lap ghosts (zero servers/storage; survives Play Again & Restart)
+  const sessionGhosts = new Map();
+
+  function getTrackKey(sourceGrid) {
+    return Array.isArray(sourceGrid) ? sourceGrid.join("\n") : "";
+  }
+
+  function saveSessionGhost(trackKey, lapSec, samples) {
+    if (!trackKey || !Array.isArray(samples) || samples.length < 2) return null;
+    const prev = sessionGhosts.get(trackKey);
+    if (prev && prev.lapSec <= lapSec) return prev;
+    const entry = { lapSec, samples: samples.slice() };
+    if (sessionGhosts.size >= 12 && !sessionGhosts.has(trackKey)) {
+      const oldestKey = sessionGhosts.keys().next().value;
+      sessionGhosts.delete(oldestKey);
+    }
+    sessionGhosts.set(trackKey, entry);
+    return entry;
+  }
+
+  function sampleGhostPose(ghost, lapTimeSec) {
+    if (!ghost || !Array.isArray(ghost.samples) || ghost.samples.length < 2) return null;
+    const pts = ghost.samples;
+    const last = pts[pts.length - 1];
+    if (lapTimeSec <= pts[0].t) {
+      return { x: pts[0].x, y: pts[0].y, a: pts[0].a, fade: 1 };
+    }
+    if (lapTimeSec >= last.t) {
+      const over = lapTimeSec - last.t;
+      if (over > 0.75) return null;
+      return { x: last.x, y: last.y, a: last.a, fade: Math.max(0, 1 - over / 0.75) };
+    }
+    // Binary search for bracketing samples
+    let lo = 0;
+    let hi = pts.length - 1;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >> 1;
+      if (pts[mid].t <= lapTimeSec) lo = mid;
+      else hi = mid;
+    }
+    const p0 = pts[lo];
+    const p1 = pts[hi];
+    const span = Math.max(0.0001, p1.t - p0.t);
+    const k = Math.max(0, Math.min(1, (lapTimeSec - p0.t) / span));
+    return {
+      x: p0.x + (p1.x - p0.x) * k,
+      y: p0.y + (p1.y - p0.y) * k,
+      a: lerpAngle(p0.a, p1.a, k),
+      fade: 1
+    };
+  }
 
   function hash2(x, y, salt = 0) {
     let n = (Math.imul(x + 37, 374761393) ^ Math.imul(y + 91, 668265263) ^ Math.imul(salt + 13, 2147483647)) >>> 0;
@@ -807,6 +860,9 @@
         initTarget
       );
 
+      const trackKey = getTrackKey(S.sourceGrid);
+      const savedGhost = sessionGhosts.get(trackKey) || null;
+
       S.skids = [];
       S.car = {
         x: S.startPos.x + 0.5,
@@ -843,9 +899,14 @@
         raceTime: 0,
         lapStartTime: 0,
         lapTimes: [],
-        bestLap: null,
+        bestLap: savedGhost ? savedGhost.lapSec : null,
         lastLapFlash: 0,
         cpUnlockFlash: 0,
+        // Session best-lap ghost recorder & playback
+        trackKey,
+        bestGhost: savedGhost,
+        currentGhostSamples: [],
+        ghostSampleAccum: 0,
         // Brief racing-line guide pulse at start / checkpoint unlock
         guidePath: [],
         guideTimer: 0,
@@ -1357,6 +1418,23 @@
         }
       }
 
+      // Record lap ghost sample every ~120ms (in memory; zero servers/accounts)
+      const curLapElapsed = Math.max(0, car.raceTime - car.lapStartTime);
+      car.ghostSampleAccum += dt;
+      if (
+        car.currentGhostSamples &&
+        car.currentGhostSamples.length < MAX_GHOST_SAMPLES &&
+        (car.currentGhostSamples.length === 0 || car.ghostSampleAccum >= GHOST_SAMPLE_SEC)
+      ) {
+        car.ghostSampleAccum = 0;
+        car.currentGhostSamples.push({
+          t: curLapElapsed,
+          x: car.x,
+          y: car.y,
+          a: car.angle
+        });
+      }
+
       // Finish line / Lap completion
       if (Math.hypot(car.x - (S.finishPos.x + 0.5), car.y - (S.finishPos.y + 0.5)) < 0.62) {
         if (car.lapsTotal <= 1 || car.hitCheckpoint) {
@@ -1367,8 +1445,16 @@
           if (isNewBest) car.bestLap = lapSec;
           car.lastLapFlash = 2.0;
 
+          // Finalize lap ghost recording & promote to session best ghost if fastest
+          if (car.currentGhostSamples) {
+            car.currentGhostSamples.push({ t: lapSec, x: car.x, y: car.y, a: car.angle });
+            car.bestGhost = saveSessionGhost(car.trackKey, lapSec, car.currentGhostSamples) || car.bestGhost;
+          }
+
           if (car.lap < car.lapsTotal) {
             car.lapStartTime = car.raceTime;
+            car.currentGhostSamples = [{ t: 0, x: car.x, y: car.y, a: car.angle }];
+            car.ghostSampleAccum = 0;
             car.lap++;
             car.hitCheckpoint = false;
             // Restore nitro pads for next lap with recharge sparkle rings
@@ -2416,6 +2502,67 @@
       const car = S.car;
       if (!car) return;
       const { tile, offX, offY } = layout;
+
+      // Session Best-Lap Ghost Marker (replays player's fastest lap on Lap 2+ and replays!)
+      if (car.bestGhost && car.countdown <= 0 && !S.finished) {
+        const curLapSec = Math.max(0, car.raceTime - car.lapStartTime);
+        const pose = sampleGhostPose(car.bestGhost, curLapSec);
+        if (pose && pose.fade > 0.02) {
+          const gx = offX + pose.x * tile;
+          const gy = offY + pose.y * tile;
+          const pulse = 0.88 + 0.12 * Math.sin(ts / 190);
+          ctx.save();
+          ctx.globalAlpha = 0.62 * pose.fade;
+          ctx.translate(gx, gy);
+
+          // Soft cyan-pearl holographic aura
+          const gGrad = ctx.createRadialGradient(0, 0, tile * 0.05, 0, 0, tile * 0.44);
+          gGrad.addColorStop(0, "rgba(186, 240, 255, 0.55)");
+          gGrad.addColorStop(1, "rgba(126, 214, 255, 0)");
+          ctx.fillStyle = gGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, tile * 0.44 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Rotated translucent ghost chassis & sleek nose chevron
+          ctx.save();
+          ctx.rotate(pose.a);
+          ctx.fillStyle = "rgba(218, 246, 255, 0.34)";
+          ctx.strokeStyle = "rgba(154, 232, 255, 0.9)";
+          ctx.lineWidth = Math.max(1.5, tile * 0.05);
+          ctx.setLineDash([3, 2.5]);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, tile * 0.31, tile * 0.21, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = "rgba(242, 252, 255, 0.94)";
+          ctx.beginPath();
+          ctx.moveTo(tile * 0.25, 0);
+          ctx.lineTo(-tile * 0.11, -tile * 0.12);
+          ctx.lineTo(-tile * 0.04, 0);
+          ctx.lineTo(-tile * 0.11, tile * 0.12);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          // Tiny crisp "BEST" micro-pill above ghost so kids instantly know it's their pace ghost
+          ctx.fillStyle = "rgba(16, 34, 52, 0.78)";
+          const tagW = Math.max(28, tile * 0.82);
+          const tagH = Math.max(11, tile * 0.3);
+          ctx.beginPath();
+          ctx.roundRect(-tagW / 2, -tile * 0.48 - tagH * 0.5, tagW, tagH, tagH / 2);
+          ctx.fill();
+          ctx.fillStyle = "#CCF4FF";
+          ctx.font = `800 ${Math.max(8, Math.round(tile * 0.2))}px 'DM Sans', sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("★ BEST", 0, -tile * 0.48 + 0.5);
+
+          ctx.restore();
+        }
+      }
 
       // Subtle local jolt on wall crash or tactile engine rev vibration on the starting grid
       let joltX = 0;
