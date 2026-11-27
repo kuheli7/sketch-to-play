@@ -11,4 +11,6 @@ ui-preview/
 *.pdf
 docs/
 scripts/
+reports/
+test-results*/
 POST_HACKATHON_CD_SETUP.md

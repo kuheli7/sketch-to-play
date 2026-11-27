@@ -359,6 +359,9 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "sample-card";
+      btn.dataset.testid = "sample-card";
+      btn.dataset.sampleId = s.id || s.gameMode || "sample";
+      btn.dataset.sampleMode = s.gameMode || "quest";
       btn.innerHTML = `
         ${buildSampleMiniSvg(s.grid)}
         <div style="font-weight:700; font-size:0.86rem;">${s.sprites?.hero || "🎮"} ${s.name}</div>

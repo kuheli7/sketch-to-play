@@ -9,12 +9,16 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node scripts/verify-core.js"
+    "test": "node scripts/verify-core.js",
+    "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.2.0",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "multer": "^1.4.5-lts.2"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.1"
   }
 }
