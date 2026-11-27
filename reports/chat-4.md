@@ -1,6 +1,6 @@
 # Chat 4 Report (SketchPad, Doodle Cutout, Space Blaster)
 
-**Branch:** `s4-blaster` | **Port:** `8084` | **Last Run:** Run 3 (2026-11-28 01:46–02:06 IST)
+**Branch:** `s4-blaster` | **Port:** `8084` | **Last Run:** Run 3 (2026-11-28 01:46–02:13 IST)
 
 ## Done
 
@@ -24,12 +24,14 @@
 3. **Space Blaster Upgrade (`public/modes/blaster.js`)**
    - **Run 1:** Added 2-wave UFO battles with Wave 2 Commander mini-boss, telegraphed dodgeable enemy plasma shots, hit flashes + shockwaves + recoil + HP pips, Triple-Laser power-up drop, `api.drawHero` support, `api.shake`/`api.flash`, and `SketchSFX` integration.
    - **Run 2:** Added corridor-aware UFO steering, distinct Wave 2 spawns, corner-peek laser spawn fix, subtle `±14°` keyboard/D-pad aim assist, vector status pill, high-contrast `3×` crystal, Commander shield ring & banner, thruster trails, kill-streak popups, and emerald Warp-Gate guide chevron.
-   - **Run 3 upgrades & Chat 1 integration:**
+   - **Run 3 upgrades, Chat 1 integration & User Request (02:10 — Starfield + Asteroids):**
+     - **Complete Deep-Space Starfield & Asteroid Cover visual overhaul (answers the user's 02:10 request):**
+       - Added `drawBackground` rendering a full-canvas midnight-indigo nebula sky with 3-layer drifting/twinkling starfield, 4-point star glints, and a sleek glowing cyan scanner perimeter with corner brackets — completely eliminating the maze grid floor and grey border wall box while keeping the exact same collision grid underneath.
+       - Replaced all `#` wall blocks in `drawTile` with organic 3D faceted, cratered space asteroids (`drawAsteroidRock`) for interior cover and sparse floating space-rock pebbles along the outer asteroid belt.
+       - Upgraded all entities for deep-space neon glow: luminous electric gold Power Cells (`o`), shielded crimson Warp Gate with remaining-foes counter → swirling emerald-cyan hyperspace Warp Portal (`F`), neon cyan/amber player laser bolts, bright `#5CEEFF` aim chevron, glowing white sticker halo for `S.heroImage` kid doodle cutouts, and frosted dark-indigo glass HUD pill.
      - **Fair opening grace & smart enemy firing:** Holds enemy shots until the player's first move/fire/tap (or `3.0s` idle grace) so nobody dies before touching controls (`idleDeaths=0` verified in Chrome), requires clear line-of-sight before UFOs charge/fire (no wasted wall-shots), and caps active enemy plasma orbs (`4` in Wave 1, `5` in Wave 2) for kid-friendly dodgeability.
-     - **Custom Space Blaster tiles (`drawTile`) & nebula ambiance:** Renders `o` as glowing golden-amber Power Cells with crisp lightning bolts, and `F` as a pulsing red Forcefield Gate with remaining-foes counter badge when locked → swirling emerald-cyan Warp Vortex Portal when unlocked, plus subtle nebula corner glows in `drawUnderTiles`.
-     - **Hero doodle sticker badge & high-contrast lasers:** When `S.heroImage` is active (kid's own doodle cutout), renders a clean white sticker halo + colored accent ring so dark-marker drawings pop clearly; added dark-indigo outlines to player lasers for sharp visibility on light lavender (`pastel`) and `space` floors.
      - **Migrated HUD pills & Wave Banner to `drawOverlay`:** Uses Chat 1's `drawOverlay` hook in `public/game.js` so particles and floating popups never obscure the status pill or wave banners; removed redundant `sfx("hurt")`/`sfx("win")`/`api.flash` calls now handled centrally by `game.js`'s `triggerDeath`/`triggerWin`.
-   - **How to test:** Play the `star-blaster` sample on desktop or phone (`npm run smoke -- --port 8084` passed with 0 errors across all 8 samples on both desktop 1280×800 and phone 390×844; `verify-chat4.mjs` also verified end-to-end `SketchDoodle.cutout` → `game.setHeroImage` inside Space Blaster).
+   - **How to test:** Play the `star-blaster` sample on desktop or phone (`npm run smoke -- --port 8084` passed with 0 errors across all 8 samples on both desktop 1280×800 and phone 390×844 against the merged Chat 7 UI; `verify-chat4.mjs` also verified end-to-end `SketchDoodle.cutout` → `game.setHeroImage` inside the deep-space Starfield Blaster).
 
 ## Decisions
 
@@ -38,7 +40,8 @@
 - **Capture-phase keyboard isolation in SketchPad:** Stops `Arrow*`/`Space`/`WASD` from reaching background game listeners if SketchPad is opened after playing a game.
 - **Edge color-bleeding (`decontaminateEdges`) over naive alpha subtraction in SketchDoodle:** Completely eliminates dark-background white/gray halos around anti-aliased strokes on shadowed phone photos while preserving crisp anti-aliasing.
 - **Opening fire grace + line-of-sight check + foe-bullet cap in Space Blaster:** Prevents pre-input deaths during demos/live judging (matching the live testing feedback) while keeping the arena lively from frame 1.
-- **White sticker halo behind `S.heroImage` in Space Blaster:** Ensures a kid's dark-ink hand-drawn hero stands out clearly against colored ship accents and arena tiles.
+- **Deep-space starfield + cratered asteroids with zero border wall box in Space Blaster:** Directly addresses the user's 02:10 request so Space Blaster immediately reads as an arcade space shooter while preserving 100% of the underlying grid, cover collision, and solvability guarantees.
+- **White sticker halo behind `S.heroImage` in Space Blaster:** Ensures a kid's dark-ink hand-drawn hero stands out clearly against the deep-space nebula starfield.
 
 ## Requests for other chats
 
