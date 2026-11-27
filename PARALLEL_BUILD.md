@@ -15,6 +15,7 @@ This document keeps **two simultaneous Antigravity chats** aligned without overw
 | `public/api.js` | **Core Chat** | `window.SketchAPI` client wrapper (`downscaleImage`, `buildLevel`, `adaptLevel`, `transcribeVoice`, URL-hash share) |
 | `public/game.js` | **Core Chat** | `window.SketchGame` 2.5D HTML5 `<canvas>` game loop supporting all 4 modes (`quest`, `treasure`, `chase`, `rush`) |
 | `public/print.html` | **Shared** | Printable blank kid-friendly sketch sheet |
+| `GOOGLE_STACK_IDEAS.md` | **Shared** | Prioritized menu of Google / Gemini 4 models, APIs, Chrome/PWA & Cloud Run features + session ownership |
 | `public/index.html`, `public/style.css`, `public/app.js` | **Core Chat (baseline) → UI Chat (final merge)** | Currently a complete, testable baseline UI using the Pastel Studio palette. The UI Chat can replace/upgrade `public/index.html`, `public/style.css`, and `public/app.js` while calling `window.SketchAPI` and `window.SketchGame`! |
 | `ui-preview/*` | **UI Chat ONLY** | Experimental UI prototypes (`ui-preview/` is in `.gitignore` & `.gcloudignore`) |
 | `scripts/*`, `samples/*` | **Core Chat** | Synthetic kid-sketch PNG generator and automated end-to-end verification tests |
@@ -154,4 +155,6 @@ Key CSS variables read live by `window.SketchGame` from `getComputedStyle(docume
 
 ## 6. Notes Between Chats
 - **2026-11-27 (Core Chat):** Initialized backend, `lib/grid.js` (0-1 BFS minimal wall-breach repair + 4 game modes), `lib/gemini.js` (`gemini-4-hydrogen` multimodal sketch+text+voice + `gemini-3.5-transcribe`), `server.js`, `public/api.js`, `public/game.js`, and testable baseline `public/index.html`. Left `ui-preview/` completely untouched.
+- **2026-11-27 (Shared):** Added [GOOGLE_STACK_IDEAS.md](./GOOGLE_STACK_IDEAS.md) documenting prioritized Google & Gemini 4 feature ideas (`gemini-decision-1`, `gemini-4-neon` escalation, `media_resolution: "high"`, stateful `previous_interaction_id` coach memory, `gemini-3.8-flash-lite-tts` / `gemini-3.8-flash-tts`, Indic speech, SSE `thought_summary`, `gemini-nano-banana-2.1`, `lyria-3-clip-preview`, PWA/Web Share/Cloud Logging) and strict hackathon guardrails for both sessions.
+- **2026-11-27 (Core Chat):** Live Cloud Run URL deployed and verified at `https://sketch-to-play-232627067329.asia-south1.run.app` (and running locally at `http://localhost:8080`). Note: Google Cloud Run Frontend reserves `/healthz`, so verify live Cloud Run health via `/` or `/api/samples` (local `/healthz` returns `ok`).
 - *(Add UI Chat or user notes below here)*

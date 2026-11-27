@@ -2,6 +2,8 @@
 
 **Draw a game level on paper. Snap a photo (plus an optional typed or spoken idea). Play it in seconds.**
 
+- **Live Cloud Run URL:** https://sketch-to-play-232627067329.asia-south1.run.app
+
 Built for the **Gemini 4 Sprints** hackathon (Gaming theme). Sketch-to-Play turns both neat grid-paper mazes and rough kid notebook doodles into playable 2D games in the browser, complete with an AI story, 4 live game modes, and an adaptive AI Maze Coach.
 
 ---
