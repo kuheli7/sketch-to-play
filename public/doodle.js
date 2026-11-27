@@ -90,10 +90,19 @@
     if (!raw) return null;
     const nums = raw.map(v => Number(v));
     if (nums.some(n => !Number.isFinite(n))) return null;
-    const ymin = Math.max(0, Math.min(1000, nums[0]));
-    const xmin = Math.max(0, Math.min(1000, nums[1]));
-    const ymax = Math.max(0, Math.min(1000, nums[2]));
-    const xmax = Math.max(0, Math.min(1000, nums[3]));
+    // Gracefully normalize 0..1 fractional boxes to 0..1000 if a model returns unit coordinates
+    const isUnitNormalized =
+      nums[0] >= 0 &&
+      nums[1] >= 0 &&
+      nums[2] <= 1 &&
+      nums[3] <= 1 &&
+      nums[2] - nums[0] >= 0.01 &&
+      nums[3] - nums[1] >= 0.01;
+    const scale = isUnitNormalized ? 1000 : 1;
+    const ymin = Math.max(0, Math.min(1000, nums[0] * scale));
+    const xmin = Math.max(0, Math.min(1000, nums[1] * scale));
+    const ymax = Math.max(0, Math.min(1000, nums[2] * scale));
+    const xmax = Math.max(0, Math.min(1000, nums[3] * scale));
     if (ymax <= ymin || xmax <= xmin) return null;
     return { ymin, xmin, ymax, xmax };
   }
@@ -254,14 +263,15 @@
         const excessChroma = Math.max(0, rawChroma - paperChroma);
         const colorDist = Math.sqrt(dr * dr + dg * dg + db * db);
 
-        // Dampen faint pastel notebook ruled/graph-paper/margin lines that are nearly as bright as paper
-        // and low-to-moderate in chroma, while keeping vivid bright markers (gold eyes/coins) & pencil strokes crisp.
+        // Dampen faint pastel notebook ruled/graph-paper/margin lines (cyan, pink, or pale printed grey grids)
+        // that are nearly as bright as paper, while keeping vivid bright markers (gold eyes/coins) & pencil crisp.
         const isPaleGraphOrRuled =
-          luma > 168 &&
-          darkness < 46 &&
-          relChroma < 62 &&
-          excessChroma < 52 &&
-          ((b - r > 12 && g - r > 4) || (r - g > 12 && r - b > 6 && darkness < 30));
+          (luma > 168 &&
+            darkness < 46 &&
+            relChroma < 62 &&
+            excessChroma < 52 &&
+            ((b - r > 12 && g - r > 4) || (r - g > 12 && r - b > 6 && darkness < 30))) ||
+          (luma > 186 && darkness < 48 && relChroma < 18 && excessChroma < 18);
         const paleLineWeight = isPaleGraphOrRuled
           ? 0.36 + 0.34 * Math.min(1, darkness / 46)
           : darkness < 22 && relChroma < 48 && excessChroma < 42

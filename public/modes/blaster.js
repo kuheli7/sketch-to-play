@@ -204,8 +204,20 @@
     return SPACE_PALETTES.default;
   }
 
+  function hasExternalDarkStage(S) {
+    if (S?.canvas?.id !== "playCanvas") return false;
+    if (typeof document === "undefined") return false;
+    if (!document.body?.classList?.contains("is-stage-mode")) return false;
+    const screen3 = document.getElementById("screen3");
+    if (!screen3 || screen3.classList.contains("stage-light")) return false;
+    return Boolean(document.getElementById("stageBackdrop"));
+  }
+
   function getBackdropAlpha(S, api) {
-    const active = Boolean(S.backdrop || S.backdropImage || S.hasBackdrop || api?.hasBackdrop?.());
+    if (hasExternalDarkStage(S)) {
+      return 1;
+    }
+    const active = Boolean(S.backdrop || S.backdropImage || S.backdropExternal || S.hasBackdrop || api?.hasBackdrop?.());
     if (!active) return 0;
     if (typeof S.backdropAlpha === "number") {
       return Math.max(0, Math.min(1, S.backdropAlpha));
@@ -314,9 +326,9 @@
     ctx.restore();
   }
 
-  function sfx(name) {
+  function sfx(name, opts) {
     try {
-      global.SketchSFX?.play?.(name);
+      global.SketchSFX?.play?.(name, opts);
     } catch {}
   }
 
@@ -892,19 +904,24 @@
               S.foesRemaining = countRemainingFoes(S);
               const activeLeft = S.blasterFoes.filter(k => k.alive).length;
               if (S.foesRemaining === 0) {
-                sfx("boost");
+                sfx("boost", { pitch: 1.28 });
                 api.addPopup(f.x, f.y - 0.35, "WARP GATE OPEN!", "#4B9F78");
               } else if (activeLeft === 0) {
+                sfx("boost", { pitch: 1.12 });
                 api.addPopup(f.x, f.y - 0.35, "WAVE CLEAR!", "#7C74BD");
               } else if (S.blasterStreak >= 3) {
+                sfx("boost", { pitch: 1.24 });
                 api.addPopup(f.x, f.y - 0.34, "MEGA BLAST!", "#F4B63D");
               } else if (S.blasterStreak === 2) {
+                sfx("boost", { pitch: 1.12 });
                 api.addPopup(f.x, f.y - 0.34, "DOUBLE BLAST!", "#3BA3C7");
               } else {
+                sfx("boost", { pitch: 0.96 });
                 api.addPopup(f.x, f.y - 0.32, "BLAST!", "#4B9F78");
               }
               api.emitHud();
             } else {
+              sfx("click", { pitch: f.isCommander ? 1.25 : 1.55 });
               api.shake(1.5);
             }
             return false;
@@ -965,6 +982,15 @@
               const baseAng = Math.atan2(dy, dx);
               const shotAngles = f.isCommander ? [baseAng - 0.26, baseAng + 0.26] : [baseAng];
               const shotSpd = f.isCommander ? 3.55 : 3.8;
+              S.blasterHitRings.push({
+                x: f.x,
+                y: f.y,
+                r: 0.24,
+                maxR: 0.62,
+                life: 0.16,
+                maxLife: 0.16,
+                color: f.isCommander ? "#D88AB8" : "#E88A98"
+              });
               for (const ang of shotAngles) {
                 S.foeBullets.push({
                   x: f.x + Math.cos(ang) * 0.26,
@@ -1080,24 +1106,25 @@
         ctx.fillRect(0, 0, w, h);
 
         // Soft storybook ringed planet tucked into open sky farthest from Start (P) & Warp Gate (F)
-        // (fades out smoothly with skyAlpha when a generated world backdrop loads)
-        const pr = Math.max(16, Math.min(40, Math.min(w, h) * 0.078));
-        let px = w - pr * 2.05;
-        let py = Math.max(pr * 1.3, h * 0.15);
-        if (offY > pr * 2.3) {
-          // Tall portrait canvas: plenty of open sky above the arena
-          py = Math.max(pr * 1.25, offY * 0.5);
+        // (fades out smoothly with skyAlpha when a generated world backdrop or 3D stage is active)
+        const pr = Math.max(16, Math.min(38, Math.min(w, h) * 0.074));
+        let px = w - pr * 2.15;
+        let py = h - pr * 1.5;
+        if (h > w * 1.15 && offY > pr * 2.6) {
+          // Tall portrait canvas: generous open sky centered above the arena
+          px = Math.max(pr * 2.1, Math.min(w - pr * 2.1, w * 0.72));
+          py = Math.max(pr * 1.45, offY * 0.5);
         } else {
-          // Landscape canvas: choose the outer corner farthest from both startPos and finishPos
+          // Landscape / compact canvas: choose the outer corner farthest from both startPos and finishPos
           const spx = S.startPos ? offX + (S.startPos.x + 0.5) * tile : w * 0.15;
           const spy = S.startPos ? offY + (S.startPos.y + 0.5) * tile : h * 0.2;
           const fpx = S.finishPos ? offX + (S.finishPos.x + 0.5) * tile : w * 0.85;
           const fpy = S.finishPos ? offY + (S.finishPos.y + 0.5) * tile : h * 0.2;
           const candidates = [
-            [w - pr * 2.1, h - pr * 1.45],
-            [pr * 2.1, h - pr * 1.45],
-            [w - pr * 2.1, pr * 1.4],
-            [pr * 2.1, pr * 1.4]
+            [w - pr * 2.15, h - pr * 1.55],
+            [pr * 2.15, h - pr * 1.55],
+            [w - pr * 2.15, pr * 1.55],
+            [pr * 2.15, pr * 1.55]
           ];
           let bestDist = -1;
           for (const [cx, cy] of candidates) {
@@ -1391,19 +1418,23 @@
           ctx.roundRect(cx - tile * 0.16, cy - tile * 0.06, tile * 0.32, tile * 0.26, 4);
           ctx.fill();
 
-          // Remaining foes badge
+          // Remaining foes badge (sized with readable minimum dimensions on 390px phones)
+          const badgeW = Math.max(16, tile * 0.36);
+          const badgeH = Math.max(14, tile * 0.31);
+          const badgeX = Math.min(S.canvas.width - badgeW - 3, cx + tile * 0.08);
+          const badgeY = Math.max(3, cy - tile * 0.46);
           ctx.fillStyle = "#1E163E";
           ctx.strokeStyle = "#E8BA5A";
           ctx.lineWidth = 1.4;
           ctx.beginPath();
-          ctx.roundRect(cx + tile * 0.1, cy - tile * 0.42, tile * 0.34, tile * 0.29, 6);
+          ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 6);
           ctx.fill();
           ctx.stroke();
           ctx.fillStyle = "#F4D47C";
           ctx.font = `700 ${Math.max(10, Math.round(tile * 0.21))}px 'DM Sans', sans-serif`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText(String(S.foesRemaining), cx + tile * 0.27, cy - tile * 0.27);
+          ctx.fillText(String(S.foesRemaining), badgeX + badgeW / 2, badgeY + badgeH / 2 + 0.5);
         } else {
           // Open swirling hyperspace Warp Portal
           ctx.translate(cx, cy);

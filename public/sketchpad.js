@@ -877,19 +877,19 @@
         </div>
 
         <div class="sp-legend" aria-label="Symbol guide and marker ink colors">
-          <button type="button" class="sp-legend-btn active" data-ink="#2A214A" title="Dark marker for walls &amp; outlines">
+          <button type="button" class="sp-legend-btn active" data-ink="#2A214A" aria-pressed="true" title="Dark marker for walls &amp; outlines (1)">
             <span class="sp-legend-swatch"></span> Walls
           </button>
-          <button type="button" class="sp-legend-btn" data-ink="#D48A18" title="Gold marker for coins">
+          <button type="button" class="sp-legend-btn" data-ink="#D48A18" aria-pressed="false" title="Gold marker for coins (2)">
             <span class="sp-legend-coin"></span> Coins
           </button>
-          <button type="button" class="sp-legend-btn" data-ink="#D93E53" title="Red marker for foes">
+          <button type="button" class="sp-legend-btn" data-ink="#D93E53" aria-pressed="false" title="Red marker for foes (3)">
             <strong style="color:#D93E53">✕</strong> Foe
           </button>
-          <button type="button" class="sp-legend-btn" data-ink="#1877B5" title="Blue marker for P start">
+          <button type="button" class="sp-legend-btn" data-ink="#1877B5" aria-pressed="false" title="Blue marker for P start (4)">
             <strong style="color:#1877B5">P</strong> Start
           </button>
-          <button type="button" class="sp-legend-btn" data-ink="#268757" title="Green marker for F goal">
+          <button type="button" class="sp-legend-btn" data-ink="#268757" aria-pressed="false" title="Green marker for F goal (5)">
             <strong style="color:#268757">F</strong> Goal
           </button>
         </div>
@@ -905,16 +905,16 @@
         <div class="sp-notice sp-tip" data-role="notice" aria-live="polite">${HERO_TIP}</div>
 
         <div class="sp-tools-row" role="toolbar" aria-label="Drawing tools">
-          <button type="button" class="sp-tool-btn active" data-tool="pen" data-testid="sketchpad-tool-pen" aria-label="Marker pen" title="Pen (P)">
+          <button type="button" class="sp-tool-btn active" data-tool="pen" data-testid="sketchpad-tool-pen" aria-label="Marker pen" aria-pressed="true" title="Pen (P)">
             <span class="sp-ink-dot" data-role="ink-dot" style="background:${DEFAULT_INK}"></span>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
             <span class="sp-tool-lbl">Pen</span>
           </button>
-          <button type="button" class="sp-tool-btn" data-tool="eraser" data-testid="sketchpad-tool-eraser" aria-label="Eraser" title="Eraser (E)">
+          <button type="button" class="sp-tool-btn" data-tool="eraser" data-testid="sketchpad-tool-eraser" aria-label="Eraser" aria-pressed="false" title="Eraser (E)">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
             <span class="sp-tool-lbl">Erase</span>
           </button>
-          <button type="button" class="sp-tool-btn" data-tool="rect" data-testid="sketchpad-tool-rect" aria-label="Wall box tool" title="Wall Box (B)">
+          <button type="button" class="sp-tool-btn" data-tool="rect" data-testid="sketchpad-tool-rect" aria-label="Wall box tool" aria-pressed="false" title="Wall Box (B)">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="16.2" cy="16.2" r="1.2" fill="currentColor" stroke="none"/></svg>
             <span class="sp-tool-lbl">Box</span>
           </button>
@@ -994,7 +994,12 @@
       noticeEl.textContent = msg;
       noticeEl.classList.remove("sp-tip");
       noticeEl.classList.toggle("sp-info", Boolean(isInfo));
-      paperCard.classList.toggle("sp-warn", !isInfo);
+      paperCard.classList.remove("sp-warn");
+      if (!isInfo) {
+        // Force reflow so repeated empty-canvas taps replay the gentle shake feedback
+        void paperCard.offsetWidth;
+        paperCard.classList.add("sp-warn");
+      }
       if (isInfo) {
         noticeTimer = setTimeout(() => {
           noticeEl.textContent = HERO_TIP;
@@ -1054,6 +1059,7 @@
       if (INK_HINTS[inkColor]) {
         setNotice(INK_HINTS[inkColor], true);
       }
+      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       // Symbol colors (Coins, Foe, P, F) always switch to Pen so kids draw symbols instead of boxes;
       // Walls keeps Box if Box was chosen, or switches Eraser back to Pen.
       if (tool === "eraser" || (tool === "rect" && inkColor !== DEFAULT_INK)) {
@@ -1372,9 +1378,19 @@
         e.preventDefault();
         e.stopPropagation();
         handleRedo();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        handleDone();
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
         const k = e.key.toLowerCase();
-        if (k === "g") {
+        if (k === "1" || k === "2" || k === "3" || k === "4" || k === "5") {
+          const btn = legendBtns[Number(k) - 1];
+          if (btn?.dataset?.ink) {
+            e.stopPropagation();
+            setInkColor(btn.dataset.ink);
+          }
+        } else if (k === "g") {
           e.stopPropagation();
           handleToggleGrid();
         } else if (k === "t") {
