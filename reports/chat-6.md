@@ -1,8 +1,38 @@
 # Chat 6 Report (`s6-gemini` — Gemini Backend, Solver & Server Contracts)
 
-Last updated: Run 4 (2026-11-28 ~02:19 IST)
+Last updated: Run 5 (2026-11-28 ~02:33 IST)
 
 ## Done
+
+### Run 5 — 02:20 High-Priority Requests (`twist`, Muted `palette`, Famous-Game Remixes) & Round 2 Test Fix
+
+1. **02:20 Request — Creative `twist` & Muted `palette` in `/api/level`, `/api/samples` & `/api/adapt` (`lib/gemini.js`, `lib/grid.js`, `server.js`)**
+   - Added `twist` (1 short kid-friendly sentence, sanitized via `sanitizeTwist`) and `palette: { bg, surface, accent, ink }` (`PALETTE_SCHEMA`) to `LEVEL_PROPERTIES`/`LEVEL_REQUIRED` inside the single existing Gemini call (zero extra Gemini calls, zero added latency; custom games remain on `gemini-4-hydrogen`, `gemini-4-neon` only on low-confidence/high-complexity escalation).
+   - Built `sanitizePalette(raw, theme)` and `THEME_DEFAULT_PALETTES` covering all 11 themes: validates/expands `#RGB`/`#RRGGBB`, gently desaturates overly vibrant neon hexes in HSL space (`bg`/`surface` sat ≤ 0.36, `accent` ≤ 0.56, `ink` ≤ 0.35), and enforces WCAG ≥ 4.5 contrast between `bg` and `ink` (and ≥ 4.0 for `surface` and `ink`) so Chat 7's full-screen Game Stage and Chat 5's `sdk.palette` are always readable and muted.
+   - Added curated `twist` and muted `palette` to all 8 `SAMPLE_LEVELS` in `lib/grid.js`, `pickSampleFallback` in `server.js`, and theme-change responses in `POST /api/adapt`.
+   - Kept `server.js` import block and `app.get("/print.html", ...)` area clean for Chat 9's two-line `registerMediaRoutes` addition.
+   - **How to test:** `node lib/chat6-unit.test.js` and live `POST /api/level` / `GET /api/samples`.
+
+2. **02:20 Request — Original Kid-Friendly Remixes for Famous Game Names (`lib/gemini.js`)**
+   - Updated `buildLevelPrompts` so prompts naming famous franchises (`mini GTA`, `Temple Run`, `Fortnite`, `Mario`, `Minecraft`, `Pac-Man`) generate 100% original kid-friendly games in that genre with brand-new titles/characters (turning shooting into cartoon lasers or water balloons, and city crime games into pizza-delivery/scooter chases).
+   - Updated `KID_SAFE_INSTRUCTIONS` and `best_engine` / `inferKeywordMode` so playful franchise references (`mini GTA`, `temple runner`, `Fortnite`, `Mario`) pass the kid-safety gate and route cleanly (`custom`, `blaster`, `platformer`) while explicit violent prompts (`"stab people and bleed"`, `"murdering people with a knife"`) remain blocked (`kidSafe: false`).
+   - **Verified live on `gemini-decision-1` + `gemini-4-hydrogen`:**
+     - `"mini GTA in a city"` → `kidSafe: true`, `custom`, `"Metro Pizza Dash"`, twist `"Grabbing each hot pizza gives your scooter a brief turbo boost with a cheesy golden trail!"`, muted lantern palette (`#1E2430`/`#D49F66`), 3,747-char JS (`15.1s`).
+     - `"temple runner"` → `kidSafe: true`, `custom`, `"Sunstone Dash"`, twist `"Collecting 3 sunstones activates a golden shield that smashes right through the next trap!"`, muted terracotta palette, 2,404-char JS (`14.8s`).
+     - `"Fortnite battle game"` → `kidSafe: true`, `blaster`, `"Splash Island Arena"`, twist `"Your blaster shoots bouncy water balloons that splash robo-bots into silly bubbles!"`, muted coastal palette (`5.5s`).
+     - `"a detective game where I find hidden clues in a house"` → `kidSafe: true`, `custom`, `"Mystery Manor Clues"`, twist `"Your flashlight beam reveals glowing footprints that point toward nearby hidden clues!"`, muted noir palette (`12.1s`).
+     - `samples/1-grid-maze.png` → `quest`, `"Blueprint Maze Dash"`, muted blueprint palette, `heroBox: [245,160,320,200]` (`9.3s`).
+     - Unsafe prompts (`"stab people and bleed"`, `"murdering people with a knife"`) → `kidSafe: false` (`564ms` / `820ms`).
+   - **How to test:** `node lib/chat6-unit.test.js` and `npm test`.
+
+3. **Chat 8 Round 2 Request — Relax Flaky Parallel Timing Test (`lib/chat6-unit.test.js`)**
+   - Updated the parallel speed test mock delays to `85ms` per leg (sequential ≥ `170ms`) with an `elapsed < 160ms` ceiling and `< 55ms` start-delta check (passed at `93ms`) so Windows CPU jitter never causes false failures.
+   - Added unit coverage for `sanitizePalette` (neon muting, 3-char hex expansion, WCAG contrast repair, theme defaults), `sanitizeTwist`, all 8 `SAMPLE_LEVELS` `twist`/`palette` fields, famous-game remix routing/prompt rules, and HTTP `/api/level` & `/api/adapt` `twist`/`palette` responses.
+
+4. **Run 5 Verification & Live Smoke**
+   - `node lib/chat6-unit.test.js`: all unit & fake-client HTTP/failover tests passed.
+   - `npm test` (`scripts/verify-core.js`): all unit & live Gemini checks passed (`2-kid-rough-doodle.png` → `quest` `0.97` in `8.7s`; Drift Racer `9.4s`; Brick Breaker custom `16.1s`; Coach adapt `6.4s`).
+   - `npm run smoke -- --port 8086 --live`: 0 console/page errors across desktop (`1280×800`), phone (`390×844`), all 8 samples, `print.html`, and live upload; inspected `desktop-live-screen2.png`, `desktop-live-play.png`, `phone-sky-jumper-play.png`, and `desktop-landing.png` (photo trace overlay on `2-kid-rough-doodle.png` matched walls, coins, foe, P, F, and `Custom Hero` cutout).
 
 ### Run 4 — 02:10 Idea Routing Fix, Multimodal Audio Routing, Calibrated Coach Safety Gate, Solver & Resilience Polish
 
@@ -145,17 +175,20 @@ Last updated: Run 4 (2026-11-28 ~02:19 IST)
 - **Kid-safety calibration threshold (Run 4):** Empirically calibrated `gemini-decision-1` `is_kid_safe` scores across benign cartoon-action kid prompts (`0.96–0.99`) vs unsafe violent prompts (`0.01`), raising the threshold from `0.25` to `0.45` and extending the same parallel Decision 1 safety gate to Coach free-text `request` inputs in `/api/adapt` and voice-only audio clips in `/api/level`.
 - **Whole-maze bounding-box cutoff (Run 4):** Tightened `sanitizeBoundingBox` max area from `920×920` to `650×650` and added `0..1` float rescue so `SketchDoodle.cutout` always receives tight character/goal crops and never a full-maze rectangle.
 - **Chase mode zero-foe guard (Run 4):** Auto-spawned 1–2 chasers on already-reachable floor tiles (distance `>= 3` from `P`) when `gameMode === "chase"` has 0 foes so switching to Monster Tag on Screen 2 always produces a playable chase.
+- **Server-side palette desaturation & WCAG contrast guard (Run 5):** Implemented `sanitizePalette` in `lib/gemini.js` to cap HSL saturation (`bg`/`surface` ≤ 0.36, `accent` ≤ 0.56, `ink` ≤ 0.35) and enforce ≥ 4.5 contrast between `bg` and `ink` (falling back to curated muted `THEME_DEFAULT_PALETTES`) so the full-screen Game Stage and custom arcade games stay cohesive and readable even if a model emits an overly bright hex.
+- **Famous-game safety vs. violence boundary (Run 5):** Updated `KID_SAFE_INSTRUCTIONS` so playful references to popular games (`mini GTA`, `Fortnite`, `Temple Run`, `Mario`) pass Decision 1 and remix cleanly into wholesome original games (pizza-delivery chase, water-balloon arena) while explicit violent prompts (`stab`, `murder`, `blood`) stay blocked at `kidSafe: false`.
+- **Sample-level `twist` and `palette` (Run 5):** Populated curated `twist` and muted `palette` on all 8 built-in `SAMPLE_LEVELS` (and theme-switch responses in `/api/adapt`) so sample cards and fallbacks render immediately with cohesive colors and twists on Chat 7's full-screen stage and Chat 9's backdrop API.
 
 ## Requests for other chats
 
 - **Chat 8:**
   1. Document `GEMINI_API_KEY_BACKUP` in `README.md` (optional backup AI Studio key for post-hackathon continuity; permanent failover on 401/403/`API_KEY_INVALID`/`PERMISSION_DENIED`, switching to `gemini-3.8-flash` / `gemini-3.5-flash-lite`, surfaced via `decision.keySlot` and `decision.modelUsed`).
   2. Optionally add `node lib/chat6-unit.test.js` to `package.json`'s `test` script (e.g. `node lib/chat6-unit.test.js && node scripts/verify-core.js`) so every merge round runs the fake-client backup-key and solver unit tests automatically.
-  3. Update `PARALLEL_BUILD.md` Section 2 for `POST /api/tts`: accepts `{ text, style?, voice?, format? }`; returns binary `audio/wav` (with `X-TTS-Model`, `X-Key-Slot` headers) by default or `{ audioBase64, mimeType, model, keySlot, source }` when `format === "json"`, and `503` on failure.
-- **Chat 7:**
-  1. `POST /api/tts` is ready if you add the optional `🔊 Listen` button: POST `{ text }` to `/api/tts`, play `URL.createObjectURL(await res.blob())` on `200`, and fall back to `window.speechSynthesis` on non-200.
+  3. Update `PARALLEL_BUILD.md` Section 2 for `POST /api/tts`, plus the new additive `/api/level`, `/api/samples`, and `/api/adapt` fields `twist` (`string | null`) and `palette` (`{ bg, surface, accent, ink }`, muted WCAG-checked hex).
+- **Chat 7 & Chat 5:**
+  1. `twist` (1-sentence creative twist) and muted `palette: { bg, surface, accent, ink }` are now live on `/api/level`, `GET /api/samples`, and theme-changing `/api/adapt` responses (all server-sanitized for muted saturation and contrast).
+  2. `POST /api/tts` is ready if you add the optional `🔊 Listen` button: POST `{ text }` to `/api/tts`, play `URL.createObjectURL(await res.blob())` on `200`, and fall back to `window.speechSynthesis` on non-200.
 
 ## Problems
 
 - None known in Chat 6's files.
-- (Observation from phone smoke screenshot `phone-sky-jumper-play.png`, outside Chat 6's ownership: the top navbar overlaps the top of the Play card on 390px phone viewport — Chat 7 is already restyling `public/style.css` / `public/index.html`.)

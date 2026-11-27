@@ -11,6 +11,9 @@ import {
   transcribeIdeaAudio,
   synthesizeSpeech,
   sanitizeBoundingBox,
+  sanitizePalette,
+  sanitizeTwist,
+  getDefaultPaletteForTheme,
   safeErrorMessage
 } from "./lib/gemini.js";
 
@@ -151,7 +154,9 @@ function pickSampleFallback(preferredMode, note, decision = null) {
   return {
     title: sample.title,
     story: sample.story,
+    twist: sample.twist || null,
     theme: sample.theme,
+    palette: sanitizePalette(sample.palette, sample.theme),
     gameMode: sample.gameMode,
     fallbackGenre: sample.fallbackGenre || "quest",
     physics: clampPhysics(sample.physics),
@@ -360,7 +365,9 @@ app.post(
         story: String(
           data.story || "Guide your hero past the hazards and reach the goal!"
         ).slice(0, 320),
+        twist: sanitizeTwist(data.twist),
         theme: chosenTheme,
+        palette: sanitizePalette(data.palette, chosenTheme),
         gameMode: chosenMode,
         fallbackGenre,
         physics: clampPhysics(data.physics),
@@ -525,7 +532,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
     return res.json({
       grid: validated.grid,
       physics: clampPhysics(data.physics || physics),
-      ...(nextTheme ? { theme: nextTheme } : {}),
+      ...(nextTheme ? { theme: nextTheme, palette: getDefaultPaletteForTheme(nextTheme) } : {}),
       customGame: adaptedCustom || (safeMode === "custom" ? customGame : null),
       difficultyScale,
       interactionId,
@@ -581,7 +588,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
     return res.json({
       grid: fbValidated.ok ? fbValidated.grid : fb.grid,
       physics: tunePhysicsFallback(physics, target, cleanRequest),
-      ...(nextTheme ? { theme: nextTheme } : {}),
+      ...(nextTheme ? { theme: nextTheme, palette: getDefaultPaletteForTheme(nextTheme) } : {}),
       customGame: safeMode === "custom" ? customGame : null,
       difficultyScale,
       interactionId: null,
