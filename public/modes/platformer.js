@@ -28,7 +28,9 @@
   const JUMP_CUT_FACTOR = 0.6;
   const MIN_JUMP_TIME = 0.055; // Minimum rise before jump-cut so ultra-fast taps still clear 1-tile steps
   const APEX_GRAV_MULT = 0.85;
+  const FAST_FALL_GRAV_MULT = 1.85;
   const MAX_FALL_SPEED = 15.5;
+  const MAX_FAST_FALL_SPEED = 18.2;
   const CAM_EDGE_PAD = 10;
   const COIN_STREAK_SEMITONES = [0, 2, 4, 7, 9, 12, 14, 16];
   const HAZARD_EMOJIS = new Set(["🔥", "🌋", "🌊", "💧", "🌵", "⚡", "☠️", "💀", "☄️"]);
@@ -559,28 +561,29 @@
     return row + 1 < grid.length && grid[row]?.[col] !== "#" && grid[row + 1]?.[col] === "#";
   }
 
-  function findGroundedSpawn(grid, col, startRow) {
+  function findGroundedSpawn(grid, col, startRow, hazardSet = null) {
     const rows = grid.length;
     if (!rows) return { col, row: startRow };
     const cols = (grid[0] && grid[0].length) || 0;
     const cx = clamp(col, 0, Math.max(0, cols - 1));
+    const isHazard = (c, r) => Boolean(hazardSet && hazardSet.has(`${c},${r}`));
     const directRow = findGroundedRow(grid, cx, startRow);
-    if (hasSolidFloor(grid, cx, directRow)) {
+    if (hasSolidFloor(grid, cx, directRow) && !isHazard(cx, directRow)) {
       return { col: cx, row: directRow };
     }
 
-    // If an edited grid opened the bottom border right under P, find the nearest safe grounded tile
+    // If an edited grid opened the bottom border or dropped a floating P straight into a floor hazard basin, find the nearest safe grounded tile
     let best = null;
     for (let dist = 1; dist < cols; dist++) {
       for (const dir of [1, -1]) {
         const nx = cx + dir * dist;
         if (nx <= 0 || nx >= cols - 1) continue;
         const candRow = findGroundedRow(grid, nx, startRow);
-        if (hasSolidFloor(grid, nx, candRow)) {
+        if (hasSolidFloor(grid, nx, candRow) && !isHazard(nx, candRow)) {
           return { col: nx, row: candRow };
         }
         for (let r = rows - 2; r >= 0; r--) {
-          if (hasSolidFloor(grid, nx, r)) {
+          if (hasSolidFloor(grid, nx, r) && !isHazard(nx, r)) {
             const score = dist * 3 + Math.abs(r - startRow);
             if (!best || score < best.score) {
               best = { col: nx, row: r, score };
@@ -590,27 +593,32 @@
       }
       if (best) return { col: best.col, row: best.row };
     }
+    if (hasSolidFloor(grid, cx, directRow)) {
+      return { col: cx, row: directRow };
+    }
     return { col: cx, row: clamp(startRow, 0, rows - 1) };
   }
 
-  function findSafeFoeSpawn(grid, col, row, spawnX, spawnY) {
+  function findSafeFoeSpawn(grid, col, row, spawnX, spawnY, hazardSet = null) {
     const rows = grid.length;
     const cols = (grid[0] && grid[0].length) || 0;
+    const isHazard = (c, r) => Boolean(hazardSet && hazardSet.has(`${c},${r}`));
     const groundedRow = findGroundedRow(grid, col, row);
     const groundedY = groundedRow + 1 - FOE_HH - 0.002;
     const baseX = col + 0.5;
 
-    if (Math.hypot(baseX - spawnX, groundedY - spawnY) >= 1.65) {
+    if (!isHazard(col, groundedRow) && Math.hypot(baseX - spawnX, groundedY - spawnY) >= 1.65) {
       return { x: baseX, y: groundedY };
     }
 
-    // Foe landed too close to the grounded hero spawn; nudge along the same ledge if possible
+    // Foe landed too close to the grounded hero spawn or inside a floor hazard; nudge along the same ledge if possible
     for (let dist = 1; dist < cols; dist++) {
       for (const dir of [1, -1]) {
         const nx = col + dir * dist;
         if (nx <= 0 || nx >= cols - 1) continue;
         if (grid[groundedRow]?.[nx] === "#") continue;
         if (groundedRow + 1 < rows && grid[groundedRow + 1]?.[nx] !== "#") continue;
+        if (isHazard(nx, groundedRow)) continue;
         const candX = nx + 0.5;
         if (Math.hypot(candX - spawnX, groundedY - spawnY) >= 1.8) {
           return { x: candX, y: groundedY };
@@ -618,11 +626,12 @@
       }
     }
 
-    // Otherwise try any grounded column further away
-    let best = { x: baseX, y: groundedY, d: Math.hypot(baseX - spawnX, groundedY - spawnY) };
+    // Otherwise try any grounded non-hazard column further away
+    let best = { x: baseX, y: groundedY, d: -1 };
     for (let nx = 1; nx < cols - 1; nx++) {
       if (grid[row]?.[nx] === "#") continue;
       const gr = findGroundedRow(grid, nx, row);
+      if (isHazard(nx, gr)) continue;
       const gy = gr + 1 - FOE_HH - 0.002;
       const d = Math.hypot(nx + 0.5 - spawnX, gy - spawnY);
       if (d > best.d && d >= 1.8) {
@@ -704,13 +713,12 @@
     return "spikes";
   }
 
-  function classifyFloorHazards(S, spawnedFoes, spawnTile) {
+  function predictFloorHazardSet(S, spawnedFoes) {
     const grid = S.playGrid;
     const rows = grid.length;
     const cols = (grid[0] && grid[0].length) || 0;
-    if (rows < 3 || !Array.isArray(spawnedFoes) || !spawnedFoes.length) {
-      return { hazards: [], patrolSpawns: spawnedFoes || [] };
-    }
+    const set = new Set();
+    if (rows < 3 || !Array.isArray(spawnedFoes) || !spawnedFoes.length) return set;
 
     const floorRow = rows - 2;
     const floorFoeCols = new Set();
@@ -727,29 +735,42 @@
       theme === "lava" ||
       HAZARD_EMOJIS.has(foeEmoji) ||
       /\b(lava|magma|obby|floor is|acid|spike|spikes|thorns|pit|tide|flood|quicksand)\b/.test(levelText);
-    const kind = resolveHazardKind(S);
 
+    for (const f of spawnedFoes) {
+      if (f.y !== floorRow || grid[floorRow + 1]?.[f.x] !== "#" || f.x <= 0 || f.x >= cols - 1) continue;
+      const hasAdjacentFloorX = floorFoeCols.has(f.x - 1) || floorFoeCols.has(f.x + 1);
+      const walledPitBasin = grid[floorRow]?.[f.x - 1] === "#" && grid[floorRow]?.[f.x + 1] === "#";
+      if (hasAdjacentFloorX || walledPitBasin || isHazardThemed) {
+        set.add(`${f.x},${f.y}`);
+      }
+    }
+    return set;
+  }
+
+  function classifyFloorHazards(S, spawnedFoes, spawnTile) {
+    const grid = S.playGrid;
+    const rows = grid.length;
+    const cols = (grid[0] && grid[0].length) || 0;
+    if (rows < 3 || !Array.isArray(spawnedFoes) || !spawnedFoes.length) {
+      return { hazards: [], patrolSpawns: spawnedFoes || [] };
+    }
+
+    const candidateSet = predictFloorHazardSet(S, spawnedFoes);
+    const kind = resolveHazardKind(S);
     const hazards = [];
     const patrolSpawns = [];
     const seenHazardCols = new Set();
 
     for (const f of spawnedFoes) {
-      const onBottomFloor = f.y === floorRow && grid[floorRow + 1]?.[f.x] === "#";
+      const key = `${f.x},${f.y}`;
+      const isCandidate = candidateSet.has(key);
       const onStartOrFinish =
         (spawnTile && f.x === spawnTile.col && f.y === spawnTile.row) ||
         (S.finishPos && f.x === S.finishPos.x && f.y === S.finishPos.y);
 
-      let asHazard = false;
-      if (onBottomFloor && !onStartOrFinish && f.x > 0 && f.x < cols - 1) {
-        const hasAdjacentFloorX = floorFoeCols.has(f.x - 1) || floorFoeCols.has(f.x + 1);
-        const walledPitBasin = grid[floorRow]?.[f.x - 1] === "#" && grid[floorRow]?.[f.x + 1] === "#";
-        if (hasAdjacentFloorX || walledPitBasin || isHazardThemed) {
-          asHazard = true;
-        }
-      }
-
-      if (asHazard) {
-        if (!seenHazardCols.has(f.x)) {
+      if (isCandidate) {
+        // Never convert a Start/Finish-overlapping basin tile into either a death-trap or a phantom walking fire-slime
+        if (!onStartOrFinish && !seenHazardCols.has(f.x)) {
           seenHazardCols.add(f.x);
           hazards.push({ col: f.x, row: f.y, kind });
         }
@@ -1448,14 +1469,30 @@
       }
     }
 
-    // Subtle crisp contour around floating ledges when a painted AI backdrop is active for instant readability
-    if (hasBackdrop && isThinFloating && !hasLeft) {
-      ctx.strokeStyle = "rgba(38, 32, 64, 0.14)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(rx, capY);
-      ctx.lineTo(rx + sideDepth, capY - topDepth);
-      ctx.stroke();
+    // Subtle crisp storybook contour around exposed platform edges when a painted AI backdrop or 3D diorama is active
+    if (hasBackdrop) {
+      ctx.strokeStyle = "rgba(32, 24, 52, 0.2)";
+      ctx.lineWidth = 1.1;
+      if (!hasTop) {
+        const contourBackL = rx + sideDepth - (hasLeft && !hasUpperLeft ? 1.1 : 0);
+        const contourBackR = hasUpperRight ? rx + rw : rx + rw + sideDepth + (hasRight ? 1.1 : 0);
+        ctx.beginPath();
+        ctx.moveTo(contourBackL, capY - topDepth + 0.5);
+        ctx.lineTo(contourBackR, capY - topDepth + 0.5);
+        ctx.stroke();
+      }
+      if (isFloatingUnderside) {
+        ctx.beginPath();
+        ctx.moveTo(rx + (!hasLeft ? rBottom * 0.6 : 0), ry + rh - 0.4);
+        ctx.lineTo(rx + rw - (!hasRight ? rBottom * 0.4 : 0), ry + rh - 0.4);
+        ctx.stroke();
+      }
+      if (isThinFloating && !hasLeft) {
+        ctx.beginPath();
+        ctx.moveTo(rx, capY);
+        ctx.lineTo(rx + sideDepth, capY - topDepth);
+        ctx.stroke();
+      }
     }
 
     ctx.restore();
@@ -1594,10 +1631,10 @@
 
   function drawGoalFlagpole(S, api, ctx, x, y, px, py, tile, ts) {
     const { topDepth } = get25DDepths(tile);
-    const poleX = px + tile * 0.34;
     const hasFloorBelow = y + 1 < S.playGrid.length && S.playGrid[y + 1]?.[x] === "#";
     const gEmoji = S.sprites?.goal;
     const hasCustomGoalEmoji = Boolean(gEmoji && gEmoji !== "🚩" && gEmoji !== "🏁");
+    const poleX = px + tile * (hasCustomGoalEmoji ? 0.24 : 0.34);
     const baseY = hasFloorBelow ? py + tile - topDepth * 0.22 : py + tile;
     const topY = py + tile * 0.12;
     const wave = Math.sin((ts || 0) / 220) * tile * 0.06;
@@ -1623,8 +1660,8 @@
       ctx.fill();
     } else {
       // Soft shadow beneath floating cloud podium (wider when cradling a custom goal emoji too!)
-      const cloudCenterX = hasCustomGoalEmoji ? poleX + tile * 0.16 : poleX;
-      const cloudShadowRx = hasCustomGoalEmoji ? tile * 0.42 : tile * 0.26;
+      const cloudCenterX = hasCustomGoalEmoji ? poleX + tile * 0.24 : poleX;
+      const cloudShadowRx = hasCustomGoalEmoji ? tile * 0.48 : tile * 0.26;
       ctx.fillStyle = "rgba(38, 32, 64, 0.13)";
       ctx.beginPath();
       ctx.ellipse(cloudCenterX + 3, baseY + 2, cloudShadowRx, tile * 0.068, 0, 0, Math.PI * 2);
@@ -1639,8 +1676,8 @@
       ctx.arc(poleX, baseY - tile * 0.11, tile * 0.13, 0, Math.PI * 2);
       ctx.arc(poleX + tile * 0.16, baseY - tile * 0.09, tile * 0.12, 0, Math.PI * 2);
       if (hasCustomGoalEmoji) {
-        ctx.arc(poleX + tile * 0.34, baseY - tile * 0.1, tile * 0.125, 0, Math.PI * 2);
-        ctx.arc(poleX + tile * 0.48, baseY - tile * 0.07, tile * 0.1, 0, Math.PI * 2);
+        ctx.arc(poleX + tile * 0.36, baseY - tile * 0.1, tile * 0.13, 0, Math.PI * 2);
+        ctx.arc(poleX + tile * 0.56, baseY - tile * 0.08, tile * 0.115, 0, Math.PI * 2);
       }
       ctx.fill();
       ctx.stroke();
@@ -1662,9 +1699,9 @@
     ctx.lineTo(poleX, topY);
     ctx.stroke();
 
-    // Waving muted-rose pennant flag with crisp contour
-    const flagW = tile * 0.56;
-    const flagH = tile * 0.35;
+    // Waving muted-rose pennant flag with crisp contour (compact width when paired with a custom goal sprite)
+    const flagW = tile * (hasCustomGoalEmoji ? 0.43 : 0.56);
+    const flagH = tile * (hasCustomGoalEmoji ? 0.31 : 0.35);
     ctx.fillStyle = "#CE6879";
     ctx.strokeStyle = "#A34B5B";
     ctx.lineWidth = 1.2;
@@ -1691,20 +1728,20 @@
     ctx.fill();
     ctx.stroke();
 
-    // If a custom non-flag goal emoji was specified by Gemini (e.g. 🏰, 🥚), give it a luminous soft halo + shadow + gentle bob
+    // If a custom non-flag goal emoji was specified by Gemini (e.g. 🏰, 🐶, 🥚), give it clean breathing room + luminous halo + shadow + bob
     if (hasCustomGoalEmoji) {
       const gBob = Math.sin((ts || 0) / 380) * tile * 0.032;
-      const gx = px + tile * 0.73;
-      const gy = py + tile * 0.64 + gBob;
-      ctx.fillStyle = "rgba(35, 30, 56, 0.16)";
+      const gx = px + tile * 0.78;
+      const gy = py + tile * 0.67 + gBob;
+      ctx.fillStyle = "rgba(35, 30, 56, 0.18)";
       ctx.beginPath();
-      ctx.ellipse(gx + 1.5, baseY - tile * 0.04, tile * 0.18, Math.max(2, tile * 0.044), 0, 0, Math.PI * 2);
+      ctx.ellipse(gx + 1.5, baseY - tile * 0.02, tile * 0.19, Math.max(2, tile * 0.044), 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "rgba(255, 252, 245, 0.76)";
+      ctx.fillStyle = "rgba(255, 252, 245, 0.84)";
       ctx.beginPath();
       ctx.arc(gx, gy, tile * 0.25, 0, Math.PI * 2);
       ctx.fill();
-      api.drawEmoji(gEmoji, gx, gy + 1, tile * 0.46);
+      api.drawEmoji(gEmoji, gx, gy + 1, tile * 0.45);
     }
 
     ctx.restore();
@@ -1826,7 +1863,7 @@
   function drawFloorHazards(S, ctx, tile, offX, offY, ts) {
     const hazards = S.platHazards;
     if (!Array.isArray(hazards) || !hazards.length) return;
-    const { topDepth } = get25DDepths(tile);
+    const { sideDepth, topDepth } = get25DDepths(tile);
     const tSec = (ts || 0) / 1000;
 
     // Group adjacent floor hazards of the same kind & row into seamless contiguous basins
@@ -1848,22 +1885,25 @@
       const deckY = offY + (run.row + 1) * tile;
       const capRecess = Math.max(7, Math.round(tile * 0.22));
       const baseY = deckY + capRecess;
-      const poolH = tile * 0.24 + capRecess;
-      const surfY = deckY - tile * 0.24;
+      const poolH = tile * 0.22 + capRecess;
+      const surfY = deckY - tile * 0.14;
+      const backY = deckY - topDepth;
+      const backL = rx + sideDepth * 0.82;
+      const backR = rx + rw + sideDepth * 0.78;
 
       ctx.save();
 
       if (run.kind === "lava") {
         // Feathered elliptical warm magma glow rising above the lava pool (zero hard vertical box edges!)
-        const glowCx = rx + rw * 0.5;
-        const glowCy = surfY + poolH * 0.2;
-        const glowRx = rw * 0.56 + tile * 0.14;
-        const glowRy = tile * 0.52;
+        const glowCx = rx + rw * 0.5 + sideDepth * 0.3;
+        const glowCy = surfY + poolH * 0.14;
+        const glowRx = rw * 0.56 + tile * 0.16;
+        const glowRy = tile * 0.54;
         ctx.save();
         ctx.translate(glowCx, glowCy);
         ctx.scale(1, glowRy / Math.max(1, glowRx));
         const glowGrad = ctx.createRadialGradient(0, 0, glowRx * 0.18, 0, 0, glowRx);
-        glowGrad.addColorStop(0, "rgba(232, 136, 86, 0.26)");
+        glowGrad.addColorStop(0, "rgba(232, 136, 86, 0.28)");
         glowGrad.addColorStop(0.62, "rgba(226, 122, 78, 0.11)");
         glowGrad.addColorStop(1, "rgba(226, 122, 78, 0)");
         ctx.fillStyle = glowGrad;
@@ -1874,18 +1914,40 @@
 
         const steps = Math.max(10, spanTiles * 8);
         const waveYAt = frac =>
-          surfY + Math.sin(frac * spanTiles * Math.PI * 2 + tSec * 3.1) * Math.max(1.8, tile * 0.05);
+          surfY + Math.sin(frac * spanTiles * Math.PI * 2 + tSec * 3.1) * Math.max(1.8, tile * 0.048);
         const rBot = Math.max(5, Math.round(tile * 0.14));
 
-        // Soft recessed crater shadow tucked seamlessly into the earth cap below the lava
+        // 2.5D carved back molten deck plane receding up-and-right into the earth top deck
+        const deckLavaGrad = ctx.createLinearGradient(0, backY, 0, surfY + 4);
+        deckLavaGrad.addColorStop(0, "#B8533B");
+        deckLavaGrad.addColorStop(0.5, "#DF8354");
+        deckLavaGrad.addColorStop(1, "#F0A86D");
+        ctx.fillStyle = deckLavaGrad;
+        ctx.beginPath();
+        ctx.moveTo(rx + 2, surfY + 2);
+        ctx.lineTo(backL, backY + 0.5);
+        ctx.lineTo(backR, backY + 0.5);
+        ctx.lineTo(rx + rw - 2, surfY + 2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Recessed inner back rim shadow along the carved earth bank
+        ctx.strokeStyle = "rgba(92, 36, 28, 0.5)";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(backL, backY + 1);
+        ctx.lineTo(backR, backY + 1);
+        ctx.stroke();
+
+        // Soft recessed crater shadow tucked seamlessly into the front earth cap below the lava
         ctx.fillStyle = "rgba(72, 30, 26, 0.42)";
         ctx.beginPath();
         ctx.roundRect(rx + 1, deckY - 1, rw - 2, capRecess + 3.5, [2, 2, rBot, rBot]);
         ctx.fill();
 
-        // Undulating muted terracotta-amber lava pool sunk smoothly into the ground cap
+        // Undulating muted terracotta-amber lava front basin sunk smoothly into the ground cap
         const lavaGrad = ctx.createLinearGradient(0, surfY - 2, 0, baseY);
-        lavaGrad.addColorStop(0, "#EB9D64");
+        lavaGrad.addColorStop(0, "#EE9F66");
         lavaGrad.addColorStop(0.36, "#D6704D");
         lavaGrad.addColorStop(0.82, "#B24C39");
         lavaGrad.addColorStop(1, "#8A382B");
@@ -1905,32 +1967,42 @@
         ctx.fill();
 
         // Warm sunlit molten crest highlight following the exact wave meniscus
-        ctx.strokeStyle = "rgba(252, 224, 162, 0.86)";
-        ctx.lineWidth = Math.max(2, tile * 0.055);
+        ctx.strokeStyle = "rgba(252, 224, 162, 0.88)";
+        ctx.lineWidth = Math.max(2, tile * 0.052);
         ctx.lineCap = "round";
         ctx.beginPath();
         for (let s = 0; s <= steps; s++) {
           const frac = s / steps;
           const wx = rx + 3 + frac * (rw - 6);
-          const wy = waveYAt(frac) + 1.2;
+          const wy = waveYAt(frac) + 1.1;
           if (s === 0) ctx.moveTo(wx, wy);
           else ctx.lineTo(wx, wy);
         }
         ctx.stroke();
 
-        // Small rounded volcanic stone curbs framing the recessed pool edges
-        ctx.fillStyle = "#6F433D";
-        ctx.beginPath();
-        ctx.roundRect(rx - 1, deckY - 3, 5, capRecess + 3, 2.5);
-        ctx.roundRect(rx + rw - 4, deckY - 3, 5, capRecess + 3, 2.5);
-        ctx.fill();
+        // 2.5D volcanic stone curbs framing both recessed pool banks (sunlit top deck + shaded front)
+        for (const curbX of [rx - 1.5, rx + rw - 3.5]) {
+          ctx.fillStyle = "#8C5951";
+          ctx.beginPath();
+          ctx.moveTo(curbX, deckY - 3);
+          ctx.lineTo(curbX + sideDepth * 0.85, backY);
+          ctx.lineTo(curbX + 5 + sideDepth * 0.85, backY);
+          ctx.lineTo(curbX + 5, deckY - 3);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = "#6B3F3A";
+          ctx.beginPath();
+          ctx.roundRect(curbX, deckY - 3, 5, capRecess + 3, 2.5);
+          ctx.fill();
+        }
 
         // Animated bubbling lava domes & tiny rising embers
         for (let c = run.startCol; c <= run.endCol; c++) {
           const phase = (tSec * 1.15 + c * 0.63) % 1;
           const bx = offX + (c + 0.3 + ((c * 37) % 5) * 0.1) * tile;
           const by = surfY + poolH * (0.42 - phase * 0.34);
-          const br = Math.max(2, tile * (0.042 + Math.sin(phase * Math.PI) * 0.058));
+          const br = Math.max(2, tile * (0.042 + Math.sin(phase * Math.PI) * 0.056));
           ctx.fillStyle = `rgba(250, 222, 162, ${(0.84 * (1 - phase * 0.35)).toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(bx, by, br, 0, Math.PI * 2);
@@ -1938,7 +2010,7 @@
 
           const emberPhase = (tSec * 0.85 + c * 0.41 + 0.5) % 1;
           const ex = offX + (c + 0.68) * tile + Math.sin(tSec * 2.5 + c) * tile * 0.08;
-          const ey = surfY - emberPhase * tile * 0.44;
+          const ey = surfY - emberPhase * tile * 0.46;
           ctx.fillStyle = `rgba(248, 206, 134, ${((1 - emberPhase) * 0.68).toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(ex, ey, Math.max(1.4, tile * 0.038), 0, Math.PI * 2);
@@ -1947,10 +2019,37 @@
       } else if (run.kind === "water") {
         const steps = Math.max(10, spanTiles * 8);
         const waveYAt = frac =>
-          surfY + Math.sin(frac * spanTiles * Math.PI * 2.2 + tSec * 3.5) * Math.max(2, tile * 0.055);
+          surfY + Math.sin(frac * spanTiles * Math.PI * 2.2 + tSec * 3.5) * Math.max(1.8, tile * 0.052);
         const rBot = Math.max(5, Math.round(tile * 0.14));
 
-        // Soft recessed sandy-stone pool shadow tucked into the ground cap
+        // 2.5D carved receding tide surface plane aligned with the earth 2.5D top deck
+        const deckWaterGrad = ctx.createLinearGradient(0, backY, 0, surfY + 4);
+        deckWaterGrad.addColorStop(0, "#4B8194");
+        deckWaterGrad.addColorStop(0.55, "#74B0C2");
+        deckWaterGrad.addColorStop(1, "#90CAD9");
+        ctx.fillStyle = deckWaterGrad;
+        ctx.beginPath();
+        ctx.moveTo(rx + 2, surfY + 2);
+        ctx.lineTo(backL, backY + 0.5);
+        ctx.lineTo(backR, backY + 0.5);
+        ctx.lineTo(rx + rw - 2, surfY + 2);
+        ctx.closePath();
+        ctx.fill();
+
+        // Gentle sunlit surface shimmer streaks across the 2.5D water plane
+        ctx.strokeStyle = "rgba(240, 250, 254, 0.45)";
+        ctx.lineWidth = 1.4;
+        ctx.lineCap = "round";
+        for (let c = run.startCol; c <= run.endCol; c++) {
+          const sx = offX + (c + 0.25) * tile + sideDepth * 0.42 + Math.sin(tSec * 2.2 + c) * 3;
+          const sy = backY + (surfY - backY) * 0.48;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + tile * 0.36, sy);
+          ctx.stroke();
+        }
+
+        // Soft recessed sandy-stone pool shadow tucked into the front ground cap
         ctx.fillStyle = "rgba(42, 74, 88, 0.38)";
         ctx.beginPath();
         ctx.roundRect(rx + 1, deckY - 1, rw - 2, capRecess + 3.5, [2, 2, rBot, rBot]);
@@ -1978,24 +2077,34 @@
 
         // Gentle sunlit seafoam crest following the exact wave curve
         ctx.strokeStyle = "rgba(240, 250, 253, 0.88)";
-        ctx.lineWidth = Math.max(2, tile * 0.055);
+        ctx.lineWidth = Math.max(2, tile * 0.052);
         ctx.lineCap = "round";
         ctx.beginPath();
         for (let s = 0; s <= steps; s++) {
           const frac = s / steps;
           const wx = rx + 3 + frac * (rw - 6);
-          const wy = waveYAt(frac) + 1.2;
+          const wy = waveYAt(frac) + 1.1;
           if (s === 0) ctx.moveTo(wx, wy);
           else ctx.lineTo(wx, wy);
         }
         ctx.stroke();
 
-        // Small rounded weathered pier curbs framing the recessed tide pool
-        ctx.fillStyle = "#487484";
-        ctx.beginPath();
-        ctx.roundRect(rx - 1, deckY - 3, 5, capRecess + 3, 2.5);
-        ctx.roundRect(rx + rw - 4, deckY - 3, 5, capRecess + 3, 2.5);
-        ctx.fill();
+        // 2.5D weathered stone pier curbs framing the recessed tide pool
+        for (const curbX of [rx - 1.5, rx + rw - 3.5]) {
+          ctx.fillStyle = "#6B98A8";
+          ctx.beginPath();
+          ctx.moveTo(curbX, deckY - 3);
+          ctx.lineTo(curbX + sideDepth * 0.85, backY);
+          ctx.lineTo(curbX + 5 + sideDepth * 0.85, backY);
+          ctx.lineTo(curbX + 5, deckY - 3);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = "#487484";
+          ctx.beginPath();
+          ctx.roundRect(curbX, deckY - 3, 5, capRecess + 3, 2.5);
+          ctx.fill();
+        }
 
         // Subtle rising water bubbles
         for (let c = run.startCol; c <= run.endCol; c++) {
@@ -2009,12 +2118,25 @@
           ctx.stroke();
         }
       } else {
-        // 2.5D faceted muted-rose crystal / thorn spikes seated on a recessed stone strip
+        // 2.5D faceted muted-rose crystal / thorn spikes seated in a recessed oblique stone trough
         const spikeFloorY = deckY + 2;
         const troughH = Math.max(5, tile * 0.14);
-        ctx.fillStyle = "#5B4E70";
+        const troughTopY = spikeFloorY - troughH;
+
+        // 2.5D oblique dark-stone recessed trough bed receding up-right into the ground deck
+        ctx.fillStyle = "#4A3E5E";
         ctx.beginPath();
-        ctx.roundRect(rx + 2, spikeFloorY - troughH, rw - 4, troughH, [3, 3, 2, 2]);
+        ctx.moveTo(rx + 2, troughTopY + 1);
+        ctx.lineTo(backL + 1, backY + 0.5);
+        ctx.lineTo(backR - 1, backY + 0.5);
+        ctx.lineTo(rx + rw - 2, troughTopY + 1);
+        ctx.closePath();
+        ctx.fill();
+
+        // Front stone trough rim
+        ctx.fillStyle = "#625478";
+        ctx.beginPath();
+        ctx.roundRect(rx + 2, troughTopY, rw - 4, troughH, [3, 3, 2, 2]);
         ctx.fill();
 
         const spikesPerTile = 3;
@@ -2027,6 +2149,15 @@
           const midX = sx + spikeW * 0.5;
           const hJitter = i % 2 === 0 ? 0.52 : 0.44;
           const tipY = deckY - tile * hJitter;
+
+          // Subtle cast shadow shifted down-right onto the stone trough (lit from top-left)
+          ctx.fillStyle = "rgba(32, 22, 46, 0.28)";
+          ctx.beginPath();
+          ctx.moveTo(midX, spikeBaseY);
+          ctx.lineTo(sx + spikeW + 2, spikeBaseY - topDepth * 0.38);
+          ctx.lineTo(sx + spikeW - 0.6, spikeBaseY);
+          ctx.closePath();
+          ctx.fill();
 
           // Sunlit left facet (top-left light!)
           ctx.fillStyle = "#D4889A";
@@ -2131,7 +2262,8 @@
         }
       }
 
-      const spawnTile = findGroundedSpawn(S.playGrid, S.startPos.x, S.startPos.y);
+      const predictedHazardSet = predictFloorHazardSet(S, spawnedFoes);
+      const spawnTile = findGroundedSpawn(S.playGrid, S.startPos.x, S.startPos.y, predictedHazardSet);
       const spawnX = spawnTile.col + 0.5;
       const spawnY = spawnTile.row + 1 - HERO_HH - 0.002;
       S.platSpawn = { x: spawnX, y: spawnY, col: spawnTile.col, row: spawnTile.row };
@@ -2142,7 +2274,7 @@
       S.platHazardMap = new Set(hazards.map(h => `${h.col},${h.row}`));
 
       S.platFoes = patrolSpawns.map((f, idx) => {
-        const pos = findSafeFoeSpawn(S.playGrid, f.x, f.y, spawnX, spawnY);
+        const pos = findSafeFoeSpawn(S.playGrid, f.x, f.y, spawnX, spawnY, S.platHazardMap);
         return {
           x: pos.x,
           y: pos.y,
@@ -2192,6 +2324,7 @@
         walkPhase: 0,
         runDustTimer: 0,
         trailTimer: 0,
+        fastFalling: false,
         tapQueued: false,
         bufferedFromTap: false
       };
@@ -2256,6 +2389,7 @@
         S.plat.squashX = 1.32;
         S.plat.squashY = 0.72;
         S.plat.trailTimer = 0;
+        S.plat.fastFalling = false;
         S.platTrail = [];
 
         // Keep checkpoint respawns 100% spawn-camp-proof: gently nudge/reverse any foe patrolling right beside the checkpoint
@@ -2426,6 +2560,7 @@
           plat.squashX = 0.78;
           plat.squashY = 1.26;
           spawnDust(S, plat.x, plat.y + HERO_HH, 6, 2.2);
+          spawnDust(S, plat.x, plat.y + 0.08, 3, 1.5, 0, "#EAE5F8");
           spawnRing(S, plat.x, plat.y + HERO_HH * 0.9, "#7C74BD", 0.56, 0.18, 0.28);
           emitBurst(S, api, plat.x, plat.y + 0.32, "#7C74BD");
           playSfx("jump");
@@ -2450,23 +2585,29 @@
         plat.jumpCutApplied = true;
       }
 
-      // Gravity curve: apex control + crisp jump-cut + snappy fall
+      // Gravity curve: apex control + crisp jump-cut + snappy fall + responsive Down fast-fall for precise stomps & landings
+      const fastFalling = Boolean(held.down && !plat.onGround && plat.vy > -1.0);
+      plat.fastFalling = fastFalling;
       let effGravity = gravity;
-      if (canCutJump) {
+      if (fastFalling) {
+        effGravity = gravity * FAST_FALL_GRAV_MULT;
+      } else if (canCutJump) {
         effGravity = gravity * CUT_GRAV_MULT;
       } else if (Math.abs(plat.vy) < 1.6 && jumpHeld && !plat.onGround) {
         effGravity = gravity * APEX_GRAV_MULT;
       } else if (plat.vy > 0) {
         effGravity = gravity * FALL_GRAV_MULT;
       }
-      plat.vy = Math.min(MAX_FALL_SPEED, plat.vy + effGravity * dt);
+      const fallCap = fastFalling ? MAX_FAST_FALL_SPEED : MAX_FALL_SPEED;
+      plat.vy = Math.min(fallCap, plat.vy + effGravity * dt);
 
-      // Subtle rising/stomp sparkle trail
-      if (!plat.onGround && plat.vy < -5.2) {
+      // Subtle rising/stomp sparkle trail or downward dive flecks while fast-falling
+      if (!plat.onGround && (plat.vy < -5.2 || (fastFalling && plat.vy > 7.5))) {
         plat.trailTimer = (plat.trailTimer || 0) - dt;
         if (plat.trailTimer <= 0) {
-          spawnTrailDot(S, plat.x, plat.y + 0.14, plat.stompCombo > 0 ? "#4B9F78" : "#7C74BD");
-          plat.trailTimer = 0.048;
+          const trailCol = fastFalling ? "#D6CEE8" : plat.stompCombo > 0 ? "#4B9F78" : "#7C74BD";
+          spawnTrailDot(S, plat.x, plat.y + (fastFalling ? -0.18 : 0.14), trailCol);
+          plat.trailTimer = fastFalling ? 0.055 : 0.048;
         }
       } else {
         plat.trailTimer = 0;
@@ -2757,7 +2898,10 @@
 
       // Goal check (game.js triggerWin() triggers flash, confetti, win overlay, and SketchSFX.play("win"))
       if (Math.hypot(plat.x - (S.finishPos.x + 0.5), plat.y - (S.finishPos.y + 0.5)) < 0.68) {
+        plat.squashX = 0.84;
+        plat.squashY = 1.22;
         emitBurst(S, api, plat.x, plat.y, "#4B9F78");
+        emitBurst(S, api, S.finishPos.x + 0.5, S.finishPos.y + 0.35, "#E4BE5E");
         api.triggerWin();
       }
     },
@@ -3235,7 +3379,11 @@
         const idleWave = plat.onGround && !isRunning ? Math.sin((ts || 0) / 340) : 0;
         const idleBob = idleWave > 0 ? idleWave * tile * 0.036 : idleWave * tile * 0.012;
         const idleSquash = plat.onGround && !isRunning ? idleWave * 0.022 : 0;
-        const airStretchY = !plat.onGround ? clamp(-plat.vy * 0.012, -0.07, 0.09) : 0;
+        const airStretchY = !plat.onGround
+          ? plat.fastFalling && plat.vy > 4
+            ? 0.09
+            : clamp(-plat.vy * 0.012, -0.07, 0.09)
+          : 0;
         const respawnProg = plat.respawnAnim > 0 ? 1 - clamp(plat.respawnAnim / 0.34, 0, 1) : 1;
         // Snappy elastic pop-in on respawn (0.45 -> 1.12 -> 1.0)
         const respawnScale =
