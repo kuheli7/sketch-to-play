@@ -372,10 +372,18 @@
   }
 
   function resolvePlatformPalette(S) {
-    const swatch = getActiveSwatch(S);
+    const bodySwatch =
+      typeof document !== "undefined" && document.body
+        ? (document.body.getAttribute("data-swatch") || "").toLowerCase()
+        : "";
+    const levelSwatch = (S.currentLevelObj?.theme || "moss").toLowerCase();
+    const swatch = bodySwatch || levelSwatch || "moss";
     const base = SKY_PALETTES[swatch] || SKY_PALETTES.moss;
     const custom = S?.currentLevelObj?.palette;
-    if (!custom || typeof custom !== "object") return base;
+    // Honor manual swatch switching just like game.js: only apply level.palette when active swatch matches level.theme
+    if (!custom || typeof custom !== "object" || (bodySwatch && bodySwatch !== levelSwatch)) {
+      return base;
+    }
 
     const bgHex = parseHexColor(custom.bg) ? custom.bg.trim() : null;
     const surfHex = parseHexColor(custom.surface) ? custom.surface.trim() : null;
@@ -393,12 +401,28 @@
     const mutedAcc = accHex ? muteHex(accHex, 0.68) : base.cap;
     const darkAnchor = inkHex ? mixHex(muteHex(inkHex, 0.4), "#231E34", 0.55) : "#2A243D";
 
-    const isDarkWorld = colorLuminance(mutedBg) < 0.42;
-    const topSky = isDarkWorld ? mixHex(mutedBg, "#C7C2DC", 0.46) : mixHex(mutedBg, "#FFFFFF", 0.14);
-    const horizonSky = isDarkWorld ? mixHex(mutedBg, "#ECEBF5", 0.68) : mixHex(mutedBg, "#FAF8FC", 0.62);
+    const bgLum = colorLuminance(mutedBg);
+    const surfLum = colorLuminance(mutedSurf);
+    const isDarkWorld = bgLum < 0.42;
+    const isPaleBg = bgLum > 0.82;
 
-    // Ensure soil/ledges stay comfortably mid-dark and distinct from the sky
-    const rawSoil = mixHex(mutedSurf, darkAnchor, colorLuminance(mutedSurf) > 0.68 ? 0.36 : 0.18);
+    // Keep bright paper/card bg palettes gently tinted against base sky so white clouds & coins retain crisp contrast
+    const topSky = isDarkWorld
+      ? mixHex(mutedBg, "#C7C2DC", 0.46)
+      : isPaleBg
+        ? mixHex(base.top, mutedBg, 0.42)
+        : mixHex(mutedBg, "#FFFFFF", 0.14);
+    const horizonSky = isDarkWorld
+      ? mixHex(mutedBg, "#ECEBF5", 0.68)
+      : isPaleBg
+        ? mixHex(base.horizon, mutedBg, 0.5)
+        : mixHex(mutedBg, "#FAF8FC", 0.62);
+
+    // Keep UI-card-white surface palettes from washing out earthy 2.5D platforms into flat light grey
+    const rawSoil =
+      surfLum > 0.72
+        ? mixHex(base.soil, mixHex(mutedAcc, darkAnchor, 0.42), 0.35)
+        : mixHex(mutedSurf, darkAnchor, surfLum > 0.58 ? 0.3 : 0.16);
     const soil = colorLuminance(rawSoil) < 0.22 ? mixHex(rawSoil, "#8C84A6", 0.3) : rawSoil;
     const soilDark = mixHex(soil, darkAnchor, 0.24);
     const soilSide = mixHex(soil, darkAnchor, 0.36);
@@ -417,9 +441,9 @@
       top: topSky,
       horizon: horizonSky,
       stars: isDarkWorld || base.stars,
-      cloud: isDarkWorld ? "rgba(255, 255, 255, 0.5)" : "rgba(255, 255, 255, 0.78)",
+      cloud: isDarkWorld ? "rgba(255, 255, 255, 0.5)" : "rgba(255, 255, 255, 0.8)",
       grid: rgbaFromHex(soilSide, 0.03),
-      hillBack: rgbaFromHex(mixHex(soil, topSky, 0.45), 0.26),
+      hillBack: rgbaFromHex(mixHex(soil, topSky, 0.45), 0.25),
       hillFront: rgbaFromHex(mixHex(cap, horizonSky, 0.48), 0.32),
       shrub: rgbaFromHex(mixHex(cap, soil, 0.5), 0.26),
       soil,
@@ -439,9 +463,10 @@
     return pal;
   }
 
-  function playSfx(name) {
+  function playSfx(name, opts) {
     if (global.SketchSFX && typeof global.SketchSFX.play === "function") {
-      global.SketchSFX.play(name);
+      if (opts !== undefined) global.SketchSFX.play(name, opts);
+      else global.SketchSFX.play(name);
     }
   }
 
@@ -591,6 +616,101 @@
       }
     }
     return { x: best.x, y: best.y };
+  }
+
+  function bfsDistances(grid, startCol, startRow) {
+    const rows = grid.length;
+    const cols = (grid[0] && grid[0].length) || 0;
+    const dist = Array.from({ length: rows }, () => Array(cols).fill(-1));
+    if (startRow < 0 || startRow >= rows || startCol < 0 || startCol >= cols) return dist;
+    if (grid[startRow]?.[startCol] === "#") return dist;
+    const q = [[startCol, startRow]];
+    dist[startRow][startCol] = 0;
+    let head = 0;
+    const dirs = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1]
+    ];
+    while (head < q.length) {
+      const [cx, cy] = q[head++];
+      const nd = dist[cy][cx] + 1;
+      for (const [dx, dy] of dirs) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+        if (grid[ny]?.[nx] === "#" || dist[ny][nx] !== -1) continue;
+        dist[ny][nx] = nd;
+        q.push([nx, ny]);
+      }
+    }
+    return dist;
+  }
+
+  function findCheckpointTile(grid, spawnCol, spawnRow, finishPos, foes) {
+    const rows = grid.length;
+    const cols = (grid[0] && grid[0].length) || 0;
+    // Place automatic mid-level obby checkpoint on larger grids (width >= 14 or height >= 11)
+    if (!finishPos || (cols < 14 && rows < 11)) return null;
+
+    const dStart = bfsDistances(grid, spawnCol, spawnRow);
+    const totalPath = dStart[finishPos.y]?.[finishPos.x] ?? -1;
+    if (totalPath < 8) return null;
+
+    const dGoal = bfsDistances(grid, finishPos.x, finishPos.y);
+    let best = null;
+
+    for (let y = 1; y < rows - 1; y++) {
+      for (let x = 1; x < cols - 1; x++) {
+        // Must be an empty walkable cell standing firmly on a solid platform tile
+        if (grid[y]?.[x] !== ".") continue;
+        if (grid[y + 1]?.[x] !== "#") continue;
+        const ds = dStart[y][x];
+        const dg = dGoal[y][x];
+        if (ds < 3 || dg < 3) continue;
+
+        const distStartEuclid = Math.hypot(x - spawnCol, y - spawnRow);
+        const distGoalEuclid = Math.hypot(x - finishPos.x, y - finishPos.y);
+        if (distStartEuclid < 2.8 || distGoalEuclid < 2.8) continue;
+
+        // Score how closely this tile sits halfway along the reachable course
+        const progress = ds / Math.max(1, ds + dg);
+        let score = Math.abs(progress - 0.5) * 2.4;
+        // Prefer tiles near the main shortest corridor rather than far-off corners
+        score += Math.max(0, ds + dg - totalPath) * 0.045;
+        // Prefer open headroom above the flag
+        if (y > 0 && grid[y - 1]?.[x] === "#") score += 0.35;
+        // Gently prefer elevated mid-course ledges over the bottom floor when both exist
+        if (y === rows - 2) score += 0.1;
+        // Avoid spawning directly on top of a patrol foe's initial cell
+        if (Array.isArray(foes)) {
+          for (const f of foes) {
+            if (Math.hypot(f.x - (x + 0.5), f.y - (y + 0.5)) < 1.15) {
+              score += 0.4;
+              break;
+            }
+          }
+        }
+
+        if (!best || score < best.score) {
+          best = {
+            col: x,
+            row: y,
+            x: x + 0.5,
+            y: y + 0.5,
+            spawnY: y + 1 - HERO_HH - 0.002,
+            activated: false,
+            popAnim: 0,
+            score
+          };
+        }
+      }
+    }
+
+    if (!best) return null;
+    delete best.score;
+    return best;
   }
 
   function computeCameraMetrics(S, layout) {
@@ -784,12 +904,26 @@
     if (S.playGrid[ty]?.[tx] !== "o") return false;
     S.playGrid[ty][tx] = ".";
     S.coinsGot++;
+    let streak = 1;
+    if (S.plat) {
+      S.plat.coinStreak = (S.plat.coinStreakTimer > 0 ? S.plat.coinStreak || 0 : 0) + 1;
+      S.plat.coinStreakTimer = 2.4;
+      streak = S.plat.coinStreak;
+    }
     const cx = tx + 0.5;
     const cy = ty + 0.5;
     spawnCoinBounce(S, cx, cy, fromBump ? 0 : null);
     emitBurst(S, api, cx, cy, "#E5A93C");
-    emitPop(S, api, cx, cy - 0.4, fromBump ? "BUMP +1!" : "+1", "#E5A93C");
-    playSfx("coin");
+    const popLabel = fromBump
+      ? "BUMP +1!"
+      : streak >= 4
+        ? `${streak}x ⭐`
+        : streak >= 2
+          ? `${streak}x ✨`
+          : "+1";
+    emitPop(S, api, cx, cy - 0.4, popLabel, "#E5A93C");
+    const pitch = 1 + Math.min(streak - 1, 6) * 0.075;
+    playSfx("coin", streak > 1 ? { pitch } : undefined);
     api.emitHud();
     return true;
   }
@@ -1294,6 +1428,8 @@
     const { topDepth } = get25DDepths(tile);
     const poleX = px + tile * 0.34;
     const hasFloorBelow = y + 1 < S.playGrid.length && S.playGrid[y + 1]?.[x] === "#";
+    const gEmoji = S.sprites?.goal;
+    const hasCustomGoalEmoji = Boolean(gEmoji && gEmoji !== "🚩" && gEmoji !== "🏁");
     const baseY = hasFloorBelow ? py + tile - topDepth * 0.22 : py + tile;
     const topY = py + tile * 0.12;
     const wave = Math.sin((ts || 0) / 220) * tile * 0.06;
@@ -1318,20 +1454,26 @@
       ctx.roundRect(poleX - pedW / 2, baseY - pedH, pedW, pedH * 0.72, 3);
       ctx.fill();
     } else {
-      // Soft shadow beneath floating cloud podium
+      // Soft shadow beneath floating cloud podium (wider when cradling a custom goal emoji too!)
+      const cloudCenterX = hasCustomGoalEmoji ? poleX + tile * 0.16 : poleX;
+      const cloudShadowRx = hasCustomGoalEmoji ? tile * 0.42 : tile * 0.26;
       ctx.fillStyle = "rgba(38, 32, 64, 0.13)";
       ctx.beginPath();
-      ctx.ellipse(poleX + 3, baseY + 2, tile * 0.26, tile * 0.065, 0, 0, Math.PI * 2);
+      ctx.ellipse(cloudCenterX + 3, baseY + 2, cloudShadowRx, tile * 0.068, 0, 0, Math.PI * 2);
       ctx.fill();
 
       // Cute floating cloud podium if an edited/custom level places Goal in mid-air
-      ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
+      ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
       ctx.strokeStyle = "rgba(124, 116, 189, 0.25)";
       ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.arc(poleX - tile * 0.14, baseY - tile * 0.08, tile * 0.11, 0, Math.PI * 2);
       ctx.arc(poleX, baseY - tile * 0.11, tile * 0.13, 0, Math.PI * 2);
-      ctx.arc(poleX + tile * 0.15, baseY - tile * 0.08, tile * 0.11, 0, Math.PI * 2);
+      ctx.arc(poleX + tile * 0.16, baseY - tile * 0.09, tile * 0.12, 0, Math.PI * 2);
+      if (hasCustomGoalEmoji) {
+        ctx.arc(poleX + tile * 0.34, baseY - tile * 0.1, tile * 0.125, 0, Math.PI * 2);
+        ctx.arc(poleX + tile * 0.48, baseY - tile * 0.07, tile * 0.1, 0, Math.PI * 2);
+      }
       ctx.fill();
       ctx.stroke();
     }
@@ -1382,8 +1524,7 @@
     ctx.stroke();
 
     // If a custom non-flag goal emoji was specified by Gemini (e.g. 🏰, 🥚), give it a soft shadow + gentle bob
-    const gEmoji = S.sprites?.goal;
-    if (gEmoji && gEmoji !== "🚩" && gEmoji !== "🏁") {
+    if (hasCustomGoalEmoji) {
       const gBob = Math.sin((ts || 0) / 380) * tile * 0.03;
       const gx = px + tile * 0.7;
       ctx.fillStyle = "rgba(35, 30, 56, 0.14)";
@@ -1391,6 +1532,119 @@
       ctx.ellipse(gx + 1.5, baseY - tile * 0.04, tile * 0.16, Math.max(2, tile * 0.042), 0, 0, Math.PI * 2);
       ctx.fill();
       api.drawEmoji(gEmoji, gx, py + tile * 0.68 + gBob, tile * 0.42);
+    }
+
+    ctx.restore();
+  }
+
+  function drawCheckpointFlag(ctx, cp, tile, offX, offY, ts) {
+    if (!cp) return;
+    const { topDepth } = get25DDepths(tile);
+    const px = offX + cp.col * tile;
+    const py = offY + cp.row * tile;
+    const poleX = px + tile * 0.44;
+    const baseY = py + tile - topDepth * 0.24;
+    const popBounce = cp.popAnim > 0 ? 1 + Math.sin((1 - cp.popAnim) * Math.PI) * 0.24 : 1;
+    const poleH = tile * (cp.activated ? 0.66 : 0.56);
+    const wave = cp.activated ? Math.sin((ts || 0) / 210) * tile * 0.045 : 0;
+
+    ctx.save();
+    // Soft cast shadow rightward on the 2.5D top deck
+    ctx.fillStyle = "rgba(35, 30, 56, 0.18)";
+    ctx.beginPath();
+    ctx.ellipse(poleX + tile * 0.09, baseY + 1, tile * 0.18, Math.max(2, tile * 0.045), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Anchor spring pop at base of post
+    ctx.translate(poleX, baseY);
+    ctx.scale(popBounce, popBounce);
+
+    // Compact 2.5D marker pedestal
+    const pedW = tile * 0.26;
+    const pedH = tile * 0.09;
+    ctx.fillStyle = cp.activated ? "#3C6E58" : "#565074";
+    ctx.beginPath();
+    ctx.roundRect(-pedW / 2 + 1.5, -pedH + 1, pedW, pedH, 2.5);
+    ctx.fill();
+    ctx.fillStyle = cp.activated ? "#5C9C80" : "#7D769E";
+    ctx.beginPath();
+    ctx.roundRect(-pedW / 2, -pedH, pedW, pedH * 0.7, 2.5);
+    ctx.fill();
+
+    // Sleek checkpoint post
+    ctx.strokeStyle = "rgba(58, 52, 88, 0.26)";
+    ctx.lineWidth = Math.max(3.6, tile * 0.1);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, -tile * 0.06);
+    ctx.lineTo(0, -poleH);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#F6F4FA";
+    ctx.lineWidth = Math.max(2.2, tile * 0.068);
+    ctx.beginPath();
+    ctx.moveTo(0, -tile * 0.06);
+    ctx.lineTo(0, -poleH);
+    ctx.stroke();
+
+    // Distinct compact checkpoint pennant (muted lavender before touch -> waving sage-teal once activated!)
+    const flagW = tile * (cp.activated ? 0.44 : 0.34);
+    const flagH = tile * (cp.activated ? 0.28 : 0.23);
+    const flagTopY = -poleH + tile * 0.02;
+    ctx.fillStyle = cp.activated ? "#58A686" : "#9E96BE";
+    ctx.strokeStyle = cp.activated ? "#3D7C62" : "#776E99";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(1, flagTopY);
+    if (cp.activated) {
+      ctx.quadraticCurveTo(flagW * 0.5, flagTopY + wave, flagW, flagTopY + flagH * 0.5 + wave * 0.7);
+      ctx.quadraticCurveTo(flagW * 0.5, flagTopY + flagH + wave * 0.5, 1, flagTopY + flagH);
+    } else {
+      ctx.lineTo(flagW, flagTopY + flagH * 0.65);
+      ctx.lineTo(1, flagTopY + flagH);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Small crisp emblem on the pennant (checkmark dot when active, subtle diamond when resting)
+    ctx.fillStyle = cp.activated ? "#FBF6E2" : "rgba(255, 255, 255, 0.75)";
+    const ex = flagW * 0.34;
+    const ey = flagTopY + flagH * 0.52 + wave * 0.3;
+    const er = Math.max(1.8, tile * 0.048);
+    ctx.beginPath();
+    if (cp.activated) {
+      ctx.arc(ex, ey, er, 0, Math.PI * 2);
+    } else {
+      ctx.moveTo(ex, ey - er);
+      ctx.lineTo(ex + er, ey);
+      ctx.lineTo(ex, ey + er);
+      ctx.lineTo(ex - er, ey);
+      ctx.closePath();
+    }
+    ctx.fill();
+
+    // Top finial bead
+    ctx.fillStyle = cp.activated ? "#E4BE5E" : "#D6D0E8";
+    ctx.strokeStyle = cp.activated ? "#A8772A" : "#7C74A0";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, -poleH, Math.max(2.8, tile * 0.08), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Gentle sage/gold shimmer sparkles once checkpoint is active
+    if (cp.activated) {
+      for (let i = 0; i < 2; i++) {
+        const ang = (ts || 0) / 620 + i * Math.PI;
+        const sx = Math.cos(ang) * tile * 0.28 + tile * 0.1;
+        const sy = -poleH * 0.6 + Math.sin(ang) * tile * 0.2;
+        const alpha = 0.38 + 0.3 * Math.sin((ts || 0) / 240 + i * 2.1);
+        ctx.fillStyle = i === 0 ? `rgba(88, 166, 134, ${alpha.toFixed(3)})` : `rgba(228, 190, 94, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, Math.max(1.6, tile * 0.045), 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     ctx.restore();
@@ -1482,6 +1736,14 @@
       S.platRings = [];
       S.platBumps = [];
       S.platTrail = [];
+      S.platTumbles = [];
+      S.platCheckpoint = findCheckpointTile(
+        S.playGrid,
+        spawnTile.col,
+        spawnTile.row,
+        S.finishPos,
+        S.platFoes
+      );
       S.plat = {
         x: spawnX,
         y: spawnY,
@@ -1497,7 +1759,10 @@
         face: 1,
         invuln: 0,
         spawnGrace: 0.55,
+        respawnAnim: 0,
         stompCombo: 0,
+        coinStreak: 0,
+        coinStreakTimer: 0,
         squashX: 1,
         squashY: 1,
         walkPhase: 0,
@@ -1530,6 +1795,22 @@
     onDeath(S, api, respawn) {
       // game.js triggerDeath() already triggers shake(8), flash("#DE6B7D"), and SketchSFX.play("hurt")
       if (respawn && S.plat) {
+        // Spawn a playful cartoon tumble-and-poof ghost at the spot where the hero bonked
+        if (!S.platTumbles) S.platTumbles = [];
+        const deathFace = S.plat.face || 1;
+        S.platTumbles.push({
+          x: S.plat.x,
+          y: Math.min(S.plat.y, S.playGrid.length - 0.5),
+          vx: -deathFace * 1.9,
+          vy: -5.6,
+          rot: 0,
+          vrot: -deathFace * 13.5,
+          face: deathFace,
+          life: 0.48,
+          maxLife: 0.48
+        });
+        spawnDust(S, S.plat.x, Math.min(S.plat.y + 0.1, S.playGrid.length - 0.5), 6, 2.2);
+
         const sp = S.platSpawn || { x: S.startPos.x + 0.5, y: S.startPos.y + 0.5 };
         S.plat.x = sp.x;
         S.plat.y = sp.y;
@@ -1541,12 +1822,26 @@
         S.plat.bufferedFromTap = false;
         S.plat.jumpsLeft = 2;
         S.plat.stompCombo = 0;
+        S.plat.coinStreak = 0;
+        S.plat.coinStreakTimer = 0;
         S.plat.invuln = 1.15;
         S.plat.spawnGrace = 0;
-        S.plat.squashX = 1;
-        S.plat.squashY = 1;
+        S.plat.respawnAnim = 0.34;
+        S.plat.squashX = 1.32;
+        S.plat.squashY = 0.72;
         S.plat.trailTimer = 0;
         S.platTrail = [];
+        // Playful cartoon cloud poof + ring right at the respawn spot (Start or Checkpoint!)
+        spawnDust(S, sp.x, sp.y + HERO_HH, 7, 2.1);
+        spawnRing(
+          S,
+          sp.x,
+          sp.y + HERO_HH * 0.85,
+          sp.isCheckpoint ? "#58A686" : "#539EB8",
+          0.62,
+          0.24,
+          0.32
+        );
         updateCamera(S, api, 0, true);
       }
     },
@@ -1567,6 +1862,14 @@
 
       if (plat.invuln > 0) plat.invuln = Math.max(0, plat.invuln - dt);
       if (plat.spawnGrace > 0) plat.spawnGrace = Math.max(0, plat.spawnGrace - dt);
+      if (plat.respawnAnim > 0) plat.respawnAnim = Math.max(0, plat.respawnAnim - dt);
+      if (plat.coinStreakTimer > 0) {
+        plat.coinStreakTimer = Math.max(0, plat.coinStreakTimer - dt);
+        if (plat.coinStreakTimer === 0) plat.coinStreak = 0;
+      }
+      if (S.platCheckpoint && S.platCheckpoint.popAnim > 0) {
+        S.platCheckpoint.popAnim = Math.max(0, S.platCheckpoint.popAnim - dt * 2.4);
+      }
 
       // Squash-and-stretch spring recovery
       plat.squashX += (1 - plat.squashX) * Math.min(1, 14 * dt);
@@ -1860,6 +2163,35 @@
           return t.life > 0;
         });
       }
+      if (S.platTumbles && S.platTumbles.length) {
+        S.platTumbles = S.platTumbles.filter(tb => {
+          tb.life -= dt;
+          tb.vy += 19 * dt;
+          tb.x += tb.vx * dt;
+          tb.y += tb.vy * dt;
+          tb.rot += tb.vrot * dt;
+          return tb.life > 0;
+        });
+      }
+
+      // Mid-level obby checkpoint activation
+      const cp = S.platCheckpoint;
+      if (cp && !cp.activated && Math.hypot(plat.x - cp.x, plat.y - cp.y) < 0.78) {
+        cp.activated = true;
+        cp.popAnim = 1.0;
+        S.platSpawn = {
+          x: cp.x,
+          y: cp.spawnY,
+          col: cp.col,
+          row: cp.row,
+          isCheckpoint: true
+        };
+        spawnRing(S, cp.x, cp.row + 0.88, "#58A686", 0.72, 0.28, 0.38);
+        spawnDust(S, cp.x, cp.row + 0.96, 6, 1.9);
+        emitBurst(S, api, cp.x, cp.row + 0.45, "#58A686");
+        emitPop(S, api, cp.x, cp.row + 0.08, "CHECKPOINT!", "#4B9F78");
+        playSfx("boost");
+      }
 
       // Patrol foes & anti-tunneling Mario-style head-stomp
       for (const f of S.platFoes) {
@@ -2130,11 +2462,16 @@
         const spx = offX + S.platSpawn.x * tile;
         const spy = offY + (S.platSpawn.y + HERO_HH) * tile - topDepth * 0.25;
         ctx.save();
-        ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+        ctx.fillStyle = S.platSpawn.isCheckpoint ? "rgba(88, 166, 134, 0.45)" : "rgba(255, 255, 255, 0.45)";
         ctx.beginPath();
         ctx.roundRect(spx - tile * 0.26, spy - 2, tile * 0.52, 4, 2);
         ctx.fill();
         ctx.restore();
+      }
+
+      // Automatic mid-level obby checkpoint flag (drawn behind hero & foes)
+      if (S.platCheckpoint) {
+        drawCheckpointFlag(ctx, S.platCheckpoint, tile, offX, offY, ts);
       }
 
       // Subtle celebration sparkles around the Goal flag
@@ -2329,7 +2666,44 @@
         ctx.restore();
       });
 
-      // Hero (drawn via api.drawHero with gentle idle/walk bob & 2.5D top-left lighting)
+      // Playful cartoon tumble ghost when the hero bonks & respawns
+      if (S.platTumbles && S.platTumbles.length) {
+        S.platTumbles.forEach(tb => {
+          const frac = clamp(tb.life / tb.maxLife, 0, 1);
+          const tx = offX + tb.x * tile;
+          const ty = offY + tb.y * tile;
+          ctx.save();
+          ctx.globalAlpha = frac * 0.85;
+          ctx.translate(tx, ty);
+          ctx.rotate(tb.rot);
+          ctx.scale(tb.face * (0.72 + frac * 0.28), 0.72 + frac * 0.28);
+          if (!S.heroImage) {
+            ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+            ctx.strokeStyle = "#C66374";
+            ctx.lineWidth = Math.max(1.8, tile * 0.055);
+            ctx.beginPath();
+            ctx.arc(0, 0, tile * 0.3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          if (typeof api.drawHero === "function") {
+            api.drawHero(0, 1, S.heroImage ? tile * 0.72 : tile * 0.54, 0);
+          } else {
+            api.drawEmoji(S.sprites.hero || "🐸", 0, 1, tile * 0.5);
+          }
+          // Tiny spinning dizzy stars
+          ctx.fillStyle = "#E4BE5E";
+          for (let i = 0; i < 2; i++) {
+            const sa = tb.rot * 1.4 + i * Math.PI;
+            ctx.beginPath();
+            ctx.arc(Math.cos(sa) * tile * 0.38, Math.sin(sa) * tile * 0.24 - tile * 0.22, Math.max(2, tile * 0.06), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        });
+      }
+
+      // Hero (drawn via api.drawHero with gentle idle/walk bob, playful respawn pop-in & 2.5D top-left lighting)
       if (plat) {
         const px = offX + plat.x * tile;
         const py = offY + plat.y * tile - (plat.onGround ? topDepth * 0.24 : 0);
@@ -2340,9 +2714,16 @@
         const idleBob = idleWave > 0 ? idleWave * tile * 0.036 : idleWave * tile * 0.012;
         const idleSquash = plat.onGround && !isRunning ? idleWave * 0.022 : 0;
         const airStretchY = !plat.onGround ? clamp(-plat.vy * 0.012, -0.07, 0.09) : 0;
-        const sx = plat.squashX * (1 - airStretchY * 0.65 - idleSquash);
-        const sy = plat.squashY * (1 + airStretchY + idleSquash);
-        const tilt = clamp(plat.vx * 0.025, -0.14, 0.14);
+        const respawnProg = plat.respawnAnim > 0 ? 1 - clamp(plat.respawnAnim / 0.34, 0, 1) : 1;
+        // Snappy elastic pop-in on respawn (0.45 -> 1.12 -> 1.0)
+        const respawnScale =
+          respawnProg < 1
+            ? 0.45 + 0.55 * (1 - Math.pow(1 - respawnProg, 3)) + Math.sin(respawnProg * Math.PI) * 0.14
+            : 1;
+        const respawnWobble = respawnProg < 1 ? Math.sin(respawnProg * Math.PI * 3) * (1 - respawnProg) * 0.22 : 0;
+        const sx = plat.squashX * (1 - airStretchY * 0.65 - idleSquash) * respawnScale;
+        const sy = plat.squashY * (1 + airStretchY + idleSquash) * respawnScale;
+        const tilt = clamp(plat.vx * 0.025, -0.14, 0.14) + respawnWobble;
 
         // Subtle twin sparkle wings when airborne with double-jump still available
         if (!plat.onGround && plat.jumpsLeft > 0) {
