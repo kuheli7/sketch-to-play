@@ -341,8 +341,34 @@
         transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
       }
 
-      .sp-pill-btn:hover { background: #FFFFFF; }
-      .sp-pill-btn:active { transform: scale(0.98); }
+      .sp-pill-btn:hover:not(:disabled) { background: #FFFFFF; }
+      .sp-pill-btn:active:not(:disabled) { transform: scale(0.98); }
+      .sp-pill-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+      .sp-back-btn:focus-visible,
+      .sp-legend-btn:focus-visible,
+      .sp-tool-btn:focus-visible,
+      .sp-pill-btn:focus-visible,
+      .sp-done-btn:focus-visible {
+        outline: 3px solid #8A61C8;
+        outline-offset: 2px;
+      }
+
+      .sp-ink-dot {
+        position: absolute;
+        top: 6px;
+        right: 7px;
+        width: 9px;
+        height: 9px;
+        border-radius: 999px;
+        border: 1.5px solid #FFFFFF;
+        box-shadow: 0 1px 3px rgba(41, 27, 84, 0.35);
+        pointer-events: none;
+      }
+
+      .sp-tool-btn {
+        position: relative;
+      }
 
       .sp-pill-btn.active {
         background: #EAE0FA;
@@ -579,6 +605,7 @@
     let noticeTimer = null;
 
     const prevOverflow = document.body.style.overflow;
+    const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.style.overflow = "hidden";
 
     const overlay = document.createElement("div");
@@ -639,6 +666,7 @@
 
         <div class="sp-tools-row" role="toolbar" aria-label="Drawing tools">
           <button type="button" class="sp-tool-btn active" data-tool="pen" data-testid="sketchpad-tool-pen" aria-label="Marker pen" title="Pen (P)">
+            <span class="sp-ink-dot" data-role="ink-dot" style="background:${DEFAULT_INK}"></span>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
             <span class="sp-tool-lbl">Pen</span>
           </button>
@@ -657,7 +685,7 @@
         </div>
 
         <div class="sp-secondary-row">
-          <button type="button" class="sp-pill-btn" data-action="clear" data-testid="sketchpad-clear">
+          <button type="button" class="sp-pill-btn" data-action="clear" data-testid="sketchpad-clear" disabled>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
             <span>Clear</span>
           </button>
@@ -686,10 +714,24 @@
     const drawCtx = drawCanvas.getContext("2d", { willReadFrequently: true });
     const previewCtx = previewCanvas.getContext("2d");
     const undoBtn = overlay.querySelector('[data-action="undo"]');
+    const clearBtn = overlay.querySelector('[data-action="clear"]');
     const gridBtn = overlay.querySelector('[data-action="grid"]');
     const doneBtn = overlay.querySelector('[data-action="done"]');
+    const inkDotEl = overlay.querySelector('[data-role="ink-dot"]');
     const toolBtns = Array.from(overlay.querySelectorAll("[data-tool]"));
     const legendBtns = Array.from(overlay.querySelectorAll("[data-ink]"));
+
+    function syncActionStates() {
+      undoBtn.disabled = strokes.length === 0;
+      clearBtn.disabled = getActiveStrokes(strokes).length === 0;
+    }
+
+    function cancelInFlightStroke() {
+      if (!currentStroke) return;
+      currentStroke = null;
+      activePointerId = null;
+      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+    }
 
     function setNotice(msg, isInfo = false) {
       if (noticeTimer) {
@@ -717,7 +759,7 @@
       for (const s of visible) {
         renderStroke(drawCtx, s, false);
       }
-      undoBtn.disabled = strokes.length === 0;
+      syncActionStates();
     }
 
     function setTool(nextTool) {
@@ -735,7 +777,12 @@
       legendBtns.forEach(btn => {
         btn.classList.toggle("active", btn.dataset.ink === inkColor);
       });
-      if (tool === "eraser") {
+      if (inkDotEl) {
+        inkDotEl.style.background = inkColor;
+      }
+      // Symbol colors (Coins, Foe, P, F) always switch to Pen so kids draw symbols instead of boxes;
+      // Walls keeps Box if Box was chosen, or switches Eraser back to Pen.
+      if (tool === "eraser" || (tool === "rect" && inkColor !== DEFAULT_INK)) {
         setTool("pen");
       } else {
         playClick();
@@ -900,10 +947,11 @@
       }
       currentStroke = null;
       activePointerId = null;
-      undoBtn.disabled = strokes.length === 0;
+      syncActionStates();
     }
 
     function handleUndo() {
+      cancelInFlightStroke();
       if (strokes.length === 0) return;
       const removed = strokes.pop();
       setNotice(removed.tool === "clear" ? "Drawing restored!" : "", true);
@@ -912,11 +960,10 @@
     }
 
     function handleClear() {
+      cancelInFlightStroke();
       const visible = getActiveStrokes(strokes);
       if (visible.length === 0) return;
       strokes.push({ tool: "clear" });
-      currentStroke = null;
-      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       redrawAllStrokes();
       setNotice("Cleared — tap Undo to bring it back", true);
       playClick();
@@ -941,6 +988,7 @@
 
     function handleDone() {
       if (settled) return;
+      cancelInFlightStroke();
       const visible = getActiveStrokes(strokes);
       if (visible.length === 0 || !hasVisibleInk(drawCanvas)) {
         setNotice("Draw your walls, coins, P, and F first!", false);
@@ -978,19 +1026,43 @@
     }
 
     function onKeyDown(e) {
+      // Isolate SketchPad from any background game keyboard listeners
       if (e.key === "Escape") {
         e.preventDefault();
+        e.stopPropagation();
         playClick();
         finishWithResult(null);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
+        e.stopPropagation();
         handleUndo();
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
         const k = e.key.toLowerCase();
-        if (k === "g") handleToggleGrid();
-        else if (k === "p") setTool("pen");
-        else if (k === "e") setTool("eraser");
-        else if (k === "b") setTool("rect");
+        if (k === "g") {
+          e.stopPropagation();
+          handleToggleGrid();
+        } else if (k === "p") {
+          e.stopPropagation();
+          setTool("pen");
+        } else if (k === "e") {
+          e.stopPropagation();
+          setTool("eraser");
+        } else if (k === "b") {
+          e.stopPropagation();
+          setTool("rect");
+        } else if (
+          e.key === " " ||
+          e.key === "ArrowUp" ||
+          e.key === "ArrowDown" ||
+          e.key === "ArrowLeft" ||
+          e.key === "ArrowRight" ||
+          k === "w" ||
+          k === "a" ||
+          k === "s" ||
+          k === "d"
+        ) {
+          e.stopPropagation();
+        }
       }
     }
 
@@ -999,7 +1071,7 @@
     drawCanvas.addEventListener("pointerleave", onPointerLeave);
     drawCanvas.addEventListener("pointerup", finishStroke);
     drawCanvas.addEventListener("pointercancel", finishStroke);
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
 
     toolBtns.forEach(btn => {
       btn.addEventListener("click", () => setTool(btn.dataset.tool));
@@ -1008,7 +1080,7 @@
       btn.addEventListener("click", () => setInkColor(btn.dataset.ink));
     });
     undoBtn.addEventListener("click", handleUndo);
-    overlay.querySelector('[data-action="clear"]').addEventListener("click", handleClear);
+    clearBtn.addEventListener("click", handleClear);
     gridBtn.addEventListener("click", handleToggleGrid);
     doneBtn.addEventListener("click", handleDone);
     overlay.querySelector('[data-action="cancel"]').addEventListener("click", () => {
@@ -1028,9 +1100,14 @@
         drawCanvas.removeEventListener("pointerleave", onPointerLeave);
         drawCanvas.removeEventListener("pointerup", finishStroke);
         drawCanvas.removeEventListener("pointercancel", finishStroke);
-        window.removeEventListener("keydown", onKeyDown);
+        window.removeEventListener("keydown", onKeyDown, true);
         document.body.style.overflow = prevOverflow;
         overlay.remove();
+        if (prevFocus && typeof prevFocus.focus === "function" && document.contains(prevFocus)) {
+          try {
+            prevFocus.focus({ preventScroll: true });
+          } catch {}
+        }
       }
     };
   }
