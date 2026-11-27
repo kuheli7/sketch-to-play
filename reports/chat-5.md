@@ -26,8 +26,14 @@
    - Added `SketchAPI.encodeShareHashAsync(level)` using `CompressionStream("deflate-raw")` + base64url (`#lvlz=`) and `SketchAPI.decodeShareHashAsync(hash)` supporting both `#lvlz=` and legacy `#lvl=` links, with clean fallback when `CompressionStream` is absent.
    - Kept synchronous `encodeShareHash` / `decodeShareHash` intact for backward compatibility and added `SketchAPI.validateGrid({ grid, mode })` for `POST /api/validate`.
 
-### Run 2 (2026-11-28 01:25–01:55)
-1. **Doodle hero cutout support in Custom Arcade (`public/arcade.js`, `lib/arcade-prompt.js`):**
+### Run 2 (2026-11-28 01:25–02:05)
+1. **Fixed live-testing request from `SESSIONS.md` — custom games wait for first input (`public/arcade.js`):**
+   - Kept enemies, timers, and hazards completely frozen on load and after Restart until the player's first key press (Arrow/WASD/Space/Enter), Action button tap, or canvas tap/click.
+   - Rendered the initial game preview safely during the 1-frame smoke test using a tiny `dt = 0.0001` (with `sdk.hurt`/`win`/`lose` suppressed during smoke test) so the level appears immediately with 0 deaths and `0:00` on the clock.
+   - Displayed a translucent pill overlay (`[data-testid="arcade-start-hint"]`: `"Press an arrow or tap to start"`) over the canvas (`pointer-events: none`) that disappears immediately on first input while delivering that first key/tap straight into the game with zero wasted input.
+   - **How to test:** Open Flappy Arcade (or any custom game) → click Play Game → wait without touching anything (verify `"Press an arrow or tap to start"` is shown, `💀 0`, `⏱️ 0:00`) → press Space, an arrow key, or tap the canvas (verify hint disappears and gameplay starts immediately). Verified visually in `test-results/verify-flappy-start-hint.png` and via `node test-results/verify-chat5.mjs` (including a hostile detective-style test that calls `sdk.hurt()` on tick 1).
+
+2. **Doodle hero cutout support in Custom Arcade (`public/arcade.js`, `lib/arcade-prompt.js`):**
    - Added `arcadeHost.setHeroImage(imgOrCanvasOrNull)` converting `HTMLCanvasElement` / `HTMLImageElement` / `data:image/*` URLs to a CSP-safe PNG data URL (allowed by `img-src data:;`) and forwarding live updates via `arcade:hero-image`.
    - Added `sdk.drawHero(x, y, size, angle)` inside the sandbox iframe and updated `sdk.drawSprite(emoji, x, y, size, angle)` to support optional rotation AND automatically render the kid's hand-drawn hero cutout whenever `emoji === sdk.sprites.hero`.
    - **How to test:** Run `node test-results/verify-chat5.mjs` (section 5 mounts a custom game with `host.setHeroImage(heroCanvas)` and calls both `sdk.drawHero` and `sdk.drawSprite(sdk.sprites.hero, ...)`).
@@ -50,10 +56,10 @@
    - Hardened `decodeShareHash` and `decodeShareHashAsync` to tolerate full URLs, leading/trailing whitespace, and `%3D`-encoded hashes (`#lvlz%3D...` / `#lvl%3D...`), and stripped default sprite fields in compact share payloads without altering `customGame.code`.
    - **How to test:** Run `node test-results/verify-chat5.mjs` (section 6 verifies `getShareInfo`, full URL / `%3D` / legacy / missing-`CompressionStream` round-trips).
 
-4. **Verification (Run 2):**
+   - **Verification (Run 2, post-`main` merge with s1–s4):**
    - `node --check public/arcade.js && node --check public/api.js && node --check lib/arcade-prompt.js`: PASS.
-   - `node test-results/verify-chat5.mjs`: ALL 6 SUITES PASSED (0 browser errors).
-   - `npm run smoke -- --port 8085`: ALL SMOKE CHECKS PASSED (desktop + phone, 0 errors); visually inspected `test-results/desktop-flappy-dragon-play.png`, `test-results/phone-flappy-dragon-play.png`, and `test-results/desktop-flappy-dragon-screen2.png` (and confirmed full-bleed `320x210` / `318x208` layout on phone).
+   - `node test-results/verify-chat5.mjs`: ALL 6 SUITES PASSED (0 browser errors, including freeze-until-start hostile-game check).
+   - `npm run smoke -- --port 8085`: ALL SMOKE CHECKS PASSED (desktop + phone across all 8 samples + print.html, 0 errors); visually inspected `test-results/verify-flappy-start-hint.png`, `test-results/desktop-flappy-dragon-play.png`, `test-results/phone-flappy-dragon-play.png`, and `test-results/desktop-flappy-dragon-screen2.png`.
    - `npm test`: ALL HYBRID ANY-GAME VERIFICATIONS PASSED (live Gemini 4 Brick Breaker generated cleanly in 11.9s with updated `ARCADE_SDK_SPEC`).
 
 ## Decisions

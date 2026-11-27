@@ -479,6 +479,7 @@
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
+    position: relative;
     width: 100%; height: 100%; overflow: hidden; background: #FAF9FE;
     font-family: system-ui, sans-serif;
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
@@ -487,16 +488,37 @@
     width: 100%; height: 100%; display: block; touch-action: none; outline: none;
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   }
+  #startHint {
+    position: absolute;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.94);
+    border: 1.5px solid rgba(124, 116, 189, 0.45);
+    color: #23222B;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    box-shadow: 0 8px 22px rgba(35, 34, 43, 0.16);
+    pointer-events: none;
+    z-index: 4;
+    display: none;
+  }
 </style>
 </head>
 <body>
 <canvas id="c" width="640" height="420" tabindex="0"></canvas>
+<div id="startHint" data-testid="arcade-start-hint" role="status">Press an arrow or tap to start</div>
 <script>
 (function () {
   var INIT = ${payload};
   ${instrumenterSource}
 
   var canvas = document.getElementById("c");
+  var startHintEl = document.getElementById("startHint");
   var ctx = canvas.getContext("2d");
   var W = 640, H = 420;
   var particles = [];
@@ -506,6 +528,7 @@
   var pausedAt = null;
   var hiddenAt = null;
   var paused = false;
+  var waitingForStart = true;
   var ended = false;
   var fatalReported = false;
   var rafId = null;
@@ -618,8 +641,25 @@
     post("arcade:sfx", { name: norm });
   }
 
+  var lastFrameTs = performance.now();
+
+  function setWaitingForStart(waiting) {
+    waitingForStart = Boolean(waiting);
+    if (startHintEl) {
+      startHintEl.style.display = waitingForStart ? "block" : "none";
+    }
+  }
+
+  function beginPlayIfWaiting() {
+    if (!waitingForStart || ended || fatalReported) return;
+    setWaitingForStart(false);
+    startTs = Date.now();
+    lastFrameTs = performance.now();
+  }
+
   function setKeyState(name, isDown) {
     var next = Boolean(isDown);
+    if (next) beginPlayIfWaiting();
     if (next && !inputState[name]) {
       if (name === "up") pendingUpPress = true;
       if (name === "action") pendingActionPress = true;
@@ -647,6 +687,7 @@
   }
 
   canvas.addEventListener("pointerdown", function (e) {
+    beginPlayIfWaiting();
     var p = toCanvasCoords(e);
     inputState.pointer.x = p.x;
     inputState.pointer.y = p.y;
@@ -674,10 +715,10 @@
   });
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) {
-      if (!paused && !ended && !hiddenAt) hiddenAt = Date.now();
+      if (!paused && !ended && !waitingForStart && !hiddenAt) hiddenAt = Date.now();
       clearInputs();
     } else if (hiddenAt) {
-      startTs += Date.now() - hiddenAt;
+      if (!waitingForStart) startTs += Date.now() - hiddenAt;
       hiddenAt = null;
     }
   });
@@ -713,6 +754,7 @@
         setKeyState(n, msg.down);
       }
     } else if (msg.type === "arcade:action") {
+      beginPlayIfWaiting();
       pendingActionPress = true;
       inputState.action = true;
       if (actionPulseTimer) clearTimeout(actionPulseTimer);
@@ -733,7 +775,7 @@
     } else if (msg.type === "arcade:resume") {
       if (paused) {
         paused = false;
-        if (pausedAt) startTs += Date.now() - pausedAt;
+        if (pausedAt && !waitingForStart) startTs += Date.now() - pausedAt;
         pausedAt = null;
       }
     } else if (msg.type === "arcade:restart") {
@@ -1049,6 +1091,7 @@
     pausedAt = null;
     hiddenAt = null;
     paused = false;
+    setWaitingForStart(false);
     ended = false;
     fatalReported = false;
     asyncErrorCount = 0;
@@ -1058,7 +1101,7 @@
     lastHudScore = 0;
     lastHudTotal = 0;
     lastHudTimeLeft = null;
-    lastHudSec = -1;
+    lastHudSec = 0;
     pendingUpPress = false;
     pendingActionPress = false;
     pendingPointerPress = false;
@@ -1083,13 +1126,13 @@
       __frameBudgetMs = 1200;
       userSetup(sdk);
 
-      // 1-frame smoke test before starting the animation loop
+      // 1-frame smoke test + initial static preview render (minimal dt so enemies/hazards stay frozen)
       inSmokeTest = true;
       __loopOps = 0;
       __frameStartMs = performance.now();
       __frameBudgetMs = 450;
       ctx.save();
-      userTick(0.016, {
+      userTick(0.0001, {
         left: false, right: false, up: false, down: false, action: false,
         upJustPressed: false, actionJustPressed: false,
         pointer: { x: 320, y: 210, down: false, justPressed: false }
@@ -1106,18 +1149,20 @@
       return;
     }
 
+    setWaitingForStart(true);
     post("arcade:ready", {});
 
     var consecutiveErrors = 0;
     var totalErrors = 0;
-    var lastTs = performance.now();
+    lastFrameTs = performance.now();
 
     function loop(now) {
       if (fatalReported) return;
-      var dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
-      lastTs = now;
+      var dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTs) / 1000));
+      lastFrameTs = now;
 
-      if (paused || ended) {
+      if (paused || ended || waitingForStart) {
+        if (waitingForStart) startTs = Date.now();
         rafId = requestAnimationFrame(loop);
         return;
       }
