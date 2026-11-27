@@ -356,7 +356,7 @@ app.get("/print.html", (_req, res) => {
 
 // Start server only when executed directly (so test scripts can import `app`)
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  app.listen(CONFIG.PORT, () => {
+  app.listen(CONFIG.PORT, "0.0.0.0", () => {
     console.log(`Sketch-to-Play listening on http://localhost:${CONFIG.PORT}`);
   });
 }
