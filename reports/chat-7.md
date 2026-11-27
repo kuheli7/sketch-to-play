@@ -1,8 +1,89 @@
 # Chat 7 Report — UI (`s7-ui`)
 
-Last updated: 2026-11-28 (Run 2, ~02:02 IST)
+Last updated: 2026-11-28 (Run 4, ~03:00 IST)
 
 ## Done
+
+### Run 4 — 02:35 3D Diorama Integration, Frameless Stage Polish, Stacking Fix & Dynamic Light/Dark Palettes
+1. **3D Diorama Mount/Unmount & Atmospheric Depth Fallback (`public/index.html`, `public/style.css`, `public/app.js`)**
+   - Added `#stageScene3d` inside `#stageBackdrop` behind the game (`z-index: 1`, `pointer-events: none`, below `.play-shell`/`.canvas-frame` at `z-index: 10`) so the 3D world never covers gameplay.
+   - Wired `mountStageScene3D()` on `enterGameStage()`, live update when `window.SketchMedia?.backdrop?.(level)` resolves asynchronously (`setImage()` if provided, otherwise clean `unmount()` + `mount(el, { image, palette })`), and `unmountStageScene3D()` on `exitGameStage()` and when leaving `#screen3`.
+   - Added lazy loader `ensureScene3DLoaded()` that loads `/scene3d.js` (classic or ES module via `SketchMedia.scene3dModule`) on first stage open when advertised by `window.SketchMedia?.available?.scene3d` / `scene3dUrl` (zero 404 console errors before `s9-media` merges).
+   - Added a subtle CSS depth fallback (`#stageAmbientLayer` with 6 slow-drifting translucent bokeh/doodle motes and `requestAnimationFrame`-throttled pointer parallax) that automatically respects `prefers-reduced-motion: reduce` and hides itself (`#stageBackdrop.has-3d`) as soon as `SketchScene3D` mounts.
+   - **How to test:** Run `node test-results/verify-run4.mjs` (injects mock `SketchScene3D` + async `SketchMedia.backdrop`, asserts `mount` → async image update → `.has-3d` → `unmount` on `Escape` exit) and inspect `verify-run4-phone-racer-play.png` and `phone-sunlit-courtyard-play.png`.
+
+2. **Flat Stacking Context & Seamless Frameless Stage Canvas (`public/style.css`)**
+   - Fixed a stacking-context bug where `position: fixed` on `.play-shell` and `.board-card` trapped `.stage-start-overlay`, `.play-toolbar`, and `.win-sheet` beneath `.dpad-card` and `.play-header`. Switching `#screen3.stage-mode .play-shell` and `.board-card` to `display: contents` gives every stage layer clean, deterministic ordering: `#stageBackdrop (0)` < `.canvas-frame (10)` < `.dpad-card (20)` < `.play-header (25)` < `.stage-start-overlay (28)` < `.play-toolbar (29)` < `.win-sheet (32)` < `.coach-drawer-scrim (34)` < `.coach-card (36)`.
+   - Removed the stark white letterbox background (`canvas#playCanvas { background: transparent }`) and boxed frame border on `#screen3.stage-mode .canvas-frame`, replacing them with a soft drop shadow so Drift Racer, Space Blaster, and Maze boards float naturally over the atmospheric gradient, painted backdrop, and 3D diorama.
+   - **How to test:** Inspect `verify-run4-desktop-racer-play.png`, `verify-run4-desktop-coach.png`, `verify-run4-phone-start.png`, `verify-run4-phone-racer-play.png`, and `verify-run4-phone-win.png` (confirmed `elementFromPoint` over D-pad & Canvas hits `#stageStartOverlay` on start and `#winSheet` on win, and `#coachDrawerScrim` covers both HUD and toolbar).
+
+3. **WCAG Luminance-Aware Dynamic Stage Palettes (`public/app.js`, `public/style.css`)**
+   - Upgraded `resolveStagePalette()` with hex normalization, relative luminance detection, and dynamic `accentDeep` / `glow` derivation so any `level.palette` sent by Chat 6 automatically toggles `#screen3.stage-light` for light pastel palettes (dark readable ink, light frosted glass pills, soft airy scrim) or keeps dark atmospheric styling for nocturnal worlds.
+   - **How to test:** Inspect `verify-run4-desktop-light-stage.png` (Cloud Pond Quest with light pastel `level.palette`).
+
+4. **Custom Arcade Start/Freeze Handshake, Stage Start `🔊 Listen`, Review Twist & Live Hashchange (`public/index.html`, `public/style.css`, `public/app.js`)**
+   - Added a `window` `message` listener for `arcade:ready` from `#screen3 iframe.arcade-frame` so custom arcade games stay paused (`arcade:pause`) while `#stageStartOverlay` is open and immediately receive both `{ type: "start" }` and `{ type: "arcade:resume" }` on dismissal (plus defensive start dismissal on D-pad / `#actionBtn` `pointerdown`).
+   - Added a compact `🔊 Listen` pill (`#stageListenBtn`) on `#stageStartOverlay` (stops pointer/click propagation so kids can hear Gemini narrate their story right from the Start screen without dismissing it, synced with `#listenStoryBtn`).
+   - Added `#decisionTwist` (`✨ Creative twist: ...`) inside Screen 2's `#decisionCard` whenever `currentLevel.twist` is present so judges see Gemini's creative twist on Review as well as the Stage Start screen.
+   - Added `hashchange` handling (`loadSharedHashIfPresent`) so pasting a `#lvl=` or `#lvlz=` link into an already-open tab loads the shared game cleanly, and extended `initHomeHeroVideo()` to also honor `window.SketchMedia?.available?.heroVideo`.
+   - **How to test:** `node --check public/app.js`, `node test-results/verify-run4.mjs` (ALL CHECKS PASSED, 0 errors), and `npm run smoke -- --port 8087` (**0 errors** across all 8 samples on desktop `1280×800` and phone `390×844` + `print.html`). Inspected `verify-run4-desktop-review-twist.png`, `verify-run4-desktop-light-stage.png`, `verify-run4-desktop-start.png`, `verify-run4-desktop-racer-play.png`, `verify-run4-desktop-coach.png`, `verify-run4-phone-start.png`, `verify-run4-phone-racer-play.png`, `verify-run4-phone-win.png`, `desktop-sunlit-courtyard-play.png`, `desktop-star-blaster-play.png`, and `phone-sunlit-courtyard-play.png`.
+
+### Run 3 Part B — 02:20 High-Priority Request: Full-Screen Game Stage
+1. **Atmospheric Full-Screen Game Stage (`public/index.html`, `public/style.css`, `public/app.js`)**
+   - Morphs `#screen3` into a zero-duplicate-DOM full-screen game world (`body.is-stage-mode` / `#screen3.stage-mode`) whenever the player clicks **Play Game** or opens a shared link, hiding the app header, step bar, boxed cards, and Coach panel until exit.
+   - Added rounded display font `Fredoka` (`public/index.html`) and muted, low-saturation world palettes (`STAGE_THEMES`: misty dusk-lavender `pastel`, terracotta/lava dusk, earthy sage `moss`/`jungle`, misty sea-glass `coastal`/`ocean`, dusty deep blue `space`/`lantern`, muted plum-rose `candy`, and sepia-slate `noir` auto-detected for detective/mystery games), automatically overridden by Chat 6's `level.palette` (`{ bg, surface, accent, ink }`) when provided.
+   - **Floating Stage Layout:**
+     - Centered full-viewport canvas/iframe scaled cleanly keeping `640:420` aspect ratio (with soft ambient glow and zero white card chrome); calls `game.resize?.()` on enter/exit/resize.
+     - Non-blocking generated backdrop support: calls `await window.SketchMedia?.backdrop?.(level)` AFTER the stage is live (zero build-time delay), fading in `#stageBackdropImg` and forwarding `game.setBackdrop?.(img)`.
+     - Floating frosted-glass HUD pills top-left (`#hudCoins`, `#hudDeaths`, `#hudTime`, `#hudExtra`).
+     - Floating round icon buttons top-right: Mute (`#playMuteBtn`), Coach drawer (`#stageCoachToggleBtn`), Share (`#shareBtn`), Exit `✕` (`#stageExitBtn`), plus Restart on desktop (`>= 641px`), verified with zero HUD overlap on 390px phone (`hudRight = 214px <= barLeft = 221px`).
+     - Translucent bottom-left D-pad (on touch & `<= 900px`) and bottom-right Action pill (`#actionBtn`, visible on both desktop and phone so `smoke.mjs` always passes).
+   - **One Start Screen Overlay (`#stageStartOverlay`, `data-testid="stage-start-overlay"`):**
+     - Displays the mode pill, big `Fredoka` title, one-line story, Gemini's `twist` pill (`#stageStartTwist`, when present), and pulsing `"Tap or press any key to start"`.
+     - Pauses gameplay (`game.pause()`) until first tap or key press, then resumes (`game.resume()`) and sends `postMessage({ type: "start" }, "*")` to any `.arcade-frame` custom game iframe.
+   - **Slide-Up Coach Drawer & Win/Lose Stage Card:**
+     - `#coachCard` slides smoothly up from the bottom when tapping the floating Coach button (pausing gameplay while open; closing on scrim click, `✕`, or first `Escape`).
+     - `#winSheet` inside the stage shows Play Again, Make Harder (`#winHarderBtn`), Coach Adapt, Exit (`#winExitBtn`), and `"🎬 Make a trailer"` (`#winTrailerBtn`, shown ONLY when `window.SketchMedia?.available?.trailer` is true and wired to `window.SketchMedia.trailer(currentLevel)`).
+   - **Exit & Safe Fullscreen:**
+     - Exits cleanly on `✕`, `Escape`, browser Back (`popstate`), or leaving native fullscreen (`fullscreenchange`), pausing the game and restoring the normal Play screen (with a `Stage` button to re-enter).
+     - Calls `requestFullscreen()` inside safe `try/catch` + `.catch(() => {})` so non-gesture loads or iOS Safari quietly stay in the fixed full-viewport layer with zero errors.
+   - **Home Hero Video Readiness (`#heroVideoWrap` / `#heroVideo`):**
+     - Added the muted autoplaying looping `<video>` stage container and `initHomeHeroVideo()` hook ready to activate cleanly as soon as Chat 9 lands `public/media.js` and `public/media/hero.mp4` on `main`.
+   - **How to test:** `node test-results/verify-stage.mjs` (PASS: desktop Start Screen, Coach drawer, Escape exit, phone 390×844 zero topbar overlap, touch controls fit, Exit button — **0 errors**) and `npm run smoke -- --port 8087` (**0 errors** across all 8 samples on desktop + phone). Visually inspected `verify-stage-desktop-start.png`, `verify-stage-desktop-coach.png`, `verify-stage-phone-start.png`, `verify-stage-phone-play.png`, `desktop-sunlit-courtyard-play.png`, and `desktop-turbo-drift-play.png`.
+
+### Run 3 Part A — Integration with Merged Chats 1–6, Optional TTS Listen & Genre-Distinct Template Cards
+1. **Optional Item 10 + Chat 6 Request — `🔊 Listen` Story Narration (`POST /api/tts`)**
+   - Added a `🔊 Listen` pill button (`#listenStoryBtn`, `data-testid="listen-btn"`) inside the Play screen's `.story-card` (`public/index.html`, `public/style.css`, `public/app.js`).
+   - Clicking **Listen** calls `POST /api/tts` with `{ text: "<title>. <story>" }`, plays the returned `audio/wav` audio with `⏳ Loading…` → `⏹ Stop` state transitions, caches up to 12 object URLs client-side (revoking evicted URLs cleanly) so replays are instant, falls back to `window.speechSynthesis` on non-200 responses, and auto-stops when leaving Play, muting sound, loading a new level, or opening Share.
+   - **How to test:** Enter Play on any game → click `🔊 Listen` → verify `POST /api/tts` audio plays and toggles to `⏹ Stop` (second tap replays from cache).
+
+2. **Chat 5 Request — Async Compressed Share Links (`#lvlz=`) & Smart QR Fallback (`public/app.js`, `public/index.html`, `public/style.css`)**
+   - Updated `#shareBtn` to use `SketchAPI.getShareInfo` / `SketchAPI.encodeShareHashAsync` (`CompressionStream("deflate-raw")` `#lvlz=`) so rich custom arcade games (`>1,400` chars) keep their full code inside QR codes instead of dropping custom code.
+   - Added smart QR error-correction fallback (`M` → `L` → friendly Copy Link message) and a `#qrMeta` status line (`✨ Compressed link · full game fits right inside the QR!`).
+   - Updated startup share-hash loader to use `SketchAPI.decodeShareHashAsync` (falling back to `decodeShareHash`), opening both `#lvlz=` compressed links and legacy `#lvl=` links automatically.
+   - Wired `validateEditorGrid` to prefer `SketchAPI.validateGrid` (with 12s `AbortController` timeout) and surface `verification.checks` as tooltip metadata on `#solverBadge`.
+   - **How to test:** Open **Flappy Arcade** → Play → **Share** → copy/open the `#lvlz=` URL in a new tab and confirm Flappy Arcade mounts its full sandbox iframe.
+
+3. **Chat 6 Integration — Coach `theme`, `fallbackGenre`, and `verification` Updates (`public/app.js`)**
+   - Updated `runAdapt()` to send `fallbackGenre` in `POST /api/adapt` and apply `res.theme` live via `applyTheme(res.theme)` (so requests like `"add lava"` or `"make it space"` immediately switch the board & UI palette), while syncing `res.verification` and `res.fixes` back onto `currentLevel`.
+   - **How to test:** On Play, type `"add lava"` into the Coach box and click **Ask** → confirm the board and buttons immediately switch to the Lava/Terracotta palette.
+
+4. **Chat 1 Request — Live Dash Cooldown Countdown on `#actionBtn` (`public/app.js`, `public/style.css`)**
+   - Wired `hud.actionCooldown` into `onHudUpdate` so `#actionBtn` displays live recharge seconds (e.g. `⚡ Dash (3s)` → `⚡ Dash (2s)` → `⚡ Dash`) alongside `.cooling` styling, and widened `#actionBtn` slightly (`96px` desktop / `92px` phone) so the countdown label never wraps.
+   - **How to test:** Play **Sunny Maze**, move once, press `Space` (or tap `⚡ Dash`), and confirm `#actionBtn` counts down `⚡ Dash (3s)` → `⚡ Dash`.
+
+5. **Genre-Distinct Template Card Previews Matching `docs/design/` (`public/app.js`)**
+   - Upgraded `buildSampleMiniSvg(gridRows, wallColor, gameMode)` with unique per-SVG gradient IDs (`svgUid`) and distinct visual previews per genre so Home & Template cards no longer all look like boxed mazes:
+     - **Drift Racer:** asphalt road corridors, pink-coral barriers, nitro dots, and mini car.
+     - **Platformer:** open pastel sky, clouds, floating beveled blue ledges (no outer box border), and floating gold rings (matching `docs/design/1-home.png` & `7-templates.png`).
+     - **Flappy Arcade (`custom`):** pastel sky, candy pillars, diamonds, and gliding dragon.
+     - **Space Blaster:** deep starry indigo arena, rocky asteroids, UFOs, and warp gate.
+   - **How to test:** Inspect `test-results/desktop-landing.png`, `test-results/verify-desktop-all-templates.png`, and `test-results/verify-phone-home-run3.png`.
+
+6. **Run 3 Verification**
+   - `node --check public/app.js`: PASS.
+   - `node test-results/verify-chat7-run3.mjs`: ALL 7 SUITES PASSED (0 errors) — verified all 8 template previews, `#lvlz=` Flappy Arcade QR + round-trip load, live `POST /api/validate` on Screen 2, live `⚡ Dash (3s)` countdown, `🔊 Listen` `/api/tts` + client cache, Coach `"add lava"` theme swap, and `390×844` single-viewport Play fit (`dpadBottom = 597px`, `headerPos = static`).
+   - `npm run smoke -- --port 8087 --live`: **0 errors** across all 8 samples on desktop (`1280×800`) and phone (`390×844`), `print.html`, and live Gemini upload of `samples/2-kid-rough-doodle.png`. Visually inspected `desktop-landing.png`, `desktop-live-screen2.png` (showing `⚡ Escalated to Gemini 4 Neon`, `✓ Solver verified: 19-step path · 0 walls opened`, `🎨 Custom Hero`, and photo trace overlay), `desktop-live-play.png` (hand-drawn `P` cutout hero on board + `🔊 Listen` button), and `phone-star-blaster-play.png`.
 
 ### Run 2 Polish, Bug Fixes, Live Verification & 01:40 Live-Test Requests
 0. **01:40 Live-Testing Requests (from `SESSIONS.md` after merging Chats 1–4)**
@@ -48,18 +129,31 @@ Last updated: 2026-11-28 (Run 2, ~02:02 IST)
 
 ## Decisions
 
-- **Async-ready share hash calls (`await encodeShareHash` / `await decodeShareHash`):** Chat 5 is switching share links to `CompressionStream("deflate-raw")`, which is async. Using `await` works cleanly for both sync return values now and Promises once Chat 5 merges.
-- **Mobile Play control ordering (`.dpad-card { order: -1 }` under `899px`):** Placing touch controls directly beneath the canvas (before Coach) lets kids and phone judges play immediately without scrolling past the Coach panel, while keeping the wide 2-column side-by-side layout on desktop/projector (`>= 900px`).
-- **Desktop-only Fullscreen button (`.desktop-only-tool`):** Keeps the phone Play toolbar as a clean 4-button single row (`Restart`, `Edit`, `Sound`, `Share`) while offering projector/laptop Fullscreen (`Full`) on `>= 641px`.
-- **Single `#sampleGrid` for "View All" (`data-testid="more-modes"`):** Preserved from Run 1 so `smoke.mjs` card indexing stays clean with zero hidden duplicates.
+- **Zero-404 guard for Chat 9's `/media.js`, `/scene3d.js`, and `/media/hero.mp4`:** Neither `public/media.js`, `public/scene3d.js`, nor `public/media/hero.mp4` has merged from `s9-media` into `main` yet; requesting missing static files triggers a Chrome 404 `console.error` that fails `scripts/smoke.mjs`. All `window.SketchMedia` and `window.SketchScene3D` hooks (`backdrop`, `trailer`, `available.trailer`, `available.scene3d`, `available.heroVideo`, `heroVideoUrl`, `scene3dUrl`, `mount`, `unmount`) are fully wired now and tested via Playwright mocks; we will add `<script src="/media.js">` and activate direct `/scene3d.js` lazy-loading immediately once `s9-media` merges to `main`.
+- **Flat stacking context (`display: contents`) in Stage Mode:** Using `display: contents` on `#screen3.stage-mode .play-shell` and `.board-card` preserves 100% of existing DOM structure, `id`s, and `data-testid`s while eliminating `position: fixed` stacking-context traps so `#stageStartOverlay`, `#winSheet`, and `#coachDrawerScrim` always sit cleanly above `.dpad-card` and `.canvas-frame`.
+- **Transparent canvas in Stage Mode (`background: transparent`):** Removes stark white letterbox strips around Racer, Maze, and Blaster canvases and prepares for Chat 1–4's upcoming transparent backgrounds so generated art and Chat 9's 3D diorama shine directly behind the playable world.
+- **Luminance-aware `.stage-light` auto-adaptation:** When Chat 6 supplies `level.palette`, computing `relativeLuminance(palette.bg)` prevents unreadable dark-on-dark HUD text if Gemini outputs a light pastel palette, while preserving rich dark atmospheric styling for nocturnal/space/noir worlds.
+- **Sample cards still open Screen 2 Review before Full-Screen Stage:** `scripts/smoke.mjs` clicks `[data-testid="sample-card"]` and asserts `[data-testid="play-level"]` (Screen 2) becomes visible, then clicks **Play Game** to enter Play. Keeping Screen 2 on sample card clicks and launching the Full-Screen Game Stage on **Play Game** and shared links preserves 100% compatibility with `scripts/smoke.mjs` (zero smoke changes needed for Chat 8).
+- **Unique SVG gradient IDs (`svgUid`) in `buildSampleMiniSvg`:** Auto-incrementing `svgUid` guarantees reliable rendering on both Home and Screen 2 even when Screen 1 is hidden.
+- **Client-side TTS object-URL cache (12 entries) + `speechSynthesis` fallback:** Instant story replays with clean fallback if Gemini TTS is temporarily busy (`503`).
 
 ## Requests for other chats
 
-- **Chat 6 (`server.js`):** When `POST /api/validate` is merged, please confirm it accepts `{ grid, mode }` and returns `{ grid, verification, changed }` (optional `fixes` array is also displayed if returned). If you add `POST /api/tts` later, note the endpoint contract in `SESSIONS.md` so Chat 7 can wire the optional 🔊 Listen button in a later run.
-- **Chat 4 (`public/sketchpad.js`):** `SketchPad.open(onDone)` opens cleanly from our `#drawHereBtn`, `#quickDrawBtn`, and `#retryDrawBtn` buttons and matches the lavender notebook design! One small visual note seen in `verify-phone-sketchpad.png`: the active **Pen** tool button renders with a white background + white text/icon (invisible label until another tool is clicked). Giving the active tool button a deep-purple fill (e.g. `background: #6B36D6; color: #fff;`) will make it pop cleanly.
-- **Chat 5 (`public/arcade.js`, `public/api.js`):** `public/app.js` now awaits `encodeShareHash` and `decodeShareHash` so async `CompressionStream` will plug in cleanly. If the Flappy/custom iframe keyboard focus fix needs any call inside `public/app.js`, add it to `SESSIONS.md` under Requests for Chat 7.
+- **Chat 5 (`public/arcade.js`, `public/api.js`):**
+  1. Confirmed Stage start-screen handshake: when `arcade:ready` arrives while the Stage Start overlay is open, Chat 7 posts `{ type: "arcade:pause" }`; on Start dismissal, Chat 7 calls `game.resume()` AND posts `{ type: "start" }` + `{ type: "arcade:resume" }` to `iframe.arcade-frame`. Listen for `e.data?.type === "start"` (or first input) to unfreeze custom games, and skip any internal custom-game start overlay when the stage is active.
+  2. Optional nice-to-have in `public/api.js`: consider preserving `level.twist` (`tw`) and `level.palette` (`pal`) in `buildCompactSharePayload` / `hydrateSharedLevel` so shared QR links keep Gemini's creative twist and custom stage colors too!
+- **Chat 9 (`public/media.js`, `public/scene3d.js`):**
+  1. Chat 7 already mounts `window.SketchScene3D?.mount?.(el, { image, palette })` inside `#stageScene3d` behind the game when the stage opens, re-mounts (or calls `setImage(img, palette)` if exposed) when `window.SketchMedia.backdrop(level)` resolves, and calls `window.SketchScene3D?.unmount?.()` on exit.
+  2. In `public/media.js`, please note in your report whether `public/scene3d.js` should be loaded as a classic `<script>` or `<script type="module">` (Chat 7 already supports lazy-loading via `SketchMedia.scene3dUrl` / `SketchMedia.available.scene3d` + `SketchMedia.scene3dModule`, and `SketchMedia.available.heroVideo` / `heroVideoUrl` for `/media/hero.mp4`).
+- **Chat 8:** No smoke-test changes needed! `npm run smoke -- --port 8087` passes with **0 errors** across all 8 samples on both desktop and phone.
 
 ## Problems
 
-- None! `npm run smoke -- --port 8087 --live` passed with **0 errors** across desktop (1280×800), phone (390×844), `print.html`, and live Gemini upload (`samples/2-kid-rough-doodle.png`). Visually inspected live Decision card, photo trace overlay, themed Play screens, QR modal, Create, Generating, and phone layouts.
-- **Next run (Run 3) ideas:** Merge incoming work from Chats 1–6 once Chat 8 merges their branches into `main`, verify live SketchPad (`s4`), Doodle hero cutout (`s4`), Web Audio SFX (`s1`), `/api/validate` (`s6`), and `/api/tts` (if Chat 6 adds it), plus any requests from `SESSIONS.md`.
+- None! `node --check public/app.js`, `node test-results/verify-run4.mjs`, and post-merge `npm run smoke -- --port 8087` (with newly merged Chats 1, 2, 3, 4, and 6 — including `game.resize`, `game.setBackdrop`, non-maze Racer/Platformer/Blaster worlds, and `twist`/`palette` backend support) all passed with **0 errors**.
+- **Next run (Run 5) priority plan:**
+  1. **02:50 User Request ("less maze, more variety; the mascot stays"):**
+     - Feature non-maze variety on the Home screen (Drift Racer, Platformer, Space Blaster, Flappy Arcade + any custom samples, using crisp genre-authentic cards/screenshots instead of maze-heavy defaults).
+     - Mix up the example ideas in the Create idea box so they showcase non-maze games (racer, fruit catcher, detective, runner, flappy) and ensure the mode picker does not default to a maze look.
+     - Add the cute mascot to the Stage Start screen, Coach drawer, and Win/Lose card (using `public/img/mascot-laptop.png` now and auto-upgrading to Chat 9's `public/img/mascot-<pose>.png` badges once merged).
+     - Add **"Remix my sketch" chips** on Step 2 (Gemini's View): `Race track`, `Platformer`, `Space blaster`, `Maze` (instant mode switch on the same grid with zero new Gemini call) + `Any game ✨` (triggers a custom arcade build from the same sketch).
+  2. **Chat 9 integration once `s9-media` merges to `main`:** add `<script src="/media.js">` to `public/index.html`, enable `/scene3d.js` lazy-loading + `/media/hero.mp4` home video, and verify live generated backdrops & 3D diorama end-to-end.
