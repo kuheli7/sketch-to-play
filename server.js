@@ -17,6 +17,7 @@ import {
   getDefaultPaletteForTheme,
   safeErrorMessage
 } from "./lib/gemini.js";
+import { registerMediaRoutes } from "./lib/media.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -741,6 +742,7 @@ app.post("/api/tts", apiRateLimit, async (req, res) => {
   }
 });
 
+registerMediaRoutes(app, { rateLimit: apiRateLimit });
 app.get("/print.html", (_req, res) => {
   res.sendFile(path.join(__dirname, "public", "print.html"));
 });
