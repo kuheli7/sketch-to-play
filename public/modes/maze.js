@@ -134,7 +134,7 @@
         S.player.x + 0.5,
         S.player.y + 0.15,
         `⚡ ${Math.ceil(S.player.dashCooldown)}s`,
-        "#6C54A8"
+        "#5A3F9E"
       );
       global.SketchSFX?.play("click");
       return;
@@ -343,16 +343,22 @@
         dir: 1
       }));
 
-      // Maze patrol lane computation
+      // Maze patrol lane computation (never overlap Start P or Finish F so goals stay visible & spawn stays fair)
+      const isPatrolBlocker = (x, y, foe) => {
+        if (S.playGrid[y][x] === "#") return true;
+        if (x === S.finishPos.x && y === S.finishPos.y && !(foe.x === x && foe.y === y)) return true;
+        if (x === S.startPos.x && y === S.startPos.y && !(foe.x === x && foe.y === y)) return true;
+        return false;
+      };
       S.foes.forEach(f => {
         let lx = f.x;
-        while (lx > 0 && S.playGrid[f.y][lx - 1] !== "#") lx--;
+        while (lx > 0 && !isPatrolBlocker(lx - 1, f.y, f)) lx--;
         let rx = f.x;
-        while (rx < S.playGrid[0].length - 1 && S.playGrid[f.y][rx + 1] !== "#") rx++;
+        while (rx < S.playGrid[0].length - 1 && !isPatrolBlocker(rx + 1, f.y, f)) rx++;
         let ty = f.y;
-        while (ty > 0 && S.playGrid[ty - 1][f.x] !== "#") ty--;
+        while (ty > 0 && !isPatrolBlocker(f.x, ty - 1, f)) ty--;
         let by = f.y;
-        while (by < S.playGrid.length - 1 && S.playGrid[by + 1][f.x] !== "#") by++;
+        while (by < S.playGrid.length - 1 && !isPatrolBlocker(f.x, by + 1, f)) by++;
 
         if (by - ty > rx - lx) {
           f.axis = "y";
@@ -1047,13 +1053,17 @@
         ctx.save();
         ctx.translate(px + Math.cos(ang) * orbit, py + Math.sin(ang) * orbit);
         ctx.rotate(ang);
-        ctx.globalAlpha = ready ? 0.92 : 0.36;
+        ctx.globalAlpha = ready ? 0.94 : 0.42;
         ctx.fillStyle = dashCol;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.lineWidth = 1.6;
+        ctx.lineJoin = "round";
         ctx.beginPath();
         ctx.moveTo(sz, 0);
         ctx.lineTo(-sz * 0.65, -sz * 0.75);
         ctx.lineTo(-sz * 0.65, sz * 0.75);
         ctx.closePath();
+        ctx.stroke();
         ctx.fill();
         ctx.restore();
       }

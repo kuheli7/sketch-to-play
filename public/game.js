@@ -16,6 +16,7 @@
     wallTop: "#967BBF",
     wallTopLight: "#A78FCE",
     wallTopDark: "#8368AE",
+    wallSideRight: "#7B62A4",
     wallFront: "#6B5494",
     floorA: "#F7F4FB",
     floorB: "#F1ECF8",
@@ -160,6 +161,8 @@
       finished: false,
       paused: false,
       silentPause: false,
+      hasActivePlay: false,
+      activePlayTime: 0,
       heroImage: null,
       backdrop: null,
       backdropAlpha: 0,
@@ -204,8 +207,15 @@
     let hiddenStartTs = null;
     let arcadeHost = null;
 
+    let wallStampCache = null;
+
     function isCanvasHidden() {
-      return Boolean(document.hidden) || canvas.offsetParent === null;
+      if (document.hidden) return true;
+      if (!canvas.isConnected) return true;
+      if (canvas.offsetParent !== null) return false;
+      // position: fixed elements have offsetParent === null even while visible in a full-screen stage
+      const rect = canvas.getBoundingClientRect();
+      return rect.width < 1 || rect.height < 1;
     }
 
     function onVisibilityChange() {
@@ -252,12 +262,16 @@
       const rows = S.playGrid.length || 7;
       const cols = (S.playGrid[0] && S.playGrid[0].length) || 12;
       const pad = Math.min(18, Math.max(10, Math.round(Math.min(viewW, viewH) * 0.032)));
-      const tile = Math.max(
-        8,
-        Math.floor(Math.min((viewW - pad * 2) / cols, (viewH - pad * 2) / rows))
-      );
+      const reserveMazeHud = isMazeMode() && canvas.id !== "lensCanvas" && viewH >= 190;
+      const hasTopModeBadge =
+        reserveMazeHud && (S.mode === "rush" || S.mode === "treasure" || S.mode === "chase");
+      const topPad = hasTopModeBadge ? Math.max(pad, 34) : pad;
+      const botPad = reserveMazeHud ? Math.max(pad, 32) : pad;
+      const availW = Math.max(40, viewW - pad * 2);
+      const availH = Math.max(40, viewH - topPad - botPad);
+      const tile = Math.max(8, Math.floor(Math.min(availW / cols, availH / rows)));
       const offX = (viewW - cols * tile) / 2;
-      const offY = (viewH - rows * tile) / 2;
+      const offY = topPad + (availH - rows * tile) / 2;
       return { tile, offX, offY };
     }
 
@@ -537,6 +551,9 @@
       stopFoeTicker();
       S.finished = false;
       S.paused = false;
+      S.silentPause = false;
+      S.hasActivePlay = false;
+      S.activePlayTime = 0;
       pauseStartTs = null;
       hiddenStartTs = isCanvasHidden() ? Date.now() : null;
 
@@ -821,6 +838,7 @@
 
     function setInput(name, down) {
       if (S.paused) return;
+      if (down) S.hasActivePlay = true;
       if (S.mode === "custom" && arcadeHost) {
         arcadeHost.sendInput(name, down);
         return;
@@ -836,6 +854,7 @@
 
     function triggerAction() {
       if (S.paused || S.finished) return;
+      S.hasActivePlay = true;
       if (S.mode === "custom" && arcadeHost) {
         arcadeHost.triggerAction();
         return;
@@ -847,6 +866,7 @@
 
     function step(dx, dy) {
       if (S.paused) return;
+      S.hasActivePlay = true;
       if (S.mode === "custom") {
         if (dx < 0) arcadeHost?.sendInput("left", true);
         if (dx > 0) arcadeHost?.sendInput("right", true);
@@ -930,6 +950,7 @@
         const ink = parseHexRgb(pal.ink) ? pal.ink.trim() : DEFAULT_SCREEN5_COLORS.inkCol;
         const wallTopLight = mixHex(accent, "#FFFFFF", 0.14);
         const wallTopDark = mixHex(accent, "#1D1829", 0.12);
+        const wallSideRight = mixHex(accent, "#191326", 0.2);
         const wallFront = mixHex(accent, "#181324", 0.28);
         const floorB = mixHex(surface, bg, 0.35);
 
@@ -939,6 +960,7 @@
           wallTop: accent,
           wallTopLight,
           wallTopDark,
+          wallSideRight,
           wallFront,
           floorA: surface,
           floorB,
@@ -976,6 +998,115 @@
         sageCol: st.getPropertyValue("--sage").trim() || "#5B9B7E",
         inkCol: st.getPropertyValue("--ink").trim() || "#342852"
       };
+    }
+
+    function drawWallBlockDirect(targetCtx, px, py, tile, colors, backdropVisible) {
+      const bevel = Math.max(4, Math.round(tile * 0.14));
+      const wallRadius = Math.max(5, Math.round(tile * 0.2));
+      const inset = colors.isDefaultTheme || colors.isCustomPalette ? 1.5 : 2;
+      const w = tile - inset * 2;
+      const h = tile - inset * 2;
+      const sideDepthX = Math.max(2, Math.round(tile * 0.065));
+      const shadowOffX = Math.max(2, Math.round(tile * 0.06));
+      const shadowOffY = Math.max(3, Math.round(tile * 0.095));
+
+      // 1. Soft 2.5D drop shadow cast down-right (lit from top-left)
+      targetCtx.fillStyle = backdropVisible
+        ? "rgba(20, 14, 34, 0.30)"
+        : colors.isDefaultTheme
+          ? "rgba(70, 52, 108, 0.17)"
+          : "rgba(30, 24, 42, 0.16)";
+      targetCtx.beginPath();
+      targetCtx.roundRect(px + inset + shadowOffX, py + inset + shadowOffY, w, h, wallRadius);
+      targetCtx.fill();
+
+      // 2. Darker extruded bottom + right side body
+      targetCtx.fillStyle = colors.wallFront;
+      targetCtx.beginPath();
+      targetCtx.roundRect(px + inset, py + inset, w, h, wallRadius);
+      targetCtx.fill();
+
+      // Subtle right-side vertical bevel shading (lighter than bottom face, darker than top)
+      const rightShade = colors.wallSideRight || colors.wallFront;
+      targetCtx.fillStyle = rightShade;
+      targetCtx.beginPath();
+      targetCtx.roundRect(
+        px + inset + Math.max(2, w - sideDepthX - wallRadius * 0.6),
+        py + inset,
+        Math.min(w, sideDepthX + wallRadius * 0.6),
+        Math.max(4, h - Math.max(2, bevel * 0.55)),
+        wallRadius
+      );
+      targetCtx.fill();
+
+      // 3. Lighter top face shifted slightly up-left, lit diagonally from top-left to bottom-right
+      const topW = Math.max(4, w - sideDepthX * 0.65);
+      const topH = Math.max(4, h - bevel + 1);
+      if (colors.wallTopLight && colors.wallTopDark) {
+        const grad = targetCtx.createLinearGradient(
+          px + inset,
+          py + inset,
+          px + inset + topW,
+          py + inset + topH
+        );
+        grad.addColorStop(0, colors.wallTopLight);
+        grad.addColorStop(0.55, colors.wallTop);
+        grad.addColorStop(1, colors.wallTopDark);
+        targetCtx.fillStyle = grad;
+      } else {
+        targetCtx.fillStyle = colors.wallTop;
+      }
+      targetCtx.beginPath();
+      targetCtx.roundRect(px + inset - 0.3, py + inset - 0.6, topW, topH, wallRadius);
+      targetCtx.fill();
+
+      // 4. Crisp top-left sunlit highlight rim + subtle bottom-right bevel crease
+      targetCtx.save();
+      const rimGrad = targetCtx.createLinearGradient(
+        px + inset,
+        py + inset,
+        px + inset + topW,
+        py + inset + topH
+      );
+      rimGrad.addColorStop(0, "rgba(255, 255, 255, 0.44)");
+      rimGrad.addColorStop(0.52, "rgba(255, 255, 255, 0.12)");
+      rimGrad.addColorStop(1, "rgba(24, 16, 40, 0.12)");
+      targetCtx.strokeStyle = rimGrad;
+      targetCtx.lineWidth = colors.isDefaultTheme ? 1.3 : 1.1;
+      targetCtx.beginPath();
+      targetCtx.roundRect(
+        px + inset + 0.6,
+        py + inset + 0.3,
+        Math.max(3, topW - 1.8),
+        Math.max(3, topH - 1.8),
+        Math.max(3, wallRadius - 1)
+      );
+      targetCtx.stroke();
+      targetCtx.restore();
+    }
+
+    function getWallBlockStamp(tile, colors, backdropVisible) {
+      const stampScale = Math.min(3, Math.max(dpr, 2));
+      const key = `${tile}|${stampScale}|${colors.wallTop}|${colors.wallFront}|${colors.wallTopLight || ""}|${colors.wallTopDark || ""}|${colors.wallSideRight || ""}|${colors.isDefaultTheme ? 1 : 0}|${colors.isCustomPalette ? 1 : 0}|${backdropVisible ? 1 : 0}`;
+      if (wallStampCache && wallStampCache.key === key) {
+        return wallStampCache;
+      }
+      try {
+        const pad = Math.max(4, Math.ceil(tile * 0.14));
+        const logicalW = tile + pad * 2;
+        const logicalH = tile + pad * 2;
+        const off = document.createElement("canvas");
+        off.width = Math.max(1, Math.round(logicalW * stampScale));
+        off.height = Math.max(1, Math.round(logicalH * stampScale));
+        const octx = off.getContext("2d");
+        if (!octx) return null;
+        octx.setTransform(stampScale, 0, 0, stampScale, 0, 0);
+        drawWallBlockDirect(octx, pad, pad, tile, colors, backdropVisible);
+        wallStampCache = { key, canvas: off, pad, logicalW, logicalH };
+        return wallStampCache;
+      } catch {
+        return null;
+      }
     }
 
     function drawBackdropImage() {
@@ -1239,70 +1370,104 @@
           ctx.translate(sx, sy);
         }
 
-        // Background / floor by genre
+        // Background / floor by genre (with subtle 2.5D tabletop diorama elevation on maze/default boards)
+        const boardW = cols * tile;
+        const boardH = rows * tile;
+        const boardR = Math.max(8, Math.min(14, Math.round(tile * 0.24)));
         if (handler?.drawBackground) {
           handler.drawBackground(S, api, ctx, layout, colors, ts);
-        } else if (backdropVisible) {
-          // Translucent frosted board veil so the painted world shines gently through the corridors
-          const boardAlpha = colors.isDefaultTheme ? 0.42 : 0.36;
-          ctx.fillStyle = colorToRgba(colors.floorA, boardAlpha);
-          ctx.beginPath();
-          ctx.roundRect(offX, offY, cols * tile, rows * tile, 12);
-          ctx.fill();
-
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          for (let x = 1; x < cols; x++) {
-            const lx = Math.round(offX + x * tile) + 0.5;
-            ctx.moveTo(lx, offY);
-            ctx.lineTo(lx, offY + rows * tile);
-          }
-          for (let y = 1; y < rows; y++) {
-            const ly = Math.round(offY + y * tile) + 0.5;
-            ctx.moveTo(offX, ly);
-            ctx.lineTo(offX + cols * tile, ly);
-          }
-          ctx.stroke();
-
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.34)";
-          ctx.lineWidth = 1.4;
-          ctx.beginPath();
-          ctx.roundRect(offX + 0.5, offY + 0.5, cols * tile - 1, rows * tile - 1, 12);
-          ctx.stroke();
-        } else if (colors.isDefaultTheme || colors.isCustomPalette) {
-          // Soft muted lavender-paper floor with whisper-fine grid lines
-          ctx.fillStyle = colors.floorA;
-          ctx.beginPath();
-          ctx.roundRect(offX, offY, cols * tile, rows * tile, 10);
-          ctx.fill();
-
-          ctx.strokeStyle = colors.gridLine;
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          for (let x = 1; x < cols; x++) {
-            const lx = Math.round(offX + x * tile) + 0.5;
-            ctx.moveTo(lx, offY);
-            ctx.lineTo(lx, offY + rows * tile);
-          }
-          for (let y = 1; y < rows; y++) {
-            const ly = Math.round(offY + y * tile) + 0.5;
-            ctx.moveTo(offX, ly);
-            ctx.lineTo(offX + cols * tile, ly);
-          }
-          ctx.stroke();
-
-          ctx.strokeStyle = colors.gridLine;
-          ctx.lineWidth = 1.25;
-          ctx.beginPath();
-          ctx.roundRect(offX + 0.5, offY + 0.5, cols * tile - 1, rows * tile - 1, 10);
-          ctx.stroke();
         } else {
-          for (let y = 0; y < rows; y++) {
-            for (let x = 0; x < cols; x++) {
-              ctx.fillStyle = (x + y) % 2 === 0 ? colors.floorA : colors.floorB;
-              ctx.fillRect(offX + x * tile, offY + y * tile, tile, tile);
+          // Soft 2.5D board shadow + subtle bottom thickness lip so the maze reads as a tactile tabletop diorama
+          const lipH = Math.max(3, Math.min(5, Math.round(tile * 0.1)));
+          ctx.save();
+          ctx.shadowColor = backdropVisible
+            ? "rgba(18, 12, 34, 0.34)"
+            : "rgba(48, 34, 82, 0.12)";
+          ctx.shadowBlur = backdropVisible ? 18 : 12;
+          ctx.shadowOffsetX = 2;
+          ctx.shadowOffsetY = 6;
+          ctx.fillStyle = backdropVisible
+            ? "rgba(28, 22, 46, 0.32)"
+            : colorToRgba(colors.wallFront || "#6B5494", colors.isDefaultTheme ? 0.18 : 0.2);
+          ctx.beginPath();
+          ctx.roundRect(offX, offY + lipH, boardW, boardH, boardR);
+          ctx.fill();
+          ctx.restore();
+
+          if (backdropVisible) {
+            // Translucent frosted board veil so the painted world shines gently through the corridors
+            const boardAlpha = colors.isDefaultTheme ? 0.44 : 0.38;
+            ctx.fillStyle = colorToRgba(colors.floorA, boardAlpha);
+            ctx.beginPath();
+            ctx.roundRect(offX, offY, boardW, boardH, boardR);
+            ctx.fill();
+
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let x = 1; x < cols; x++) {
+              const lx = Math.round(offX + x * tile) + 0.5;
+              ctx.moveTo(lx, offY);
+              ctx.lineTo(lx, offY + boardH);
             }
+            for (let y = 1; y < rows; y++) {
+              const ly = Math.round(offY + y * tile) + 0.5;
+              ctx.moveTo(offX, ly);
+              ctx.lineTo(offX + boardW, ly);
+            }
+            ctx.stroke();
+
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.34)";
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.roundRect(offX + 0.5, offY + 0.5, boardW - 1, boardH - 1, boardR);
+            ctx.stroke();
+          } else if (colors.isDefaultTheme || colors.isCustomPalette) {
+            // Soft muted lavender-paper floor with whisper-fine grid lines
+            ctx.fillStyle = colors.floorA;
+            ctx.beginPath();
+            ctx.roundRect(offX, offY, boardW, boardH, boardR);
+            ctx.fill();
+
+            ctx.strokeStyle = colors.gridLine;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let x = 1; x < cols; x++) {
+              const lx = Math.round(offX + x * tile) + 0.5;
+              ctx.moveTo(lx, offY);
+              ctx.lineTo(lx, offY + boardH);
+            }
+            for (let y = 1; y < rows; y++) {
+              const ly = Math.round(offY + y * tile) + 0.5;
+              ctx.moveTo(offX, ly);
+              ctx.lineTo(offX + boardW, ly);
+            }
+            ctx.stroke();
+
+            ctx.strokeStyle = colors.gridLine;
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.roundRect(offX + 0.5, offY + 0.5, boardW - 1, boardH - 1, boardR);
+            ctx.stroke();
+          } else {
+            // Themed checkerboard floor cleanly clipped to the rounded 2.5D board frame
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(offX, offY, boardW, boardH, boardR);
+            ctx.clip();
+            for (let y = 0; y < rows; y++) {
+              for (let x = 0; x < cols; x++) {
+                ctx.fillStyle = (x + y) % 2 === 0 ? colors.floorA : colors.floorB;
+                ctx.fillRect(offX + x * tile, offY + y * tile, tile, tile);
+              }
+            }
+            ctx.restore();
+
+            ctx.strokeStyle = colorToRgba(colors.wallFront || "#6B5494", 0.16);
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.roundRect(offX + 0.5, offY + 0.5, boardW - 1, boardH - 1, boardR);
+            ctx.stroke();
           }
         }
 
@@ -1310,8 +1475,8 @@
         handler?.drawUnderTiles?.(S, api, ctx, layout, colors, ts);
 
         // 2.5D Walls, Pickups, Custom Tile Overlays, Goal
-        const bevel = Math.max(4, Math.round(tile * 0.14));
         const wallRadius = Math.max(5, Math.round(tile * 0.2));
+        const wallStamp = getWallBlockStamp(tile, colors, backdropVisible);
         for (let y = 0; y < rows; y++) {
           for (let x = 0; x < cols; x++) {
             const px = offX + x * tile;
@@ -1324,88 +1489,17 @@
             }
 
             if (ch === "#") {
-              const inset = colors.isDefaultTheme || colors.isCustomPalette ? 1.5 : 2;
-              const w = tile - inset * 2;
-              const h = tile - inset * 2;
-              const sideDepthX = Math.max(2, Math.round(tile * 0.065));
-              const shadowOffX = Math.max(2, Math.round(tile * 0.06));
-              const shadowOffY = Math.max(3, Math.round(tile * 0.095));
-
-              // 1. Soft 2.5D drop shadow cast down-right (lit from top-left)
-              ctx.fillStyle = backdropVisible
-                ? "rgba(20, 14, 34, 0.30)"
-                : colors.isDefaultTheme
-                  ? "rgba(70, 52, 108, 0.17)"
-                  : "rgba(30, 24, 42, 0.16)";
-              ctx.beginPath();
-              ctx.roundRect(px + inset + shadowOffX, py + inset + shadowOffY, w, h, wallRadius);
-              ctx.fill();
-
-              // 2. Darker extruded bottom + right side body
-              ctx.fillStyle = colors.wallFront;
-              ctx.beginPath();
-              ctx.roundRect(px + inset, py + inset, w, h, wallRadius);
-              ctx.fill();
-
-              // Subtle right-side vertical bevel shading (slightly lighter than bottom face, darker than top)
-              const rightShade =
-                colors.wallSideRight ||
-                (parseHexRgb(colors.wallTop) ? mixHex(colors.wallTop, "#191326", 0.18) : colors.wallFront);
-              ctx.fillStyle = rightShade;
-              ctx.beginPath();
-              ctx.roundRect(
-                px + inset + Math.max(2, w - sideDepthX - wallRadius * 0.6),
-                py + inset,
-                Math.min(w, sideDepthX + wallRadius * 0.6),
-                Math.max(4, h - Math.max(2, bevel * 0.55)),
-                wallRadius
-              );
-              ctx.fill();
-
-              // 3. Lighter top face shifted slightly up-left, lit diagonally from top-left to bottom-right
-              const topW = Math.max(4, w - sideDepthX * 0.65);
-              const topH = Math.max(4, h - bevel + 1);
-              if (colors.wallTopLight && colors.wallTopDark) {
-                const grad = ctx.createLinearGradient(
-                  px + inset,
-                  py + inset,
-                  px + inset + topW,
-                  py + inset + topH
+              if (wallStamp) {
+                ctx.drawImage(
+                  wallStamp.canvas,
+                  px - wallStamp.pad,
+                  py - wallStamp.pad,
+                  wallStamp.logicalW,
+                  wallStamp.logicalH
                 );
-                grad.addColorStop(0, colors.wallTopLight);
-                grad.addColorStop(0.55, colors.wallTop);
-                grad.addColorStop(1, colors.wallTopDark);
-                ctx.fillStyle = grad;
               } else {
-                ctx.fillStyle = colors.wallTop;
+                drawWallBlockDirect(ctx, px, py, tile, colors, backdropVisible);
               }
-              ctx.beginPath();
-              ctx.roundRect(px + inset - 0.3, py + inset - 0.6, topW, topH, wallRadius);
-              ctx.fill();
-
-              // 4. Crisp top-left sunlit highlight rim + subtle bottom-right bevel crease
-              ctx.save();
-              const rimGrad = ctx.createLinearGradient(
-                px + inset,
-                py + inset,
-                px + inset + topW,
-                py + inset + topH
-              );
-              rimGrad.addColorStop(0, "rgba(255, 255, 255, 0.42)");
-              rimGrad.addColorStop(0.52, "rgba(255, 255, 255, 0.12)");
-              rimGrad.addColorStop(1, "rgba(24, 16, 40, 0.12)");
-              ctx.strokeStyle = rimGrad;
-              ctx.lineWidth = colors.isDefaultTheme ? 1.3 : 1.1;
-              ctx.beginPath();
-              ctx.roundRect(
-                px + inset + 0.6,
-                py + inset + 0.3,
-                Math.max(3, topW - 1.8),
-                Math.max(3, topH - 1.8),
-                Math.max(3, wallRadius - 1)
-              );
-              ctx.stroke();
-              ctx.restore();
             } else if (ch === "o") {
               const spin = Math.max(0.32, Math.abs(Math.cos(ts / 340 + x * 0.7)));
               const bobPhase = Math.sin(ts / 240 + x);
@@ -1459,12 +1553,13 @@
                 ctx.arc(cx, cy - tile * 0.06, tile * 0.11, Math.PI, 0);
                 ctx.stroke();
               } else {
-                if (colors.isDefaultTheme || backdropVisible) {
-                  ctx.fillStyle = "rgba(218, 240, 231, 0.88)";
-                  ctx.beginPath();
-                  ctx.roundRect(px + 3, py + 3, tile - 6, tile - 6, Math.max(5, wallRadius - 1));
-                  ctx.fill();
-                }
+                ctx.fillStyle =
+                  colors.isDefaultTheme || backdropVisible
+                    ? "rgba(218, 240, 231, 0.88)"
+                    : "rgba(218, 240, 231, 0.66)";
+                ctx.beginPath();
+                ctx.roundRect(px + 3, py + 3, tile - 6, tile - 6, Math.max(5, wallRadius - 1));
+                ctx.fill();
                 const goalBob = S.paused ? 0 : Math.sin(ts / 340) * 1.6;
                 drawGroundShadow(cx + 1, py + tile * 0.78, tile * 0.22, tile * 0.075, 0.16);
                 drawEmoji(S.sprites.goal || "🏁", cx, cy - 1 + goalBob, tile * 0.56);
@@ -1536,7 +1631,13 @@
           drawWinOverlay(dt);
         } else if (S.finished && S.lossData) {
           drawLossOverlay(dt);
-        } else if (S.paused && !S.silentPause && !S.awaitingFirstMove && canvas.id !== "lensCanvas") {
+        } else if (
+          S.paused &&
+          !S.silentPause &&
+          !S.awaitingFirstMove &&
+          S.hasActivePlay &&
+          canvas.id !== "lensCanvas"
+        ) {
           drawPausedOverlay();
         }
       } finally {
@@ -1568,6 +1669,10 @@
 
       const handler = getModeHandler();
       if (!S.finished && !S.paused) {
+        if (!S.awaitingFirstMove) {
+          S.activePlayTime += dt;
+          if (S.activePlayTime >= 0.25) S.hasActivePlay = true;
+        }
         handler?.update?.(S, api, dt);
       }
 
@@ -1703,6 +1808,7 @@
       destroy: () => {
         if (rafId) cancelAnimationFrame(rafId);
         stopFoeTicker();
+        wallStampCache = null;
         arcadeHost?.destroy();
         resizeObserver?.disconnect();
         global.removeEventListener("resize", onWindowResize);

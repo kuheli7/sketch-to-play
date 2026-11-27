@@ -23,10 +23,15 @@
 
   function ensureContext() {
     if (audioCtx) {
-      if (unlocked && audioCtx.state !== "running" && typeof audioCtx.resume === "function") {
-        audioCtx.resume().catch(() => {});
+      if (audioCtx.state === "closed") {
+        audioCtx = null;
+        masterNode = null;
+      } else {
+        if (unlocked && audioCtx.state !== "running" && typeof audioCtx.resume === "function") {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
       }
-      return audioCtx;
     }
     const Ctor = global.AudioContext || global.webkitAudioContext;
     if (!Ctor) return null;
@@ -216,11 +221,13 @@
     },
     play(name) {
       if (muted || !unlocked || typeof name !== "string") return;
-      const synth = SOUNDS[name];
+      if (typeof document !== "undefined" && document.hidden) return;
+      const key = name.trim().toLowerCase();
+      const synth = SOUNDS[key];
       if (!synth) return;
       const now = performance.now();
-      if (lastPlayed[name] && now - lastPlayed[name] < DEBOUNCE_MS) return;
-      lastPlayed[name] = now;
+      if (lastPlayed[key] && now - lastPlayed[key] < DEBOUNCE_MS) return;
+      lastPlayed[key] = now;
       const ctx = ensureContext();
       if (!ctx) return;
       if (ctx.state === "running") {
