@@ -384,6 +384,10 @@ Screen 3, the drawing pad, is Chat 4's SketchPad.
     - Chat 6: on the kid-safe block, return the sample with `decision.kidSafe: false` and a friendly note like "Let's keep it kid-friendly! Here's a fun game instead. Try a different idea."
     - Chat 7: show that in the decision card as a "Kid-safe check" badge.
   - **Chat 7 and Chat 8: the model label is wrong.** `app.js` says "Custom Any-Game Sandbox · Built by Gemini 4 Neon", but custom games actually ran on gemini-4-hydrogen. Show the real model from `decision.modelUsed` (or `model`) instead of hard-coded text. Chat 8: make the README describe what really runs.
+  - **Chat 7: phone Play screen (390 px).**
+    - The sticky header, which wraps onto 2 lines with the colour dots spilling out, covers the game title and the coins/deaths/time bar once the page scrolls to the game.
+    - The arrow pad is below the screen, so you can't see the game and the controls together.
+    - On phones: make the header short and not sticky (or hide it on the Play screen), and keep the HUD, canvas and touch pad in one screen without scrolling. Put the story and Coach below them.
   - **Chat 6: health route.** `/healthz` returns 404 on Cloud Run because Cloud Run reserves paths ending in "z". Add `/health` as well (and keep `/healthz` for local use).
 - **Chat 4 (from the user):** make SketchPad match screen 3 of `docs/design/ui-target.png`:
   - notebook paper with a margin line and a faint grid
