@@ -45,10 +45,23 @@
    - Preserves all Gemini themes (`terracotta`, `lava`, `moss`, `jungle`, `coastal`, `ocean`, `lantern`, `space`, `castle`, `candy`) via live CSS variables.
    - **How to test:** Compare Sunny Maze (default purple/lavender) against Volcano Dino Dash (`terracotta`), Coral Pearl Lock (`coastal`), and Starlight Monster Tag (`space`).
 
-8. **Verification**
-   - Ran automated headless Chrome contract tests verifying all 13 checks (`SketchSFX` mute persistence & 7 sounds, Dash 2-tile coin pickup & 3s recharge, `pause`/`resume` timer freeze, `setHeroImage`, win stars, Treasure lock/unlock, Rush wall-clock countdown): 13/13 passed, 0 console/page errors.
+8. **Run 2 Engine, Maze & Sound Polish (`public/sfx.js`, `public/game.js`, `public/modes/maze.js`)**
+   - **First-gesture SFX unlock & warm filtering (`public/sfx.js`):** Fixed the async `AudioContext.resume()` race so sounds triggered during the very first click/keydown play reliably once `resume()` resolves (within a 220ms window) instead of being dropped; added gentle lowpass filtering (`BiquadFilterNode`) on sawtooth `laser`/`hurt` synths so phone speakers stay pleasant, plus subtle harmonic sparkle on `coin`, `jump`, and `win`.
+   - **Theme swatch switching & Screen 5 goal polish (`public/game.js`):** Fixed `resolveThemeColors()` so clicking the pastel swatch after playing a themed level properly restores the Screen 5 purple blocks & lavender grid floor; matched Screen 5's soft mint rounded goal pad behind `F` on default theme.
+   - **Lifecycle, pause, and helper hardening (`public/game.js`):** Auto-pauses elapsed/rush clocks and clears held keys on `visibilitychange` (`document.hidden`) and window `blur` (cleaned up on `destroy()`), preventing stuck keys or lost Rush time when switching tabs/apps; added `game.isPaused()`; clamped popup coordinates inside the canvas bounds; made `api.shake(0)` a clean no-op; added `complete !== false` and `try/catch` emoji fallback in `api.drawHero`; added staggered star pop-in on the win overlay plus a matching canvas loss overlay (`S.lossData`).
+   - **Maze feel, fairness, and overlays (`public/modes/maze.js`):**
+     - Guarded actor lerping/hopping with `!S.paused` so `pause()` produces a true freeze-frame.
+     - Added tactile elastic wall-bump nudge + soft `"click"` (without changing Dash facing), soft step dust puffs, subtle squash-and-stretch on hero hop, a dotted Start Pad ring on `P`, and held-direction Dash aiming when a directional key is held toward an open tile.
+     - **Monster Tag (`chase`):** Added anti-spawn-camp fairness (chasers within 2 tiles of `P` reset to their spawn tiles on player respawn), live BFS-distance danger halo around the hero when a chaser is `<= 2` steps away, and a top radar badge (`🏃 Head start` / `👾 Monsters hunting` / `⚠️ Monster close!`).
+     - **Treasure Lock (`treasure`):** Added padlock rattle on locked bump, expanding emerald celebration wave on final key unlock, and a glowing emerald halo around the unlocked gate.
+     - **Time Dash (`rush`):** Upgraded countdown bar with a crisp white center timer chip (`⏱ 28.2s`), separate floating `+3s!`/`-2s!` badge beside the bar so mobile never crowds, and a subtle once-per-second countdown tick during the final 5 seconds.
+   - **How to test:** Play Sunny Maze, Coral Pearl Lock, Starlight Monster Tag, and Volcano Dino Dash on desktop and phone; switch swatches to Terracotta and back to Pastel; hold a direction and press Space to Dash; bump a wall; pause/resume or switch tabs during Time Dash.
+
+9. **Verification**
+   - Ran syntax checks (`node --check`) on `public/sfx.js`, `public/game.js`, and `public/modes/maze.js`.
+   - Ran automated headless Chrome contract suite (`test-results/verify-chat1.mjs`): 9/9 suites (12 assertions: SFX mute persistence & 7 sounds, wall-bump Dash facing, held-direction 2-coin Dash, `pause`/`resume`/`isPaused`, `setHeroImage` canvas & broken-image fallback, swatch reset to Screen 5 palette, Treasure lock/unlock/3-star win, Rush `+3s` bonus) passed with 0 console/page errors.
    - Ran `npm run smoke -- --port 8081` across all 8 samples on desktop (`1280x800`) and phone (`390x844`): `Errors: 0`, `ALL SMOKE CHECKS PASSED`.
-   - Visually inspected screenshots in `test-results/` (`desktop-landing.png`, `desktop-sunlit-courtyard-play.png`, `desktop-pearl-reef-play.png`, `desktop-space-tag-play.png`, `desktop-dino-dash-play.png`, `phone-dino-dash-play.png`, plus racer/platformer/blaster/custom).
+   - Visually inspected updated screenshots in `test-results/` (`desktop-sunlit-courtyard-play.png`, `desktop-pearl-reef-play.png`, `desktop-space-tag-play.png`, `desktop-dino-dash-play.png`, `phone-space-tag-play.png`, `phone-dino-dash-play.png`, plus `desktop-turbo-drift-play.png`, `desktop-sky-jumper-play.png`, `desktop-star-blaster-play.png`).
 
 ## Decisions
 - Added a 55ms per-sound debounce in `SketchSFX.play()` so `triggerDeath` can safely play `"hurt"` centrally without double-playing if a mode file also calls `SketchSFX.play("hurt")`.
@@ -56,6 +69,8 @@
 - Dispatched `handler.onAction` immediately on rising-edge `setInput("action", true)` in `game.js` so maze Dash has zero frame lag while 60fps modes continue reading `S.actionQueued` in `update()`.
 - Suppressed maze canvas HUD overlay pills on `#lensCanvas` so the Screen 1 split-lens preview stays clean and never collides with its HTML corner tags.
 - Placed maze top/bottom HUD pills cleanly in the canvas margins whenever vertical margin >= 28–30px so they don't cover maze walls on wide grids.
+- Keyed Screen 5 default palette detection off `document.body[data-swatch]` (`pastel` / `default` / unset) instead of locking to `S.currentLevelObj.theme`, because CSS variables themselves follow `body[data-swatch]` and users can switch swatches live.
+- Added a 220ms resume window in `SketchSFX.play()` when `AudioContext.resume()` is pending so first-gesture sounds play instead of being silently dropped without replaying stale queued audio later.
 
 ## Requests for other chats
 - **Chat 3 (`public/modes/platformer.js`) & Chat 4 (`public/modes/blaster.js`):** Please draw the player sprite using `api.drawHero(x, y, size, angle)` instead of `api.drawEmoji(S.sprites.hero, ...)` so `game.setHeroImage(img)` displays the kid's own cutout doodle in Platformer and Space Blaster too (Chat 2 is already updating Racer).

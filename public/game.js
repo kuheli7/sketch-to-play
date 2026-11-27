@@ -14,12 +14,12 @@
   const DEFAULT_SCREEN5_COLORS = {
     isDefaultTheme: true,
     wallTop: "#9B6ED6",
-    wallTopLight: "#AD82E4",
-    wallTopDark: "#8758C3",
-    wallFront: "#6D41A6",
-    floorA: "#FAF8FF",
-    floorB: "#FAF8FF",
-    gridLine: "rgba(148, 112, 208, 0.18)",
+    wallTopLight: "#AA7EE4",
+    wallTopDark: "#8959C6",
+    wallFront: "#6F43AA",
+    floorA: "#FCF9FF",
+    floorB: "#FCF9FF",
+    gridLine: "rgba(155, 118, 214, 0.21)",
     heroCol: "#2EA4E0",
     foeCol: "#E36078",
     goldCol: "#F6B51E",
@@ -92,6 +92,7 @@
       flashDuration: 0.25,
       flashColor: "#DE6B7D",
       winData: null,
+      lossData: null,
 
       // 60fps Continuous Input State
       held: { left: false, right: false, up: false, down: false, action: false },
@@ -120,8 +121,28 @@
     let arcadeHost = null;
 
     function isCanvasHidden() {
-      return canvas.offsetParent === null;
+      return Boolean(document.hidden) || canvas.offsetParent === null;
     }
+
+    function onVisibilityChange() {
+      if (document.hidden) {
+        if (hiddenStartTs === null) hiddenStartTs = Date.now();
+        S.held = { left: false, right: false, up: false, down: false, action: false };
+      } else if (hiddenStartTs !== null) {
+        if (!S.paused && !S.finished) {
+          S.startTs += Math.max(0, Date.now() - hiddenStartTs);
+        }
+        hiddenStartTs = null;
+        lastFrameTs = performance.now();
+      }
+    }
+
+    function onWindowBlur() {
+      S.held = { left: false, right: false, up: false, down: false, action: false };
+    }
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    global.addEventListener("blur", onWindowBlur);
 
     function startFoeTicker() {
       if (tickId || S.paused || S.finished || S.mode === "custom") return;
@@ -187,9 +208,11 @@
 
     function addPopup(gx, gy, text, color = "#E5A93C") {
       const { tile, offX, offY } = getLayout();
+      const rawX = offX + gx * tile;
+      const rawY = offY + gy * tile;
       S.popups.push({
-        x: offX + gx * tile,
-        y: offY + gy * tile,
+        x: Math.max(42, Math.min(canvas.width - 42, rawX)),
+        y: Math.max(22, Math.min(canvas.height - 16, rawY)),
         text: String(text ?? ""),
         color: color || "#E5A93C",
         life: 38,
@@ -198,7 +221,9 @@
     }
 
     function shake(strength = 6) {
-      const mag = Math.max(2, Math.min(20, Number(strength) || 6));
+      const raw = strength === undefined ? 6 : Number(strength) || 0;
+      if (raw <= 0) return;
+      const mag = Math.max(1.5, Math.min(20, raw));
       S.shakeMag = Math.max(S.shakeMag, mag);
       S.shakeDuration = Math.min(0.45, 0.2 + mag * 0.015);
       S.shakeTime = Math.max(S.shakeTime, S.shakeDuration);
@@ -266,28 +291,34 @@
 
     function isDrawableImage(img) {
       if (!img) return false;
+      if (img.complete === false) return false;
       const w = img.naturalWidth !== undefined ? img.naturalWidth : img.width;
       const h = img.naturalHeight !== undefined ? img.naturalHeight : img.height;
       return w > 0 && h > 0;
     }
 
-    function drawHero(x, y, size, angle = 0) {
+    function drawHero(x, y, size = 24, angle = 0) {
+      const drawSize = Math.max(12, Number(size) || 24);
       ctx.save();
       ctx.translate(x, y);
       if (angle) ctx.rotate(angle);
       if (isDrawableImage(S.heroImage)) {
-        const iw = S.heroImage.naturalWidth || S.heroImage.width;
-        const ih = S.heroImage.naturalHeight || S.heroImage.height;
-        const maxDim = Math.max(12, size * 1.2);
-        const scale = maxDim / Math.max(iw, ih);
-        const dw = iw * scale;
-        const dh = ih * scale;
-        ctx.shadowColor = "rgba(35, 34, 43, 0.24)";
-        ctx.shadowBlur = 5;
-        ctx.shadowOffsetY = 2;
-        ctx.drawImage(S.heroImage, -dw / 2, -dh / 2, dw, dh);
+        try {
+          const iw = S.heroImage.naturalWidth || S.heroImage.width;
+          const ih = S.heroImage.naturalHeight || S.heroImage.height;
+          const maxDim = Math.max(12, drawSize * 1.2);
+          const scale = maxDim / Math.max(iw, ih);
+          const dw = iw * scale;
+          const dh = ih * scale;
+          ctx.shadowColor = "rgba(35, 34, 43, 0.24)";
+          ctx.shadowBlur = 5;
+          ctx.shadowOffsetY = 2;
+          ctx.drawImage(S.heroImage, -dw / 2, -dh / 2, dw, dh);
+        } catch {
+          drawEmoji(S.sprites.hero || "🦊", 0, 0, drawSize);
+        }
       } else {
-        drawEmoji(S.sprites.hero || "🦊", 0, 0, size);
+        drawEmoji(S.sprites.hero || "🦊", 0, 0, drawSize);
       }
       ctx.restore();
     }
@@ -330,6 +361,15 @@
       if (S.finished) return;
       S.finished = true;
       stopFoeTicker();
+      S.elapsed = Math.floor((Date.now() - S.startTs) / 1000);
+      S.lossData = {
+        reason: String(reason || "Time's up!"),
+        timeSec: S.elapsed,
+        deaths: S.deaths,
+        coinsGot: S.coinsGot,
+        coinsTotal: S.coinsTotal,
+        t: 0
+      };
       shake(6);
       flash("#DE6B7D");
       global.SketchSFX?.play("hurt");
@@ -418,6 +458,7 @@
       S.finished = false;
       S.paused = false;
       S.winData = null;
+      S.lossData = null;
       S.shakeTime = 0;
       S.shakeMag = 0;
       S.flashTime = 0;
@@ -595,9 +636,7 @@
 
     function resolveThemeColors() {
       const swatch = document.body?.getAttribute("data-swatch") || "pastel";
-      const levelTheme = S.currentLevelObj?.theme;
-      const isDefault =
-        (!swatch || swatch === "pastel") && (!levelTheme || levelTheme === "pastel");
+      const isDefault = !swatch || swatch === "pastel" || swatch === "default";
 
       if (isDefault) {
         return DEFAULT_SCREEN5_COLORS;
@@ -669,25 +708,33 @@
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Stars row
+      // Stars row with playful staggered pop-in
       const starY = -36;
       for (let i = 0; i < 3; i++) {
         const sx = (i - 1) * 44;
         const earned = i < (w.stars || 1);
+        const popT = Math.max(0, Math.min(1, (w.t - i * 0.14) / 0.35));
+        const starScale = earned ? 0.55 + 0.45 * (1 - Math.pow(1 - popT, 3)) : 0.88;
+        ctx.save();
+        ctx.translate(sx, starY);
+        ctx.scale(starScale, starScale);
         ctx.font = "30px 'Apple Color Emoji','Segoe UI Emoji',sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.globalAlpha = earned ? 1 : 0.24;
-        ctx.fillText("⭐", sx, starY);
+        ctx.fillText("⭐", 0, 0);
+        ctx.restore();
       }
       ctx.globalAlpha = 1;
 
       // Heading
+      const heading =
+        (w.stars || 1) >= 3 ? "Perfect Clear!" : (w.stars || 1) === 2 ? "Great Run!" : "Level Cleared!";
       ctx.fillStyle = "#2E1A5E";
       ctx.font = "700 22px 'Fraunces', Georgia, serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("Level Cleared!", 0, 8);
+      ctx.fillText(heading, 0, 8);
 
       // Stats pills (time, deaths, coins)
       const mins = Math.floor(w.timeSec / 60);
@@ -709,6 +756,58 @@
         ctx.fill();
         ctx.fillStyle = "#2E1A5E";
         ctx.fillText(label, px + pillW / 2, 48);
+      });
+
+      ctx.restore();
+    }
+
+    function drawLossOverlay(dt) {
+      const l = S.lossData;
+      if (!l) return;
+      l.t = Math.min(1, l.t + dt * 3.0);
+      const ease = 1 - Math.pow(1 - l.t, 3);
+
+      ctx.save();
+      ctx.fillStyle = `rgba(253, 240, 242, ${(0.56 * ease).toFixed(3)})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const cardW = Math.min(320, canvas.width - 44);
+      const cardH = 136;
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.scale(0.88 + 0.12 * ease, 0.88 + 0.12 * ease);
+
+      ctx.shadowColor = "rgba(180, 60, 84, 0.2)";
+      ctx.shadowBlur = 22;
+      ctx.shadowOffsetY = 8;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+      ctx.beginPath();
+      ctx.roundRect(-cardW / 2, -cardH / 2, cardW, cardH, 22);
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+
+      ctx.strokeStyle = "rgba(222, 107, 125, 0.36)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = "#8C2238";
+      ctx.font = "700 22px 'Fraunces', Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(l.reason || "Time's Up!", 0, -20);
+
+      const pills = [`🪙 ${l.coinsGot}/${l.coinsTotal}`, `💀 ${l.deaths}`];
+      ctx.font = "700 13px 'DM Sans', sans-serif";
+      const pillW = 94;
+      const gap = 12;
+      const startX = -((pills.length * pillW + (pills.length - 1) * gap) / 2);
+      pills.forEach((label, idx) => {
+        const px = startX + idx * (pillW + gap);
+        ctx.fillStyle = idx === 0 ? "#FDF6E4" : "#FDF0F2";
+        ctx.beginPath();
+        ctx.roundRect(px, 16, pillW, 28, 14);
+        ctx.fill();
+        ctx.fillStyle = "#2E1A5E";
+        ctx.fillText(label, px + pillW / 2, 30);
       });
 
       ctx.restore();
@@ -894,6 +993,12 @@
               ctx.arc(cx, cy - tile * 0.06, tile * 0.11, Math.PI, 0);
               ctx.stroke();
             } else {
+              if (colors.isDefaultTheme) {
+                ctx.fillStyle = "rgba(218, 245, 237, 0.92)";
+                ctx.beginPath();
+                ctx.roundRect(px + 3, py + 3, tile - 6, tile - 6, Math.max(5, wallRadius - 1));
+                ctx.fill();
+              }
               drawEmoji(S.sprites.goal || "🏁", cx, cy, tile * 0.56);
             }
           }
@@ -956,9 +1061,11 @@
         ctx.restore();
       }
 
-      // Canvas Win celebration overlay
+      // Canvas Win / Loss celebration overlays
       if (S.finished && S.winData) {
         drawWinOverlay(dt);
+      } else if (S.finished && S.lossData) {
+        drawLossOverlay(dt);
       }
 
       rafId = requestAnimationFrame(draw);
@@ -997,6 +1104,7 @@
       setMode,
       pause,
       resume,
+      isPaused: () => S.paused,
       setHeroImage,
       restart: () => {
         if (S.mode === "custom" && arcadeHost) arcadeHost.restart();
@@ -1019,6 +1127,8 @@
         arcadeHost?.destroy();
         canvas.removeEventListener("pointerdown", onPointerDown);
         canvas.removeEventListener("pointerup", onPointerUp);
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+        global.removeEventListener("blur", onWindowBlur);
       }
     };
   }
