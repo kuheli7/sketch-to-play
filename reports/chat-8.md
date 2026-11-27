@@ -25,6 +25,10 @@
   - `npm run smoke`: passed (0 errors on desktop + phone).
   - `npm run smoke -- --port 8088 --live`: passed (0 errors including live upload of `samples/2-kid-rough-doodle.png`).
   - Visually compared post-split screenshots in `test-results/` against `test-results-baseline/` across landing, maze, racer, platformer, blaster, custom, and mobile views — layout and rendering match identically.
+- **Git & Cloud Run (Part A Steps 7–8):**
+  - Committed `SEPARATION DONE` (`a0f408b`) on `main` and pushed to `origin/main`.
+  - Deployed to Cloud Run (`asia-south1`), revision `sketch-to-play-00004-d7f`, live at `https://sketch-to-play-232627067329.asia-south1.run.app`.
+  - Added `reports/` and `test-results*/` to `.gcloudignore` to keep Cloud Run uploads lean.
 
 ## Decisions
 - Added inline data-URI SVG favicons to `public/index.html` and `public/print.html` so headless Chrome does not emit a 404 console error for `/favicon.ico` during smoke tests.
