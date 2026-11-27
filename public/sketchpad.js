@@ -55,6 +55,20 @@
         to { opacity: 1; transform: translateY(0); }
       }
 
+      @keyframes spShake {
+        0%, 100% { transform: translateX(0); }
+        25% { transform: translateX(-5px); }
+        55% { transform: translateX(5px); }
+        80% { transform: translateX(-3px); }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .sp-overlay,
+        .sp-paper-card.sp-warn {
+          animation: none !important;
+        }
+      }
+
       .sp-shell {
         width: 100%;
         max-width: 660px;
@@ -217,6 +231,7 @@
       .sp-paper-card.sp-warn {
         border-color: #DE6B7D;
         box-shadow: 0 0 0 3px rgba(222, 107, 125, 0.28), 0 12px 28px rgba(67, 45, 128, 0.16);
+        animation: spShake 0.26s ease;
       }
 
       .sp-stage {
@@ -501,6 +516,13 @@
   }
 
   const HERO_TIP = "Tip: doodle your own hero next to P!";
+  const INK_HINTS = {
+    "#2A214A": "Walls ink — draw walls, ledges, or track edges!",
+    "#D48A18": "Coins ink — draw circles (O) for coins!",
+    "#D93E53": "Foe ink — draw X for enemies!",
+    "#1877B5": "Start ink — write P & doodle your hero next to it!",
+    "#268757": "Goal ink — write F where players win!"
+  };
   const STENCIL_GUIDES = [
     { key: "blank", label: "Blank", hint: "" },
     { key: "track", label: "Track", hint: "Trace guide: Race Track (stays off your final photo)" },
@@ -1029,6 +1051,9 @@
       if (inkDotEl) {
         inkDotEl.style.background = inkColor;
       }
+      if (INK_HINTS[inkColor]) {
+        setNotice(INK_HINTS[inkColor], true);
+      }
       // Symbol colors (Coins, Foe, P, F) always switch to Pen so kids draw symbols instead of boxes;
       // Walls keeps Box if Box was chosen, or switches Eraser back to Pen.
       if (tool === "eraser" || (tool === "rect" && inkColor !== DEFAULT_INK)) {
@@ -1046,6 +1071,24 @@
         x: Math.max(0, Math.min(LOGICAL_W, x)),
         y: Math.max(0, Math.min(LOGICAL_H, y))
       };
+    }
+
+    function drawPenCursor(pt) {
+      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      if (!pt || tool !== "pen") return;
+      previewCtx.save();
+      previewCtx.fillStyle = inkColor || DEFAULT_INK;
+      previewCtx.globalAlpha = 0.28;
+      previewCtx.beginPath();
+      previewCtx.arc(pt.x, pt.y, PEN_WIDTH * 0.5, 0, Math.PI * 2);
+      previewCtx.fill();
+      previewCtx.globalAlpha = 0.82;
+      previewCtx.strokeStyle = inkColor || DEFAULT_INK;
+      previewCtx.lineWidth = 2;
+      previewCtx.beginPath();
+      previewCtx.arc(pt.x, pt.y, PEN_WIDTH * 0.5 + 1.5, 0, Math.PI * 2);
+      previewCtx.stroke();
+      previewCtx.restore();
     }
 
     function drawEraserRing(pt) {
@@ -1148,8 +1191,9 @@
     function onPointerMove(e) {
       const pt = clientToLogical(e.clientX, e.clientY);
       if (!currentStroke) {
-        if (tool === "eraser" && e.pointerType !== "touch") {
-          drawEraserRing(pt);
+        if (e.pointerType !== "touch") {
+          if (tool === "eraser") drawEraserRing(pt);
+          else if (tool === "pen") drawPenCursor(pt);
         }
         return;
       }
@@ -1188,7 +1232,7 @@
     }
 
     function onPointerLeave() {
-      if (!currentStroke && tool === "eraser") {
+      if (!currentStroke && (tool === "eraser" || tool === "pen")) {
         previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       }
     }

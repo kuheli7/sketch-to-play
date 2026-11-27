@@ -98,10 +98,10 @@
     return { ymin, xmin, ymax, xmax };
   }
 
-  function averageBrightestHalf(samples, fallback) {
+  function averageBrightestFraction(samples, fallback, fraction = 0.5) {
     if (!samples || samples.length === 0) return fallback;
     samples.sort((a, b) => b.luma - a.luma);
-    const keepCount = Math.max(1, Math.ceil(samples.length * 0.5));
+    const keepCount = Math.max(1, Math.ceil(samples.length * fraction));
     let sr = 0;
     let sg = 0;
     let sb = 0;
@@ -167,20 +167,26 @@
     }
 
     const defaultPaper = { r: 250, g: 250, b: 250, luma: 250 };
-    const globalPaper = averageBrightestHalf(allSamples, defaultPaper);
+    const globalFrac = allSamples.length >= 24 ? 0.35 : 0.5;
+    const globalPaper = averageBrightestFraction(allSamples, defaultPaper, globalFrac);
 
     // If the entire border is very dark (e.g. drawing on a black background), keep existing alpha
     if (globalPaper.luma < 115) {
       return { alreadyTransparent: true };
     }
 
-    const tl = averageBrightestHalf(quadSamples[0], globalPaper);
-    const tr = averageBrightestHalf(quadSamples[1], globalPaper);
-    const bl = averageBrightestHalf(quadSamples[2], globalPaper);
-    const br = averageBrightestHalf(quadSamples[3], globalPaper);
+    const tl = averageBrightestFraction(quadSamples[0], globalPaper, 0.45);
+    const tr = averageBrightestFraction(quadSamples[1], globalPaper, 0.45);
+    const bl = averageBrightestFraction(quadSamples[2], globalPaper, 0.45);
+    const br = averageBrightestFraction(quadSamples[3], globalPaper, 0.45);
 
-    // Guard against a single quadrant being heavily covered in dark ink touching the edge
-    const clampCorner = c => (c.luma < globalPaper.luma - 70 ? globalPaper : c);
+    // Guard against a corner quadrant being covered by dark OR brightly-colored doodle ink touching the crop edge
+    const clampCorner = c => {
+      const cDist = Math.hypot(c.r - globalPaper.r, c.g - globalPaper.g, c.b - globalPaper.b);
+      if (c.luma < globalPaper.luma - 50) return globalPaper;
+      if (cDist > 58 && (Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b)) > 36) return globalPaper;
+      return c;
+    };
 
     return {
       alreadyTransparent: false,
@@ -248,12 +254,22 @@
         const excessChroma = Math.max(0, rawChroma - paperChroma);
         const colorDist = Math.sqrt(dr * dr + dg * dg + db * db);
 
-        // Dampen faint pastel notebook ruled/margin lines that are nearly as bright as paper
-        // and low in relative chroma, while keeping vivid bright markers (gold eyes/coins) 100% opaque.
-        const paleLineWeight = darkness < 22 && relChroma < 48 && excessChroma < 42 ? 0.45 + 0.55 * (darkness / 22) : 1;
+        // Dampen faint pastel notebook ruled/graph-paper/margin lines that are nearly as bright as paper
+        // and low-to-moderate in chroma, while keeping vivid bright markers (gold eyes/coins) & pencil strokes crisp.
+        const isPaleGraphOrRuled =
+          luma > 168 &&
+          darkness < 46 &&
+          relChroma < 62 &&
+          excessChroma < 52 &&
+          ((b - r > 12 && g - r > 4) || (r - g > 12 && r - b > 6 && darkness < 30));
+        const paleLineWeight = isPaleGraphOrRuled
+          ? 0.36 + 0.34 * Math.min(1, darkness / 46)
+          : darkness < 22 && relChroma < 48 && excessChroma < 42
+            ? 0.45 + 0.55 * (darkness / 22)
+            : 1;
         const vividBrightBoost = relChroma >= 48 || excessChroma >= 48 ? brightLift * 0.65 : 0;
         const inkScore = Math.max(
-          darkness * 1.18,
+          darkness * (isPaleGraphOrRuled ? 0.78 : 1.18),
           relChroma * 1.04 * paleLineWeight + vividBrightBoost,
           excessChroma * 1.05 * paleLineWeight + vividBrightBoost,
           colorDist * 0.72 * paleLineWeight

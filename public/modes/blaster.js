@@ -287,6 +287,13 @@
       ctx.ellipse(cx - baseR * 0.28, cy + liftY - baseR * 0.3, baseR * 0.52, baseR * 0.3, -0.45, 0, Math.PI * 2);
       ctx.fill();
 
+      // Subtle angled mineral facet + specular glints so adjacent boulders feel individually hand-sculpted
+      const facetAng = (hash2(seedX, seedY, 83) - 0.5) * 0.9;
+      ctx.fillStyle = "rgba(26, 22, 48, 0.14)";
+      ctx.beginPath();
+      ctx.ellipse(cx + baseR * 0.24, cy + liftY + baseR * 0.26, baseR * 0.54, baseR * 0.28, facetAng, 0, Math.PI * 2);
+      ctx.fill();
+
       const craterCount = hash2(seedX, seedY, 99) > 0.35 ? 2 : 1;
       for (let c = 0; c < craterCount; c++) {
         const crx = cx + (hash2(seedX, seedY, 120 + c) - 0.5) * baseR * 0.68;
@@ -610,7 +617,7 @@
         S.blasterWaveBanner = {
           text: S.blasterWavePlan.length > 1 ? `WAVE 1/${S.blasterWavePlan.length}` : "BLAST ALL FOES!",
           sub: null,
-          timer: 1.25
+          timer: 1.0
         };
       } else {
         S.blasterFoes = [];
@@ -1071,6 +1078,71 @@
         neb3.addColorStop(1, "rgba(244, 146, 186, 0)");
         ctx.fillStyle = neb3;
         ctx.fillRect(0, 0, w, h);
+
+        // Soft storybook ringed planet tucked into open sky farthest from Start (P) & Warp Gate (F)
+        // (fades out smoothly with skyAlpha when a generated world backdrop loads)
+        const pr = Math.max(16, Math.min(40, Math.min(w, h) * 0.078));
+        let px = w - pr * 2.05;
+        let py = Math.max(pr * 1.3, h * 0.15);
+        if (offY > pr * 2.3) {
+          // Tall portrait canvas: plenty of open sky above the arena
+          py = Math.max(pr * 1.25, offY * 0.5);
+        } else {
+          // Landscape canvas: choose the outer corner farthest from both startPos and finishPos
+          const spx = S.startPos ? offX + (S.startPos.x + 0.5) * tile : w * 0.15;
+          const spy = S.startPos ? offY + (S.startPos.y + 0.5) * tile : h * 0.2;
+          const fpx = S.finishPos ? offX + (S.finishPos.x + 0.5) * tile : w * 0.85;
+          const fpy = S.finishPos ? offY + (S.finishPos.y + 0.5) * tile : h * 0.2;
+          const candidates = [
+            [w - pr * 2.1, h - pr * 1.45],
+            [pr * 2.1, h - pr * 1.45],
+            [w - pr * 2.1, pr * 1.4],
+            [pr * 2.1, pr * 1.4]
+          ];
+          let bestDist = -1;
+          for (const [cx, cy] of candidates) {
+            const d = Math.min(Math.hypot(cx - spx, cy - spy), Math.hypot(cx - fpx, cy - fpy));
+            if (d > bestDist) {
+              bestDist = d;
+              px = cx;
+              py = cy;
+            }
+          }
+        }
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(-0.26);
+        // Back half of planet ring
+        ctx.globalAlpha = skyAlpha * 0.45;
+        ctx.strokeStyle = pal.border;
+        ctx.lineWidth = Math.max(1.8, pr * 0.1);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, pr * 1.82, pr * 0.4, 0, Math.PI, Math.PI * 2);
+        ctx.stroke();
+        // Muted shaded planet sphere
+        const pGrad = ctx.createRadialGradient(-pr * 0.32, -pr * 0.34, pr * 0.15, 0, 0, pr);
+        pGrad.addColorStop(0, pal.rockTop[0]);
+        pGrad.addColorStop(0.6, pal.rockTop[2]);
+        pGrad.addColorStop(1, pal.sky[0]);
+        ctx.globalAlpha = skyAlpha * 0.46;
+        ctx.fillStyle = pGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, pr, 0, Math.PI * 2);
+        ctx.fill();
+        // Delicate sunlit crescent rim
+        ctx.strokeStyle = pal.rim;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(0, 0, pr, Math.PI * 0.92, Math.PI * 1.72);
+        ctx.stroke();
+        // Front half of planet ring
+        ctx.globalAlpha = skyAlpha * 0.56;
+        ctx.strokeStyle = pal.bracket;
+        ctx.lineWidth = Math.max(1.8, pr * 0.1);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, pr * 1.82, pr * 0.4, 0, 0, Math.PI);
+        ctx.stroke();
+        ctx.restore();
         ctx.restore();
       }
 
@@ -1137,12 +1209,28 @@
         ctx.stroke();
       }
 
-      // Subtle sci-fi holographic arena perimeter around playable space (replaces grey maze border box)
-      if (cols > 2 && rows > 2) {
-        const ax = offX + tile;
-        const ay = offY + tile;
-        const aw = (cols - 2) * tile;
-        const ah = (rows - 2) * tile;
+      // Subtle sci-fi holographic arena perimeter around playable space (adapts if outer walls were edited away)
+      if (cols >= 2 && rows >= 2) {
+        let topWall = true;
+        let bottomWall = true;
+        let leftWall = true;
+        let rightWall = true;
+        for (let x = 0; x < cols; x++) {
+          if (S.playGrid[0]?.[x] !== "#") topWall = false;
+          if (S.playGrid[rows - 1]?.[x] !== "#") bottomWall = false;
+        }
+        for (let y = 0; y < rows; y++) {
+          if (S.playGrid[y]?.[0] !== "#") leftWall = false;
+          if (S.playGrid[y]?.[cols - 1] !== "#") rightWall = false;
+        }
+        const insetL = leftWall && cols > 2 ? 1 : 0;
+        const insetR = rightWall && cols > 2 ? 1 : 0;
+        const insetT = topWall && rows > 2 ? 1 : 0;
+        const insetB = bottomWall && rows > 2 ? 1 : 0;
+        const ax = offX + insetL * tile;
+        const ay = offY + insetT * tile;
+        const aw = Math.max(tile, (cols - insetL - insetR) * tile);
+        const ah = Math.max(tile, (rows - insetT - insetB) * tile);
 
         ctx.strokeStyle = pal.border;
         ctx.lineWidth = 1.6;
@@ -1333,6 +1421,16 @@
           ctx.arc(0, 0, tile * 0.3, 0, Math.PI * 2);
           ctx.fill();
 
+          // Inner spiral vortex arcs
+          ctx.strokeStyle = "rgba(184, 245, 224, 0.72)";
+          ctx.lineWidth = 1.6;
+          for (let a = 0; a < 2; a++) {
+            const sa = a * Math.PI;
+            ctx.beginPath();
+            ctx.arc(0, 0, tile * 0.24, sa, sa + Math.PI * 0.65);
+            ctx.stroke();
+          }
+
           ctx.fillStyle = "#5CC49A";
           ctx.beginPath();
           ctx.arc(0, 0, tile * 0.17, 0, Math.PI * 2);
@@ -1342,6 +1440,16 @@
           ctx.beginPath();
           ctx.arc(0, 0, tile * 0.08, 0, Math.PI * 2);
           ctx.fill();
+
+          // Orbiting mint portal sparkles
+          for (let sp = 0; sp < 4; sp++) {
+            const ang = (Math.PI * 2 * sp) / 4 - ts / 320;
+            const sr = tile * 0.43 * pulse;
+            ctx.fillStyle = sp % 2 === 0 ? "#E8FFF5" : "#8ADCEB";
+            ctx.beginPath();
+            ctx.arc(Math.cos(ang) * sr, Math.sin(ang) * sr, Math.max(1.8, tile * 0.055), 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
         ctx.restore();
         return true;
@@ -1500,6 +1608,19 @@
           ctx.beginPath();
           ctx.arc(fx, fy, baseRad + tile * 0.28 * pct, 0, Math.PI * 2);
           ctx.stroke();
+
+          // Glowing plasma buildup orb on the firing edge (highly readable even on 390px phones)
+          const build = 1 - pct;
+          const orbX = fx + Math.cos(aimToShip) * (baseRad * 0.95);
+          const orbY = fy + Math.sin(aimToShip) * (baseRad * 0.95);
+          ctx.fillStyle = f.isCommander ? "#E8A4C8" : "#F4A498";
+          ctx.beginPath();
+          ctx.arc(orbX, orbY, 2.5 + build * 3.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#FFF8F6";
+          ctx.beginPath();
+          ctx.arc(orbX, orbY, 1.2 + build * 1.8, 0, Math.PI * 2);
+          ctx.fill();
           ctx.restore();
         }
 
@@ -1573,7 +1694,7 @@
         }
       }
 
-      // Player lasers (luminous muted-pastel energy bolts)
+      // Player lasers (luminous muted-pastel energy bolts with sleek tapered wake trail)
       S.bullets.forEach(b => {
         const bx = offX + b.x * tile;
         const by = offY + b.y * tile;
@@ -1581,6 +1702,17 @@
         ctx.save();
         ctx.translate(bx, by);
         ctx.rotate(ang);
+        const tailGrad = ctx.createLinearGradient(-22, 0, -4, 0);
+        tailGrad.addColorStop(0, "rgba(255, 255, 255, 0)");
+        tailGrad.addColorStop(1, b.powered ? "rgba(234, 185, 92, 0.42)" : "rgba(118, 212, 230, 0.40)");
+        ctx.fillStyle = tailGrad;
+        ctx.beginPath();
+        ctx.moveTo(-22, 0);
+        ctx.lineTo(-4, -3.6);
+        ctx.lineTo(-4, 3.6);
+        ctx.closePath();
+        ctx.fill();
+
         ctx.fillStyle = b.powered ? "rgba(234, 185, 92, 0.38)" : "rgba(118, 212, 230, 0.36)";
         ctx.beginPath();
         ctx.roundRect(-11, -5.5, 22, 11, 5.5);
@@ -1694,6 +1826,20 @@
           ctx.fill();
           ctx.restore();
         }
+      }
+
+      // Soft translucent respawn shield bubble so kids immediately understand temporary spawn protection
+      if (ship.invuln > 0) {
+        const shieldAlpha = Math.min(1, ship.invuln / 0.5) * (0.34 + 0.14 * Math.sin(ts / 85));
+        ctx.save();
+        ctx.fillStyle = `rgba(138, 220, 235, ${(shieldAlpha * 0.45).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(158, 228, 242, ${shieldAlpha.toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sx, sy, tile * 0.54, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       }
 
       if (ship.invuln <= 0 || Math.floor(ship.invuln * 12) % 2 === 0) {
@@ -1840,7 +1986,14 @@
       const groupW = fitsBoth ? combinedW : pillW;
       const arenaCenterX = offX + (cols * tile) / 2;
       const px = Math.max(10, Math.min(S.canvas.width - groupW - 10, Math.round(arenaCenterX - groupW / 2)));
-      const arenaTopY = offY + tile;
+      let hasTopWall = true;
+      for (let x = 0; x < cols; x++) {
+        if (S.playGrid[0]?.[x] !== "#") {
+          hasTopWall = false;
+          break;
+        }
+      }
+      const arenaTopY = offY + (hasTopWall && S.playGrid.length > 2 ? tile : 0);
       const py = arenaTopY >= pillH + 16 ? Math.max(8, Math.round(arenaTopY - pillH - 8)) : 8;
 
       ctx.fillStyle = S.foesRemaining > 0 ? "rgba(22, 18, 48, 0.84)" : "rgba(38, 122, 92, 0.90)";
@@ -1879,33 +2032,36 @@
       }
       ctx.restore();
 
-      // Animated wave-start banner (suppressed while paused so full-screen stage shows only one start screen)
+      // Animated wave-start banner (responsive on narrow portraits & suppressed while paused for single start screen)
       if (!S.paused && S.blasterWaveBanner && S.blasterWaveBanner.timer > 0) {
-        const alpha = Math.min(1, S.blasterWaveBanner.timer * 1.4);
+        const compact = S.canvas.width < 460;
+        const alpha = Math.min(1, S.blasterWaveBanner.timer * 1.45);
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.font = "800 20px 'Plus Jakarta Sans', 'DM Sans', sans-serif";
+        ctx.font = compact
+          ? "800 15px 'Plus Jakarta Sans', 'DM Sans', sans-serif"
+          : "800 19px 'Plus Jakarta Sans', 'DM Sans', sans-serif";
         const tw = ctx.measureText(S.blasterWaveBanner.text).width;
         const hasSub = Boolean(S.blasterWaveBanner.sub);
-        const bw = Math.max(tw + 40, hasSub ? 190 : 0);
-        const bh = hasSub ? 54 : 38;
+        const bw = Math.min(S.canvas.width - 36, Math.max(tw + (compact ? 28 : 38), hasSub ? (compact ? 162 : 190) : 0));
+        const bh = hasSub ? (compact ? 46 : 52) : compact ? 32 : 36;
         const bx = (S.canvas.width - bw) / 2;
         const by = (S.canvas.height - bh) / 2;
-        ctx.fillStyle = "rgba(41, 27, 84, 0.92)";
+        ctx.fillStyle = "rgba(28, 22, 58, 0.86)";
         ctx.beginPath();
-        ctx.roundRect(bx, by, bw, bh, 19);
+        ctx.roundRect(bx, by, bw, bh, bh / 2);
         ctx.fill();
-        ctx.strokeStyle = "#F4B63D";
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#EAB95C";
+        ctx.lineWidth = 1.8;
         ctx.stroke();
         ctx.fillStyle = "#FFFFFF";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(S.blasterWaveBanner.text, S.canvas.width / 2, by + (hasSub ? 20 : bh / 2 + 1));
+        ctx.fillText(S.blasterWaveBanner.text, S.canvas.width / 2, by + (hasSub ? (compact ? 17 : 19) : bh / 2 + 0.5));
         if (hasSub) {
-          ctx.font = "700 11.5px 'DM Sans', sans-serif";
+          ctx.font = compact ? "700 10.5px 'DM Sans', sans-serif" : "700 11.5px 'DM Sans', sans-serif";
           ctx.fillStyle = "#F4D47C";
-          ctx.fillText(S.blasterWaveBanner.sub, S.canvas.width / 2, by + 39);
+          ctx.fillText(S.blasterWaveBanner.sub, S.canvas.width / 2, by + (compact ? 33 : 37));
         }
         ctx.restore();
       }
