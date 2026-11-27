@@ -1,11 +1,884 @@
 /**
- * Sketch-to-Play Full-Screen Drawing Pad stub (window.SketchPad)
- * Implemented by Chat 4.
+ * Sketch-to-Play Full-Screen Drawing Pad (window.SketchPad)
+ * Matches Screen 3 ("Sketch Your Game") of docs/design/3-sketch.png.
+ * Works with mouse, stylus, and touch; exports a white-paper PNG Blob with dark strokes.
  */
 (function (global) {
-  global.SketchPad = {
-    open(onDone) {
-      if (typeof onDone === "function") onDone(null);
+  const LOGICAL_W = 960;
+  const LOGICAL_H = 640;
+  const INK_COLOR = "#2A214A";
+  const PEN_WIDTH = 15;
+  const RECT_WIDTH = 15;
+  const ERASER_WIDTH = 38;
+  const MARGIN_X_RATIO = 0.115;
+
+  let activeSession = null;
+
+  function playClick() {
+    try {
+      global.SketchSFX?.play?.("click");
+    } catch {}
+  }
+
+  function injectStyles() {
+    if (document.getElementById("sketchpad-styles")) return;
+    const style = document.createElement("style");
+    style.id = "sketchpad-styles";
+    style.textContent = `
+      .sp-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+        background:
+          radial-gradient(circle at 88% 12%, rgba(213, 197, 248, 0.48), transparent 34%),
+          radial-gradient(circle at 12% 94%, rgba(206, 224, 250, 0.52), transparent 36%),
+          radial-gradient(circle at 54% 98%, rgba(250, 218, 226, 0.50), transparent 34%),
+          radial-gradient(circle at 90% 95%, rgba(252, 236, 208, 0.55), transparent 34%),
+          linear-gradient(180deg, #FAF7FF 0%, #F4EEFB 62%, #EFE8FA 100%);
+        color: #291B54;
+        font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+        padding: env(safe-area-inset-top, 10px) 14px env(safe-area-inset-bottom, 14px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-user-select: none;
+        user-select: none;
+        animation: spFadeIn 0.18s ease;
+      }
+
+      @keyframes spFadeIn {
+        from { opacity: 0; transform: translateY(6px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+
+      .sp-shell {
+        width: 100%;
+        max-width: 680px;
+        min-height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        padding: 4px 0 8px;
+      }
+
+      .sp-topbar {
+        width: 100%;
+        display: grid;
+        grid-template-columns: 44px 1fr 44px;
+        align-items: center;
+        padding-top: 2px;
+      }
+
+      .sp-back-btn {
+        width: 40px;
+        height: 40px;
+        border: none;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.72);
+        color: #291B54;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        box-shadow: 0 4px 12px rgba(60, 38, 120, 0.08);
+        transition: transform 0.12s ease, background 0.15s ease;
+      }
+      .sp-back-btn:hover { background: #FFFFFF; }
+      .sp-back-btn:active { transform: scale(0.94); }
+
+      .sp-brand {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font-family: "Fraunces", "DM Sans", Georgia, serif;
+        font-weight: 700;
+        font-size: 1.08rem;
+        color: #291B54;
+        letter-spacing: -0.01em;
+      }
+
+      .sp-header {
+        text-align: center;
+        margin-top: -2px;
+      }
+
+      .sp-title-wrap {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .sp-title {
+        margin: 0;
+        font-family: "Fraunces", "DM Sans", Georgia, serif;
+        font-weight: 700;
+        font-size: clamp(1.5rem, 4.6vw, 2rem);
+        line-height: 1.1;
+        color: #291B54;
+        letter-spacing: -0.02em;
+      }
+
+      .sp-sparkle {
+        position: absolute;
+        right: -28px;
+        top: -10px;
+        width: 24px;
+        height: 24px;
+        pointer-events: none;
+      }
+
+      .sp-subtitle {
+        margin: 4px 0 0;
+        font-size: 0.9rem;
+        font-weight: 600;
+        color: #4D3F78;
+      }
+
+      .sp-legend {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 6px 10px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.78);
+        border: 1px solid rgba(114, 88, 179, 0.14);
+        box-shadow: 0 4px 12px rgba(67, 45, 128, 0.06);
+        font-size: 0.76rem;
+        font-weight: 700;
+        color: #3E3068;
+      }
+
+      .sp-legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        white-space: nowrap;
+      }
+
+      .sp-legend-swatch {
+        display: inline-block;
+        width: 11px;
+        height: 11px;
+        border-radius: 3px;
+        background: #2A214A;
+      }
+
+      .sp-legend-coin {
+        display: inline-block;
+        width: 11px;
+        height: 11px;
+        border-radius: 999px;
+        border: 2.5px solid #E5A93C;
+      }
+
+      .sp-paper-card {
+        width: 100%;
+        background: #FFFFFF;
+        border-radius: 24px;
+        padding: 8px;
+        border: 1px solid rgba(114, 88, 179, 0.14);
+        box-shadow:
+          0 16px 38px -16px rgba(67, 45, 128, 0.24),
+          0 3px 10px rgba(67, 45, 128, 0.06);
+        transition: box-shadow 0.2s ease, border-color 0.2s ease;
+      }
+
+      .sp-paper-card.sp-warn {
+        border-color: #DE6B7D;
+        box-shadow: 0 0 0 3px rgba(222, 107, 125, 0.28), 0 12px 28px rgba(67, 45, 128, 0.16);
+      }
+
+      .sp-stage {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 3 / 2;
+        max-height: min(46vh, 430px);
+        border-radius: 17px;
+        overflow: hidden;
+        background: #FFFFFF;
+        border: 1px solid rgba(124, 116, 189, 0.15);
+        touch-action: none;
+        cursor: crosshair;
+      }
+
+      .sp-stage.sp-cursor-eraser {
+        cursor: cell;
+      }
+
+      .sp-canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+
+      .sp-bg-canvas,
+      .sp-preview-canvas {
+        pointer-events: none;
+      }
+
+      .sp-draw-canvas {
+        touch-action: none;
+      }
+
+      .sp-notice {
+        min-height: 18px;
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: #B73E56;
+        text-align: center;
+      }
+
+      .sp-tools-row {
+        width: 100%;
+        max-width: 440px;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 10px;
+      }
+
+      .sp-tool-btn {
+        height: 54px;
+        border-radius: 18px;
+        border: 1px solid rgba(114, 88, 179, 0.14);
+        background: rgba(255, 255, 255, 0.92);
+        color: #291B54;
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        cursor: pointer;
+        box-shadow: 0 8px 18px -10px rgba(67, 45, 128, 0.28), 0 1px 3px rgba(67, 45, 128, 0.06);
+        transition: transform 0.12s ease, background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+        font-family: inherit;
+      }
+
+      .sp-tool-btn:hover:not(:disabled) {
+        background: #FFFFFF;
+        transform: translateY(-1px);
+      }
+
+      .sp-tool-btn:active:not(:disabled) {
+        transform: translateY(1px) scale(0.97);
+      }
+
+      .sp-tool-btn:disabled {
+        opacity: 0.42;
+        cursor: not-allowed;
+      }
+
+      .sp-tool-btn.active {
+        background: linear-gradient(180deg, #835AC0 0%, #5B3596 100%);
+        border-color: #542F8C;
+        color: #FFFFFF;
+        box-shadow: 0 10px 22px -8px rgba(91, 53, 150, 0.55);
+      }
+
+      .sp-tool-lbl {
+        font-size: 0.66rem;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        opacity: 0.85;
+      }
+
+      .sp-secondary-row {
+        width: 100%;
+        max-width: 440px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      .sp-pill-btn {
+        height: 46px;
+        border-radius: 999px;
+        border: 1px solid rgba(114, 88, 179, 0.15);
+        background: rgba(255, 255, 255, 0.92);
+        color: #291B54;
+        font-family: inherit;
+        font-size: 0.92rem;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+        box-shadow: 0 8px 18px -12px rgba(67, 45, 128, 0.28);
+        transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .sp-pill-btn:hover { background: #FFFFFF; }
+      .sp-pill-btn:active { transform: scale(0.98); }
+
+      .sp-pill-btn.active {
+        background: #EAE0FA;
+        border-color: rgba(107, 63, 184, 0.32);
+        color: #552D9C;
+      }
+
+      .sp-done-btn {
+        width: 100%;
+        max-width: 440px;
+        height: 54px;
+        border: none;
+        border-radius: 999px;
+        background: linear-gradient(180deg, #8A61C8 0%, #593395 100%);
+        color: #FFFFFF;
+        font-family: inherit;
+        font-size: 1.04rem;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+        box-shadow:
+          0 14px 28px -10px rgba(89, 51, 149, 0.58),
+          0 3px 0 #422274;
+        transition: transform 0.12s ease, filter 0.15s ease;
+      }
+
+      .sp-done-btn:hover { filter: brightness(1.04); }
+      .sp-done-btn:active { transform: translateY(2px); }
+
+      @media (max-width: 480px) {
+        .sp-shell { gap: 8px; }
+        .sp-stage { aspect-ratio: 3 / 2; max-height: 44vh; }
+        .sp-legend { font-size: 0.69rem; padding: 5px 10px; gap: 4px 7px; }
+        .sp-tool-btn { height: 50px; border-radius: 16px; }
+        .sp-pill-btn { height: 42px; font-size: 0.88rem; }
+        .sp-done-btn { height: 50px; font-size: 0.98rem; }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function catLogoSvg() {
+    return `<svg width="28" height="24" viewBox="0 0 36 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M6 12L4.5 4.2C4.3 3.1 5.5 2.4 6.4 3L12.8 7.4C14.4 6.9 16.2 6.7 18 6.7C19.8 6.7 21.6 6.9 23.2 7.4L29.6 3C30.5 2.4 31.7 3.1 31.5 4.2L30 12C31.2 13.8 31.8 15.9 31.8 18C31.8 23.9 25.6 27.8 18 27.8C10.4 27.8 4.2 23.9 4.2 18C4.2 15.9 4.8 13.8 6 12Z" fill="#FFFFFF" stroke="#291B54" stroke-width="2.4" stroke-linejoin="round"/>
+      <circle cx="12.8" cy="17.2" r="1.6" fill="#291B54"/>
+      <circle cx="23.2" cy="17.2" r="1.6" fill="#291B54"/>
+      <path d="M16.2 19.8L18 21.2L19.8 19.8" stroke="#291B54" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M15.4 22.3C16.2 23.2 17.3 23.2 18 22.2C18.7 23.2 19.8 23.2 20.6 22.3" stroke="#291B54" stroke-width="1.7" stroke-linecap="round"/>
+    </svg>`;
+  }
+
+  function sparkleSvg() {
+    return `<svg class="sp-sparkle" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M6 12L10 4" stroke="#F4B63D" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M13 15L22 9" stroke="#F4B63D" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M15 21L24 20" stroke="#F4B63D" stroke-width="3.2" stroke-linecap="round"/>
+    </svg>`;
+  }
+
+  function drawNotebookPaper(ctx, showGrid) {
+    ctx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+    // Faint square grid (like screen 3 of ui-target.png)
+    if (showGrid) {
+      const step = 48;
+      ctx.save();
+      ctx.strokeStyle = "rgba(130, 120, 196, 0.16)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let x = step; x < LOGICAL_W; x += step) {
+        ctx.moveTo(x + 0.5, 0);
+        ctx.lineTo(x + 0.5, LOGICAL_H);
+      }
+      for (let y = step; y < LOGICAL_H; y += step) {
+        ctx.moveTo(0, y + 0.5);
+        ctx.lineTo(LOGICAL_W, y + 0.5);
+      }
+      ctx.stroke();
+      ctx.restore();
     }
+
+    // Pink notebook margin line
+    const marginX = Math.round(LOGICAL_W * MARGIN_X_RATIO);
+    ctx.save();
+    ctx.strokeStyle = "#F08C99";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(marginX + 0.5, 0);
+    ctx.lineTo(marginX + 0.5, LOGICAL_H);
+    ctx.stroke();
+
+    // Punched binder holes along the left margin
+    const holeX = Math.round(marginX * 0.48);
+    const holeCount = 8;
+    const topPad = 46;
+    const holeGap = (LOGICAL_H - topPad * 2) / (holeCount - 1);
+    for (let i = 0; i < holeCount; i++) {
+      const hy = topPad + i * holeGap;
+      ctx.fillStyle = "#EDE6F9";
+      ctx.strokeStyle = "rgba(128, 112, 184, 0.42)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(holeX, hy, 12.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function renderStroke(ctx, stroke, forExport) {
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    if (stroke.tool === "eraser") {
+      if (forExport) {
+        ctx.globalCompositeOperation = "source-over";
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.fillStyle = "#FFFFFF";
+      } else {
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.strokeStyle = "rgba(0,0,0,1)";
+        ctx.fillStyle = "rgba(0,0,0,1)";
+      }
+      ctx.lineWidth = stroke.width;
+      drawPolyline(ctx, stroke.points, stroke.width);
+      ctx.restore();
+      return;
+    }
+
+    ctx.globalCompositeOperation = "source-over";
+    ctx.strokeStyle = stroke.color || INK_COLOR;
+    ctx.fillStyle = stroke.color || INK_COLOR;
+    ctx.lineWidth = stroke.width;
+
+    if (stroke.tool === "rect") {
+      const x = Math.min(stroke.x0, stroke.x1);
+      const y = Math.min(stroke.y0, stroke.y1);
+      const w = Math.abs(stroke.x1 - stroke.x0);
+      const h = Math.abs(stroke.y1 - stroke.y0);
+      if (w < 8 && h < 8) {
+        ctx.beginPath();
+        ctx.roundRect(x - 16, y - 16, 32, 32, 6);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, 8);
+        ctx.stroke();
+      }
+    } else {
+      drawPolyline(ctx, stroke.points, stroke.width);
+    }
+    ctx.restore();
+  }
+
+  function drawPolyline(ctx, pts, width) {
+    if (!pts || pts.length === 0) return;
+    if (pts.length === 1) {
+      ctx.beginPath();
+      ctx.arc(pts[0].x, pts[0].y, width * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    if (pts.length === 2) {
+      ctx.lineTo(pts[1].x, pts[1].y);
+    } else {
+      for (let i = 1; i < pts.length - 1; i++) {
+        const midX = (pts[i].x + pts[i + 1].x) * 0.5;
+        const midY = (pts[i].y + pts[i + 1].y) * 0.5;
+        ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+      }
+      const last = pts[pts.length - 1];
+      ctx.lineTo(last.x, last.y);
+    }
+    ctx.stroke();
+  }
+
+  function hasVisibleInk(drawCanvas) {
+    const ctx = drawCanvas.getContext("2d", { willReadFrequently: true });
+    const data = ctx.getImageData(0, 0, drawCanvas.width, drawCanvas.height).data;
+    let count = 0;
+    // Stride by 16 pixels for instant check
+    for (let i = 3; i < data.length; i += 64) {
+      if (data[i] > 40) {
+        count++;
+        if (count >= 6) return true;
+      }
+    }
+    return false;
+  }
+
+  function close() {
+    if (!activeSession) return;
+    const session = activeSession;
+    activeSession = null;
+    session.cleanup();
+  }
+
+  function open(onDone) {
+    if (activeSession) {
+      const prevCb = activeSession.onDone;
+      close();
+      if (typeof prevCb === "function") prevCb(null);
+    }
+
+    injectStyles();
+
+    let tool = "pen";
+    let showGrid = true;
+    let strokes = [];
+    let currentStroke = null;
+    let activePointerId = null;
+    let settled = false;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const overlay = document.createElement("div");
+    overlay.className = "sp-overlay";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", "Sketch Your Game drawing pad");
+    overlay.dataset.testid = "sketchpad-overlay";
+
+    overlay.innerHTML = `
+      <div class="sp-shell">
+        <div class="sp-topbar">
+          <button type="button" class="sp-back-btn" data-action="cancel" data-testid="sketchpad-cancel" aria-label="Cancel and go back" title="Cancel (Esc)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <div class="sp-brand">
+            ${catLogoSvg()}
+            <span>Sketch-to-Play</span>
+          </div>
+          <div></div>
+        </div>
+
+        <div class="sp-header">
+          <div class="sp-title-wrap">
+            <h2 class="sp-title">Sketch Your Game</h2>
+            ${sparkleSvg()}
+          </div>
+          <p class="sp-subtitle">Draw walls, paths, objects, and a goal.</p>
+        </div>
+
+        <div class="sp-legend" aria-label="Symbol guide">
+          <span class="sp-legend-item"><span class="sp-legend-swatch"></span> Walls</span>
+          <span class="sp-legend-item"><span class="sp-legend-coin"></span> Coins</span>
+          <span class="sp-legend-item"><strong style="color:#E05263">✕</strong> Foe</span>
+          <span class="sp-legend-item"><strong style="color:#1E88C7">P</strong> Start</span>
+          <span class="sp-legend-item"><strong style="color:#3C9D6D">F</strong> Goal</span>
+        </div>
+
+        <div class="sp-paper-card" data-role="paper-card">
+          <div class="sp-stage" data-role="stage">
+            <canvas class="sp-canvas sp-bg-canvas" width="${LOGICAL_W}" height="${LOGICAL_H}"></canvas>
+            <canvas class="sp-canvas sp-draw-canvas" width="${LOGICAL_W}" height="${LOGICAL_H}" data-testid="sketchpad-canvas"></canvas>
+            <canvas class="sp-canvas sp-preview-canvas" width="${LOGICAL_W}" height="${LOGICAL_H}"></canvas>
+          </div>
+        </div>
+
+        <div class="sp-notice" data-role="notice" aria-live="polite"></div>
+
+        <div class="sp-tools-row" role="toolbar" aria-label="Drawing tools">
+          <button type="button" class="sp-tool-btn active" data-tool="pen" data-testid="sketchpad-tool-pen" aria-label="Marker pen" title="Pen">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
+            <span class="sp-tool-lbl">Pen</span>
+          </button>
+          <button type="button" class="sp-tool-btn" data-tool="eraser" data-testid="sketchpad-tool-eraser" aria-label="Eraser" title="Eraser">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+            <span class="sp-tool-lbl">Erase</span>
+          </button>
+          <button type="button" class="sp-tool-btn" data-tool="rect" data-testid="sketchpad-tool-rect" aria-label="Wall box tool" title="Wall Box">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="16.2" cy="16.2" r="1.2" fill="currentColor" stroke="none"/></svg>
+            <span class="sp-tool-lbl">Box</span>
+          </button>
+          <button type="button" class="sp-tool-btn" data-action="undo" data-testid="sketchpad-undo" aria-label="Undo last stroke" title="Undo (Ctrl+Z)" disabled>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+            <span class="sp-tool-lbl">Undo</span>
+          </button>
+        </div>
+
+        <div class="sp-secondary-row">
+          <button type="button" class="sp-pill-btn" data-action="clear" data-testid="sketchpad-clear">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            <span>Clear</span>
+          </button>
+          <button type="button" class="sp-pill-btn active" data-action="grid" data-testid="sketchpad-grid" aria-pressed="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 12h18"/><path d="M12 3v18"/></svg>
+            <span>Grid</span>
+          </button>
+        </div>
+
+        <button type="button" class="sp-done-btn" data-action="done" data-testid="sketchpad-done">
+          <span>Generate Game</span>
+          <span aria-hidden="true">✨</span>
+        </button>
+      </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    const paperCard = overlay.querySelector('[data-role="paper-card"]');
+    const stage = overlay.querySelector('[data-role="stage"]');
+    const noticeEl = overlay.querySelector('[data-role="notice"]');
+    const bgCanvas = overlay.querySelector(".sp-bg-canvas");
+    const drawCanvas = overlay.querySelector(".sp-draw-canvas");
+    const previewCanvas = overlay.querySelector(".sp-preview-canvas");
+    const bgCtx = bgCanvas.getContext("2d");
+    const drawCtx = drawCanvas.getContext("2d", { willReadFrequently: true });
+    const previewCtx = previewCanvas.getContext("2d");
+    const undoBtn = overlay.querySelector('[data-action="undo"]');
+    const gridBtn = overlay.querySelector('[data-action="grid"]');
+    const toolBtns = Array.from(overlay.querySelectorAll("[data-tool]"));
+
+    function setNotice(msg) {
+      noticeEl.textContent = msg || "";
+      paperCard.classList.toggle("sp-warn", Boolean(msg));
+    }
+
+    function redrawPaper() {
+      drawNotebookPaper(bgCtx, showGrid);
+    }
+
+    function redrawAllStrokes() {
+      drawCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      for (const s of strokes) {
+        renderStroke(drawCtx, s, false);
+      }
+      undoBtn.disabled = strokes.length === 0;
+    }
+
+    function setTool(nextTool) {
+      tool = nextTool;
+      toolBtns.forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.tool === tool);
+      });
+      stage.classList.toggle("sp-cursor-eraser", tool === "eraser");
+      playClick();
+    }
+
+    function clientToLogical(clientX, clientY) {
+      const rect = drawCanvas.getBoundingClientRect();
+      const x = ((clientX - rect.left) / Math.max(1, rect.width)) * LOGICAL_W;
+      const y = ((clientY - rect.top) / Math.max(1, rect.height)) * LOGICAL_H;
+      return {
+        x: Math.max(0, Math.min(LOGICAL_W, x)),
+        y: Math.max(0, Math.min(LOGICAL_H, y))
+      };
+    }
+
+    function onPointerDown(e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      e.preventDefault();
+      setNotice("");
+      activePointerId = e.pointerId;
+      try {
+        drawCanvas.setPointerCapture(e.pointerId);
+      } catch {}
+
+      const pt = clientToLogical(e.clientX, e.clientY);
+      if (tool === "rect") {
+        currentStroke = {
+          tool: "rect",
+          color: INK_COLOR,
+          width: RECT_WIDTH,
+          x0: pt.x,
+          y0: pt.y,
+          x1: pt.x,
+          y1: pt.y
+        };
+        drawRectPreview(currentStroke);
+      } else {
+        currentStroke = {
+          tool,
+          color: INK_COLOR,
+          width: tool === "eraser" ? ERASER_WIDTH : PEN_WIDTH,
+          points: [pt]
+        };
+        renderStroke(drawCtx, currentStroke, false);
+      }
+    }
+
+    function drawRectPreview(st) {
+      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      if (!st) return;
+      previewCtx.save();
+      previewCtx.strokeStyle = INK_COLOR;
+      previewCtx.lineWidth = RECT_WIDTH;
+      previewCtx.lineJoin = "round";
+      previewCtx.setLineDash([16, 10]);
+      const x = Math.min(st.x0, st.x1);
+      const y = Math.min(st.y0, st.y1);
+      const w = Math.abs(st.x1 - st.x0);
+      const h = Math.abs(st.y1 - st.y0);
+      previewCtx.beginPath();
+      previewCtx.roundRect(x, y, Math.max(2, w), Math.max(2, h), 8);
+      previewCtx.stroke();
+      previewCtx.restore();
+    }
+
+    function onPointerMove(e) {
+      if (!currentStroke || e.pointerId !== activePointerId) return;
+      e.preventDefault();
+      const pt = clientToLogical(e.clientX, e.clientY);
+      if (currentStroke.tool === "rect") {
+        currentStroke.x1 = pt.x;
+        currentStroke.y1 = pt.y;
+        drawRectPreview(currentStroke);
+      } else {
+        const pts = currentStroke.points;
+        const prev = pts[pts.length - 1];
+        if (Math.hypot(pt.x - prev.x, pt.y - prev.y) < 2.2) return;
+        pts.push(pt);
+        redrawAllStrokes();
+        renderStroke(drawCtx, currentStroke, false);
+      }
+    }
+
+    function finishStroke(e) {
+      if (!currentStroke || (e && e.pointerId !== activePointerId)) return;
+      if (e) {
+        try {
+          drawCanvas.releasePointerCapture(e.pointerId);
+        } catch {}
+      }
+      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      strokes.push(currentStroke);
+      currentStroke = null;
+      activePointerId = null;
+      redrawAllStrokes();
+    }
+
+    function handleUndo() {
+      if (strokes.length === 0) return;
+      strokes.pop();
+      setNotice("");
+      redrawAllStrokes();
+      playClick();
+    }
+
+    function handleClear() {
+      if (strokes.length === 0) return;
+      strokes = [];
+      currentStroke = null;
+      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      setNotice("");
+      redrawAllStrokes();
+      playClick();
+    }
+
+    function handleToggleGrid() {
+      showGrid = !showGrid;
+      gridBtn.classList.toggle("active", showGrid);
+      gridBtn.setAttribute("aria-pressed", String(showGrid));
+      redrawPaper();
+      playClick();
+    }
+
+    function finishWithResult(blob) {
+      if (settled) return;
+      settled = true;
+      close();
+      if (typeof onDone === "function") {
+        onDone(blob);
+      }
+    }
+
+    function handleDone() {
+      if (strokes.length === 0 || !hasVisibleInk(drawCanvas)) {
+        setNotice("Draw your walls, coins, P, and F first!");
+        return;
+      }
+      playClick();
+
+      // Export clean white paper + dark strokes PNG for maximum Gemini vision clarity
+      const exp = document.createElement("canvas");
+      exp.width = LOGICAL_W;
+      exp.height = LOGICAL_H;
+      const ectx = exp.getContext("2d");
+      ectx.fillStyle = "#FFFFFF";
+      ectx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+      for (const s of strokes) {
+        renderStroke(ectx, s, true);
+      }
+
+      if (typeof exp.toBlob === "function") {
+        exp.toBlob(blob => {
+          finishWithResult(blob || null);
+        }, "image/png");
+      } else {
+        try {
+          const dataUrl = exp.toDataURL("image/png");
+          const bin = atob(dataUrl.split(",")[1]);
+          const arr = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          finishWithResult(new Blob([arr], { type: "image/png" }));
+        } catch {
+          finishWithResult(null);
+        }
+      }
+    }
+
+    function onKeyDown(e) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        playClick();
+        finishWithResult(null);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        handleUndo();
+      } else if (e.key.toLowerCase() === "g" && !e.ctrlKey && !e.metaKey) {
+        handleToggleGrid();
+      }
+    }
+
+    drawCanvas.addEventListener("pointerdown", onPointerDown);
+    drawCanvas.addEventListener("pointermove", onPointerMove);
+    drawCanvas.addEventListener("pointerup", finishStroke);
+    drawCanvas.addEventListener("pointercancel", finishStroke);
+    window.addEventListener("keydown", onKeyDown);
+
+    toolBtns.forEach(btn => {
+      btn.addEventListener("click", () => setTool(btn.dataset.tool));
+    });
+    undoBtn.addEventListener("click", handleUndo);
+    overlay.querySelector('[data-action="clear"]').addEventListener("click", handleClear);
+    gridBtn.addEventListener("click", handleToggleGrid);
+    overlay.querySelector('[data-action="done"]').addEventListener("click", handleDone);
+    overlay.querySelector('[data-action="cancel"]').addEventListener("click", () => {
+      playClick();
+      finishWithResult(null);
+    });
+
+    redrawPaper();
+    redrawAllStrokes();
+
+    activeSession = {
+      onDone,
+      cleanup() {
+        drawCanvas.removeEventListener("pointerdown", onPointerDown);
+        drawCanvas.removeEventListener("pointermove", onPointerMove);
+        drawCanvas.removeEventListener("pointerup", finishStroke);
+        drawCanvas.removeEventListener("pointercancel", finishStroke);
+        window.removeEventListener("keydown", onKeyDown);
+        document.body.style.overflow = prevOverflow;
+        overlay.remove();
+      }
+    };
+  }
+
+  global.SketchPad = {
+    open,
+    close,
+    isOpen: () => Boolean(activeSession)
   };
 })(window);
