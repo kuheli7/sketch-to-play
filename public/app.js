@@ -1791,7 +1791,7 @@
       }
     },
     onWin: stats => {
-      try { game?.pause?.(); } catch {}
+      try { game?.pause?.({ silent: true }); } catch {}
       closeCoachDrawer(true);
       lastCompletedStats = { ...stats, won: true };
       setMascotImgPose($("winMascotImg"), "cheering");
@@ -1817,7 +1817,7 @@
       $("winSheet").classList.add("show");
     },
     onLoss: stats => {
-      try { game?.pause?.(); } catch {}
+      try { game?.pause?.({ silent: true }); } catch {}
       closeCoachDrawer(true);
       lastCompletedStats = { ...stats, won: false };
       setMascotImgPose($("winMascotImg"), "sad");
@@ -2298,7 +2298,7 @@
     }
     stageWaitingToStart = true;
     overlay.hidden = false;
-    try { game?.pause?.(); } catch {}
+    try { game?.pause?.({ silent: true }); } catch {}
     sendArcadePauseSignal();
   }
 
@@ -2319,7 +2319,7 @@
     sfxClick();
     s3.classList.add("coach-open");
     $("coachCard")?.classList.add("open");
-    try { game?.pause?.(); } catch {}
+    try { game?.pause?.({ silent: true }); } catch {}
   }
 
   function closeCoachDrawer(silent = false) {

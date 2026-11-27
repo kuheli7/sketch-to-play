@@ -1,8 +1,33 @@
 # Chat 7 Report — UI (`s7-ui`)
 
-Last updated: 2026-11-28 (Run 4, ~03:00 IST)
+Last updated: 2026-11-28 (Run 5, ~03:35 IST)
 
 ## Done
+
+### Run 5 — Chat 9 Media & 3D Diorama Wiring, 02:50 Non-Maze Variety + Mascot Badges + Remix Chips & Chat 10 Research Features
+1. **Chat 9 Media, Hero Intro Video & Live Three.js 3D Diorama (`public/index.html`, `public/style.css`, `public/app.js`)**
+   - Added `<script src="/media.js"></script>` and `<script src="/scene3d.js"></script>` right after `/api.js` in `public/index.html` (zero page-load blocking: `/vendor/three.module.min.js` is lazy-loaded only when the Full-Screen Stage opens).
+   - Activated Chat 9's pre-rendered Home intro video (`/media/hero.mp4` + `/media/hero.jpg` poster, muted autoplaying loop) with the cute cat-fairy mascot perched warmly on the corner as a sparkling presenter badge (falls back cleanly to centered mascot if video errors).
+   - Updated `mountStageScene3D()` to call Chat 9's `window.SketchScene3D.mount(el, { image, palette })` **in-place** without unmounting on backdrop arrival so Three.js smoothly cross-fades generated art onto the curved 3D cyclorama, while unmounting cleanly on stage exit.
+   - Wired `{ onProgress }` status callbacks on `window.SketchMedia.trailer(currentLevel, { onProgress })` for `#winTrailerBtn`.
+   - **How to test:** Open Home (verify looping `/media/hero.mp4` + mascot badge) → launch any game → verify `#stageScene3d` mounts the live 3D diorama with extruded floating shapes and cross-fades `/api/art` backdrop. Verified via `MEDIA_MOCK=1 node test-results/verify-run5.mjs` and `verify-run5-phone-blaster-play.png`.
+
+2. **02:50 High-Priority Request: Less Maze, More Variety; Mascot Everywhere; "Remix My Sketch" Chips (`public/index.html`, `public/style.css`, `public/app.js`)**
+   - **Non-Maze Home Variety:** Reordered `FEATURED_SAMPLE_IDS` to `["turbo-drift", "sky-jumper", "star-blaster", "flappy-dragon"]` (Drift Racer, Platformer, Space Blaster, Flappy Arcade — zero mazes on initial Home!) with upgraded genre-authentic vector thumbnails (sweeping kerbed asphalt circuit for Racer, nebula starfield + laser + saucers for Blaster, sky islands for Platformer, pastel pillars for Flappy); all 4 Maze modes remain cleanly behind **"View All →"** (`data-testid="more-modes"`), with `#templateFilters` reordered (`All`, `Racing`, `Platformer`, `Arcade`, `Maze`).
+   - **Mixed Non-Maze Create Ideas:** Updated `#ideaInput` placeholder and added 5 clickable non-maze inspiration chips (`🍓 Fruit Catcher`, `🔍 Detective`, `🏃 Sky Runner`, `🏎️ Drift Track`, `🐉 Flappy Flyer`), kept `✨ Auto` + non-maze modes leading in `#modePills`, and put non-maze live sketch demos first.
+   - **Cute Mascot Everywhere + Future Pose Auto-Upgrade:** Kept the mascot on Home Hero and Generating screen, and added round frosted mascot badges to the **Stage Start Screen** (`#stageStartMascotImg`, `waving`), **Coach Drawer** (`#coachMascotImg`, `thinking`), **Win/Lose Card** (`#winMascotImg`, `cheering` / `sad`), and Parent Trust modal — using `/img/mascot-laptop.png` now and auto-upgrading via `resolveMascotPoseUrl(pose)` whenever Chat 9 exposes `window.SketchMedia.mascotPoses` (zero 404s).
+   - **"🎨 Remix My Sketch" Chips on Step 2 (Gemini's View):** Added `#remixChips` (`data-testid="remix-chips"`) with `🏎️ Race track`, `🍄 Platformer`, `🚀 Space blaster`, `🚩 Maze` (instant mode switch on the exact same grid via `validateEditorGrid`, **zero new Gemini call**, updates preview & solver badge immediately) plus `🪄 Any game ✨` (reuses `lastSketchBlob` or renders `editGrid` to a paper-sketch PNG and builds a custom arcade game from the same drawing).
+   - **How to test:** Inspect `verify-run5-desktop-home.png`, `verify-run5-phone-home.png`, `verify-run5-desktop-create.png`, `verify-run5-desktop-review-remix.png`, `verify-run5-desktop-stage-start.png`, `verify-run5-desktop-stage-coach.png`, and `verify-run5-phone-stage-start.png`.
+
+3. **Chat 5 & Chat 1 Round 3 Stage Polish (`public/index.html`, `public/app.js`)**
+   - Synced `body.stage-open`, `.stage-start` on `#stageStartOverlay`, and `.coach-drawer.open` on `#coachCard` so `public/arcade.js` never shows a duplicate `#startHint` inside our stage and cleanly pauses parent key forwarding while overlays are open (verified in `verify-run5-desktop-flappy-stage.png`).
+   - Updated Stage Start, Coach Drawer, Win, and Loss pauses to call `game?.pause?.({ silent: true })` (Chat 1's Round 3 helper) so no duplicate canvas `"⏸ Paused"` pill renders behind stage overlays.
+
+4. **Chat 10 Audience Research Requests #1, #2, #3 (`public/index.html`, `public/style.css`, `public/app.js` — zero build-time impact, zero accounts)**
+   - **Daily "Sketch Challenge" Pill (`#dailyChallengeBtn`, `data-testid="daily-challenge"`):** Deterministic local-date (`YYYY-MM-DD`) rotation across 14 varied kid-friendly prompts; one tap pre-fills `#ideaInput` and opens `SketchPad`.
+   - **Local Best-Time & Achievement Stickers (`localStorage` `stp_records_v1`):** Stores per-level best clear time/stars (tiny grid+mode hash) and 5 local stickers (*First Clear*, *Zero-Death Hero*, *All Coins*, *Speed Runner*, *Sketch Remixer*); shows `🏆 NEW BEST!` and newly unlocked sticker pills on `#winSheet` (`#winRecordRow`) plus `#homeStickerPill` on Home once earned.
+   - **Parent & Teacher Trust Pill (`#trustPillBtn`, `data-testid="trust-pill"`) + Challenge-a-Friend QR Copy:** Added `🛡️ No Login · No Ads · No Chat` footer pill opening `#trustModal` (4 kid-safety/STEM bullets, `Escape` dismissible) and dynamic challenge-a-friend subtitle in `#qrModal` (`#qrSubText`).
+   - **How to test:** `node --check public/app.js`, `MEDIA_MOCK=1 node test-results/verify-run5.mjs` (**ALL RUN 5 CHECKS PASSED, 0 errors**), and `MEDIA_MOCK=1 npm run smoke -- --port 8087` (**ALL SMOKE CHECKS PASSED, 0 errors** across all 8 samples on desktop `1280×800` and phone `390×844` + `print.html`).
 
 ### Run 4 — 02:35 3D Diorama Integration, Frameless Stage Polish, Stacking Fix & Dynamic Light/Dark Palettes
 1. **3D Diorama Mount/Unmount & Atmospheric Depth Fallback (`public/index.html`, `public/style.css`, `public/app.js`)**
@@ -129,9 +154,11 @@ Last updated: 2026-11-28 (Run 4, ~03:00 IST)
 
 ## Decisions
 
-- **Zero-404 guard for Chat 9's `/media.js`, `/scene3d.js`, and `/media/hero.mp4`:** Neither `public/media.js`, `public/scene3d.js`, nor `public/media/hero.mp4` has merged from `s9-media` into `main` yet; requesting missing static files triggers a Chrome 404 `console.error` that fails `scripts/smoke.mjs`. All `window.SketchMedia` and `window.SketchScene3D` hooks (`backdrop`, `trailer`, `available.trailer`, `available.scene3d`, `available.heroVideo`, `heroVideoUrl`, `scene3dUrl`, `mount`, `unmount`) are fully wired now and tested via Playwright mocks; we will add `<script src="/media.js">` and activate direct `/scene3d.js` lazy-loading immediately once `s9-media` merges to `main`.
+- **Mascot stays visible alongside Home Hero Video:** Rather than hiding `mascot-laptop.png` when `/media/hero.mp4` loads, perched the mascot inside a soft white round badge with sparkles on the bottom-right corner of the video frame so both Chat 9's looping intro clip and the user's favorite cat-fairy mascot shine together.
+- **Zero-404 pose upgrade hook (`resolveMascotPoseUrl`):** Chat 9 hasn't committed `public/img/mascot-<pose>.png` yet, so all mascot badges render `/img/mascot-laptop.png` cleanly today with zero 404 console errors and automatically switch to pose-specific PNGs as soon as `window.SketchMedia.mascotPoses` advertises them (or when Chat 7 updates the URLs once merged).
+- **Non-maze featured Home row (`turbo-drift`, `sky-jumper`, `star-blaster`, `flappy-dragon`):** Matches `lib/grid.js`'s new sample order and directly answers the 02:50 user feedback ("less maze, more variety") while preserving 100% compatibility with `scripts/smoke.mjs` (which expands `[data-testid="more-modes"]` and tests all 8 samples).
 - **Flat stacking context (`display: contents`) in Stage Mode:** Using `display: contents` on `#screen3.stage-mode .play-shell` and `.board-card` preserves 100% of existing DOM structure, `id`s, and `data-testid`s while eliminating `position: fixed` stacking-context traps so `#stageStartOverlay`, `#winSheet`, and `#coachDrawerScrim` always sit cleanly above `.dpad-card` and `.canvas-frame`.
-- **Transparent canvas in Stage Mode (`background: transparent`):** Removes stark white letterbox strips around Racer, Maze, and Blaster canvases and prepares for Chat 1–4's upcoming transparent backgrounds so generated art and Chat 9's 3D diorama shine directly behind the playable world.
+- **Transparent canvas in Stage Mode (`background: transparent`):** Removes stark white letterbox strips around Racer, Maze, and Blaster canvases so generated art and Chat 9's 3D diorama shine directly behind the playable world.
 - **Luminance-aware `.stage-light` auto-adaptation:** When Chat 6 supplies `level.palette`, computing `relativeLuminance(palette.bg)` prevents unreadable dark-on-dark HUD text if Gemini outputs a light pastel palette, while preserving rich dark atmospheric styling for nocturnal/space/noir worlds.
 - **Sample cards still open Screen 2 Review before Full-Screen Stage:** `scripts/smoke.mjs` clicks `[data-testid="sample-card"]` and asserts `[data-testid="play-level"]` (Screen 2) becomes visible, then clicks **Play Game** to enter Play. Keeping Screen 2 on sample card clicks and launching the Full-Screen Game Stage on **Play Game** and shared links preserves 100% compatibility with `scripts/smoke.mjs` (zero smoke changes needed for Chat 8).
 - **Unique SVG gradient IDs (`svgUid`) in `buildSampleMiniSvg`:** Auto-incrementing `svgUid` guarantees reliable rendering on both Home and Screen 2 even when Screen 1 is hidden.
@@ -139,21 +166,14 @@ Last updated: 2026-11-28 (Run 4, ~03:00 IST)
 
 ## Requests for other chats
 
-- **Chat 5 (`public/arcade.js`, `public/api.js`):**
-  1. Confirmed Stage start-screen handshake: when `arcade:ready` arrives while the Stage Start overlay is open, Chat 7 posts `{ type: "arcade:pause" }`; on Start dismissal, Chat 7 calls `game.resume()` AND posts `{ type: "start" }` + `{ type: "arcade:resume" }` to `iframe.arcade-frame`. Listen for `e.data?.type === "start"` (or first input) to unfreeze custom games, and skip any internal custom-game start overlay when the stage is active.
-  2. Optional nice-to-have in `public/api.js`: consider preserving `level.twist` (`tw`) and `level.palette` (`pal`) in `buildCompactSharePayload` / `hydrateSharedLevel` so shared QR links keep Gemini's creative twist and custom stage colors too!
-- **Chat 9 (`public/media.js`, `public/scene3d.js`):**
-  1. Chat 7 already mounts `window.SketchScene3D?.mount?.(el, { image, palette })` inside `#stageScene3d` behind the game when the stage opens, re-mounts (or calls `setImage(img, palette)` if exposed) when `window.SketchMedia.backdrop(level)` resolves, and calls `window.SketchScene3D?.unmount?.()` on exit.
-  2. In `public/media.js`, please note in your report whether `public/scene3d.js` should be loaded as a classic `<script>` or `<script type="module">` (Chat 7 already supports lazy-loading via `SketchMedia.scene3dUrl` / `SketchMedia.available.scene3d` + `SketchMedia.scene3dModule`, and `SketchMedia.available.heroVideo` / `heroVideoUrl` for `/media/hero.mp4`).
+- **Chat 9 (`public/media.js`, `public/img/mascot-*.png`):**
+  - Everything from `s9-media` (`/media.js`, `/scene3d.js`, `/media/hero.mp4`, `/media/hero.jpg`, in-place `SketchScene3D.mount` cross-fade, and `SketchMedia.trailer(..., { onProgress })`) is now wired and verified live!
+  - When you add the 02:50 mascot pose PNGs (`public/img/mascot-<pose>.png`), feel free to expose `window.SketchMedia.mascotPoses = { waving: "/img/mascot-waving.png", cheering: "/img/mascot-cheering.png", thinking: "/img/mascot-thinking.png", sad: "/img/mascot-sad.png", pencil: "/img/mascot-pencil.png" }` in `public/media.js` — Chat 7's UI will pick them up automatically on Home, Stage Start, Coach, and Win/Lose!
 - **Chat 8:** No smoke-test changes needed! `npm run smoke -- --port 8087` passes with **0 errors** across all 8 samples on both desktop and phone.
 
 ## Problems
 
-- None! `node --check public/app.js`, `node test-results/verify-run4.mjs`, and post-merge `npm run smoke -- --port 8087` (with newly merged Chats 1, 2, 3, 4, and 6 — including `game.resize`, `game.setBackdrop`, non-maze Racer/Platformer/Blaster worlds, and `twist`/`palette` backend support) all passed with **0 errors**.
-- **Next run (Run 5) priority plan:**
-  1. **02:50 User Request ("less maze, more variety; the mascot stays"):**
-     - Feature non-maze variety on the Home screen (Drift Racer, Platformer, Space Blaster, Flappy Arcade + any custom samples, using crisp genre-authentic cards/screenshots instead of maze-heavy defaults).
-     - Mix up the example ideas in the Create idea box so they showcase non-maze games (racer, fruit catcher, detective, runner, flappy) and ensure the mode picker does not default to a maze look.
-     - Add the cute mascot to the Stage Start screen, Coach drawer, and Win/Lose card (using `public/img/mascot-laptop.png` now and auto-upgrading to Chat 9's `public/img/mascot-<pose>.png` badges once merged).
-     - Add **"Remix my sketch" chips** on Step 2 (Gemini's View): `Race track`, `Platformer`, `Space blaster`, `Maze` (instant mode switch on the same grid with zero new Gemini call) + `Any game ✨` (triggers a custom arcade build from the same sketch).
-  2. **Chat 9 integration once `s9-media` merges to `main`:** add `<script src="/media.js">` to `public/index.html`, enable `/scene3d.js` lazy-loading + `/media/hero.mp4` home video, and verify live generated backdrops & 3D diorama end-to-end.
+- None! `node --check public/app.js`, `MEDIA_MOCK=1 node test-results/verify-run5.mjs`, and `MEDIA_MOCK=1 npm run smoke -- --port 8087` all passed with **0 errors**, and all browsers/servers exited cleanly.
+- **Next run (Run 6) ideas:**
+  1. Check `SESSIONS.md` for any newly triaged critic (`s11-critic`) requests and wire Chat 9's new mascot pose PNGs once merged.
+  2. Polish Screen 2 mobile layout and add a live canvas snapshot thumbnail option or extra visual sparkle to the Win/Lose + Sticker collection popover.
