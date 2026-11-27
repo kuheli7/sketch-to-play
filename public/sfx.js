@@ -8,12 +8,22 @@
   const MASTER_GAIN = 0.18;
   const DEBOUNCE_MS = 55;
   const RESUME_PLAY_WINDOW_MS = 220;
+  const COIN_STREAK_WINDOW_MS = 1150;
+  const COIN_STREAK_SEMITONES = [0, 2, 4, 7, 9];
 
   let audioCtx = null;
   let masterNode = null;
   let unlocked = false;
   let muted = false;
+  let coinStreak = 0;
+  let lastCoinTs = 0;
   const lastPlayed = Object.create(null);
+
+  function nowMs() {
+    return typeof performance !== "undefined" && typeof performance.now === "function"
+      ? performance.now()
+      : Date.now();
+  }
 
   try {
     muted = global.localStorage?.getItem(STORAGE_KEY) === "1";
@@ -124,7 +134,15 @@
 
   const SOUNDS = {
     coin(ctx) {
-      const s = jitter(1, 0.014);
+      const now = nowMs();
+      if (lastCoinTs && now - lastCoinTs <= COIN_STREAK_WINDOW_MS) {
+        coinStreak = Math.min(COIN_STREAK_SEMITONES.length - 1, coinStreak + 1);
+      } else {
+        coinStreak = 0;
+      }
+      lastCoinTs = now;
+      const semitoneMult = Math.pow(2, COIN_STREAK_SEMITONES[coinStreak] / 12);
+      const s = jitter(semitoneMult, 0.012);
       tone(ctx, { type: "triangle", freqStart: 987.77 * s, freqEnd: 987.77 * s, start: 0, dur: 0.075, gain: 0.72 });
       tone(ctx, { type: "sine", freqStart: 1318.51 * s, freqEnd: 1318.51 * s, start: 0.06, dur: 0.17, gain: 0.82 });
       tone(ctx, { type: "sine", freqStart: 1975.53 * s, freqEnd: 1975.53 * s, start: 0.065, dur: 0.11, gain: 0.22 });
@@ -225,7 +243,7 @@
       const key = name.trim().toLowerCase();
       const synth = SOUNDS[key];
       if (!synth) return;
-      const now = performance.now();
+      const now = nowMs();
       if (lastPlayed[key] && now - lastPlayed[key] < DEBOUNCE_MS) return;
       lastPlayed[key] = now;
       const ctx = ensureContext();
@@ -237,7 +255,7 @@
         ctx
           .resume()
           .then(() => {
-            if (!muted && ctx.state === "running" && performance.now() - requestedAt < RESUME_PLAY_WINDOW_MS) {
+            if (!muted && ctx.state === "running" && nowMs() - requestedAt < RESUME_PLAY_WINDOW_MS) {
               runSynthSafe(ctx, synth);
             }
           })

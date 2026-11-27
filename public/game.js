@@ -13,6 +13,7 @@
   // Soft muted Screen 5 default palette (gentle wisteria-purple blocks on warm lavender paper)
   const DEFAULT_SCREEN5_COLORS = {
     isDefaultTheme: true,
+    isDarkFloor: false,
     wallTop: "#967BBF",
     wallTopLight: "#A78FCE",
     wallTopDark: "#8368AE",
@@ -25,7 +26,8 @@
     foeCol: "#CF6D7E",
     goldCol: "#DFAA44",
     sageCol: "#5B9B7E",
-    inkCol: "#342852"
+    inkCol: "#342852",
+    accentInk: "#FFFFFF"
   };
 
   function parseHexRgb(str) {
@@ -81,6 +83,26 @@
       if (m) return `rgba(${m[1]}, ${m[2]}, ${m[3]}, ${a.toFixed(3)})`;
     }
     return `rgba(247, 244, 251, ${a.toFixed(3)})`;
+  }
+
+  function relativeLuminance(color) {
+    const rgb = parseHexRgb(color);
+    if (!rgb) return 0.85;
+    const toLin = v => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * toLin(rgb[0]) + 0.7152 * toLin(rgb[1]) + 0.0722 * toLin(rgb[2]);
+  }
+
+  function isDarkColor(color) {
+    return relativeLuminance(color) < 0.24;
+  }
+
+  function isCustomCoinSprite(sprite) {
+    if (typeof sprite !== "string") return false;
+    const s = sprite.trim();
+    return Boolean(s && s !== "🪙" && s !== "o");
   }
 
   function bfsShortestLen(grid, start, goal) {
@@ -166,6 +188,7 @@
       heroImage: null,
       backdrop: null,
       backdropAlpha: 0,
+      backdropExternal: false,
       hasBackdrop: false,
       particles: [],
       confetti: [],
@@ -343,7 +366,7 @@
     }
 
     function hasBackdrop() {
-      return isDrawableImage(S.backdrop);
+      return Boolean(S.backdropExternal) || isDrawableImage(S.backdrop);
     }
 
     function getViewSize() {
@@ -393,6 +416,7 @@
 
     function drawEmoji(emoji, x, y, pxSize) {
       ctx.save();
+      ctx.fillStyle = "#000000";
       ctx.font = `${Math.round(pxSize)}px "Apple Color Emoji","Segoe UI Emoji",sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -648,6 +672,7 @@
         backdropToken++;
         S.backdrop = null;
         S.backdropAlpha = 0;
+        S.backdropExternal = false;
         S.hasBackdrop = false;
         arcadeHost?.setBackdrop?.(null);
       }
@@ -727,15 +752,29 @@
       arcadeHost?.setHeroImage?.(S.heroImage);
     }
 
-    function setBackdrop(imageOrNull) {
+    function setBackdrop(imageOrNull, opts = null) {
       const token = ++backdropToken;
       if (!imageOrNull) {
         S.backdrop = null;
         S.backdropAlpha = 0;
+        S.backdropExternal = false;
         S.hasBackdrop = false;
         arcadeHost?.setBackdrop?.(null);
         return;
       }
+
+      // External backdrop mode (e.g. Chat 9's SketchScene3D mounted behind the canvas):
+      // signals transparent canvas background & frosted maze corridors without double-painting a 2D image.
+      if (imageOrNull === "external" || (opts && opts.external)) {
+        S.backdrop = imageOrNull === "external" ? null : imageOrNull;
+        S.backdropAlpha = 1;
+        S.backdropExternal = true;
+        S.hasBackdrop = true;
+        arcadeHost?.setBackdrop?.(S.backdrop);
+        return;
+      }
+
+      S.backdropExternal = false;
 
       if (typeof imageOrNull === "string") {
         const src = imageOrNull.trim();
@@ -941,22 +980,30 @@
         (parseHexRgb(pal.accent) || parseHexRgb(pal.surface) || parseHexRgb(pal.bg))
       ) {
         const accent = parseHexRgb(pal.accent) ? pal.accent.trim() : DEFAULT_SCREEN5_COLORS.wallTop;
-        const surface = parseHexRgb(pal.surface)
+        const rawBg = parseHexRgb(pal.bg) ? pal.bg.trim() : DEFAULT_SCREEN5_COLORS.floorA;
+        const rawSurface = parseHexRgb(pal.surface)
           ? pal.surface.trim()
           : parseHexRgb(pal.bg)
-            ? mixHex(pal.bg.trim(), "#FFFFFF", 0.35)
+            ? mixHex(rawBg, "#FFFFFF", 0.35)
             : DEFAULT_SCREEN5_COLORS.floorA;
-        const bg = parseHexRgb(pal.bg) ? pal.bg.trim() : surface;
+        // Gently tint pure-white palette surfaces toward pal.bg so the 2.5D diorama board reads cleanly on white cards
+        const surface =
+          relativeLuminance(rawSurface) > 0.96 && relativeLuminance(rawBg) < 0.96
+            ? mixHex(rawSurface, rawBg, 0.55)
+            : rawSurface;
+        const bg = rawBg;
         const ink = parseHexRgb(pal.ink) ? pal.ink.trim() : DEFAULT_SCREEN5_COLORS.inkCol;
-        const wallTopLight = mixHex(accent, "#FFFFFF", 0.14);
+        const darkFloor = isDarkColor(surface);
+        const wallTopLight = mixHex(accent, "#FFFFFF", darkFloor ? 0.18 : 0.14);
         const wallTopDark = mixHex(accent, "#1D1829", 0.12);
-        const wallSideRight = mixHex(accent, "#191326", 0.2);
-        const wallFront = mixHex(accent, "#181324", 0.28);
+        const wallSideRight = mixHex(accent, "#191326", 0.22);
+        const wallFront = mixHex(accent, "#181324", 0.3);
         const floorB = mixHex(surface, bg, 0.35);
 
         return {
           isDefaultTheme: false,
           isCustomPalette: true,
+          isDarkFloor: darkFloor,
           wallTop: accent,
           wallTopLight,
           wallTopDark,
@@ -964,12 +1011,13 @@
           wallFront,
           floorA: surface,
           floorB,
-          gridLine: colorToRgba(accent, 0.16),
+          gridLine: darkFloor ? colorToRgba(accent, 0.22) : colorToRgba(accent, 0.16),
           heroCol: DEFAULT_SCREEN5_COLORS.heroCol,
           foeCol: DEFAULT_SCREEN5_COLORS.foeCol,
           goldCol: DEFAULT_SCREEN5_COLORS.goldCol,
           sageCol: DEFAULT_SCREEN5_COLORS.sageCol,
-          inkCol: ink
+          inkCol: ink,
+          accentInk: relativeLuminance(accent) > 0.5 ? "#2C2246" : "#FFFFFF"
         };
       }
 
@@ -981,22 +1029,26 @@
       const st = getComputedStyle(document.body);
       const wallTop = st.getPropertyValue("--wall-top").trim() || "#847BB8";
       const wallFront = st.getPropertyValue("--wall-front").trim() || "#625A94";
+      const floorA = st.getPropertyValue("--floor-a").trim() || "#F7F5FB";
+      const darkFloor = isDarkColor(floorA);
       return {
         isDefaultTheme: false,
         isCustomPalette: false,
+        isDarkFloor: darkFloor,
         wallTop,
         wallTopLight: parseHexRgb(wallTop) ? mixHex(wallTop, "#FFFFFF", 0.14) : null,
         wallTopDark: parseHexRgb(wallTop) ? mixHex(wallTop, "#1D1829", 0.1) : null,
         wallFront,
         wallSideRight: parseHexRgb(wallTop) ? mixHex(wallTop, "#191326", 0.2) : wallFront,
-        floorA: st.getPropertyValue("--floor-a").trim() || "#F7F5FB",
+        floorA,
         floorB: st.getPropertyValue("--floor-b").trim() || "#EEEBF6",
-        gridLine: "rgba(35, 34, 43, 0.06)",
+        gridLine: darkFloor ? "rgba(220, 228, 250, 0.12)" : "rgba(35, 34, 43, 0.06)",
         heroCol: st.getPropertyValue("--hero").trim() || "#539EB8",
         foeCol: st.getPropertyValue("--foe").trim() || "#CF6D7E",
         goldCol: st.getPropertyValue("--gold").trim() || "#DFAA44",
         sageCol: st.getPropertyValue("--sage").trim() || "#5B9B7E",
-        inkCol: st.getPropertyValue("--ink").trim() || "#342852"
+        inkCol: st.getPropertyValue("--ink").trim() || "#342852",
+        accentInk: relativeLuminance(wallTop) > 0.5 ? "#2C2246" : "#FFFFFF"
       };
     }
 
@@ -1013,9 +1065,11 @@
       // 1. Soft 2.5D drop shadow cast down-right (lit from top-left)
       targetCtx.fillStyle = backdropVisible
         ? "rgba(20, 14, 34, 0.30)"
-        : colors.isDefaultTheme
-          ? "rgba(70, 52, 108, 0.17)"
-          : "rgba(30, 24, 42, 0.16)";
+        : colors.isDarkFloor
+          ? "rgba(6, 8, 18, 0.44)"
+          : colors.isDefaultTheme
+            ? "rgba(70, 52, 108, 0.17)"
+            : "rgba(30, 24, 42, 0.16)";
       targetCtx.beginPath();
       targetCtx.roundRect(px + inset + shadowOffX, py + inset + shadowOffY, w, h, wallRadius);
       targetCtx.fill();
@@ -1087,7 +1141,7 @@
 
     function getWallBlockStamp(tile, colors, backdropVisible) {
       const stampScale = Math.min(3, Math.max(dpr, 2));
-      const key = `${tile}|${stampScale}|${colors.wallTop}|${colors.wallFront}|${colors.wallTopLight || ""}|${colors.wallTopDark || ""}|${colors.wallSideRight || ""}|${colors.isDefaultTheme ? 1 : 0}|${colors.isCustomPalette ? 1 : 0}|${backdropVisible ? 1 : 0}`;
+      const key = `${tile}|${stampScale}|${colors.wallTop}|${colors.wallFront}|${colors.wallTopLight || ""}|${colors.wallTopDark || ""}|${colors.wallSideRight || ""}|${colors.isDefaultTheme ? 1 : 0}|${colors.isCustomPalette ? 1 : 0}|${colors.isDarkFloor ? 1 : 0}|${backdropVisible ? 1 : 0}`;
       if (wallStampCache && wallStampCache.key === key) {
         return wallStampCache;
       }
@@ -1110,10 +1164,12 @@
     }
 
     function drawBackdropImage() {
+      if (S.backdropExternal) return false;
       const img = S.backdrop;
       if (!isDrawableImage(img)) return false;
-      const alpha = Math.max(0, Math.min(1, S.backdropAlpha));
-      if (alpha <= 0.005) return false;
+      const rawAlpha = Math.max(0, Math.min(1, S.backdropAlpha));
+      if (rawAlpha <= 0.005) return false;
+      const alpha = 1 - Math.pow(1 - rawAlpha, 3);
       try {
         const iw = img.naturalWidth || img.width;
         const ih = img.naturalHeight || img.height;
@@ -1348,21 +1404,22 @@
         const colors = resolveThemeColors();
 
         // Advance backdrop fade-in even while paused (so painted worlds fade in smoothly behind start screens)
-        const backdropReady = isDrawableImage(S.backdrop);
+        const backdropReady = Boolean(S.backdropExternal) || isDrawableImage(S.backdrop);
         S.hasBackdrop = backdropReady;
-        if (backdropReady && S.backdropAlpha < 1) {
-          S.backdropAlpha = Math.min(1, S.backdropAlpha + Math.max(0.016, dt) * 2.2);
+        if (!S.backdropExternal && backdropReady && S.backdropAlpha < 1) {
+          S.backdropAlpha = Math.min(1, S.backdropAlpha + Math.max(0.016, dt) * 2.1);
         }
 
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, viewW, viewH);
 
-        // Draw generated world backdrop (if set) behind everything, outside screen-shake so edges never gap
-        const backdropVisible = drawBackdropImage();
+        // Draw generated world backdrop (if set & not external SketchScene3D) outside screen-shake so edges never gap
+        const painted2dBackdrop = drawBackdropImage();
+        const backdropVisible = Boolean(S.backdropExternal) || painted2dBackdrop;
 
-        // Apply screen shake transform
+        // Apply screen shake transform (never jitter in place during a mid-run pause)
         ctx.save();
-        if (S.shakeTime > 0 && S.shakeDuration > 0) {
+        if (S.shakeTime > 0 && S.shakeDuration > 0 && (!S.paused || S.finished)) {
           const ratio = S.shakeTime / S.shakeDuration;
           const mag = S.shakeMag * ratio;
           const sx = (Math.random() * 2 - 1) * mag;
@@ -1501,67 +1558,100 @@
                 drawWallBlockDirect(ctx, px, py, tile, colors, backdropVisible);
               }
             } else if (ch === "o") {
-              const spin = Math.max(0.32, Math.abs(Math.cos(ts / 340 + x * 0.7)));
-              const bobPhase = Math.sin(ts / 240 + x);
-              const bob = bobPhase * 2.5;
+              const bobPhase = Math.sin(ts / 240 + x + y * 0.4);
+              const bob = bobPhase * 2.4;
               const shadowScale = 1 - bobPhase * 0.12;
+              const shadowAlpha = backdropVisible ? 0.28 : colors.isDarkFloor ? 0.34 : 0.17;
               drawGroundShadow(
                 px + tile / 2 + 1,
                 py + tile * 0.79,
                 tile * 0.21 * shadowScale,
                 tile * 0.08 * shadowScale,
-                backdropVisible ? 0.28 : 0.17
+                shadowAlpha
               );
-              ctx.save();
-              ctx.translate(px + tile / 2, py + tile / 2 + bob - 1.5);
-              ctx.scale(spin, 1);
-              ctx.fillStyle = "rgba(223, 170, 68, 0.22)";
-              ctx.beginPath();
-              ctx.arc(0, 0, tile * 0.29, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.strokeStyle = colors.goldCol;
-              ctx.lineWidth = Math.max(3.2, tile * 0.11);
-              ctx.beginPath();
-              ctx.arc(0, 0, tile * 0.2, 0, Math.PI * 2);
-              ctx.stroke();
-              // Subtle specular glint on warm gold ring
-              ctx.fillStyle = "rgba(255, 255, 255, 0.84)";
-              ctx.beginPath();
-              ctx.arc(-tile * 0.07, -tile * 0.11, Math.max(1.4, tile * 0.04), 0, Math.PI * 2);
-              ctx.fill();
-              ctx.restore();
+              if (isCustomCoinSprite(S.sprites.coin)) {
+                const cx = px + tile / 2;
+                const cy = py + tile / 2 + bob - 1.5;
+                ctx.save();
+                ctx.fillStyle = colors.isDarkFloor
+                  ? "rgba(223, 170, 68, 0.24)"
+                  : "rgba(223, 170, 68, 0.2)";
+                ctx.beginPath();
+                ctx.arc(cx, cy, tile * 0.31, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = colors.isDarkFloor
+                  ? "rgba(244, 212, 130, 0.55)"
+                  : "rgba(223, 170, 68, 0.48)";
+                ctx.lineWidth = 1.4;
+                ctx.stroke();
+                drawEmoji(S.sprites.coin, cx, cy + 0.5, tile * 0.45);
+                // Tiny twinkling specular sparkle
+                const glint = 0.45 + 0.45 * Math.sin(ts / 280 + x * 1.3 + y);
+                ctx.globalAlpha = glint;
+                ctx.fillStyle = "#FFFFFF";
+                ctx.beginPath();
+                ctx.arc(cx - tile * 0.16, cy - tile * 0.16, Math.max(1.4, tile * 0.042), 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              } else {
+                const spin = Math.max(0.32, Math.abs(Math.cos(ts / 340 + x * 0.7)));
+                ctx.save();
+                ctx.translate(px + tile / 2, py + tile / 2 + bob - 1.5);
+                ctx.scale(spin, 1);
+                ctx.fillStyle = "rgba(223, 170, 68, 0.22)";
+                ctx.beginPath();
+                ctx.arc(0, 0, tile * 0.29, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = colors.goldCol;
+                ctx.lineWidth = Math.max(3.2, tile * 0.11);
+                ctx.beginPath();
+                ctx.arc(0, 0, tile * 0.2, 0, Math.PI * 2);
+                ctx.stroke();
+                // Subtle specular glint on warm gold ring
+                ctx.fillStyle = "rgba(255, 255, 255, 0.84)";
+                ctx.beginPath();
+                ctx.arc(-tile * 0.07, -tile * 0.11, Math.max(1.4, tile * 0.04), 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
             } else if (ch === "F") {
               const cx = px + tile / 2;
               const cy = py + tile / 2;
               const locked = isGoalLocked();
               const pulse = 1 + Math.sin(ts / 260) * 0.08;
-              ctx.strokeStyle = locked ? "rgba(206, 107, 88, 0.52)" : "rgba(91, 155, 126, 0.48)";
+              ctx.strokeStyle = locked ? "rgba(206, 107, 88, 0.52)" : "rgba(91, 155, 126, 0.52)";
               ctx.lineWidth = 2.5;
               ctx.beginPath();
               ctx.arc(cx, cy, tile * 0.34 * pulse, 0, Math.PI * 2);
               ctx.stroke();
 
               if (locked) {
-                drawGroundShadow(cx + 1, py + tile * 0.79, tile * 0.22, tile * 0.08, 0.2);
+                drawGroundShadow(cx + 1, py + tile * 0.79, tile * 0.22, tile * 0.08, colors.isDarkFloor ? 0.34 : 0.2);
                 ctx.fillStyle = "#CE6B58";
                 ctx.beginPath();
                 ctx.roundRect(cx - tile * 0.16, cy - tile * 0.04, tile * 0.32, tile * 0.25, 4);
                 ctx.fill();
-                ctx.strokeStyle = "#342852";
+                ctx.strokeStyle = colors.isDarkFloor ? "#EAEFF7" : "#342852";
                 ctx.lineWidth = 2.2;
                 ctx.beginPath();
                 ctx.arc(cx, cy - tile * 0.06, tile * 0.11, Math.PI, 0);
                 ctx.stroke();
               } else {
-                ctx.fillStyle =
-                  colors.isDefaultTheme || backdropVisible
+                ctx.fillStyle = colors.isDarkFloor
+                  ? "rgba(91, 155, 126, 0.28)"
+                  : colors.isDefaultTheme || backdropVisible
                     ? "rgba(218, 240, 231, 0.88)"
                     : "rgba(218, 240, 231, 0.66)";
                 ctx.beginPath();
                 ctx.roundRect(px + 3, py + 3, tile - 6, tile - 6, Math.max(5, wallRadius - 1));
                 ctx.fill();
+                if (colors.isDarkFloor) {
+                  ctx.strokeStyle = "rgba(130, 204, 170, 0.45)";
+                  ctx.lineWidth = 1.4;
+                  ctx.stroke();
+                }
                 const goalBob = S.paused ? 0 : Math.sin(ts / 340) * 1.6;
-                drawGroundShadow(cx + 1, py + tile * 0.78, tile * 0.22, tile * 0.075, 0.16);
+                drawGroundShadow(cx + 1, py + tile * 0.78, tile * 0.22, tile * 0.075, colors.isDarkFloor ? 0.32 : 0.16);
                 drawEmoji(S.sprites.goal || "🏁", cx, cy - 1 + goalBob, tile * 0.56);
               }
             }
@@ -1571,8 +1661,8 @@
         // Genre Entities
         handler?.drawActors?.(S, api, ctx, layout, colors, ts);
 
-        // Particles & Popups
-        if (!S.paused && dt > 0) {
+        // Particles & Popups (let finish bursts/popups complete even if onWin/onLoss paused the game)
+        if ((!S.paused || S.finished) && dt > 0) {
           S.particles = S.particles.filter(p => p.life > 0);
           S.particles.forEach(p => {
             p.x += p.vx;
@@ -1676,7 +1766,8 @@
         handler?.update?.(S, api, dt);
       }
 
-      if (!S.paused) {
+      // Decay shake/flash during active play AND after win/loss (so pausing inside onWin/onLoss never traps flash/shake)
+      if (!S.paused || S.finished) {
         if (S.shakeTime > 0) S.shakeTime = Math.max(0, S.shakeTime - dt);
         if (S.flashTime > 0) S.flashTime = Math.max(0, S.flashTime - dt);
       }
@@ -1763,6 +1854,7 @@
     }
 
     global.addEventListener("resize", onWindowResize);
+    document.addEventListener("fullscreenchange", onWindowResize);
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", onPointerUp);
@@ -1812,6 +1904,7 @@
         arcadeHost?.destroy();
         resizeObserver?.disconnect();
         global.removeEventListener("resize", onWindowResize);
+        document.removeEventListener("fullscreenchange", onWindowResize);
         canvas.removeEventListener("pointerdown", onPointerDown);
         canvas.removeEventListener("pointermove", onPointerMove);
         canvas.removeEventListener("pointerup", onPointerUp);
