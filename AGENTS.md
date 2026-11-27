@@ -23,7 +23,8 @@ Symbols: `#` wall, `.` floor, `o` coin, `x` enemy, `P` start, `F` finish.
 
 ## Cloud Run
 - Listen on `process.env.PORT` (default 8080).
-- Deploy: `gcloud run deploy sketch-to-play --source . --region asia-south1 --allow-unauthenticated --set-env-vars GEMINI_API_KEY=...` (or use Secret Manager).
+- Deploy: `gcloud run deploy sketch-to-play --source . --region asia-south1 --allow-unauthenticated --env-vars-file env.yaml` (or use Secret Manager).
+- **Billing & Updates:** On your personal Google account (outside the temporary lab project), link the Cloud project to the **`GDP Event Credit: Gemini 4 Sprints`** billing account in the Google account where the credit was claimed. Note that `git push` alone does not redeploy Cloud Run unless GitHub Continuous Deployment is enabled — otherwise re-run `gcloud run deploy` after changes.
 - Deploy early and redeploy often.
 
 ## Working style

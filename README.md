@@ -73,14 +73,20 @@ npm test
 
 ## Deploying to Google Cloud Run
 
+> [!IMPORTANT]
+> **Billing Account Setup (`GDP Event Credit: Gemini 4 Sprints`):**
+> When deploying on your personal Google account (e.g., after the temporary hackathon lab project `geminisprints26blr-3942` expires), make sure your Google Cloud project is linked to the **`GDP Event Credit: Gemini 4 Sprints`** billing account in the Google account where you claimed the credit (Google Cloud Console → **Billing → Account Management / My Projects**, or `gcloud billing projects link YOUR_PROJECT_ID --billing-account=BILLING_ACCOUNT_ID`), and set `GEMINI_API_KEY` from AI Studio for that project inside your untracked `env.yaml`.
+
 ```bash
-gcloud config set project geminisprints26blr-3942
+gcloud config set project geminisprints26blr-3942   # or your billed project ID
 gcloud run deploy sketch-to-play \
   --source . \
   --region asia-south1 \
   --allow-unauthenticated \
   --env-vars-file env.yaml
 ```
+
+> **Updating after deploy:** Pushing to GitHub alone does **not** update the live Cloud Run URL unless you enable **Continuous Deployment from GitHub** in the Cloud Run service's **"Edit & Deploy New Revision" / "Set up continuous deployment"** settings. Otherwise, re-run `gcloud run deploy sketch-to-play --source . ...` after editing code.
 
 ## Parallel UI Collaboration
 
