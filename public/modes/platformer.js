@@ -609,9 +609,7 @@
     },
 
     onDeath(S, api, respawn) {
-      playSfx("hurt");
-      if (typeof api.shake === "function") api.shake(6);
-      if (typeof api.flash === "function") api.flash("rgba(222, 107, 125, 0.35)");
+      // game.js triggerDeath() already triggers shake(8), flash("#DE6B7D"), and SketchSFX.play("hurt")
       if (respawn && S.plat) {
         const sp = S.platSpawn || { x: S.startPos.x + 0.5, y: S.startPos.y + 0.5 };
         S.plat.x = sp.x;
@@ -993,10 +991,9 @@
       // Smooth following camera
       updateCamera(S, api, dt, false);
 
-      // Goal check
+      // Goal check (game.js triggerWin() triggers flash, confetti, win overlay, and SketchSFX.play("win"))
       if (Math.hypot(plat.x - (S.finishPos.x + 0.5), plat.y - (S.finishPos.y + 0.5)) < 0.68) {
         emitBurst(S, api, plat.x, plat.y, "#4B9F78");
-        playSfx("win");
         api.triggerWin();
       }
     },
@@ -1133,6 +1130,10 @@
       // Snappy Mario-style upward block bump feedback when bonking a ceiling block
       if (S.platBumps && S.platBumps.length) {
         const bevel = Math.max(4, Math.round(tile * 0.14));
+        const wallRadius = Math.max(5, Math.round(tile * 0.2));
+        const inset = colors.isDefaultTheme ? 1.5 : 2;
+        const bw = tile - inset * 2;
+        const bh = tile - inset * 2;
         ctx.save();
         for (const b of S.platBumps) {
           const prog = 1 - clamp(b.life / b.maxLife, 0, 1);
@@ -1141,11 +1142,11 @@
           const by = offY + b.y * tile - lift;
           ctx.fillStyle = colors.wallFront;
           ctx.beginPath();
-          ctx.roundRect(bx + 2, by + 2, tile - 4, tile - 4, 6);
+          ctx.roundRect(bx + inset, by + inset, bw, bh, wallRadius);
           ctx.fill();
           ctx.fillStyle = colors.wallTop;
           ctx.beginPath();
-          ctx.roundRect(bx + 2, by + 1, tile - 4, tile - bevel - 2, 6);
+          ctx.roundRect(bx + inset, by + inset - 0.5, bw, Math.max(4, bh - bevel + 1), wallRadius);
           ctx.fill();
           ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
           ctx.beginPath();
