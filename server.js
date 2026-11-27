@@ -18,6 +18,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 
 app.use(express.json({ limit: "15mb" }));
+app.use((err, _req, res, next) => {
+  if (err && (err.type === "entity.parse.failed" || err instanceof SyntaxError)) {
+    return res.status(400).json({ error: "Invalid JSON payload." });
+  }
+  return next(err);
+});
 app.use(express.static(path.join(__dirname, "public")));
 app.use("/samples", express.static(path.join(__dirname, "samples")));
 
@@ -192,10 +198,16 @@ app.post("/api/validate", (req, res) => {
     return res.status(400).json({ error: "Invalid grid provided for validation." });
   }
 
+  const normalizedInput =
+    typeof grid === "string"
+      ? grid.split(/\r?\n/).map(s => s.trimEnd()).filter(Boolean)
+      : Array.isArray(grid)
+        ? grid
+        : null;
   const changed =
-    !Array.isArray(grid) ||
-    grid.length !== validated.grid.length ||
-    grid.some((row, idx) => row !== validated.grid[idx]);
+    !normalizedInput ||
+    normalizedInput.length !== validated.grid.length ||
+    normalizedInput.some((row, idx) => row !== validated.grid[idx]);
 
   return res.json({
     ok: true,
@@ -377,6 +389,21 @@ app.post(
         note: decision?.unusablePhoto ? decision.photoTip : null
       });
     } catch (err) {
+      if (err?.code === "KID_SAFETY_BLOCKED") {
+        console.warn(
+          JSON.stringify({
+            severity: "WARNING",
+            event: "api_level_kid_safety_blocked"
+          })
+        );
+        const safeFb = pickSampleFallback(
+          preferredMode === "auto" ? "quest" : preferredMode,
+          "Let's keep our games friendly and kid-safe! We loaded a fun starter level instead.",
+          err.decision || { kidSafe: false }
+        );
+        safeFb.buildMs = Date.now() - tStart;
+        return res.json(safeFb);
+      }
       console.error(
         JSON.stringify({
           severity: "WARNING",
@@ -404,6 +431,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
     won = false,
     requestedMode = "auto",
     gameMode = "quest",
+    fallbackGenre = "quest",
     title = "My Game",
     previousInteractionId = null,
     physics = null,
@@ -412,10 +440,14 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
   } = req.body || {};
 
   const safeMode = CONFIG.ALLOWED_MODES.includes(gameMode) ? gameMode : "quest";
+  const gridMode =
+    safeMode === "custom"
+      ? CONFIG.BUILT_IN_ENGINES.includes(fallbackGenre)
+        ? fallbackGenre
+        : "quest"
+      : safeMode;
   const cleanRequest = String(request || "").trim().slice(0, CONFIG.MAX_PROMPT_CHARS);
-  const baseCheck = validateGrid(grid, {
-    gameMode: safeMode === "custom" ? "quest" : safeMode
-  });
+  const baseCheck = validateGrid(grid, { gameMode: gridMode });
   if (!baseCheck.ok) {
     return res.status(400).json({ error: "Invalid grid provided for adaptation." });
   }
@@ -453,9 +485,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       const pinned = candidate.map(r => [...r.replace(/[PF]/g, ".")]);
       if (origP) pinned[origP.y][origP.x] = "P";
       if (origF) pinned[origF.y][origF.x] = "F";
-      validated = validateGrid(pinned.map(r => r.join("")), {
-        gameMode: safeMode === "custom" ? "quest" : safeMode
-      });
+      validated = validateGrid(pinned.map(r => r.join("")), { gameMode: gridMode });
     }
 
     if (!validated || !validated.ok) {
@@ -469,6 +499,22 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
     const change = data.difficultyChange || target;
     const difficultyScale = change === "easier" ? 0.8 : change === "harder" ? 1.22 : 1.0;
     const nextTheme = CONFIG.ALLOWED_THEMES.includes(data.theme) ? data.theme : undefined;
+    const buildMs = Date.now() - tStart;
+
+    console.log(
+      JSON.stringify({
+        severity: "INFO",
+        event: "api_adapt",
+        source: "gemini",
+        keySlot: keySlot || "primary",
+        model,
+        gameMode: safeMode,
+        difficultyChange: change,
+        hasRequest: Boolean(cleanRequest),
+        hasThemeChange: Boolean(nextTheme),
+        buildMs
+      })
+    );
 
     return res.json({
       grid: validated.grid,
@@ -485,7 +531,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       decision: { keySlot: keySlot || "primary", model, modelUsed: model },
       source: "gemini",
       model,
-      buildMs: Date.now() - tStart
+      buildMs
     });
   } catch (err) {
     console.warn(`[api/adapt] fallback triggered: ${safeErrorMessage(err)}`);
@@ -498,10 +544,8 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
             ? "easier"
             : "harder";
     const fbTarget = target === "balanced" ? (/\b(hard|more\s+foe|enemy|lava|trap)\b/i.test(cleanRequest) ? "harder" : "easier") : target;
-    const fb = adaptGridFallback(origGrid, fbTarget, safeMode === "custom" ? "quest" : safeMode);
-    const fbValidated = validateGrid(fb.grid, {
-      gameMode: safeMode === "custom" ? "quest" : safeMode
-    });
+    const fb = adaptGridFallback(origGrid, fbTarget, gridMode, cleanRequest);
+    const fbValidated = validateGrid(fb.grid, { gameMode: gridMode });
     const nextTheme = inferThemeFromRequest(cleanRequest);
     const difficultyScale = target === "easier" ? 0.8 : target === "harder" ? 1.22 : 1.0;
     return res.json({
