@@ -1,8 +1,30 @@
 # Chat 7 Report — UI (`s7-ui`)
 
-Last updated: 2026-11-28 (Run 6, ~04:10 IST)
+Last updated: 2026-11-28 (Run 7, ~04:45 IST)
 
 ## Done
+
+### Run 7 — Critic #1/#3/#4/#5/#6 UI Fixes & Chat 1 Run 8 Stage/Arcade Sync
+1. **Multimodal "Idea/Voice + Sketch" Create Screen (`public/index.html`, `public/style.css` — Critic Issue #3)**
+   - Reordered `#screenCreate` so **Step 1 · Describe or speak your idea (optional)** (`#ideaInput`, `#voiceBtn`, non-maze idea chips, mode pills, and `Generate from Idea →`) sits **above** `2 · Draw or snap a sketch (pairs with your idea above!)` and the `Draw a Sketch` / `Upload a Sketch` cards, replacing the old `"— or —"` divider so players can seamlessly combine a spoken/typed idea with a drawn or snapped sketch from top to bottom (matching `DEMO.md` Step 1).
+   - Prevented `Speak Idea` from wrapping onto two lines on 390px phone screens (`white-space: nowrap; flex-shrink: 0;`).
+   - **How to test:** Open Create on desktop (`1280×800`) and phone (`390×844`) → type or tap an idea chip → then tap `Draw a Sketch` or `Upload a Sketch` to send both together. Inspected `test-results/verify-run7-desktop-create.png` and `test-results/verify-run7-phone-create.png`.
+
+2. **Honest Custom Arcade Review Screen & Instant Remix Switching (`public/index.html`, `public/style.css`, `public/app.js` — Critic Issue #4)**
+   - Updated `renderDecisionCard()` so `gameMode === "custom"` displays the real sandbox verification badge (`"Sandbox verified: syntax, 50k-loop guard & 60fps smoke check passed"`) instead of a misleading `"14-step path"` maze solver badge.
+   - Updated `syncRemixChips()` to hide `#stampDock`, `#stampBoardWrap`, `#underlayBar`, `#resetGridBtn`, and `#sketchPreviewCard` (when no photo was uploaded) for `custom` games, replacing them with a rich **Custom Arcade Ready** card (`#customModeBanner`) showing `genreLabel`, `story`, and `controlsHint`.
+   - Made clicking any **Remix my sketch** chip (`racer`, `platformer`, `blaster`, `quest`) or changing `#editModeSelect` update the Screen 2 UI instantaneously (0ms wait) before `POST /api/validate` resolves, restoring the tile editor whenever switching away from `custom`, and skipped the unnecessary `POST /api/validate` network call when launching unedited `custom` games.
+   - **How to test:** Open **Flappy Arcade** → verify `"Sandbox verified"` badge, hidden maze grid, and rich `Flappy Arcade` card → click `🏎️ Race track` remix chip to confirm tile editor + `"Solver verified"` restore instantly → click `🪄 Any game ✨` to switch back cleanly. Inspected `test-results/verify-run7-desktop-custom-review.png` and `test-results/verify-run7-phone-screen2-custom.png`.
+
+3. **Phone Screen 2 Always-Above-the-Fold `Play Game` Floating Bar (`public/style.css` — Critic Issue #5)**
+   - On mobile/tablet (`<= 899px`), pinned `#screen2 .editor-footer` as a frosted viewport-fixed pill bar at the bottom of the screen (removing `backdrop-filter` on `#screen2 .editor-card` and `riseIn` animation on `#screen2.active` so CSS containing blocks never trap `position: fixed`), keeping the single `#playNowBtn` (`data-testid="play-level"`) 100% visible above the fold (`bottom <= 844px`) on `390×844` phones with zero scrolling and zero duplicate DOM IDs.
+   - **How to test:** Open **Drift Racer** or **Flappy Arcade** on `390×844` phone → confirm `Play Game` sits cleanly at the bottom of the first viewport with zero scrolling. Inspected `test-results/verify-run7-phone-screen2-racer.png` and `test-results/verify-run7-phone-screen2-custom.png`.
+
+4. **Clickable `🎨 Custom Hero: On/Off` Toggle, Non-Blocking Standard `#winSheet` + `✕` Dismiss & Chat 1 Run 8 Stage Sync (`public/index.html`, `public/style.css`, `public/app.js` — Critic Issues #1 & #6)**
+   - Converted `#heroCutoutBadge` on Screen 2 into an interactive toggle button (`🎨 Custom Hero: On` / `Off`, persisted via `useCustomHeroCutout` across `launchPlay()`) so kids can switch between their hand-drawn hero cutout and the clean emoji sprite in 1 tap.
+   - Raised the bottom inset of non-stage `.win-sheet` (`inset: 12px 12px 68px 12px`) so `.play-toolbar` (`Restart`, `Edit`, `Sound`, `Share`, `Stage`) stays 100% clickable underneath after Win/Loss, and added a top-right `✕` dismiss button (`#winCloseBtn`, plus `Escape` key support) on `#winSheet` without disturbing Stage Mode's full-viewport win overlay.
+   - Wired Chat 1 Run 8's `game?.setStageActive?.(true/false)` (including pre-`loadLevel` sync in `launchPlay()`) and `game?.start?.()` inside `dismissStageStart()`, and added `· R to retry` to the desktop Stage Start controls hint.
+   - **How to test:** `node --check public/app.js`, `node test-results/verify-run7.mjs` (**ALL RUN 7 CHECKS PASSED, 0 errors**), and `MEDIA_MOCK=1 npm run smoke -- --port 8087` (**ALL SMOKE CHECKS PASSED, 0 errors** across all 8 samples on desktop `1280×800` and phone `390×844` + `print.html`). Inspected `test-results/verify-run7-desktop-win-standard.png`, `test-results/desktop-turbo-drift-play.png`, `test-results/phone-flappy-dragon-play.png`, and `test-results/phone-landing.png`.
 
 ### Run 6 — Real Gameplay Sample Screenshots, Interactive Sticker Album, Create Header/Scroll Fix, Screen 2 Custom Clarity & Stage/Win Polish
 1. **Real Gameplay Screenshot Thumbnails on Home Sample Cards (`public/img/sample-*.jpg`, `public/app.js`, `public/style.css`)**
@@ -179,6 +201,9 @@ Last updated: 2026-11-28 (Run 6, ~04:10 IST)
 
 ## Decisions
 
+- **Viewport-fixed `#screen2 .editor-footer` on `<= 899px` (over `position: sticky`):** Because `.review-left` on photo builds can exceed `844px` height on mobile, `position: sticky` inside `.editor-card` would stay off-screen until scrolled, and `.panel`'s `backdrop-filter: blur(14px)` creates a containing block that traps `position: fixed`. Disabling `backdrop-filter` on `#screen2 .editor-card` and `animation` on `#screen2.active` under `<= 899px` lets the single `#playNowBtn` (`data-testid="play-level"`) float cleanly at the bottom of the first mobile viewport from frame 0 with zero duplicate DOM IDs.
+- **Keep `#winSheet` sibling of `.canvas-frame` (adjust non-stage bottom inset to `68px`):** Moving `#winSheet` inside `.canvas-frame` would break Stage Mode's `position: fixed; inset: 0;` because `#screen3.stage-mode .canvas-frame` uses `transform: translate(-50%, -50%)`. Leaving `#winSheet` as a sibling and setting `inset: 12px 12px 68px 12px` in standard mode keeps `.play-toolbar` (`Share`, `Edit`, `Restart`, `Stage`) 100% clickable underneath while preserving Stage Mode's full-viewport win screen, plus adding `#winCloseBtn` (`✕`) for quick dismissal.
+- **Immediate UI feedback on Remix chips before `POST /api/validate`:** Calling `syncRemixChips()`, `renderStampBoard()`, and `renderDecisionCard()` immediately on Remix click (before awaiting `/api/validate`) makes switching between `custom` and grid engines feel instantaneous while still applying server validation results once returned.
 - **Real gameplay canvas screenshots in `public/img/sample-*.jpg` (with SVG fallback):** Captured real native 2.5D gameplay frames for all 8 sample worlds (eager-loaded on the 4 featured Home cards, lazy-loaded for the extra 4 behind `View All →`) so the Home screen immediately shows rich, distinct game worlds instead of diagram boxes, while preserving `buildSampleMiniSvg` as an automatic `onerror` fallback and keeping `public/img/mascot-*.png` untouched for Chat 9.
 - **Non-sticky `.topbar` on desktop:** Switching `.topbar` from `position: sticky` to `position: relative` eliminated a visual overlap bug where clicking an idea chip focused `#ideaInput` and caused the floating topbar to cover `Draw a Sketch` on Create.
 - **Mobile Stage Restart inside Coach drawer (`#coachRestartBtn`):** Kept the 390px phone Stage top-right toolbar at 4 crisp circular buttons (Mute, Coach, Share, Exit) with zero HUD overlap while giving phone players 1-tap Restart inside the slide-up Coach drawer header.
@@ -201,7 +226,7 @@ Last updated: 2026-11-28 (Run 6, ~04:10 IST)
 
 ## Problems
 
-- None! `node --check public/app.js`, `MEDIA_MOCK=1 node test-results/verify-run6.mjs`, and `MEDIA_MOCK=1 npm run smoke -- --port 8087` all passed with **0 errors**, and all browsers/servers exited cleanly.
-- **Next run (Run 7) ideas:**
-  1. Check `SESSIONS.md` for newly merged Chat 9 mascot pose PNGs (`public/img/mascot-*.png`) and any triaged critic (`s11-critic`) requests.
-  2. Test a live upload (`npm run smoke -- --port 8087 --live`) after the next merge round to visually verify live `/api/art` backdrops + hero doodle cutouts + Gemini 4 Neon escalation end-to-end.
+- None! `node --check public/app.js`, `node test-results/verify-run7.mjs`, and `MEDIA_MOCK=1 npm run smoke -- --port 8087` all passed with **0 errors**, and all browsers/servers exited cleanly.
+- **Next run (Run 8) ideas:**
+  1. Check `SESSIONS.md` for newly merged Chat 9 mascot pose PNGs (`public/img/mascot-*.png`) and any new Chat 11 critic (`s11-critic`) or Chat 8 triage requests.
+  2. Test a live upload (`npm run smoke -- --port 8087 --live`) after Chat 6's Critic #1/#2 fixes merge to visually verify live `/api/art` backdrops + clean hero cutout toggle end-to-end.

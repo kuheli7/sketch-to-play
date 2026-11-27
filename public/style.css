@@ -1099,6 +1099,11 @@ h1, h2, h3 {
   font-weight: 700;
   font-size: 0.88rem;
 }
+.or-divider.step-divider {
+  font-size: 0.8rem;
+  color: var(--accent-deep);
+  text-align: center;
+}
 .or-divider::before,
 .or-divider::after {
   content: "";
@@ -1123,11 +1128,35 @@ h1, h2, h3 {
 .idea-label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  flex-wrap: wrap;
   font-family: "Plus Jakarta Sans", "DM Sans", sans-serif;
   font-weight: 800;
-  font-size: 0.98rem;
+  font-size: 0.96rem;
   color: var(--ink);
+}
+
+.create-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--accent) 0%, var(--accent-deep) 100%);
+  color: #FFFFFF;
+  display: inline-grid;
+  place-items: center;
+  font-size: 0.76rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.idea-opt-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--paper-soft);
+  color: var(--ink-soft);
+  border: 1px solid var(--line);
 }
 
 .idea-input {
@@ -1146,6 +1175,10 @@ h1, h2, h3 {
   box-shadow: 0 0 0 3px rgba(125, 76, 224, 0.16);
 }
 
+.mic-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .mic-btn.recording {
   background: var(--tint-rose);
   border-color: var(--coral);
@@ -1520,13 +1553,26 @@ h1, h2, h3 {
 }
 
 .hero-cutout-badge {
+  font-family: inherit;
   font-size: 0.74rem;
   font-weight: 800;
-  padding: 4px 10px;
+  padding: 5px 11px;
   border-radius: 999px;
   background: var(--tint-lav);
   color: var(--accent-deep);
-  border: 1px solid rgba(125, 76, 224, 0.24);
+  border: 1px solid rgba(125, 76, 224, 0.28);
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.14s ease, border-color 0.14s ease;
+}
+.hero-cutout-badge:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+.hero-cutout-badge.is-off {
+  background: var(--paper-soft);
+  color: var(--ink-soft);
+  border-style: dashed;
+  border-color: var(--line);
 }
 
 .sketch-preview-body {
@@ -1634,14 +1680,63 @@ h1, h2, h3 {
 
 .custom-mode-banner {
   margin-bottom: 12px;
-  padding: 10px 13px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, #F3EBFF 0%, #FFF7E6 100%);
-  border: 1px solid rgba(125, 76, 224, 0.25);
+  padding: 16px 16px 14px;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #F5EEFF 0%, #FFF8EA 100%);
+  border: 1.5px solid rgba(125, 76, 224, 0.24);
   color: var(--ink);
-  font-size: 0.82rem;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.custom-banner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.custom-banner-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--accent) 0%, var(--accent-deep) 100%);
+  color: #FFFFFF;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+.custom-banner-tag {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #1F6E4A;
+  background: var(--tint-mint);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+.custom-banner-story {
+  margin: 0;
+  font-size: 0.92rem;
   font-weight: 600;
-  line-height: 1.44;
+  line-height: 1.48;
+  color: var(--ink);
+}
+.custom-banner-controls {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--line);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--accent-deep);
+}
+.custom-banner-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+  line-height: 1.42;
 }
 
 .underlay-bar {
@@ -1983,8 +2078,8 @@ canvas#playCanvas {
 
 .win-sheet {
   position: absolute;
-  inset: 16px;
-  background: rgba(255, 255, 255, 0.95);
+  inset: 12px 12px 68px 12px;
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(12px);
   border-radius: 20px;
   border: 1.5px solid var(--line);
@@ -1993,9 +2088,31 @@ canvas#playCanvas {
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 24px;
+  padding: 24px 20px;
   gap: 12px;
   z-index: 8;
+  overflow-y: auto;
+}
+.win-close-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+#screen3.stage-mode .win-close-btn {
+  top: max(14px, env(safe-area-inset-top, 14px));
+  right: 16px;
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #FFFFFF;
+}
+#screen3.stage-mode.stage-light .win-close-btn {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: var(--stage-pill-border);
+  color: var(--stage-ink);
 }
 .win-sheet.show {
   display: flex;
@@ -2334,6 +2451,38 @@ canvas#playCanvas {
   .stamp-layout {
     grid-template-columns: 1fr;
   }
+  #screen2.active {
+    padding-bottom: 84px;
+    animation: none;
+  }
+  #screen2 .editor-card {
+    backdrop-filter: none;
+    background: rgba(255, 255, 255, 0.94);
+  }
+  #screen2 .editor-footer {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: max(10px, env(safe-area-inset-bottom, 10px));
+    z-index: 30;
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(125, 76, 224, 0.24);
+    box-shadow: 0 12px 32px -8px rgba(44, 26, 87, 0.36);
+    flex-wrap: nowrap;
+  }
+  #screen2 .editor-footer .primary-pill {
+    flex: 1;
+    padding: 12px 18px;
+    font-size: 0.95rem;
+  }
+  #screen2 .editor-footer .ghost-btn {
+    padding: 10px 14px;
+    white-space: nowrap;
+  }
   .sketch-preview-card.no-photo .sketch-preview-body {
     flex-direction: row;
     align-items: center;
@@ -2445,6 +2594,8 @@ canvas#playCanvas {
     font-size: 0.78rem;
   }
   .choice-card { padding: 16px; }
+  .idea-label { font-size: 0.86rem; gap: 5px; }
+  .idea-opt-tag { font-size: 0.68rem; padding: 1px 6px; }
   .panel { padding: 14px; border-radius: 20px; }
   .play-header { gap: 6px; margin-bottom: 8px; }
   .play-heading { font-size: 1.18rem; }

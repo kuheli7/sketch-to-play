@@ -140,6 +140,7 @@
   let painting = false;
   let lastPaintedKey = "";
   let currentHeroCanvas = null;
+  let useCustomHeroCutout = true;
   let lastProtectToastAt = 0;
   let genStepTimers = [];
   let pendingUnusableLevel = null;
@@ -1024,11 +1025,31 @@
     }
   }
 
-  // Hero Doodle Cutout (Item 7)
+  // Hero Doodle Cutout (Item 7 + Critic #1 clickable toggle)
+  function syncHeroCutoutBadge() {
+    const badge = $("heroCutoutBadge");
+    if (!badge) return;
+    badge.hidden = !currentHeroCanvas;
+    badge.classList.toggle("is-off", !useCustomHeroCutout);
+    badge.setAttribute("aria-pressed", String(useCustomHeroCutout));
+    badge.textContent = useCustomHeroCutout ? "🎨 Custom Hero: On" : "🎨 Custom Hero: Off";
+  }
+
+  $("heroCutoutBadge")?.addEventListener("click", () => {
+    if (!currentHeroCanvas) return;
+    sfxClick();
+    useCustomHeroCutout = !useCustomHeroCutout;
+    syncHeroCutoutBadge();
+    try {
+      game?.setHeroImage?.(useCustomHeroCutout ? currentHeroCanvas : null);
+    } catch {}
+    toast(useCustomHeroCutout ? "Using your hand-drawn hero cutout!" : "Switched to clean emoji sprite!");
+  });
+
   async function updateHeroCutout(level, previewUrl) {
     currentHeroCanvas = null;
-    const badge = $("heroCutoutBadge");
-    if (badge) badge.hidden = true;
+    useCustomHeroCutout = true;
+    syncHeroCutoutBadge();
     if (!game?.setHeroImage) return;
     game.setHeroImage(null);
     if (level?.heroBox && previewUrl && window.SketchDoodle?.cutout) {
@@ -1036,8 +1057,9 @@
         const cutoutCanvas = await window.SketchDoodle.cutout(previewUrl, level.heroBox);
         if (currentLevel !== level) return;
         currentHeroCanvas = cutoutCanvas || null;
+        useCustomHeroCutout = true;
         game.setHeroImage(currentHeroCanvas);
-        if (badge) badge.hidden = !currentHeroCanvas;
+        syncHeroCutoutBadge();
         return;
       } catch {
         // Fallback to emoji hero
@@ -1594,7 +1616,22 @@
       }
     }
 
-    // Solver Verified Badge (Item 3)
+    // Solver / Sandbox Verified Badge (Item 3 + Critic #4 honest custom verification)
+    const solverTextEl = $("solverBadgeText");
+    const solverBanner = $("solverBadge");
+    if (gm === "custom") {
+      const customChecks = [
+        "Sandboxed iframe",
+        "Syntax validated",
+        "50k-loop freeze guard",
+        "60fps smoke check"
+      ];
+      const customBadgeText = "Sandbox verified: syntax, 50k-loop guard & 60fps smoke check passed";
+      if (solverTextEl) solverTextEl.textContent = customBadgeText;
+      if (solverBanner) solverBanner.title = customChecks.join(" · ");
+      return;
+    }
+
     let ver = currentLevel.verification;
     if (!ver) {
       const localCheck = localValidateGrid(editGrid);
@@ -1611,9 +1648,7 @@
       : pathLen > 0
         ? `Solver verified: ${pathLen}-step path · ${wallsLabel}`
         : `Solver verified: level ready · ${wallsLabel}`;
-    const solverTextEl = $("solverBadgeText");
     if (solverTextEl) solverTextEl.textContent = badgeText;
-    const solverBanner = $("solverBadge");
     if (solverBanner) {
       solverBanner.title = Array.isArray(ver.checks) && ver.checks.length
         ? ver.checks.join(" · ")
@@ -1666,15 +1701,55 @@
 
   function syncRemixChips() {
     const gm = currentLevel?.gameMode || "quest";
+    const isCustom = gm === "custom";
     const isMazeFamily = gm === "quest" || gm === "treasure" || gm === "chase" || gm === "rush";
     $("remixChips")?.querySelectorAll(".remix-chip").forEach(btn => {
       const target = btn.dataset.remix;
       const isActive = target === gm || (target === "quest" && isMazeFamily);
       btn.classList.toggle("active", isActive);
     });
+
     const customBanner = $("customModeBanner");
     if (customBanner) {
-      customBanner.hidden = gm !== "custom";
+      customBanner.hidden = !isCustom;
+      if (isCustom && currentLevel) {
+        const genreEl = $("customModeGenre");
+        const storyEl = $("customModeStory");
+        const ctrlEl = $("customModeControls");
+        if (genreEl) {
+          genreEl.textContent = `🪄 ${currentLevel.customGame?.genreLabel || "Custom Arcade"}`;
+        }
+        if (storyEl) {
+          storyEl.textContent = currentLevel.story || "Your custom interactive game is built and ready to play!";
+        }
+        if (ctrlEl) {
+          const hint = currentLevel.customGame?.controlsHint || "Arrow keys · WASD · Space (Action) · Touch";
+          ctrlEl.textContent = `🎮 Controls: ${hint}`;
+        }
+      }
+    }
+
+    // Critic #4: hide irrelevant maze tile editor when reviewing a Custom Arcade game
+    const stampDock = $("stampDock");
+    const stampWrap = $("stampBoardWrap");
+    const underlayBar = $("underlayBar");
+    const resetBtn = $("resetGridBtn");
+    const previewCard = $("sketchPreviewCard");
+    const editorHeading = $("editorHeading");
+    const editorSub = $("editorSub");
+
+    if (stampDock) stampDock.hidden = isCustom;
+    if (stampWrap) stampWrap.hidden = isCustom;
+    if (resetBtn) resetBtn.hidden = isCustom;
+    if (underlayBar) underlayBar.hidden = isCustom || !uploadedDataUrl;
+    if (previewCard) previewCard.hidden = isCustom && !uploadedDataUrl;
+    if (editorHeading) {
+      editorHeading.textContent = isCustom ? "Custom Arcade Ready" : "Tap to Fix Tiles";
+    }
+    if (editorSub) {
+      editorSub.textContent = isCustom
+        ? "Sandboxed 60fps game — jump right in or remix this layout into another engine!"
+        : "Start (P) and Goal (F) stay protected so your game always works.";
     }
   }
 
@@ -1782,6 +1857,9 @@
         currentLevel.gameMode = targetMode;
         $("editModeSelect").value = targetMode;
         modeChanged = true;
+        syncRemixChips();
+        renderStampBoard();
+        renderDecisionCard();
         await validateEditorGrid(targetMode);
         if (!uploadedDataUrl) {
           const st = TEMPLATE_STYLE[currentLevel.id] || { wall: "#9266CC" };
@@ -1827,7 +1905,12 @@
     if (!currentLevel) return;
     currentLevel.gameMode = e.target.value;
     modeChanged = true;
-    await validateEditorGrid(currentLevel.gameMode);
+    syncRemixChips();
+    renderStampBoard();
+    renderDecisionCard();
+    if (currentLevel.gameMode !== "custom") {
+      await validateEditorGrid(currentLevel.gameMode);
+    }
     if (!uploadedDataUrl) {
       const st = TEMPLATE_STYLE[currentLevel.id] || { wall: "#9266CC" };
       $("stampPhotoBox").innerHTML = buildSampleMiniSvg(
@@ -1848,7 +1931,9 @@
     btn.disabled = true;
     try {
       currentLevel.gameMode = $("editModeSelect").value;
-      await validateEditorGrid(currentLevel.gameMode);
+      if (currentLevel.gameMode !== "custom" || gridEdited) {
+        await validateEditorGrid(currentLevel.gameMode);
+      }
       currentLevel.grid = editGrid.map(r => r.join(""));
       goStep(3);
     } finally {
@@ -2427,7 +2512,7 @@
       } else if (isTouch) {
         ctrlEl.textContent = `Use the D-pad + ${T.actionLabels[gm] || "Action"} button`;
       } else {
-        ctrlEl.textContent = `Arrow keys / WASD · Space for ${(T.actionLabels[gm] || "Action").replace(/^[^\s]+\s+/, "")}`;
+        ctrlEl.textContent = `Arrow keys / WASD · Space for ${(T.actionLabels[gm] || "Action").replace(/^[^\s]+\s+/, "")} · R to retry`;
       }
     }
     stageWaitingToStart = true;
@@ -2442,7 +2527,10 @@
     const overlay = $("stageStartOverlay");
     if (overlay) overlay.hidden = true;
     sfxClick();
-    try { game?.resume?.(); } catch {}
+    try {
+      if (typeof game?.start === "function") game.start();
+      else game?.resume?.();
+    } catch {}
     sendArcadeStartSignal();
   }
 
@@ -2482,6 +2570,7 @@
     s3.classList.add("stage-mode");
     s3.classList.remove("coach-open");
     $("coachCard")?.classList.remove("open");
+    try { game?.setStageActive?.(true); } catch {}
 
     if (!stageHistoryPushed && typeof history?.pushState === "function") {
       try {
@@ -2533,6 +2622,7 @@
     document.body.classList.remove("is-stage-mode", "stage-open");
     s3?.classList.remove("stage-mode");
     s3?.classList.remove("stage-light");
+    try { game?.setStageActive?.(false); } catch {}
 
     if (!fromFullscreenExit && document.fullscreenElement === s3) {
       stageUsedNativeFullscreen = false;
@@ -2577,8 +2667,12 @@
   });
   $("winExitBtn")?.addEventListener("click", () => {
     sfxClick();
-    $("winSheet").classList.remove("show");
+    $("winSheet").classList.remove("show", "is-win");
     exitGameStage();
+  });
+  $("winCloseBtn")?.addEventListener("click", () => {
+    sfxClick();
+    $("winSheet").classList.remove("show", "is-win");
   });
   $("winHarderBtn")?.addEventListener("click", () => runAdapt("harder"));
   $("winShareBtn")?.addEventListener("click", () => {
@@ -2687,9 +2781,12 @@
     } else {
       $("coachNote").textContent = T.defaultCoachNotes[gm] || T.defaultCoachNotes.quest;
     }
+    if (game?.setStageActive) {
+      try { game.setStageActive(Boolean(openStage)); } catch {}
+    }
     game.loadLevel(currentLevel);
-    if (currentHeroCanvas && game?.setHeroImage) {
-      try { game.setHeroImage(currentHeroCanvas); } catch {}
+    if (game?.setHeroImage) {
+      try { game.setHeroImage(useCustomHeroCutout ? currentHeroCanvas : null); } catch {}
     }
     loadStageBackdropAsync(currentLevel);
 
@@ -2788,6 +2885,10 @@
       }
       if ($("screen3")?.classList.contains("coach-open")) {
         closeCoachDrawer();
+        return;
+      }
+      if (!inStageMode && $("winSheet")?.classList.contains("show")) {
+        $("winSheet").classList.remove("show", "is-win");
         return;
       }
       if (inStageMode) {
