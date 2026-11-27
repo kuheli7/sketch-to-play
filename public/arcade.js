@@ -432,6 +432,36 @@
     return out;
   }
 
+  const MUTED_PALETTES = {
+    pastel: { bg: "#F6F3FB", surface: "#EAE4F6", accent: "#7B6FA8", ink: "#2C283B", accent2: "#D6A85A", hazard: "#C96A7B", good: "#589B7C" },
+    terracotta: { bg: "#F6EFE9", surface: "#E8DDD3", accent: "#B86E52", ink: "#352620", accent2: "#CFA05A", hazard: "#B95858", good: "#63906F" },
+    lava: { bg: "#2B2226", surface: "#3D2F34", accent: "#C9735B", ink: "#F4EAE6", accent2: "#D9A462", hazard: "#D15E5E", good: "#72A383" },
+    moss: { bg: "#EFF4EE", surface: "#DCE6DB", accent: "#5F8A6E", ink: "#253129", accent2: "#C7A45B", hazard: "#BA686F", good: "#4E9272" },
+    jungle: { bg: "#222E27", surface: "#314137", accent: "#7EA67E", ink: "#EAF0EA", accent2: "#CFAF68", hazard: "#C7716B", good: "#72B08A" },
+    coastal: { bg: "#EDF3F6", surface: "#DBE6EC", accent: "#5B89A3", ink: "#23323B", accent2: "#CFA967", hazard: "#C06B74", good: "#579888" },
+    ocean: { bg: "#202D38", surface: "#2E3F4D", accent: "#6F9EB8", ink: "#EAF1F5", accent2: "#D4B370", hazard: "#C46D77", good: "#62A697" },
+    lantern: { bg: "#272533", surface: "#363345", accent: "#C99A5B", ink: "#F2EFE9", accent2: "#8E84B8", hazard: "#C96A78", good: "#689F84" },
+    space: { bg: "#1E2436", surface: "#2C344C", accent: "#7E8EC2", ink: "#EAEFF7", accent2: "#C9A86B", hazard: "#C76B7E", good: "#68A392" },
+    castle: { bg: "#2B2933", surface: "#3B3846", accent: "#9887B8", ink: "#F1EEF5", accent2: "#C9A260", hazard: "#BD6573", good: "#6B9B80" },
+    candy: { bg: "#FAF2F6", surface: "#EFE0E9", accent: "#BC7494", ink: "#3A2632", accent2: "#D4A85F", hazard: "#C76678", good: "#639E84" },
+    noir: { bg: "#23252C", surface: "#323540", accent: "#B89A68", ink: "#ECEAE4", accent2: "#7C8EA3", hazard: "#B8646E", good: "#6D9680" }
+  };
+
+  function resolveMutedPalette(levelObj) {
+    const rawTheme = String(levelObj?.theme || "pastel").toLowerCase().trim();
+    const base = MUTED_PALETTES[rawTheme] || MUTED_PALETTES.pastel;
+    const custom = levelObj?.palette && typeof levelObj.palette === "object" ? levelObj.palette : {};
+    return {
+      bg: typeof custom.bg === "string" && custom.bg ? custom.bg : base.bg,
+      surface: typeof custom.surface === "string" && custom.surface ? custom.surface : base.surface,
+      accent: typeof custom.accent === "string" && custom.accent ? custom.accent : base.accent,
+      ink: typeof custom.ink === "string" && custom.ink ? custom.ink : base.ink,
+      accent2: typeof custom.accent2 === "string" && custom.accent2 ? custom.accent2 : base.accent2,
+      hazard: typeof custom.hazard === "string" && custom.hazard ? custom.hazard : base.hazard,
+      good: typeof custom.good === "string" && custom.good ? custom.good : base.good
+    };
+  }
+
   function heroSourceToDataUrl(src) {
     if (!src) return null;
     if (typeof src === "string") {
@@ -457,15 +487,48 @@
     return null;
   }
 
-  function buildSrcDoc(levelObj, heroImageDataUrl) {
+  function backdropSourceToDataUrl(src) {
+    if (!src) return null;
+    if (typeof src === "string") {
+      return src.startsWith("data:image/") ? src : null;
+    }
+    try {
+      if (typeof HTMLCanvasElement !== "undefined" && src instanceof HTMLCanvasElement) {
+        if (src.width <= 0 || src.height <= 0) return null;
+        return src.toDataURL("image/jpeg", 0.84);
+      }
+      if (typeof HTMLImageElement !== "undefined" && src instanceof HTMLImageElement) {
+        if (typeof src.src === "string" && src.src.startsWith("data:image/")) {
+          return src.src;
+        }
+        const nw = src.naturalWidth || src.width;
+        const nh = src.naturalHeight || src.height;
+        if (nw <= 0 || nh <= 0) return null;
+        const scale = Math.min(1, 960 / Math.max(nw, nh));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(nw * scale));
+        c.height = Math.max(1, Math.round(nh * scale));
+        c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+        return c.toDataURL("image/jpeg", 0.84);
+      }
+    } catch {}
+    return null;
+  }
+
+  function buildSrcDoc(levelObj, { heroImageDataUrl = null, backdropDataUrl = null, hideStartHint = false } = {}) {
+    const palette = resolveMutedPalette(levelObj);
     const payload = JSON.stringify({
       grid: levelObj.grid || [],
       sprites: levelObj.sprites || { hero: "🦊", coin: "🪙", foe: "👾", goal: "🏁" },
       theme: levelObj.theme || "pastel",
+      palette,
+      twist: typeof levelObj.twist === "string" ? levelObj.twist.slice(0, 140) : "",
       difficultyScale: Number(levelObj.difficultyScale) || 1.0,
       code: levelObj.customGame?.code || "",
       maxLoopTurns: MAX_LOOP_TURNS,
-      heroImageDataUrl: heroImageDataUrl || levelObj.heroImageDataUrl || null
+      heroImageDataUrl: heroImageDataUrl || levelObj.heroImageDataUrl || null,
+      backdropDataUrl: backdropDataUrl || levelObj.backdropDataUrl || null,
+      hideStartHint: Boolean(hideStartHint)
     }).replace(/<\/script/gi, "<\\/script");
 
     const instrumenterSource = instrumentLoops.toString().replace(/<\/script/gi, "<\\/script");
@@ -528,6 +591,8 @@
   var startHintEl = document.getElementById("startHint");
   var ctx = canvas.getContext("2d");
   var W = 640, H = 420;
+  var dpr = 1;
+  var hideStartHint = Boolean(INIT.hideStartHint);
   var particles = [];
   var popups = [];
   var confetti = [];
@@ -542,6 +607,19 @@
   var fatalReported = false;
   var rafId = null;
   var actionPulseTimer = null;
+
+  function syncCanvasDpr() {
+    var nextDpr = Math.max(1, Math.min(2, Number(window.devicePixelRatio) || 1));
+    var targetW = Math.round(W * nextDpr);
+    var targetH = Math.round(H * nextDpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+    dpr = nextDpr;
+  }
+  syncCanvasDpr();
+  window.addEventListener("resize", syncCanvasDpr);
 
   var shakeTimer = 0;
   var shakeDuration = 0.2;
@@ -559,6 +637,53 @@
 
   var heroImg = null;
   var heroImgReady = false;
+  var backdropImg = null;
+  var backdropImgReady = false;
+  var backdropFade = 0;
+
+  function loadBackdropImage(dataUrl) {
+    if (typeof dataUrl !== "string" || dataUrl.indexOf("data:image/") !== 0) {
+      backdropImg = null;
+      backdropImgReady = false;
+      backdropFade = 0;
+      return;
+    }
+    var img = new Image();
+    img.onload = function () {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        backdropImg = img;
+        backdropImgReady = true;
+        backdropFade = 0;
+      }
+    };
+    img.onerror = function () {
+      backdropImg = null;
+      backdropImgReady = false;
+      backdropFade = 0;
+    };
+    img.src = dataUrl;
+  }
+  if (INIT.backdropDataUrl) loadBackdropImage(INIT.backdropDataUrl);
+
+  function drawBackdropCover(washColor, alphaScale) {
+    if (!backdropImgReady || !backdropImg || backdropImg.naturalWidth <= 0) return false;
+    var a = alphaScale != null ? alphaScale : Math.max(0.15, Math.min(1, backdropFade || 1));
+    var iw = backdropImg.naturalWidth;
+    var ih = backdropImg.naturalHeight;
+    var scale = Math.max(W / iw, H / ih);
+    var dw = iw * scale;
+    var dh = ih * scale;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalAlpha = a;
+    ctx.drawImage(backdropImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    // Soft muted wash so game actors and UI stay crisp over the painted world
+    ctx.globalAlpha = 0.34 * a;
+    ctx.fillStyle = washColor || (INIT.palette && INIT.palette.bg) || "#F6F3FB";
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+    return true;
+  }
 
   function loadHeroImage(dataUrl, onSettled) {
     var settled = false;
@@ -671,7 +796,7 @@
   function setWaitingForStart(waiting) {
     waitingForStart = Boolean(waiting);
     if (startHintEl) {
-      startHintEl.style.display = waitingForStart ? "block" : "none";
+      startHintEl.style.display = (waitingForStart && !hideStartHint) ? "block" : "none";
     }
   }
 
@@ -807,6 +932,17 @@
           actionPulseTimer = null;
         }, 90);
       }
+    } else if (msg.type === "start" || msg.type === "arcade:start") {
+      if (paused) {
+        paused = false;
+        pausedAt = null;
+      }
+      beginPlayIfWaiting();
+    } else if (msg.type === "arcade:stage-mode") {
+      hideStartHint = Boolean(msg.active);
+      setWaitingForStart(waitingForStart);
+    } else if (msg.type === "arcade:backdrop") {
+      loadBackdropImage(msg.dataUrl || null);
     } else if (msg.type === "arcade:clear-input") {
       clearInputs();
     } else if (msg.type === "arcade:hero-image") {
@@ -885,9 +1021,14 @@
     ctx: ctx,
     sprites: INIT.sprites,
     theme: INIT.theme,
+    palette: INIT.palette || { bg: "#F6F3FB", surface: "#EAE4F6", accent: "#7B6FA8", ink: "#2C283B", accent2: "#D6A85A", hazard: "#C96A7B", good: "#589B7C" },
+    twist: INIT.twist || "",
     grid: INIT.grid,
     difficultyScale: INIT.difficultyScale,
     state: {},
+    get backdrop() {
+      return backdropImgReady ? backdropImg : null;
+    },
     sketchEntities: function () {
       var g = INIT.grid || [];
       var rows = g.length || 7;
@@ -908,11 +1049,15 @@
       return out;
     },
     clear: function (bg) {
+      var fill = bg || (INIT.palette && INIT.palette.bg) || "#F6F3FB";
       ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = bg || "#FAF9FE";
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = fill;
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
+      if (backdropImgReady) {
+        drawBackdropCover(fill, backdropFade);
+      }
     },
     rect: function (x, y, w, h, fill, opts) {
       ctx.save();
@@ -1166,8 +1311,8 @@
     }
     try {
       var snap = document.createElement("canvas");
-      snap.width = W;
-      snap.height = H;
+      snap.width = canvas.width || W;
+      snap.height = canvas.height || H;
       snap.getContext("2d").drawImage(canvas, 0, 0);
       winSnapshot = snap;
     } catch (e) {
@@ -1241,11 +1386,17 @@
       userSetup(sdk);
 
       // 1-frame smoke test + initial static preview render (minimal dt so enemies/hazards stay frozen)
+      syncCanvasDpr();
       inSmokeTest = true;
       __loopOps = 0;
       __frameStartMs = performance.now();
       __frameBudgetMs = 450;
       ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (backdropImgReady) {
+        backdropFade = 1;
+        drawBackdropCover(null, 1);
+      }
       userTick(0.0001, {
         left: false, right: false, up: false, down: false, action: false,
         leftJustPressed: false, rightJustPressed: false, upJustPressed: false, downJustPressed: false, actionJustPressed: false,
@@ -1291,6 +1442,7 @@
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.drawImage(winSnapshot, 0, 0);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         for (var ci = 0; ci < confetti.length; ci++) {
           var cf = confetti[ci];
           cf.x += cf.vx * dt;
@@ -1316,6 +1468,10 @@
         if (waitingForStart) startTs = Date.now();
         rafId = requestAnimationFrame(loop);
         return;
+      }
+
+      if (backdropImgReady && backdropFade < 1) {
+        backdropFade = Math.min(1, backdropFade + dt * 2.2);
       }
 
       inputState.left = rawHeld.left || latchedHeld.left;
@@ -1354,7 +1510,11 @@
       }
 
       ctx.save();
-      ctx.setTransform(1, 0, 0, 1, sx, sy);
+      ctx.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr);
+      if (backdropImgReady) {
+        drawBackdropCover(null, backdropFade);
+        ctx.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr);
+      }
 
       try {
         __loopOps = 0;
@@ -1382,7 +1542,7 @@
 
       // Render particles, popups, and screen flash in clean canvas state
       ctx.save();
-      ctx.setTransform(1, 0, 0, 1, sx, sy);
+      ctx.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr);
 
       var step = dt * 60;
       particles = particles.filter(function (p) { return p.life > 0; });
@@ -1424,7 +1584,7 @@
         flashTimer = Math.max(0, flashTimer - dt);
         var fAlpha = flashDuration > 0 ? Math.min(0.45, (flashTimer / flashDuration) * 0.45) : 0;
         if (fAlpha > 0.01) {
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.globalAlpha = fAlpha;
           ctx.fillStyle = flashColor;
           ctx.fillRect(0, 0, W, H);
@@ -1481,9 +1641,24 @@
   }
 
   function isOverlayBlockingKeys() {
-    const blocking = document.querySelectorAll('.modal-bg.open, .win-sheet.show, [role="dialog"]:not([hidden])');
+    const blocking = document.querySelectorAll(
+      '.modal-bg.open, .win-sheet.show, .stage-start:not([hidden]), [data-testid="stage-start"]:not([hidden]), [role="dialog"]:not([hidden])'
+    );
     for (const el of blocking) {
       const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) return true;
+    }
+    return false;
+  }
+
+  function detectStagePresent(el) {
+    if (document.body?.classList?.contains("stage-open")) return true;
+    if (el?.closest?.('[data-testid="game-stage"], .game-stage')) return true;
+    const stageEl = document.querySelector(
+      '[data-testid="game-stage"].open, .game-stage.open, [data-testid="stage-start"]:not([hidden]), .stage-start:not([hidden])'
+    );
+    if (stageEl) {
+      const r = stageEl.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) return true;
     }
     return false;
@@ -1510,8 +1685,44 @@
     let pendingQueue = [];
     let currentFallbackGenre = "blaster";
     let heroImageDataUrl = null;
+    let backdropDataUrl = null;
+    let stageModeOverride = null;
+    let resizeObserver = null;
     let lastStats = { coinsGot: 0, coinsTotal: 0, deaths: 0, timeSec: 0, finished: false };
     let lastSentInput = Object.create(null);
+
+    function isStageActive() {
+      if (stageModeOverride !== null) return Boolean(stageModeOverride);
+      return detectStagePresent(iframe || canvasEl);
+    }
+
+    function resizeIframe() {
+      if (!iframe || !active) return;
+      const stageActive = isStageActive();
+      const parent = iframe.parentElement;
+      if (stageActive && parent) {
+        const rect = parent.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const aspect = 640 / 420;
+          let fitW = rect.width;
+          let fitH = fitW / aspect;
+          if (fitH > rect.height) {
+            fitH = rect.height;
+            fitW = fitH * aspect;
+          }
+          iframe.style.width = `${Math.floor(fitW)}px`;
+          iframe.style.height = `${Math.floor(fitH)}px`;
+          iframe.style.maxWidth = "100%";
+          iframe.style.maxHeight = "100%";
+          return;
+        }
+      }
+      iframe.style.width = "100%";
+      iframe.style.height = "";
+      iframe.style.maxWidth = "100%";
+      iframe.style.maxHeight = "";
+      iframe.style.aspectRatio = "640 / 420";
+    }
 
     function resetSentInputs() {
       lastSentInput = Object.create(null);
@@ -1545,6 +1756,10 @@
       iframe.style.outline = "none";
       if (canvasEl.parentNode) {
         canvasEl.parentNode.insertBefore(iframe, canvasEl.nextSibling);
+        if (typeof ResizeObserver === "function" && !resizeObserver) {
+          resizeObserver = new ResizeObserver(() => resizeIframe());
+          resizeObserver.observe(canvasEl.parentNode);
+        }
       }
       return iframe;
     }
@@ -1735,7 +1950,12 @@
         resetSentInputs();
         canvasEl.style.display = "none";
         frame.style.display = "block";
-        frame.srcdoc = buildSrcDoc(levelObj, heroImageDataUrl);
+        resizeIframe();
+        frame.srcdoc = buildSrcDoc(levelObj, {
+          heroImageDataUrl,
+          backdropDataUrl,
+          hideStartHint: isStageActive()
+        });
         releaseButtonFocus();
       },
       hide() {
@@ -1749,6 +1969,22 @@
           iframe.srcdoc = "";
         }
         canvasEl.style.display = "block";
+      },
+      start() {
+        if (!active) return;
+        paused = false;
+        postToFrame({ type: "start" });
+        releaseButtonFocus();
+      },
+      setStageActive(on) {
+        stageModeOverride = on == null ? null : Boolean(on);
+        if (active) {
+          resizeIframe();
+          postToFrame({ type: "arcade:stage-mode", active: isStageActive() });
+        }
+      },
+      resize() {
+        resizeIframe();
       },
       pause() {
         if (!active || paused) return;
@@ -1766,6 +2002,12 @@
         heroImageDataUrl = heroSourceToDataUrl(imgOrCanvasOrNull);
         if (active) {
           postToFrame({ type: "arcade:hero-image", dataUrl: heroImageDataUrl });
+        }
+      },
+      setBackdrop(imgOrCanvasOrUrlOrNull) {
+        backdropDataUrl = backdropSourceToDataUrl(imgOrCanvasOrUrlOrNull);
+        if (active) {
+          postToFrame({ type: "arcade:backdrop", dataUrl: backdropDataUrl });
         }
       },
       sendInput(name, down) {
@@ -1792,6 +2034,10 @@
         iframeReady = false;
         pendingQueue = [];
         clearFriendlyNotice();
+        if (resizeObserver) {
+          resizeObserver.disconnect();
+          resizeObserver = null;
+        }
         window.removeEventListener("message", onMessage);
         window.removeEventListener("keydown", onParentKeyDown, true);
         window.removeEventListener("keyup", onParentKeyUp, true);

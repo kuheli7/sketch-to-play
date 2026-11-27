@@ -268,6 +268,8 @@
     if (level.title) compact.t = level.title;
     if (level.story) compact.s = level.story;
     if (level.theme && level.theme !== "pastel") compact.th = level.theme;
+    if (level.twist) compact.tw = String(level.twist).slice(0, 140);
+    if (level.palette && typeof level.palette === "object") compact.pa = level.palette;
     if (mode !== "quest") compact.m = mode;
     if (level.fallbackGenre && level.fallbackGenre !== "quest") compact.fg = level.fallbackGenre;
     if (level.physics && Object.values(level.physics).some(v => v !== 1)) compact.ph = level.physics;
@@ -309,6 +311,8 @@
       title: String(obj.t || "Shared Sketch Game").slice(0, 60),
       story: String(obj.s || "A friend sent you this hand-drawn game!").slice(0, 360),
       theme: typeof obj.th === "string" && obj.th ? obj.th.slice(0, 24) : "pastel",
+      ...(typeof obj.tw === "string" && obj.tw ? { twist: obj.tw.slice(0, 140) } : {}),
+      ...(obj.pa && typeof obj.pa === "object" ? { palette: obj.pa } : {}),
       gameMode: mode === "custom" && !customGame ? fallbackGenre : mode,
       fallbackGenre,
       physics: obj.ph && typeof obj.ph === "object" ? obj.ph : null,
@@ -324,10 +328,9 @@
   }
 
   /**
-   * Synchronous share hash encoder (legacy compatibility; preserves custom code up to 1400 chars
-   * for uncompressed QR safety). Prefer encodeShareHashAsync for deflate-raw compressed links.
+   * Synchronous share hash encoder (legacy compatibility; preserves custom code up to 1400 chars).
    */
-  function encodeShareHash(level) {
+  function encodeShareHashSync(level) {
     const compact = buildCompactSharePayload(level, { maxUncompressedCustomChars: 1400 });
     const bytes = new TextEncoder().encode(JSON.stringify(compact));
     return "#lvl=" + bytesToBase64Url(bytes);
@@ -357,6 +360,13 @@
   }
 
   /**
+   * Primary share hash encoder (async deflate-raw compressed #lvlz=, awaited by app.js).
+   */
+  function encodeShareHash(level) {
+    return encodeShareHashAsync(level);
+  }
+
+  /**
    * Async helper returning the encoded share hash plus recommended QR error-correction level.
    * QR version 40 byte capacity: ~2331 bytes at level M, ~2953 bytes at level L.
    */
@@ -378,7 +388,7 @@
   /**
    * Synchronous share hash decoder (handles legacy #lvl= links).
    */
-  function decodeShareHash(hash = window.location.hash) {
+  function decodeShareHashSync(hash = window.location.hash) {
     const norm = normalizeShareHash(hash);
     if (!norm || !norm.startsWith("#lvl=")) return null;
     try {
@@ -397,7 +407,7 @@
     const norm = normalizeShareHash(hash);
     if (!norm) return null;
     if (norm.startsWith("#lvl=")) {
-      return decodeShareHash(norm);
+      return decodeShareHashSync(norm);
     }
     if (!norm.startsWith("#lvlz=")) return null;
     if (typeof global.DecompressionStream !== "function") return null;
@@ -411,6 +421,13 @@
     }
   }
 
+  /**
+   * Primary share hash decoder (async, supports both #lvlz= and legacy #lvl=, awaited by app.js).
+   */
+  function decodeShareHash(hash = window.location.hash) {
+    return decodeShareHashAsync(hash);
+  }
+
   global.SketchAPI = {
     downscaleImage,
     buildLevel,
@@ -420,9 +437,11 @@
     synthesizeSpeech,
     fetchSamples,
     encodeShareHash,
+    encodeShareHashSync,
     encodeShareHashAsync,
     getShareInfo,
     decodeShareHash,
+    decodeShareHashSync,
     decodeShareHashAsync
   };
 })(window);
