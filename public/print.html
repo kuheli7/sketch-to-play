@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sketch-to-Play — Printable Sketch Sheet</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #23222B;
+      background: #F5F4FA;
+      margin: 0;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .sheet {
+      background: #fff;
+      border: 1px solid #D8D4EB;
+      border-radius: 18px;
+      padding: 24px;
+      max-width: 780px;
+      width: 100%;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.5rem; }
+    p { margin: 0 0 16px; color: #5C596B; }
+    .legend {
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+      margin-top: 16px;
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+    .btn-row {
+      margin-top: 18px;
+      display: flex;
+      gap: 10px;
+    }
+    button, a {
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 1px solid #7C74BD;
+      background: #7C74BD;
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      font-size: 0.9rem;
+    }
+    a { background: #fff; color: #23222B; border-color: #CCC; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .sheet { border: none; padding: 0; }
+      .btn-row { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <h1>Sketch-to-Play — Draw Your Game Level!</h1>
+    <p>Shade boxes (or draw thick lines) for walls, and add coins, foes, Start (P), and Goal (F).</p>
+    <svg viewBox="0 0 640 400" width="100%" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <pattern id="g" width="40" height="40" patternUnits="userSpaceOnUse">
+          <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#CBD5E1" stroke-width="1.4" />
+        </pattern>
+      </defs>
+      <rect x="0" y="0" width="640" height="400" fill="url(#g)" stroke="#23222B" stroke-width="3" />
+    </svg>
+    <div class="legend">
+      <span>⬛ Shaded = Wall (#)</span>
+      <span>⭕ Circle = Coin (o)</span>
+      <span>❌ X = Enemy (x)</span>
+      <span>🅿️ P = Start</span>
+      <span>🚩 F = Finish</span>
+    </div>
+    <div class="btn-row">
+      <button type="button" onclick="window.print()">Print Sheet</button>
+      <a href="/">← Back to Game</a>
+    </div>
+  </div>
+</body>
+</html>
