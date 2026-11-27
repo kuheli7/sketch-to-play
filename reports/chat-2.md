@@ -54,13 +54,16 @@
 15. **Hardened Physics & Corner Edge Cases**
     - Guarded corner wall-sliding nudges with explicit `!api.rectHitsWall(car.x, slideY, r, r)` / `!api.rectHitsWall(slideX, car.y, r, r)` checks so sliding around tight L-corners can never clip into an adjacent wall.
     - Passed `lapsTotal > 1 ? distCp : distGoal` to `chooseInitialHeading`, cleared `car.boostTimer = 0` cleanly on oil spinout, and awarded fair racing star ratings (`3★` for 0 spinouts, `2★` for `<=2`, `1★` otherwise) via `api.triggerWin(raceStars)`.
-    - *How to test:* Run `node test-results/verify-racer.mjs` (20/20 assertions passing, including `drawTileHandlesAllCircuitTiles`, `hasRoadGeometry`, launch-pad forward alignment, oil boost-clear, and race star rating) and `npm run smoke -- --port 8082` (0 console/page errors across all 8 samples on desktop `1280×800` and phone `390×844`). Visually inspect `test-results/verify-racer-countdown.png`, `verify-racer-drift-boost.png`, `verify-racer-corner.png`, `desktop-turbo-drift-play.png`, and `phone-turbo-drift-play.png`.
+16. **Applied 02:20 Muted Low-Saturation Palette & Painted Backdrop Transparency Support**
+    - Softened the circuit palette to cohesive low-saturation sage-meadow turf (`#6E9270`/`#789B7A`), slate asphalt (`#3B3F4D`), muted terracotta-rose & warm cream kerbs (`#C96B70`/`#F1EFE9`), and dusty twilight sage-slate for `space` theme, while optionally harmonizing with `S.currentLevelObj?.palette?.accent` when Chat 6 sends a palette.
+    - Added `hasActiveBackdrop(S, colors)` checking `S.backdrop`, `S.backdropImage`, `S.bgImage`, `S.hasBackdrop`, and `colors.hasBackdrop`: when a painted Gemini backdrop is active, `drawBackground` leaves the outer canvas transparent and `drawTile` hides off-track trees/bushes (keeping only sleek corner safety barriers) so the painted world shines cleanly behind the kerbed asphalt track.
+    - *How to test:* Run `node test-results/verify-racer.mjs` (21/21 assertions passing, including `drawTileHandlesAllCircuitTiles`, `backdropTransparencyWorks`, `hasRoadGeometry`, launch-pad forward alignment, oil boost-clear, and race star rating) and `npm run smoke -- --port 8082` (0 console/page errors across all 8 samples on desktop `1280×800` and phone `390×844` with Chat 7's merged UI). Visually inspect `test-results/verify-racer-countdown.png`, `verify-racer-drift-boost.png`, `desktop-turbo-drift-play.png`, and `phone-turbo-drift-play.png`.
 
 ## Decisions
 - **Keep left-facing vehicle flip strictly scoped to known vehicle emojis when `!S.heroImage`:** Guarantees kid doodle cutouts (`SketchDoodle.cutout`) and animal/rocket emojis are never unexpectedly mirrored, while making default `🏎️`/`🚗` racers look immediately polished and upright in every heading.
 - **Precompute `trackMeta` (rounded road geometry, tangent-matched kerbs, curved centerlines, grass props, pad flow angles, and BFS distance maps) in `init()`:** Keeps 60fps canvas rendering and BFS waypoint routing allocation-free on phones.
 - **Intercept `#`, `o`, `x`, and `F` in `racer.drawTile`:** Ensures zero square maze blocks, generic spinning coins, or low-contrast padlocks ever render in Drift Racer without touching `public/game.js`.
-- **Use sunlit green mowed stadium turf across standard themes (and night-circuit green-teal only for `space`):** Ensures `Turbo Paper Speedway` (which carries `theme: "terracotta"`) and kid sketches always look unmistakably like an outdoor racing circuit with grass outside and kerbed asphalt inside.
+- **Use muted sage-meadow stadium turf by default and leave background clear when any backdrop image/flag is set (`S.backdrop` / `S.backdropImage` / `colors.hasBackdrop`):** Harmonizes with the soft full-screen Game Stage aesthetic and ensures Chat 1's `setBackdrop()` + Chat 9's painted worlds show cleanly behind the kerbed track as soon as they merge.
 - **Award Drift Racer stars by clean driving (0 spinouts = 3★) rather than requiring 100% off-line nitro-pad collection:** Rewards fast racing lines while still encouraging nitro pad pickups for speed.
 - **Expose `isGoalLocked(S)` on `racer` for multi-lap races:** Reuses `game.js`'s native lock state so 9-year-olds immediately see that hitting `CP` unlocks the finish line.
 - **Tune countdown beat to `0.52s` (`1.56s` total) with revving feedback:** Keeps all three lights and `3-2-1-GO!` unmistakable while getting players driving sooner during short live demos and restarts.
@@ -68,7 +71,7 @@
 - **Render racer HUD & countdown via `drawOverlay` and use saturated popup colors:** Matches Chat 1's `game.js` render pipeline (`drawOverlay` runs above particles/popups; popups use a crisp white stroke) for maximum legibility.
 
 ## Requests for other chats
-- None needed. Everything integrates cleanly with the merged Chat 1 `game.js`/`sfx.js` and shared `SketchModes`/`api` contracts.
+- None needed. Everything integrates cleanly with the merged Chat 1 `game.js`/`sfx.js`, Chat 7's new UI, and upcoming Chat 1 `setBackdrop()` / Chat 6 `palette` fields.
 
 ## Problems
-- None. All 20 racer verification assertions and all desktop + phone smoke tests pass with 0 errors. (Note: the phone Play screen sticky header overlap seen in `phone-turbo-drift-play.png` is in `public/style.css` / `index.html`, already tracked as an open request for Chat 7 in `SESSIONS.md`.)
+- None. All 21 racer verification assertions and all desktop + phone smoke tests pass with 0 errors.

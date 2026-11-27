@@ -89,41 +89,52 @@
     if (car.effects.length > 24) car.effects.splice(0, car.effects.length - 24);
   }
 
+  function hasActiveBackdrop(S, colors) {
+    const img = S?.backdrop || S?.backdropImage || S?.bgImage || null;
+    if (img) {
+      const w = img.naturalWidth !== undefined ? img.naturalWidth : img.width;
+      const h = img.naturalHeight !== undefined ? img.naturalHeight : img.height;
+      if (w > 0 && h > 0) return true;
+    }
+    return Boolean(S?.hasBackdrop || colors?.hasBackdrop);
+  }
+
   function resolveCircuitPalette(S) {
     const theme = S.currentLevelObj?.theme || document.body?.getAttribute("data-swatch") || "pastel";
+    const levelAccent = S.currentLevelObj?.palette?.accent;
     if (theme === "space") {
       return {
-        grassA: "#2D5D46",
-        grassB: "#33674E",
-        grassShadow: "rgba(12, 26, 20, 0.28)",
-        verge: "#436E59",
-        asphalt: "#2A2E3F",
-        asphaltSpeckLight: "rgba(215, 228, 255, 0.055)",
-        asphaltSpeckDark: "rgba(10, 12, 20, 0.14)",
-        kerbA: "#4CC9F0",
-        kerbB: "#F2F6FF",
-        treeDark: "#1E4635",
-        treeMid: "#2A6048",
-        treeLight: "#42896B",
-        tireA: "#4CC9F0",
-        tireB: "#EFF4FF"
+        grassA: "#3E5B57",
+        grassB: "#456460",
+        grassShadow: "rgba(16, 24, 24, 0.3)",
+        verge: "#5B7872",
+        asphalt: "#333849",
+        asphaltSpeckLight: "rgba(220, 230, 248, 0.05)",
+        asphaltSpeckDark: "rgba(12, 14, 22, 0.13)",
+        kerbA: levelAccent || "#78AFC4",
+        kerbB: "#EAEFF5",
+        treeDark: "#2F4A46",
+        treeMid: "#3E615B",
+        treeLight: "#5A827A",
+        tireA: levelAccent || "#78AFC4",
+        tireB: "#EAEFF5"
       };
     }
     return {
-      grassA: "#4E9252",
-      grassB: "#579F5B",
-      grassShadow: "rgba(24, 54, 28, 0.24)",
-      verge: "#C4B288",
-      asphalt: "#333746",
-      asphaltSpeckLight: "rgba(255, 255, 255, 0.05)",
-      asphaltSpeckDark: "rgba(14, 16, 24, 0.12)",
-      kerbA: "#E44E5A",
-      kerbB: "#F7F8FC",
-      treeDark: "#2A6032",
-      treeMid: "#367A3E",
-      treeLight: "#57A659",
-      tireA: "#E44E5A",
-      tireB: "#F5F7FB"
+      grassA: "#6E9270",
+      grassB: "#789B7A",
+      grassShadow: "rgba(28, 44, 30, 0.24)",
+      verge: "#C2B69C",
+      asphalt: "#3B3F4D",
+      asphaltSpeckLight: "rgba(255, 255, 255, 0.048)",
+      asphaltSpeckDark: "rgba(16, 18, 26, 0.12)",
+      kerbA: levelAccent || "#C96B70",
+      kerbB: "#F1EFE9",
+      treeDark: "#4B6E4F",
+      treeMid: "#5D8260",
+      treeLight: "#80A381",
+      tireA: levelAccent || "#C96B70",
+      tireB: "#F1EFE9"
     };
   }
 
@@ -1227,41 +1238,45 @@
       }
     },
 
-    drawBackground(S, api, ctx, layout) {
+    drawBackground(S, api, ctx, layout, colors) {
       if (!S.playGrid.length || !S.playGrid[0]) return;
       const { tile, offX, offY } = layout;
       const cw = S.canvas.width;
       const ch = S.canvas.height;
       const pal = resolveCircuitPalette(S);
+      const backdropActive = hasActiveBackdrop(S, colors);
 
-      // 1. Full-bleed mowed stadium grass across the ENTIRE canvas (zero maze border box!)
       ctx.save();
-      ctx.fillStyle = pal.grassA;
-      ctx.fillRect(0, 0, cw, ch);
+      // 1. Leave outer background transparent when a painted Gemini backdrop is active;
+      // otherwise render full-bleed muted mowed stadium grass (zero maze border box!)
+      if (!backdropActive) {
+        ctx.fillStyle = pal.grassA;
+        ctx.fillRect(0, 0, cw, ch);
 
-      const stripeW = Math.max(24, Math.round(tile * 1.15));
-      ctx.fillStyle = pal.grassB;
-      for (let sx = -ch; sx < cw + ch; sx += stripeW * 2) {
-        ctx.beginPath();
-        ctx.moveTo(sx, 0);
-        ctx.lineTo(sx + stripeW, 0);
-        ctx.lineTo(sx + stripeW - ch * 0.28, ch);
-        ctx.lineTo(sx - ch * 0.28, ch);
-        ctx.closePath();
-        ctx.fill();
-      }
+        const stripeW = Math.max(24, Math.round(tile * 1.15));
+        ctx.fillStyle = pal.grassB;
+        for (let sx = -ch; sx < cw + ch; sx += stripeW * 2) {
+          ctx.beginPath();
+          ctx.moveTo(sx, 0);
+          ctx.lineTo(sx + stripeW, 0);
+          ctx.lineTo(sx + stripeW - ch * 0.28, ch);
+          ctx.lineTo(sx - ch * 0.28, ch);
+          ctx.closePath();
+          ctx.fill();
+        }
 
-      // Soft grass-blade speckles across the stadium lawn
-      ctx.fillStyle = "rgba(255, 255, 255, 0.065)";
-      const tuftStep = Math.max(26, Math.round(tile * 0.95));
-      for (let gy = 10; gy < ch; gy += tuftStep) {
-        for (let gx = 10; gx < cw; gx += tuftStep) {
-          const h = hash2(gx, gy, 5);
-          if (h > 0.55) {
-            const tx = gx + (hash2(gx, gy, 7) - 0.5) * 14;
-            const ty = gy + (hash2(gx, gy, 9) - 0.5) * 14;
-            ctx.fillRect(tx, ty, 3, 1.5);
-            ctx.fillRect(tx + 2, ty - 2, 1.5, 2.5);
+        // Soft grass-blade speckles across the stadium lawn
+        ctx.fillStyle = "rgba(255, 255, 255, 0.055)";
+        const tuftStep = Math.max(26, Math.round(tile * 0.95));
+        for (let gy = 10; gy < ch; gy += tuftStep) {
+          for (let gx = 10; gx < cw; gx += tuftStep) {
+            const h = hash2(gx, gy, 5);
+            if (h > 0.55) {
+              const tx = gx + (hash2(gx, gy, 7) - 0.5) * 14;
+              const ty = gy + (hash2(gx, gy, 9) - 0.5) * 14;
+              ctx.fillRect(tx, ty, 3, 1.5);
+              ctx.fillRect(tx + 2, ty - 2, 1.5, 2.5);
+            }
           }
         }
       }
@@ -1686,14 +1701,16 @@
       }
     },
 
-    drawTile(S, api, ctx, ch, x, y, px, py, tile, ts = performance.now()) {
+    drawTile(S, api, ctx, ch, x, y, px, py, tile, ts = performance.now(), colors) {
       const car = S.car;
       const pal = resolveCircuitPalette(S);
 
-      // 1. Grass terrain tiles (#) — NEVER draw square maze blocks! Draw scenic trees/bushes/tire barriers.
+      // 1. Grass terrain tiles (#) — NEVER draw square maze blocks!
+      // When a painted backdrop is active, keep only sleek corner safety barriers so the world art shines through.
       if (ch === "#") {
         const prop = car?.trackMeta?.grassProps?.[`${x},${y}`];
         if (!prop) return true;
+        if (hasActiveBackdrop(S, colors) && prop.kind !== "barrier") return true;
 
         const cx = px + (0.5 + prop.ox) * tile;
         const cy = py + (0.5 + prop.oy) * tile;
