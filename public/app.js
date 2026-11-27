@@ -24,6 +24,26 @@
         treasure: "⚡ Dash",
         chase: "⚡ Dash",
         rush: "⚡ Dash"
+      },
+      coachTitles: {
+        racer: "🏎️ Race Coach",
+        platformer: "🍄 Platform Coach",
+        blaster: "🚀 Space Coach",
+        custom: "🕹️ Arcade Coach",
+        quest: "🧠 Maze Coach",
+        treasure: "🧠 Maze Coach",
+        chase: "🧠 Maze Coach",
+        rush: "🧠 Maze Coach"
+      },
+      defaultCoachNotes: {
+        racer: "Steer smooth lines through corners and tap ⚡ Turbo on straights! Ask Coach anytime to tune the track.",
+        platformer: "Run, double-jump across ledges, and stomp foes from above! Ask Coach anytime to tune the course.",
+        blaster: "Dodge and fire lasers to clear every foe and unlock the warp gate! Ask Coach to tune the challenge.",
+        custom: "Play your custom arcade game! Too tricky or too easy? Tap Adapt so Coach tunes the speed and challenge.",
+        quest: "Reach the flag and grab bonus coins! Stuck or breezing through? Ask Coach to adapt your maze.",
+        treasure: "Collect every glowing treasure to unlock the exit gate! Ask Coach to rebalance the route anytime.",
+        chase: "Keep moving — foes actively chase your steps! Ask Coach if you want a gentler or tougher chase.",
+        rush: "Beat the countdown clock (+3s per coin)! Ask Coach anytime to tune the course."
       }
     }
   };
@@ -471,7 +491,7 @@
     },
     onDeath: ({ deaths }) => {
       if (deaths >= 5) {
-        toast("Tip: Tap 'Coach: Adapt My Level' for an easier setup!");
+        toast("Tip: Tap 'Coach: Adapt My Game' for an easier setup!");
       }
     },
     onWin: stats => {
@@ -509,7 +529,16 @@
         ? currentLevel.customGame.controlsHint
         : "Arrow keys · WASD · Space (Action) · Touch";
     $("coachModeTag").textContent = currentLevel.coachTag || "Original";
-    if (currentLevel.hint) $("coachNote").textContent = currentLevel.hint;
+    if ($("coachTitle")) {
+      $("coachTitle").textContent = T.coachTitles[gm] || "🧠 Game Coach";
+    }
+    if (currentLevel.hint) {
+      $("coachNote").textContent = currentLevel.hint;
+    } else if (gm === "custom" && currentLevel.customGame?.genreLabel) {
+      $("coachNote").textContent = `Playing ${currentLevel.customGame.genreLabel}! Too tricky or too easy? Ask Coach to tune speed and difficulty.`;
+    } else {
+      $("coachNote").textContent = T.defaultCoachNotes[gm] || T.defaultCoachNotes.quest;
+    }
     game.loadLevel(currentLevel);
   }
 

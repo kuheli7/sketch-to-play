@@ -180,7 +180,7 @@
 
           <div style="margin-top:14px; display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;">
             <button class="ghost-btn" type="button" id="resetGridBtn">Reset Grid</button>
-            <button class="snap-btn" type="button" id="playNowBtn">▶ Play Level</button>
+            <button class="snap-btn" type="button" id="playNowBtn">▶ Play Game</button>
           </div>
         </div>
       </div>
@@ -209,10 +209,10 @@
           <div class="story-box" id="playStory"></div>
 
           <div class="win-sheet" id="winSheet">
-            <h2 id="resultHeading" style="font-size:1.7rem;">Maze Cleared!</h2>
+            <h2 id="resultHeading" style="font-size:1.7rem;">Level Cleared!</h2>
             <div class="hud-row" id="winStats"></div>
             <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
-              <button class="snap-btn" type="button" id="winAdaptBtn">🧠 Coach: Adapt My Level</button>
+              <button class="snap-btn" type="button" id="winAdaptBtn">🧠 Coach: Adapt My Game</button>
               <button class="ghost-btn" type="button" id="winReplayBtn">Play Again</button>
             </div>
           </div>
@@ -221,14 +221,14 @@
         <div class="side-stack">
           <div class="panel">
             <div class="panel-head" style="margin-bottom:6px;">
-              <h3>🧠 Maze Coach</h3>
+              <h3 id="coachTitle">🧠 Game Coach</h3>
               <span class="info-chip speed" id="coachModeTag">Original</span>
             </div>
             <div class="coach-note" id="coachNote">
-              Reach the flag! If you get stuck or breeze through, ask the Coach to adapt your level.
+              Play a round! If it feels too tricky or too easy, ask Coach to adapt the game.
             </div>
             <button class="snap-btn" id="adaptAutoBtn" style="width:100%; justify-content:center; margin-bottom:8px;" type="button">
-              ✨ Coach: Adapt My Level
+              ✨ Coach: Adapt My Game
             </button>
             <div class="coach-btns">
               <button class="ghost-btn" style="justify-content:center;" type="button" id="adaptEasierBtn">Make Easier</button>
@@ -257,7 +257,7 @@
 
   <div class="modal-bg" id="qrModal">
     <div class="modal-panel">
-      <h2 style="margin-bottom:6px;">Share This Maze</h2>
+      <h2 style="margin-bottom:6px;">Share This Game</h2>
       <p style="margin:0 0 12px; font-size:0.86rem; color:var(--ink-soft);">Scan with a phone camera or copy the link!</p>
       <div id="qrBox" style="background:#fff; border:1px solid var(--line); border-radius:16px; padding:12px; display:inline-block; margin-bottom:14px;"></div>
       <div style="display:flex; gap:10px; justify-content:center;">
