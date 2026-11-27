@@ -10,6 +10,22 @@
 (function (global) {
   global.SketchModes = global.SketchModes || {};
 
+  // Default Screen 5 palette (purple rounded blocks on light lavender grid floor)
+  const DEFAULT_SCREEN5_COLORS = {
+    isDefaultTheme: true,
+    wallTop: "#9B6ED6",
+    wallTopLight: "#AD82E4",
+    wallTopDark: "#8758C3",
+    wallFront: "#6D41A6",
+    floorA: "#FAF8FF",
+    floorB: "#FAF8FF",
+    gridLine: "rgba(148, 112, 208, 0.18)",
+    heroCol: "#2EA4E0",
+    foeCol: "#E36078",
+    goldCol: "#F6B51E",
+    sageCol: "#4B9F78"
+  };
+
   function bfsShortestLen(grid, start, goal) {
     const rows = grid.length;
     const cols = grid[0].length;
@@ -65,7 +81,17 @@
       paused: false,
       heroImage: null,
       particles: [],
+      confetti: [],
       popups: [],
+
+      // Juice / effects state
+      shakeTime: 0,
+      shakeDuration: 0.25,
+      shakeMag: 0,
+      flashTime: 0,
+      flashDuration: 0.25,
+      flashColor: "#DE6B7D",
+      winData: null,
 
       // 60fps Continuous Input State
       held: { left: false, right: false, up: false, down: false, action: false },
@@ -89,7 +115,25 @@
     let rafId = null;
     let tickId = null;
     let lastFrameTs = performance.now();
+    let pauseStartTs = null;
+    let hiddenStartTs = null;
     let arcadeHost = null;
+
+    function isCanvasHidden() {
+      return canvas.offsetParent === null;
+    }
+
+    function startFoeTicker() {
+      if (tickId || S.paused || S.finished || S.mode === "custom") return;
+      tickId = setInterval(moveFoes, 440);
+    }
+
+    function stopFoeTicker() {
+      if (tickId) {
+        clearInterval(tickId);
+        tickId = null;
+      }
+    }
 
     function getModeHandler(m = S.mode) {
       return global.SketchModes?.[m] || global.SketchModes?.quest || null;
@@ -124,15 +168,50 @@
       }
     }
 
-    function addPopup(gx, gy, text, color) {
+    function spawnWinConfetti() {
+      const palette = ["#8B5CF6", "#F6B51E", "#4B9F78", "#2EA4E0", "#F472B6", "#FB923C"];
+      S.confetti = [];
+      for (let i = 0; i < 42; i++) {
+        S.confetti.push({
+          x: Math.random() * canvas.width,
+          y: -10 - Math.random() * canvas.height * 0.45,
+          vx: (Math.random() - 0.5) * 90,
+          vy: 55 + Math.random() * 95,
+          size: 5 + Math.random() * 5,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 7,
+          color: palette[i % palette.length]
+        });
+      }
+    }
+
+    function addPopup(gx, gy, text, color = "#E5A93C") {
       const { tile, offX, offY } = getLayout();
       S.popups.push({
         x: offX + gx * tile,
         y: offY + gy * tile,
-        text,
-        color,
-        life: 36
+        text: String(text ?? ""),
+        color: color || "#E5A93C",
+        life: 38,
+        maxLife: 38
       });
+    }
+
+    function shake(strength = 6) {
+      const mag = Math.max(2, Math.min(20, Number(strength) || 6));
+      S.shakeMag = Math.max(S.shakeMag, mag);
+      S.shakeDuration = Math.min(0.45, 0.2 + mag * 0.015);
+      S.shakeTime = Math.max(S.shakeTime, S.shakeDuration);
+    }
+
+    function flash(color = "#DE6B7D") {
+      S.flashColor = color || "#DE6B7D";
+      S.flashDuration = 0.26;
+      S.flashTime = S.flashDuration;
+    }
+
+    function pop(gx, gy, text, color) {
+      addPopup(gx, gy, text, color || "#E5A93C");
     }
 
     function isGoalLocked() {
@@ -150,6 +229,7 @@
         timeLeftSec: null,
         mode: S.mode,
         locked: isGoalLocked(),
+        actionReady: true,
         lap: null,
         lapsTotal: null,
         foesRemaining: null,
@@ -184,9 +264,38 @@
       ctx.restore();
     }
 
+    function isDrawableImage(img) {
+      if (!img) return false;
+      const w = img.naturalWidth !== undefined ? img.naturalWidth : img.width;
+      const h = img.naturalHeight !== undefined ? img.naturalHeight : img.height;
+      return w > 0 && h > 0;
+    }
+
+    function drawHero(x, y, size, angle = 0) {
+      ctx.save();
+      ctx.translate(x, y);
+      if (angle) ctx.rotate(angle);
+      if (isDrawableImage(S.heroImage)) {
+        const iw = S.heroImage.naturalWidth || S.heroImage.width;
+        const ih = S.heroImage.naturalHeight || S.heroImage.height;
+        const maxDim = Math.max(12, size * 1.2);
+        const scale = maxDim / Math.max(iw, ih);
+        const dw = iw * scale;
+        const dh = ih * scale;
+        ctx.shadowColor = "rgba(35, 34, 43, 0.24)";
+        ctx.shadowBlur = 5;
+        ctx.shadowOffsetY = 2;
+        ctx.drawImage(S.heroImage, -dw / 2, -dh / 2, dw, dh);
+      } else {
+        drawEmoji(S.sprites.hero || "🦊", 0, 0, size);
+      }
+      ctx.restore();
+    }
+
     function triggerWin(starsOverride) {
       if (S.finished) return;
       S.finished = true;
+      stopFoeTicker();
       S.elapsed = Math.floor((Date.now() - S.startTs) / 1000);
       const stars =
         starsOverride ??
@@ -195,6 +304,17 @@
           : S.deaths <= 2
             ? 2
             : 1);
+      S.winData = {
+        stars,
+        timeSec: S.elapsed,
+        deaths: S.deaths,
+        coinsGot: S.coinsGot,
+        coinsTotal: S.coinsTotal,
+        t: 0
+      };
+      spawnWinConfetti();
+      flash("#4B9F78");
+      global.SketchSFX?.play("win");
       emitHud();
       callbacks.onWin?.({
         coinsGot: S.coinsGot,
@@ -209,6 +329,10 @@
     function triggerLoss(reason = "Time's up!") {
       if (S.finished) return;
       S.finished = true;
+      stopFoeTicker();
+      shake(6);
+      flash("#DE6B7D");
+      global.SketchSFX?.play("hurt");
       emitHud();
       callbacks.onLoss?.({
         reason,
@@ -225,6 +349,9 @@
       const handler = getModeHandler();
       const pos = handler?.getHeroPos?.(S) || { x: S.startPos.x + 0.5, y: S.startPos.y + 0.5 };
       burst(pos.x, pos.y, "#DE6B7D");
+      shake(8);
+      flash("#DE6B7D");
+      global.SketchSFX?.play("hurt");
       handler?.onDeath?.(S, api, respawn);
       callbacks.onDeath?.({ deaths: S.deaths });
       emitHud();
@@ -243,20 +370,14 @@
       triggerDeath,
       drawEmoji,
       isGoalLocked,
-      // Shared contract stubs (Chat 1 wires these up):
-      shake(strength) {},
-      flash(color) {},
-      pop(gx, gy, text) {},
-      drawHero(x, y, size, angle = 0) {
-        ctx.save();
-        ctx.translate(x, y);
-        if (angle) ctx.rotate(angle);
-        drawEmoji(S.sprites.hero || "🦊", 0, 0, size);
-        ctx.restore();
-      }
+      shake,
+      flash,
+      pop,
+      drawHero
     };
 
     function buildPlayState() {
+      stopFoeTicker();
       if (S.mode === "custom" && S.currentLevelObj?.customGame?.code && global.SketchArcade) {
         if (!arcadeHost) {
           arcadeHost = global.SketchArcade.createHost(canvas, {
@@ -287,6 +408,7 @@
       S.foeBullets = [];
       S.skids = [];
       S.particles = [];
+      S.confetti = [];
       S.popups = [];
       S.coinsGot = 0;
       S.coinsTotal = 0;
@@ -294,6 +416,16 @@
       S.elapsed = 0;
       S.rushBonusSec = 0;
       S.finished = false;
+      S.paused = false;
+      S.winData = null;
+      S.shakeTime = 0;
+      S.shakeMag = 0;
+      S.flashTime = 0;
+      S.held = { left: false, right: false, up: false, down: false, action: false };
+      S.actionQueued = false;
+      S.jumpQueued = false;
+      pauseStartTs = null;
+      hiddenStartTs = isCanvasHidden() ? Date.now() : null;
       S.startTs = Date.now();
 
       const handler = getModeHandler();
@@ -314,6 +446,7 @@
       }
 
       handler?.init?.(S, api, spawnedFoes);
+      startFoeTicker();
       emitHud();
     }
 
@@ -343,17 +476,56 @@
       buildPlayState();
     }
 
+    function pause() {
+      if (S.paused) return;
+      S.paused = true;
+      pauseStartTs = Date.now();
+      stopFoeTicker();
+      S.held = { left: false, right: false, up: false, down: false, action: false };
+      S.actionQueued = false;
+      S.jumpQueued = false;
+      if (S.mode === "custom" && arcadeHost?.pause) {
+        arcadeHost.pause();
+      }
+    }
+
+    function resume() {
+      if (!S.paused) return;
+      S.paused = false;
+      if (pauseStartTs !== null) {
+        S.startTs += Math.max(0, Date.now() - pauseStartTs);
+        pauseStartTs = null;
+      }
+      lastFrameTs = performance.now();
+      if (!S.finished && S.mode !== "custom") {
+        startFoeTicker();
+      }
+      if (S.mode === "custom" && arcadeHost?.resume) {
+        arcadeHost.resume();
+      }
+    }
+
+    function setHeroImage(img) {
+      S.heroImage = img || null;
+    }
+
     function setInput(name, down) {
+      if (S.paused) return;
       if (S.mode === "custom" && arcadeHost) {
         arcadeHost.sendInput(name, down);
         return;
       }
-      if (name === "action" && down && !S.held.action) S.actionQueued = true;
+      const risingAction = name === "action" && down && !S.held.action;
+      if (risingAction) S.actionQueued = true;
       if ((name === "up" || name === "action") && down && !S.held[name]) S.jumpQueued = true;
       if (name in S.held) S.held[name] = Boolean(down);
+      if (risingAction && !S.finished) {
+        getModeHandler()?.onAction?.(S, api);
+      }
     }
 
     function triggerAction() {
+      if (S.paused || S.finished) return;
       if (S.mode === "custom" && arcadeHost) {
         arcadeHost.triggerAction();
         return;
@@ -364,6 +536,7 @@
     }
 
     function step(dx, dy) {
+      if (S.paused) return;
       if (S.mode === "custom") {
         if (dx < 0) arcadeHost?.sendInput("left", true);
         if (dx > 0) arcadeHost?.sendInput("right", true);
@@ -414,10 +587,131 @@
     }
 
     function moveFoes() {
-      if (S.finished || !S.playGrid.length || S.mode === "custom") return;
+      if (S.paused || S.finished || !S.playGrid.length || S.mode === "custom" || isCanvasHidden()) return;
       S.elapsed = Math.floor((Date.now() - S.startTs) / 1000);
       getModeHandler()?.tickFoes?.(S, api);
       if (!S.finished) emitHud();
+    }
+
+    function resolveThemeColors() {
+      const swatch = document.body?.getAttribute("data-swatch") || "pastel";
+      const levelTheme = S.currentLevelObj?.theme;
+      const isDefault =
+        (!swatch || swatch === "pastel") && (!levelTheme || levelTheme === "pastel");
+
+      if (isDefault) {
+        return DEFAULT_SCREEN5_COLORS;
+      }
+
+      const st = getComputedStyle(document.body);
+      return {
+        isDefaultTheme: false,
+        wallTop: st.getPropertyValue("--wall-top").trim() || "#7C74BD",
+        wallTopLight: null,
+        wallTopDark: null,
+        wallFront: st.getPropertyValue("--wall-front").trim() || "#5E569E",
+        floorA: st.getPropertyValue("--floor-a").trim() || "#FAF9FE",
+        floorB: st.getPropertyValue("--floor-b").trim() || "#F0EEF8",
+        gridLine: "rgba(35, 34, 43, 0.06)",
+        heroCol: st.getPropertyValue("--hero").trim() || "#3BA3C7",
+        foeCol: st.getPropertyValue("--foe").trim() || "#DE6B7D",
+        goldCol: st.getPropertyValue("--gold").trim() || "#E5A93C",
+        sageCol: st.getPropertyValue("--sage").trim() || "#4B9F78"
+      };
+    }
+
+    function drawWinOverlay(dt) {
+      const w = S.winData;
+      if (!w) return;
+      w.t = Math.min(1, w.t + dt * 2.8);
+      const ease = 1 - Math.pow(1 - w.t, 3);
+
+      // Soft celebration veil
+      ctx.save();
+      ctx.fillStyle = `rgba(247, 243, 255, ${(0.62 * ease).toFixed(3)})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Update & draw confetti
+      S.confetti.forEach(c => {
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        c.rot += c.vrot * dt;
+        if (c.y > canvas.height + 16) {
+          c.y = -12;
+          c.x = Math.random() * canvas.width;
+        }
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.rotate(c.rot);
+        ctx.fillStyle = c.color;
+        ctx.fillRect(-c.size / 2, -c.size * 0.35, c.size, c.size * 0.7);
+        ctx.restore();
+      });
+
+      // Centered celebration card
+      const cardW = Math.min(340, canvas.width - 40);
+      const cardH = 156;
+      const cx = canvas.width / 2;
+      const cy = canvas.height / 2;
+      ctx.translate(cx, cy);
+      ctx.scale(0.86 + 0.14 * ease, 0.86 + 0.14 * ease);
+
+      ctx.shadowColor = "rgba(86, 52, 145, 0.24)";
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 8;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+      ctx.beginPath();
+      ctx.roundRect(-cardW / 2, -cardH / 2, cardW, cardH, 22);
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+
+      ctx.strokeStyle = "rgba(139, 92, 246, 0.28)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Stars row
+      const starY = -36;
+      for (let i = 0; i < 3; i++) {
+        const sx = (i - 1) * 44;
+        const earned = i < (w.stars || 1);
+        ctx.font = "30px 'Apple Color Emoji','Segoe UI Emoji',sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.globalAlpha = earned ? 1 : 0.24;
+        ctx.fillText("⭐", sx, starY);
+      }
+      ctx.globalAlpha = 1;
+
+      // Heading
+      ctx.fillStyle = "#2E1A5E";
+      ctx.font = "700 22px 'Fraunces', Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("Level Cleared!", 0, 8);
+
+      // Stats pills (time, deaths, coins)
+      const mins = Math.floor(w.timeSec / 60);
+      const secs = String(w.timeSec % 60).padStart(2, "0");
+      const pills = [
+        `⏱️ ${mins}:${secs}`,
+        `💀 ${w.deaths}`,
+        `🪙 ${w.coinsGot}/${w.coinsTotal}`
+      ];
+      ctx.font = "700 13px 'DM Sans', sans-serif";
+      const pillW = 88;
+      const gap = 10;
+      const startX = -((pills.length * pillW + (pills.length - 1) * gap) / 2);
+      pills.forEach((label, idx) => {
+        const px = startX + idx * (pillW + gap);
+        ctx.fillStyle = idx === 0 ? "#EAF7EE" : idx === 1 ? "#FDF0F2" : "#FDF6E4";
+        ctx.beginPath();
+        ctx.roundRect(px, 34, pillW, 28, 14);
+        ctx.fill();
+        ctx.fillStyle = "#2E1A5E";
+        ctx.fillText(label, px + pillW / 2, 48);
+      });
+
+      ctx.restore();
     }
 
     function draw(ts) {
@@ -429,32 +723,70 @@
         return;
       }
 
+      const hidden = isCanvasHidden();
+      if (hidden) {
+        if (hiddenStartTs === null) hiddenStartTs = Date.now();
+        rafId = requestAnimationFrame(draw);
+        return;
+      } else if (hiddenStartTs !== null) {
+        if (!S.paused && !S.finished) {
+          S.startTs += Math.max(0, Date.now() - hiddenStartTs);
+        }
+        hiddenStartTs = null;
+      }
+
       const handler = getModeHandler();
-      if (!S.finished) {
+      if (!S.finished && !S.paused) {
         handler?.update?.(S, api, dt);
+      }
+
+      if (!S.paused) {
+        if (S.shakeTime > 0) S.shakeTime = Math.max(0, S.shakeTime - dt);
+        if (S.flashTime > 0) S.flashTime = Math.max(0, S.flashTime - dt);
       }
 
       const rows = S.playGrid.length;
       const cols = S.playGrid[0].length;
       const layout = getLayout();
       const { tile, offX, offY } = layout;
-      const st = getComputedStyle(document.body);
-      const colors = {
-        wallTop: st.getPropertyValue("--wall-top").trim() || "#7C74BD",
-        wallFront: st.getPropertyValue("--wall-front").trim() || "#5E569E",
-        floorA: st.getPropertyValue("--floor-a").trim() || "#FAF9FE",
-        floorB: st.getPropertyValue("--floor-b").trim() || "#F0EEF8",
-        heroCol: st.getPropertyValue("--hero").trim() || "#3BA3C7",
-        foeCol: st.getPropertyValue("--foe").trim() || "#DE6B7D",
-        goldCol: st.getPropertyValue("--gold").trim() || "#E5A93C",
-        sageCol: st.getPropertyValue("--sage").trim() || "#4B9F78"
-      };
+      const colors = resolveThemeColors();
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Apply screen shake transform
+      ctx.save();
+      if (S.shakeTime > 0 && S.shakeDuration > 0) {
+        const ratio = S.shakeTime / S.shakeDuration;
+        const mag = S.shakeMag * ratio;
+        const sx = (Math.random() * 2 - 1) * mag;
+        const sy = (Math.random() * 2 - 1) * mag;
+        ctx.translate(sx, sy);
+      }
 
       // Background / floor by genre
       if (handler?.drawBackground) {
         handler.drawBackground(S, api, ctx, layout, colors, ts);
+      } else if (colors.isDefaultTheme) {
+        // Screen 5 style: clean light lavender floor with crisp delicate grid lines
+        ctx.fillStyle = colors.floorA;
+        ctx.beginPath();
+        ctx.roundRect(offX, offY, cols * tile, rows * tile, 10);
+        ctx.fill();
+
+        ctx.strokeStyle = colors.gridLine;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = 1; x < cols; x++) {
+          const lx = Math.round(offX + x * tile) + 0.5;
+          ctx.moveTo(lx, offY);
+          ctx.lineTo(lx, offY + rows * tile);
+        }
+        for (let y = 1; y < rows; y++) {
+          const ly = Math.round(offY + y * tile) + 0.5;
+          ctx.moveTo(offX, ly);
+          ctx.lineTo(offX + cols * tile, ly);
+        }
+        ctx.stroke();
       } else {
         for (let y = 0; y < rows; y++) {
           for (let x = 0; x < cols; x++) {
@@ -469,38 +801,73 @@
 
       // 2.5D Walls, Pickups, Custom Tile Overlays, Goal
       const bevel = Math.max(4, Math.round(tile * 0.14));
+      const wallRadius = Math.max(5, Math.round(tile * 0.2));
       for (let y = 0; y < rows; y++) {
         for (let x = 0; x < cols; x++) {
           const px = offX + x * tile;
           const py = offY + y * tile;
           const ch = S.playGrid[y][x];
+
+          // Allow mode-specific tile rendering (returns true if handled)
+          if (handler?.drawTile && handler.drawTile(S, api, ctx, ch, x, y, px, py, tile, ts, colors)) {
+            continue;
+          }
+
           if (ch === "#") {
-            ctx.fillStyle = "rgba(35, 34, 43, 0.12)";
+            const inset = colors.isDefaultTheme ? 1.5 : 2;
+            const w = tile - inset * 2;
+            const h = tile - inset * 2;
+
+            ctx.fillStyle = colors.isDefaultTheme
+              ? "rgba(90, 56, 148, 0.16)"
+              : "rgba(35, 34, 43, 0.12)";
             ctx.beginPath();
-            ctx.roundRect(px + 2, py + 4, tile - 4, tile - 3, 6);
+            ctx.roundRect(px + inset, py + inset + 2, w, h, wallRadius);
             ctx.fill();
 
             ctx.fillStyle = colors.wallFront;
             ctx.beginPath();
-            ctx.roundRect(px + 2, py + 2, tile - 4, tile - 4, 6);
+            ctx.roundRect(px + inset, py + inset, w, h, wallRadius);
             ctx.fill();
 
-            ctx.fillStyle = colors.wallTop;
+            if (colors.isDefaultTheme) {
+              const grad = ctx.createLinearGradient(px, py + inset, px, py + tile - bevel);
+              grad.addColorStop(0, colors.wallTopLight);
+              grad.addColorStop(1, colors.wallTopDark);
+              ctx.fillStyle = grad;
+            } else {
+              ctx.fillStyle = colors.wallTop;
+            }
             ctx.beginPath();
-            ctx.roundRect(px + 2, py + 1, tile - 4, tile - bevel - 2, 6);
+            ctx.roundRect(px + inset, py + inset - 0.5, w, Math.max(4, h - bevel + 1), wallRadius);
             ctx.fill();
+
+            if (colors.isDefaultTheme) {
+              // Soft glossy top edge highlight matching Screen 5 blocks
+              ctx.strokeStyle = "rgba(255, 255, 255, 0.28)";
+              ctx.lineWidth = 1.25;
+              ctx.beginPath();
+              ctx.roundRect(
+                px + inset + 1,
+                py + inset + 0.5,
+                w - 2,
+                Math.max(4, h - bevel - 1),
+                Math.max(3, wallRadius - 1)
+              );
+              ctx.stroke();
+            }
           } else if (ch === "o") {
             const spin = Math.max(0.32, Math.abs(Math.cos(ts / 340 + x * 0.7)));
             const bob = Math.sin(ts / 240 + x) * 2.4;
             ctx.save();
             ctx.translate(px + tile / 2, py + tile / 2 + bob);
             ctx.scale(spin, 1);
-            ctx.fillStyle = "rgba(229, 169, 60, 0.24)";
+            ctx.fillStyle = "rgba(246, 181, 30, 0.22)";
             ctx.beginPath();
-            ctx.arc(0, 0, tile * 0.28, 0, Math.PI * 2);
+            ctx.arc(0, 0, tile * 0.29, 0, Math.PI * 2);
             ctx.fill();
             ctx.strokeStyle = colors.goldCol;
-            ctx.lineWidth = Math.max(3, tile * 0.1);
+            ctx.lineWidth = Math.max(3.2, tile * 0.11);
             ctx.beginPath();
             ctx.arc(0, 0, tile * 0.2, 0, Math.PI * 2);
             ctx.stroke();
@@ -529,8 +896,6 @@
             } else {
               drawEmoji(S.sprites.goal || "🏁", cx, cy, tile * 0.56);
             }
-          } else if (handler?.drawTile) {
-            handler.drawTile(S, api, ctx, ch, x, y, px, py, tile, ts, colors);
           }
         }
       }
@@ -539,12 +904,22 @@
       handler?.drawActors?.(S, api, ctx, layout, colors, ts);
 
       // Particles & Popups
-      S.particles = S.particles.filter(p => p.life > 0);
+      if (!S.paused) {
+        S.particles = S.particles.filter(p => p.life > 0);
+        S.particles.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.life--;
+        });
+        S.popups = S.popups.filter(p => p.life > 0);
+        S.popups.forEach(p => {
+          p.y -= 0.72;
+          p.life--;
+        });
+      }
+
       S.particles.forEach(p => {
-        p.x += p.vx;
-        p.y += p.vy;
-        p.life--;
-        ctx.globalAlpha = p.life / 24;
+        ctx.globalAlpha = Math.max(0, p.life / 24);
         ctx.fillStyle = p.color;
         ctx.beginPath();
         ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
@@ -552,17 +927,39 @@
         ctx.globalAlpha = 1;
       });
 
-      S.popups = S.popups.filter(p => p.life > 0);
       S.popups.forEach(p => {
-        p.y -= 0.7;
-        p.life--;
-        ctx.globalAlpha = Math.min(1, p.life / 16);
-        ctx.fillStyle = p.color;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, p.life / 14);
         ctx.font = "700 13px 'DM Sans', sans-serif";
         ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.strokeText(p.text, p.x, p.y);
+        ctx.fillStyle = p.color;
         ctx.fillText(p.text, p.x, p.y);
-        ctx.globalAlpha = 1;
+        ctx.restore();
       });
+
+      // Mode HUD / UI canvas overlays (e.g. Rush countdown bar, Treasure keys, Dash pill)
+      handler?.drawOverlay?.(S, api, ctx, layout, colors, ts);
+
+      ctx.restore(); // end shake transform
+
+      // Full-canvas color flash overlay
+      if (S.flashTime > 0 && S.flashDuration > 0) {
+        ctx.save();
+        ctx.globalAlpha = (S.flashTime / S.flashDuration) * 0.38;
+        ctx.fillStyle = S.flashColor;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.restore();
+      }
+
+      // Canvas Win celebration overlay
+      if (S.finished && S.winData) {
+        drawWinOverlay(dt);
+      }
 
       rafId = requestAnimationFrame(draw);
     }
@@ -570,6 +967,7 @@
     // Touch swipe (maze) & canvas tap/aim (60fps modes)
     let touchOrigin = null;
     function onPointerDown(e) {
+      if (S.paused) return;
       const r = canvas.getBoundingClientRect();
       const cx = ((e.clientX - r.left) / Math.max(1, r.width)) * canvas.width;
       const cy = ((e.clientY - r.top) / Math.max(1, r.height)) * canvas.height;
@@ -582,7 +980,7 @@
       const dx = e.clientX - touchOrigin.x;
       const dy = e.clientY - touchOrigin.y;
       touchOrigin = null;
-      if (Math.hypot(dx, dy) < 18 || !isMazeMode()) return;
+      if (S.paused || Math.hypot(dx, dy) < 18 || !isMazeMode()) return;
       if (Math.abs(dx) > Math.abs(dy)) step(dx > 0 ? 1 : -1, 0);
       else step(0, dy > 0 ? 1 : -1);
     }
@@ -590,7 +988,6 @@
     canvas.addEventListener("pointerup", onPointerUp);
 
     rafId = requestAnimationFrame(draw);
-    tickId = setInterval(moveFoes, 440);
 
     return {
       loadLevel,
@@ -598,9 +995,9 @@
       setInput,
       triggerAction,
       setMode,
-      pause() {},
-      resume() {},
-      setHeroImage(img) {},
+      pause,
+      resume,
+      setHeroImage,
       restart: () => {
         if (S.mode === "custom" && arcadeHost) arcadeHost.restart();
         else buildPlayState();
@@ -618,7 +1015,7 @@
       },
       destroy: () => {
         if (rafId) cancelAnimationFrame(rafId);
-        if (tickId) clearInterval(tickId);
+        stopFoeTicker();
         arcadeHost?.destroy();
         canvas.removeEventListener("pointerdown", onPointerDown);
         canvas.removeEventListener("pointerup", onPointerUp);

@@ -5,6 +5,274 @@
 (function (global) {
   global.SketchModes = global.SketchModes || {};
 
+  const DASH_COOLDOWN_SEC = 3.0;
+  const CHASE_GRACE_SEC = 2.0;
+
+  function computeBfsDistances(grid, targetX, targetY) {
+    const rows = grid.length;
+    const cols = grid[0].length;
+    const dist = Array.from({ length: rows }, () => Array(cols).fill(999));
+    if (targetY < 0 || targetY >= rows || targetX < 0 || targetX >= cols) return dist;
+    dist[targetY][targetX] = 0;
+    const q = [[targetX, targetY]];
+    let head = 0;
+    const dirs = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1]
+    ];
+    while (head < q.length) {
+      const [cx, cy] = q[head++];
+      const nd = dist[cy][cx] + 1;
+      for (const [dx, dy] of dirs) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+        if (grid[ny][nx] === "#" || dist[ny][nx] <= nd) continue;
+        dist[ny][nx] = nd;
+        q.push([nx, ny]);
+      }
+    }
+    return dist;
+  }
+
+  function pickChaseStep(S, f, distMap, occupiedSet) {
+    const rows = S.playGrid.length;
+    const cols = S.playGrid[0].length;
+    const dirs = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1]
+    ];
+    const candidates = dirs
+      .map(([dx, dy]) => ({ x: f.x + dx, y: f.y + dy }))
+      .filter(c => {
+        if (c.y <= 0 || c.y >= rows - 1 || c.x <= 0 || c.x >= cols - 1) return false;
+        if (S.playGrid[c.y][c.x] === "#") return false;
+        if (c.x === S.finishPos.x && c.y === S.finishPos.y) return false;
+        if (occupiedSet.has(`${c.x},${c.y}`)) return false;
+        return true;
+      });
+
+    if (!candidates.length) return null;
+
+    candidates.sort((a, b) => {
+      const da = distMap[a.y][a.x];
+      const db = distMap[b.y][b.x];
+      if (da !== db) return da - db;
+      // Tie-break by Euclidean distance to player for natural diagonals
+      const ea = Math.hypot(a.x - S.player.x, a.y - S.player.y);
+      const eb = Math.hypot(b.x - S.player.x, b.y - S.player.y);
+      return ea - eb;
+    });
+
+    return candidates[0];
+  }
+
+  function collectTileCoin(S, api, nx, ny) {
+    if (S.playGrid[ny]?.[nx] !== "o") return;
+    S.playGrid[ny][nx] = ".";
+    S.coinsGot++;
+    api.burst(nx + 0.5, ny + 0.5, "#F6B51E");
+    global.SketchSFX?.play("coin");
+    if (S.mode === "rush") {
+      S.rushBonusSec += 3;
+      S.rushRemaining = Math.max(0, S.rushLimitSec + S.rushBonusSec - (Date.now() - S.startTs) / 1000);
+      S.rushFlash = { text: "+3s!", color: "#4B9F78", life: 0.9 };
+      api.pop(nx + 0.5, ny + 0.2, "+3s", "#4B9F78");
+    } else if (S.mode === "treasure") {
+      api.pop(nx + 0.5, ny + 0.2, "🗝️ +1", "#D99116");
+    } else {
+      api.pop(nx + 0.5, ny + 0.2, "+1", "#D99116");
+    }
+    if (S.mode === "treasure" && S.coinsGot === S.coinsTotal) {
+      api.burst(S.finishPos.x + 0.5, S.finishPos.y + 0.5, "#4B9F78");
+      api.pop(S.finishPos.x + 0.5, S.finishPos.y + 0.15, "🔓 Unlocked!", "#4B9F78");
+      global.SketchSFX?.play("boost");
+    }
+  }
+
+  function checkFinishTile(S, api) {
+    if (S.player.x !== S.finishPos.x || S.player.y !== S.finishPos.y) return false;
+    if (api.isGoalLocked()) {
+      const rem = Math.max(1, S.coinsTotal - S.coinsGot);
+      api.pop(
+        S.finishPos.x + 0.5,
+        S.finishPos.y + 0.15,
+        `Need ${rem} ${rem === 1 ? "key" : "keys"}!`,
+        "#E06448"
+      );
+      global.SketchSFX?.play("click");
+      return false;
+    }
+    api.burst(S.player.x + 0.5, S.player.y + 0.5, "#4B9F78");
+    api.triggerWin();
+    return true;
+  }
+
+  function performDash(S, api) {
+    if (S.finished || S.paused || !S.playGrid.length) return;
+    if (S.player.dashCooldown > 0) {
+      api.pop(
+        S.player.x + 0.5,
+        S.player.y + 0.15,
+        `⚡ ${Math.ceil(S.player.dashCooldown)}s`,
+        "#7C74BD"
+      );
+      global.SketchSFX?.play("click");
+      return;
+    }
+
+    let dx = S.player.faceX || 0;
+    let dy = S.player.faceY || 0;
+    if (dx === 0 && dy === 0) {
+      dx = 1;
+      dy = 0;
+    }
+
+    const rows = S.playGrid.length;
+    const cols = S.playGrid[0].length;
+    const startX = S.player.x;
+    const startY = S.player.y;
+    const trail = [{ x: startX, y: startY, alpha: 0.72 }];
+    let moved = 0;
+
+    for (let stepIdx = 0; stepIdx < 2; stepIdx++) {
+      const nx = S.player.x + dx;
+      const ny = S.player.y + dy;
+      if (ny < 0 || ny >= rows || nx < 0 || nx >= cols) break;
+      if (S.playGrid[ny][nx] === "#") break;
+
+      S.player.x = nx;
+      S.player.y = ny;
+      moved++;
+      trail.push({ x: nx, y: ny, alpha: stepIdx === 0 ? 0.55 : 0.35 });
+      collectTileCoin(S, api, nx, ny);
+
+      // Stop right on unlocked goal so player doesn't overshoot it
+      if (nx === S.finishPos.x && ny === S.finishPos.y && !api.isGoalLocked()) {
+        break;
+      }
+    }
+
+    if (moved === 0) {
+      api.pop(S.player.x + 0.5, S.player.y + 0.15, "Blocked!", "#8A82A6");
+      global.SketchSFX?.play("click");
+      return;
+    }
+
+    S.player.hop = 1;
+    S.player.dashCooldown = DASH_COOLDOWN_SEC;
+    S.player.lastActionReady = false;
+    S.player.dashTrail.push(...trail);
+    api.burst(S.player.x + 0.5, S.player.y + 0.5, "#7C5CC4");
+    api.pop(S.player.x + 0.5, S.player.y + 0.15, "⚡ DASH!", "#7C5CC4");
+    global.SketchSFX?.play("boost");
+
+    // Check win first if we landed on unlocked goal
+    if (checkFinishTile(S, api)) return;
+
+    // Dashing leaps over an enemy on tile 1; only hits if landing directly on a foe
+    if (S.foes.some(f => f.x === S.player.x && f.y === S.player.y)) {
+      api.triggerDeath(true);
+      return;
+    }
+
+    api.emitHud();
+  }
+
+  function drawKeyIcon(ctx, cx, cy, r, bob, colors) {
+    ctx.save();
+    ctx.translate(cx, cy + bob);
+
+    // Warm golden aura
+    ctx.fillStyle = "rgba(246, 181, 30, 0.24)";
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.12, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Key bow (ring)
+    ctx.strokeStyle = colors.goldCol || "#F6B51E";
+    ctx.fillStyle = "#FFF7D6";
+    ctx.lineWidth = Math.max(2.4, r * 0.24);
+    ctx.beginPath();
+    ctx.arc(-r * 0.32, 0, r * 0.36, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Key shaft & teeth
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(r * 0.04, 0);
+    ctx.lineTo(r * 0.72, 0);
+    ctx.moveTo(r * 0.42, 0);
+    ctx.lineTo(r * 0.42, r * 0.3);
+    ctx.moveTo(r * 0.68, 0);
+    ctx.lineTo(r * 0.68, r * 0.26);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawLockedGoal(ctx, cx, cy, tile, remaining, ts) {
+    const pulse = 1 + Math.sin(ts / 250) * 0.06;
+    ctx.save();
+
+    // Locked warning ring
+    ctx.fillStyle = "rgba(224, 100, 72, 0.14)";
+    ctx.beginPath();
+    ctx.arc(cx, cy, tile * 0.4 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(224, 100, 72, 0.65)";
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([4, 3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Shackle
+    ctx.strokeStyle = "#5B4A73";
+    ctx.lineWidth = Math.max(2.6, tile * 0.08);
+    ctx.beginPath();
+    ctx.arc(cx, cy - tile * 0.1, tile * 0.13, Math.PI, 0);
+    ctx.stroke();
+
+    // Padlock body
+    const bw = tile * 0.38;
+    const bh = tile * 0.3;
+    ctx.fillStyle = "#E86C52";
+    ctx.beginPath();
+    ctx.roundRect(cx - bw / 2, cy - tile * 0.09, bw, bh, 5);
+    ctx.fill();
+    ctx.strokeStyle = "#B8432C";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Keyhole
+    ctx.fillStyle = "#FFF7E8";
+    ctx.beginPath();
+    ctx.arc(cx, cy + tile * 0.03, tile * 0.045, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(cx - tile * 0.02, cy + tile * 0.04, tile * 0.04, tile * 0.09);
+
+    // Remaining keys mini pill
+    if (remaining > 0) {
+      const label = `${remaining}`;
+      ctx.fillStyle = "#2E1A5E";
+      ctx.beginPath();
+      ctx.roundRect(cx + tile * 0.12, cy - tile * 0.42, tile * 0.34, tile * 0.3, 6);
+      ctx.fill();
+      ctx.fillStyle = "#FFD56B";
+      ctx.font = `700 ${Math.max(10, Math.round(tile * 0.22))}px 'DM Sans', sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, cx + tile * 0.29, cy - tile * 0.27);
+    }
+
+    ctx.restore();
+  }
+
   const mazeMode = {
     isDiscreteMaze: true,
 
@@ -14,6 +282,8 @@
         y: f.y,
         vx: f.x,
         vy: f.y,
+        nextX: f.x,
+        nextY: f.y,
         axis: "x",
         min: f.x,
         max: f.x,
@@ -44,15 +314,40 @@
 
       const spLen = api.bfsShortestLen(S.playGrid, S.startPos, S.finishPos);
       S.rushLimitSec = Math.max(18, Math.round(spLen * 1.45 + 8));
+      S.rushRemaining = S.rushLimitSec;
+      S.rushLastHudSec = S.rushLimitSec;
+      S.rushFlash = null;
+      S.chaseGrace = S.mode === "chase" ? CHASE_GRACE_SEC : 0;
+      S.chaseBeat = 0;
+
+      // Pick a clear initial facing direction so Dash immediately feels intuitive
+      let initFaceX = 1;
+      let initFaceY = 0;
+      const openDirs = [
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+        [0, -1]
+      ];
+      for (const [dx, dy] of openDirs) {
+        if (!api.isWallAt(S.startPos.x + dx, S.startPos.y + dy)) {
+          initFaceX = dx;
+          initFaceY = dy;
+          break;
+        }
+      }
 
       S.player = {
         x: S.startPos.x,
         y: S.startPos.y,
         vx: S.startPos.x,
         vy: S.startPos.y,
-        faceX: 1,
-        faceY: 0,
-        hop: 0
+        faceX: initFaceX,
+        faceY: initFaceY,
+        hop: 0,
+        dashCooldown: 0,
+        dashTrail: [],
+        lastActionReady: true
       };
     },
 
@@ -61,9 +356,14 @@
     },
 
     getHudExtras(S) {
+      const cd = Math.max(0, S.player?.dashCooldown || 0);
       return {
         timeLeftSec:
-          S.mode === "rush" ? Math.max(0, S.rushLimitSec + S.rushBonusSec - S.elapsed) : null
+          S.mode === "rush"
+            ? Math.ceil(Math.max(0, S.rushRemaining ?? S.rushLimitSec + S.rushBonusSec - S.elapsed))
+            : null,
+        actionReady: cd <= 0,
+        actionCooldown: Math.ceil(cd)
       };
     },
 
@@ -74,7 +374,12 @@
     onDeath(S, api, respawn) {
       if (S.mode === "rush") {
         S.rushBonusSec -= 2;
-        api.addPopup(S.player.x + 0.5, S.player.y + 0.5, "-2s!", "#DE6B7D");
+        S.rushRemaining = Math.max(0, (S.rushRemaining ?? S.rushLimitSec) - 2);
+        S.rushFlash = { text: "-2s!", color: "#DE6B7D", life: 0.9 };
+        api.pop(S.player.x + 0.5, S.player.y + 0.5, "-2s!", "#DE6B7D");
+      }
+      if (S.mode === "chase") {
+        S.chaseGrace = CHASE_GRACE_SEC;
       }
       if (respawn) {
         S.player.x = S.startPos.x;
@@ -87,89 +392,73 @@
     step(S, api, dx, dy) {
       const nx = S.player.x + dx;
       const ny = S.player.y + dy;
-      S.player.faceX = dx;
-      S.player.faceY = dy;
       if (ny < 0 || ny >= S.playGrid.length || nx < 0 || nx >= S.playGrid[0].length) return;
       if (S.playGrid[ny][nx] === "#") return;
 
+      S.player.faceX = dx;
+      S.player.faceY = dy;
       S.player.x = nx;
       S.player.y = ny;
       S.player.hop = 1;
 
-      if (S.playGrid[ny][nx] === "o") {
-        S.playGrid[ny][nx] = ".";
-        S.coinsGot++;
-        api.burst(nx + 0.5, ny + 0.5, "#E5A93C");
-        if (S.mode === "rush") {
-          S.rushBonusSec += 3;
-          api.addPopup(nx + 0.5, ny + 0.2, "+3s", "#4B9F78");
-        } else {
-          api.addPopup(nx + 0.5, ny + 0.2, "+1", "#E5A93C");
-        }
-        if (S.mode === "treasure" && S.coinsGot === S.coinsTotal) {
-          api.burst(S.finishPos.x + 0.5, S.finishPos.y + 0.5, "#4B9F78");
-          api.addPopup(S.finishPos.x + 0.5, S.finishPos.y + 0.2, "Unlocked!", "#4B9F78");
-        }
-      }
+      collectTileCoin(S, api, nx, ny);
 
       if (S.foes.some(f => f.x === S.player.x && f.y === S.player.y)) {
         api.triggerDeath(true);
         return;
       }
 
-      if (S.player.x === S.finishPos.x && S.player.y === S.finishPos.y) {
-        if (api.isGoalLocked()) {
-          api.addPopup(
-            S.finishPos.x + 0.5,
-            S.finishPos.y + 0.2,
-            `Need ${S.coinsTotal - S.coinsGot} more!`,
-            "#E06448"
-          );
-        } else {
-          api.burst(nx + 0.5, ny + 0.5, "#4B9F78");
-          api.triggerWin();
-          return;
-        }
-      }
+      if (checkFinishTile(S, api)) return;
+
       api.emitHud();
     },
 
     tickFoes(S, api) {
-      if (S.mode === "rush" && S.rushLimitSec + S.rushBonusSec - S.elapsed <= 0) {
-        api.triggerLoss("Time's up!");
+      if (S.mode === "rush") {
+        const rem = S.rushRemaining ?? S.rushLimitSec + S.rushBonusSec - S.elapsed;
+        if (rem <= 0) {
+          api.triggerLoss("Time's up!");
+          return;
+        }
+      }
+
+      if (S.mode === "chase") {
+        if ((S.chaseGrace || 0) > 0) return;
+        S.chaseBeat = (S.chaseBeat || 0) + 1;
+        const distMap = computeBfsDistances(S.playGrid, S.player.x, S.player.y);
+        const occupied = new Set(S.foes.map(f => `${f.x},${f.y}`));
+
+        S.foes.forEach((f, idx) => {
+          // Fair rhythm: each chaser pauses 1 out of 3 beats so kids can outmaneuver them
+          if ((S.chaseBeat + idx) % 3 === 0) {
+            const preview = pickChaseStep(S, f, distMap, new Set());
+            if (preview) {
+              f.nextX = preview.x;
+              f.nextY = preview.y;
+            }
+            return;
+          }
+          occupied.delete(`${f.x},${f.y}`);
+          const next = pickChaseStep(S, f, distMap, occupied);
+          if (next) {
+            f.x = next.x;
+            f.y = next.y;
+          }
+          occupied.add(`${f.x},${f.y}`);
+
+          const preview = pickChaseStep(S, f, distMap, new Set());
+          f.nextX = preview ? preview.x : f.x;
+          f.nextY = preview ? preview.y : f.y;
+
+          if (f.x === S.player.x && f.y === S.player.y) {
+            api.triggerDeath(true);
+          }
+        });
         return;
       }
 
-      S.foes.forEach((f, idx) => {
-        if (S.mode === "chase") {
-          if ((S.elapsed + idx) % 3 === 0) return;
-          const candidates = [
-            [1, 0],
-            [-1, 0],
-            [0, 1],
-            [0, -1]
-          ]
-            .map(([dx, dy]) => ({ x: f.x + dx, y: f.y + dy }))
-            .filter(
-              c =>
-                c.y > 0 &&
-                c.y < S.playGrid.length - 1 &&
-                c.x > 0 &&
-                c.x < S.playGrid[0].length - 1 &&
-                S.playGrid[c.y][c.x] !== "#" &&
-                !(c.x === S.finishPos.x && c.y === S.finishPos.y)
-            )
-            .sort(
-              (a, b) =>
-                Math.abs(a.x - S.player.x) +
-                Math.abs(a.y - S.player.y) -
-                (Math.abs(b.x - S.player.x) + Math.abs(b.y - S.player.y))
-            );
-          if (candidates.length) {
-            f.x = candidates[0].x;
-            f.y = candidates[0].y;
-          }
-        } else if (f.max > f.min) {
+      S.foes.forEach(f => {
+        if (f.max > f.min) {
           if (f.axis === "x") {
             const nx = f.x + f.dir;
             if (nx < f.min || nx > f.max) f.dir *= -1;
@@ -184,9 +473,62 @@
       });
     },
 
-    update() {},
+    update(S, api, dt) {
+      // Dash cooldown + HUD readiness notification
+      if (S.player.dashCooldown > 0) {
+        const prevSec = Math.ceil(S.player.dashCooldown);
+        S.player.dashCooldown = Math.max(0, S.player.dashCooldown - dt);
+        const nextSec = Math.ceil(S.player.dashCooldown);
+        const nowReady = S.player.dashCooldown <= 0;
+        if (nowReady !== S.player.lastActionReady || prevSec !== nextSec) {
+          S.player.lastActionReady = nowReady;
+          api.emitHud();
+        }
+      }
 
-    onAction() {},
+      // Decay dash ghost trail
+      if (S.player.dashTrail?.length) {
+        S.player.dashTrail.forEach(t => {
+          t.alpha -= dt * 2.6;
+        });
+        S.player.dashTrail = S.player.dashTrail.filter(t => t.alpha > 0);
+      }
+
+      // Handle queued Dash action (Space / #actionBtn)
+      if (S.actionQueued) {
+        S.actionQueued = false;
+        performDash(S, api);
+      }
+
+      // Chase grace timer
+      if (S.mode === "chase" && S.chaseGrace > 0) {
+        S.chaseGrace = Math.max(0, S.chaseGrace - dt);
+      }
+
+      // Smooth Rush countdown timer (synced to real wall clock via S.startTs so pause/resume works accurately)
+      if (S.mode === "rush" && !S.finished) {
+        S.rushRemaining = Math.max(0, S.rushLimitSec + S.rushBonusSec - (Date.now() - S.startTs) / 1000);
+        const secCeil = Math.ceil(S.rushRemaining);
+        if (secCeil !== S.rushLastHudSec) {
+          S.rushLastHudSec = secCeil;
+          api.emitHud();
+        }
+        if (S.rushFlash) {
+          S.rushFlash.life -= dt;
+          if (S.rushFlash.life <= 0) S.rushFlash = null;
+        }
+        if (S.rushRemaining <= 0) {
+          api.triggerLoss("Time's up!");
+        }
+      }
+    },
+
+    onAction(S, api) {
+      if (S.actionQueued) {
+        S.actionQueued = false;
+        performDash(S, api);
+      }
+    },
 
     drawUnderTiles(S, api, ctx, layout) {
       if (S.mode === "chase") return;
@@ -194,7 +536,7 @@
       S.foes.forEach(f => {
         if (f.max > f.min) {
           ctx.save();
-          ctx.strokeStyle = "rgba(35, 34, 43, 0.14)";
+          ctx.strokeStyle = "rgba(110, 74, 168, 0.16)";
           ctx.setLineDash([4, 5]);
           ctx.lineWidth = 2;
           ctx.beginPath();
@@ -211,13 +553,104 @@
       });
     },
 
+    drawTile(S, api, ctx, ch, x, y, px, py, tile, ts, colors) {
+      const cx = px + tile / 2;
+      const cy = py + tile / 2;
+
+      if (S.mode === "treasure") {
+        if (ch === "o") {
+          const bob = Math.sin(ts / 240 + x * 0.9) * 2.5;
+          drawKeyIcon(ctx, cx, cy, tile * 0.28, bob, colors);
+          return true;
+        }
+        if (ch === "F" && api.isGoalLocked()) {
+          const rem = Math.max(0, S.coinsTotal - S.coinsGot);
+          drawLockedGoal(ctx, cx, cy, tile, rem, ts);
+          return true;
+        }
+      }
+
+      if (S.mode === "rush" && ch === "o") {
+        const spin = Math.max(0.45, Math.abs(Math.cos(ts / 320 + x * 0.7)));
+        const bob = Math.sin(ts / 220 + x) * 2.2;
+        ctx.save();
+        ctx.translate(cx, cy + bob);
+        ctx.scale(spin, 1);
+        ctx.fillStyle = "rgba(75, 159, 120, 0.22)";
+        ctx.beginPath();
+        ctx.arc(0, 0, tile * 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = colors.goldCol;
+        ctx.lineWidth = Math.max(3, tile * 0.1);
+        ctx.beginPath();
+        ctx.arc(0, 0, tile * 0.2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Crisp +3s hint tag
+        ctx.save();
+        ctx.font = `700 ${Math.max(9, Math.round(tile * 0.22))}px 'DM Sans', sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "rgba(255,255,255,0.9)";
+        ctx.strokeText("+3s", cx, py + tile * 0.18);
+        ctx.fillStyle = "#2E855E";
+        ctx.fillText("+3s", cx, py + tile * 0.18);
+        ctx.restore();
+        return true;
+      }
+
+      return false;
+    },
+
     drawActors(S, api, ctx, layout, colors, ts) {
       const { tile, offX, offY } = layout;
+
+      // Dash ghost trail
+      if (S.player.dashTrail?.length) {
+        S.player.dashTrail.forEach(t => {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, t.alpha * 0.5);
+          ctx.fillStyle = "#8B5CF6";
+          ctx.beginPath();
+          ctx.arc(offX + (t.x + 0.5) * tile, offY + (t.y + 0.5) * tile, tile * 0.27, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        });
+      }
+
+      // Foes
       S.foes.forEach((f, idx) => {
         f.vx += (f.x - f.vx) * 0.24;
         f.vy += (f.y - f.vy) * 0.24;
         const fx = offX + (f.vx + 0.5) * tile;
         const fy = offY + (f.vy + 0.52) * tile + Math.abs(Math.sin(ts / 180 + idx)) * -2.5;
+
+        if (S.mode === "chase") {
+          const pulse = 1 + Math.sin(ts / 200 + idx) * 0.12;
+          ctx.save();
+          ctx.strokeStyle =
+            (S.chaseGrace || 0) > 0
+              ? "rgba(229, 169, 60, 0.55)"
+              : "rgba(222, 107, 125, 0.55)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(fx, fy, tile * 0.36 * pulse, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Subtle directional intent chevron showing next chase step
+          const ddx = (f.nextX ?? f.x) - f.x;
+          const ddy = (f.nextY ?? f.y) - f.y;
+          if ((ddx !== 0 || ddy !== 0) && (S.chaseGrace || 0) <= 0) {
+            ctx.fillStyle = "rgba(222, 107, 125, 0.85)";
+            ctx.beginPath();
+            ctx.arc(fx + ddx * tile * 0.36, fy + ddy * tile * 0.36, Math.max(3, tile * 0.08), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
         ctx.fillStyle = colors.foeCol;
         ctx.beginPath();
         ctx.arc(fx, fy, tile * 0.28, 0, Math.PI * 2);
@@ -225,17 +658,192 @@
         api.drawEmoji(S.sprites.foe || "👾", fx, fy, tile * 0.44);
       });
 
+      // Player
       S.player.vx += (S.player.x - S.player.vx) * 0.28;
       S.player.vy += (S.player.y - S.player.vy) * 0.28;
       S.player.hop = Math.max(0, S.player.hop - 0.09);
       const hopOffset = Math.sin(S.player.hop * Math.PI) * (tile * 0.16);
       const px = offX + (S.player.vx + 0.5) * tile;
       const py = offY + (S.player.vy + 0.5) * tile - hopOffset;
-      ctx.fillStyle = colors.heroCol;
-      ctx.beginPath();
-      ctx.arc(px, py, tile * 0.31, 0, Math.PI * 2);
-      ctx.fill();
-      api.drawEmoji(S.sprites.hero || "🦊", px, py, tile * 0.46);
+
+      if (S.heroImage) {
+        // Soft ring so the kid's own cutout drawing stands out cleanly
+        ctx.save();
+        ctx.strokeStyle = colors.heroCol;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(px, py, tile * 0.36, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.fillStyle = colors.heroCol;
+        ctx.beginPath();
+        ctx.arc(px, py, tile * 0.31, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Subtle facing pip so kids know which way Dash will launch
+      if (S.canvas.id !== "lensCanvas" && (S.player.faceX || S.player.faceY)) {
+        const fx = px + (S.player.faceX || 0) * tile * 0.36;
+        const fy = py + (S.player.faceY || 0) * tile * 0.36;
+        ctx.save();
+        ctx.fillStyle = (S.player.dashCooldown || 0) <= 0 ? "#8B5CF6" : "rgba(139, 92, 246, 0.4)";
+        ctx.beginPath();
+        ctx.arc(fx, fy, Math.max(2.5, tile * 0.065), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      api.drawHero(px, py, tile * 0.48, 0);
+    },
+
+    drawOverlay(S, api, ctx, layout, colors, ts) {
+      if (S.canvas.id === "lensCanvas") return;
+      const { tile, offX, offY } = layout;
+      const rows = S.playGrid.length;
+      const cols = S.playGrid[0].length;
+      const boardW = cols * tile;
+      const boardH = rows * tile;
+      const topBarY = offY >= 30 ? Math.max(6, Math.round((offY - 24) / 2)) : Math.max(6, offY + 4);
+      const bottomMargin = S.canvas.height - (offY + boardH);
+      const bottomBarY =
+        bottomMargin >= 28
+          ? Math.min(S.canvas.height - 26, Math.round(offY + boardH + (bottomMargin - 22) / 2))
+          : Math.min(S.canvas.height - 26, offY + boardH - 26);
+
+      // 1. Rush visible countdown bar & urgency vignette
+      if (S.mode === "rush" && !S.finished) {
+        const rem = Math.max(0, S.rushRemaining ?? S.rushLimitSec);
+        const maxT = Math.max(S.rushLimitSec || 20, rem);
+        const pct = Math.max(0, Math.min(1, rem / maxT));
+        const urgent = rem <= 6;
+        const barColor = urgent ? "#E5485B" : pct < 0.45 ? "#E5A93C" : "#4B9F78";
+
+        if (urgent) {
+          const pulse = 0.08 + Math.abs(Math.sin(ts / 190)) * 0.12;
+          ctx.save();
+          ctx.strokeStyle = `rgba(229, 72, 91, ${pulse.toFixed(3)})`;
+          ctx.lineWidth = 10;
+          ctx.strokeRect(5, 5, S.canvas.width - 10, S.canvas.height - 10);
+          ctx.restore();
+        }
+
+        const barW = Math.min(250, boardW - 16);
+        const barH = 24;
+        const bx = S.canvas.width / 2 - barW / 2;
+        const by = topBarY;
+
+        ctx.save();
+        ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+        ctx.shadowColor = "rgba(35, 34, 43, 0.14)";
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, barW, barH, 12);
+        ctx.fill();
+        ctx.shadowColor = "transparent";
+
+        ctx.fillStyle = "rgba(35, 34, 43, 0.08)";
+        ctx.beginPath();
+        ctx.roundRect(bx + 3, by + 3, barW - 6, barH - 6, 9);
+        ctx.fill();
+
+        ctx.fillStyle = barColor;
+        ctx.beginPath();
+        ctx.roundRect(bx + 3, by + 3, Math.max(8, (barW - 6) * pct), barH - 6, 9);
+        ctx.fill();
+
+        const label = S.rushFlash
+          ? `⏱ ${rem.toFixed(1)}s  ${S.rushFlash.text}`
+          : `⏱ ${rem.toFixed(1)}s`;
+        ctx.font = "700 12px 'DM Sans', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.strokeText(label, bx + barW / 2, by + barH / 2 + 0.5);
+        ctx.fillStyle = urgent ? "#B91C2C" : "#23222B";
+        ctx.fillText(label, bx + barW / 2, by + barH / 2 + 0.5);
+        ctx.restore();
+      }
+
+      // 2. Treasure key progress badge
+      if (S.mode === "treasure" && !S.finished) {
+        const unlocked = !api.isGoalLocked();
+        const label = unlocked
+          ? "🔓 Gate Unlocked!"
+          : `🗝️ Keys ${S.coinsGot} / ${S.coinsTotal}`;
+        const pillW = unlocked ? 136 : 116;
+        const px = Math.max(10, offX + 4);
+        const py = topBarY;
+        ctx.save();
+        ctx.fillStyle = unlocked ? "rgba(234, 247, 238, 0.96)" : "rgba(253, 246, 228, 0.96)";
+        ctx.strokeStyle = unlocked ? "rgba(75, 159, 120, 0.45)" : "rgba(229, 169, 60, 0.5)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(px, py, pillW, 24, 12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = unlocked ? "#266D4D" : "#7A4F07";
+        ctx.font = "700 11.5px 'DM Sans', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, px + pillW / 2, py + 12.5);
+        ctx.restore();
+      }
+
+      // 3. Chase head-start indicator
+      if (S.mode === "chase" && (S.chaseGrace || 0) > 0 && !S.finished) {
+        const pillW = 148;
+        const px = S.canvas.width / 2 - pillW / 2;
+        const py = topBarY;
+        ctx.save();
+        ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+        ctx.strokeStyle = "rgba(222, 107, 125, 0.45)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(px, py, pillW, 24, 12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#B2354B";
+        ctx.font = "700 11.5px 'DM Sans', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(`🏃 Head start ${Math.ceil(S.chaseGrace)}s`, px + pillW / 2, py + 12.5);
+        ctx.restore();
+      }
+
+      // 4. Compact Dash readiness badge (bottom-right of board or bottom margin)
+      if (!S.finished && boardW >= 220) {
+        const cd = Math.max(0, S.player.dashCooldown || 0);
+        const ready = cd <= 0;
+        const pillW = 94;
+        const pillH = 22;
+        const dx = Math.min(S.canvas.width - pillW - 10, offX + boardW - pillW - 4);
+        const dy = bottomBarY;
+        ctx.save();
+        ctx.fillStyle = ready ? "rgba(124, 92, 196, 0.92)" : "rgba(255, 255, 255, 0.94)";
+        ctx.strokeStyle = ready ? "rgba(94, 62, 168, 0.5)" : "rgba(124, 92, 196, 0.35)";
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.roundRect(dx, dy, pillW, pillH, 11);
+        ctx.fill();
+        ctx.stroke();
+
+        if (!ready) {
+          const fillPct = 1 - cd / DASH_COOLDOWN_SEC;
+          ctx.fillStyle = "rgba(139, 92, 246, 0.22)";
+          ctx.beginPath();
+          ctx.roundRect(dx + 2, dy + 2, Math.max(4, (pillW - 4) * fillPct), pillH - 4, 9);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = ready ? "#FFFFFF" : "#5B449C";
+        ctx.font = "700 11px 'DM Sans', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(ready ? "⚡ Dash Ready" : `⚡ Dash ${Math.ceil(cd)}s`, dx + pillW / 2, dy + pillH / 2 + 0.5);
+        ctx.restore();
+      }
     }
   };
 
