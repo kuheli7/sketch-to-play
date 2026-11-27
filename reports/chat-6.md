@@ -1,8 +1,44 @@
 # Chat 6 Report (`s6-gemini` — Gemini Backend, Solver & Server Contracts)
 
-Last updated: Run 5 (2026-11-28 ~02:33 IST)
+Last updated: Run 6 (2026-11-28 ~02:47 IST)
 
 ## Done
+
+### Run 6 — Flappy Sample Polish, Indian/Global Kid Routing, Coach Palette & Resilience Hardening
+
+1. **Flagship `FLAPPY_DRAGON_CODE` Visual & Audio Polish (`lib/grid.js`)**
+   - Upgraded the built-in `flappy-dragon` custom ArcadeSDK sample to use `sdk.palette` with muted candy colors (`#F7EFF3`, `#B87393`, `#8F5370`), 2.5D top/side pillar highlights & rounded caps, drifting soft clouds, 0.75s opening grace period, `sdk.drawHero` with velocity pitch tilt (so custom doodle heroes render automatically), and `sdk.sfx("jump")` / `sdk.sfx("coin")` / `sdk.sfx("boost")` sound hooks with sparkle popups.
+   - **How to test:** Open `Flappy Arcade` sample card in Play or inspect `test-results/desktop-flappy-dragon-play.png`, plus `node lib/chat6-unit.test.js`.
+
+2. **Indian & Global Kid-Popular Idea Routing & Maze Keyword Guard (`lib/gemini.js`)**
+   - Fixed `inferKeywordMode` so prompts explicitly mentioning `maze` or `labyrinth` (e.g. `"a jumping frog in a maze"`) never bypass `gemini-decision-1` into `platformer`/`racer`/`blaster`.
+   - Expanded `inferKeywordMode`, `best_engine`, and `KID_SAFE_INSTRUCTIONS` with popular ages 7–14 genres in India & worldwide (`cricket`, `obby`, `fruit slicing` / `fruit ninja`, `minecraft`, `among us`, `pokemon`, `brawl stars`, `subway surfers`, `candy crush` / `match-3`, `angry birds` / `slingshot`, `clicker`, `tycoon`, `pet care`, `carrom`, `ludo`, `badminton`, `football`, `geometry dash`).
+   - **Verified live on `gemini-decision-1` + `gemini-4-hydrogen`:**
+     - `"cricket batting game"` → `custom` (`conf=1.00`, `kidSafe=true`) → `"Super Sixes Cricket"`, twist `"Build a 3-hit streak to summon a Golden Comet Ball worth double runs!"`, muted pitch-green/gold palette (`#263829`/`#CFAF54`), 2,508-char JS (`16.0s`).
+     - `"obby parkour tower"` → `platformer` (`conf=1.00`, `441ms`).
+     - `"a jumping frog in a maze"` → `quest` (`conf=0.76`, `371ms`, no false platformer override).
+     - `"fruit slicing ninja"` → `custom` (`conf=1.00`, `593ms`).
+     - `"minecraft block builder"` → `custom` (`conf=1.00`, `279ms`).
+   - **How to test:** `node lib/chat6-unit.test.js` and live `POST /api/level` requests.
+
+3. **Coach Custom `palette` Support, Non-Grid Salvage & Input/Cache Hygiene (`lib/gemini.js`, `server.js`)**
+   - Added optional `palette` (`PALETTE_SCHEMA`) to `ADAPT_SCHEMA` and `POST /api/adapt` (sanitized via `sanitizePalette`), so visual mood requests (e.g., `"make it spooky midnight purple and faster"`) return custom muted WCAG-checked palettes alongside theme updates. Verified live: returned `theme: "castle"`, `palette: { bg: "#1E192B", surface: "#2A233B", accent: "#9D84B7", ink: "#EDE8F5" }`, `speed: 1.25` in `9.1s`.
+   - Prevented `POST /api/adapt` from discarding valid Gemini `physics`/`theme`/`palette`/`hint` responses when the model emits a wrong-dimension grid: now preserves `origGrid` (exact dimensions) + Gemini's adaptation instead of dropping to `local-coach`.
+   - Expanded `inferThemeFromRequest` fallback themes (`spooky`/`haunted`/`night` → `lantern`, `ice`/`snow`/`winter` → `coastal`, `forest`/`meadow` → `moss`, `desert`/`sunset` → `terracotta`).
+   - Hardened `FORBIDDEN_ARCADE_PATTERNS` against bare `Function(`, dynamic `import(`, and `top`/`self`/`globalThis.postMessage`.
+   - Enforced `CONFIG.MAX_IMAGE_BYTES` (10 MB) on JSON `imageDataUrl` uploads in `POST /api/level` and added proper `Cache-Control` headers (`no-store` on `/api/level`, `/api/adapt`, `/api/validate`, `/api/voice`; `public, max-age=60` on `/api/samples`; `private, max-age=300` on `/api/tts`).
+   - Kept `server.js` import block and the line above `app.get("/print.html", ...)` clean for Chat 9's two-line `registerMediaRoutes` addition.
+   - **How to test:** `node lib/chat6-unit.test.js`.
+
+4. **Grid Solver Edge Cases (`lib/grid.js`)**
+   - Added finish-line corner clearance in `validateGrid` for `racer` mode so a boxed-in `F` alcove is widened cleanly alongside `P`.
+   - Fixed outer-border clamping on max-size `25×25` grids so critical `P`/`F` edge tiles always displace non-critical interior `o`/`x` tiles instead of getting lost to `#`.
+   - **How to test:** `node lib/chat6-unit.test.js`.
+
+5. **Run 6 Verification & Live Smoke**
+   - `node lib/chat6-unit.test.js`: all unit, solver, sandbox security, failover & HTTP endpoint tests passed.
+   - `npm test` (`scripts/verify-core.js`): all unit & live Gemini checks passed (`2-kid-rough-doodle.png` → `quest` `0.96`, `0` walls opened, `hasHeroBox: true`; Drift Racer `9.8s`; Brick Breaker custom `15.1s`, `4,192` chars; Coach adapt `7.1s`).
+   - `npm run smoke -- --port 8086 --live`: **0 errors** across desktop (`1280×800`), phone (`390×844`), all 8 samples, `print.html`, and live upload; visually inspected `desktop-flappy-dragon-play.png`, `phone-flappy-dragon-play.png`, `desktop-live-screen2.png`, and `desktop-live-play.png` (confirmed muted 2.5D Flappy Candy pillars & accurate live maze tracing with cutout hero).
 
 ### Run 5 — 02:20 High-Priority Requests (`twist`, Muted `palette`, Famous-Game Remixes) & Round 2 Test Fix
 
@@ -178,6 +214,9 @@ Last updated: Run 5 (2026-11-28 ~02:33 IST)
 - **Server-side palette desaturation & WCAG contrast guard (Run 5):** Implemented `sanitizePalette` in `lib/gemini.js` to cap HSL saturation (`bg`/`surface` ≤ 0.36, `accent` ≤ 0.56, `ink` ≤ 0.35) and enforce ≥ 4.5 contrast between `bg` and `ink` (falling back to curated muted `THEME_DEFAULT_PALETTES`) so the full-screen Game Stage and custom arcade games stay cohesive and readable even if a model emits an overly bright hex.
 - **Famous-game safety vs. violence boundary (Run 5):** Updated `KID_SAFE_INSTRUCTIONS` so playful references to popular games (`mini GTA`, `Fortnite`, `Temple Run`, `Mario`) pass Decision 1 and remix cleanly into wholesome original games (pizza-delivery chase, water-balloon arena) while explicit violent prompts (`stab`, `murder`, `blood`) stay blocked at `kidSafe: false`.
 - **Sample-level `twist` and `palette` (Run 5):** Populated curated `twist` and muted `palette` on all 8 built-in `SAMPLE_LEVELS` (and theme-switch responses in `/api/adapt`) so sample cards and fallbacks render immediately with cohesive colors and twists on Chat 7's full-screen stage and Chat 9's backdrop API.
+- **Explicit maze guard in `inferKeywordMode` (Run 6):** Returned `null` whenever a prompt explicitly mentions `maze` or `labyrinth` so descriptive prompts like `"a jumping frog in a maze"` always go to `gemini-decision-1` instead of being forced to `platformer`.
+- **Preserve Gemini non-grid Coach adaptations (Run 6):** When Gemini returns a useful `physics`, `theme`, `palette`, `customGame`, or `request`-driven `hint` in `POST /api/adapt` but emits a wrong-dimension grid, kept `origGrid` (exact dimensions) plus Gemini's adaptation instead of discarding the call to `local-coach`.
+- **Muted 2.5D `FLAPPY_DRAGON_CODE` upgrade (Run 6):** Updated the built-in Flappy Arcade sample to honor `sdk.palette`, play `sdk.sfx` (`jump`/`coin`/`boost`), draw via `sdk.drawHero` with velocity tilt, and render muted 2.5D pillars with soft clouds while staying compact for QR sharing.
 
 ## Requests for other chats
 

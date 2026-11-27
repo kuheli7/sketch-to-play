@@ -139,9 +139,13 @@ function inferThemeFromRequest(request = "") {
   if (/\b(lava|volcano|magma|fire)\b/.test(req)) return "lava";
   if (/\b(space|galaxy|star|moon|alien|nebula)\b/.test(req)) return "space";
   if (/\b(ocean|sea|water|underwater|reef|shark)\b/.test(req)) return "ocean";
-  if (/\b(jungle|forest|dino|swamp)\b/.test(req)) return "jungle";
+  if (/\b(ice|icy|snow|winter|arctic|frozen)\b/.test(req)) return "coastal";
+  if (/\b(jungle|dino|swamp|rainforest)\b/.test(req)) return "jungle";
+  if (/\b(forest|woods|nature|garden|moss|meadow)\b/.test(req)) return "moss";
   if (/\b(castle|knight|dungeon|dragon)\b/.test(req)) return "castle";
   if (/\b(candy|sweet|cake|sugar|rainbow)\b/.test(req)) return "candy";
+  if (/\b(spooky|haunted|night|midnight|noir|detective|lantern)\b/.test(req)) return "lantern";
+  if (/\b(desert|sand|egypt|sunset|canyon|terracotta)\b/.test(req)) return "terracotta";
   return null;
 }
 
@@ -184,10 +188,12 @@ app.get(["/health", "/healthz"], (_req, res) => {
 });
 
 app.get("/api/samples", (_req, res) => {
+  res.set("Cache-Control", "public, max-age=60");
   res.json({ samples: SAMPLE_LEVELS });
 });
 
 app.post("/api/validate", (req, res) => {
+  res.set("Cache-Control", "no-store");
   const { grid, mode, gameMode, fallbackGenre } = req.body || {};
   const rawMode = mode || gameMode || "quest";
   const safeMode = CONFIG.ALLOWED_MODES.includes(rawMode) ? rawMode : "quest";
@@ -243,6 +249,7 @@ app.post(
     }
   },
   async (req, res) => {
+    res.set("Cache-Control", "no-store");
     const preferredMode = CONFIG.ALLOWED_MODES.includes(req.body?.preferredMode)
       ? req.body.preferredMode
       : "auto";
@@ -253,6 +260,9 @@ app.post(
     if (!imageBuffer && req.body?.imageDataUrl) {
       const parsedImg = parseDataUrl(req.body.imageDataUrl, "image/");
       if (parsedImg) {
+        if (parsedImg.buffer.length > CONFIG.MAX_IMAGE_BYTES) {
+          return res.status(400).json({ error: "Sketch photo is too large (max 10 MB)." });
+        }
         imageBuffer = parsedImg.buffer;
         imageMimeType = parsedImg.mimeType;
       }
@@ -429,6 +439,7 @@ app.post(
 );
 
 app.post("/api/adapt", apiRateLimit, async (req, res) => {
+  res.set("Cache-Control", "no-store");
   const {
     grid,
     deaths = 0,
@@ -439,6 +450,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
     requestedMode = "auto",
     gameMode = "quest",
     fallbackGenre = "quest",
+    theme = "pastel",
     title = "My Game",
     previousInteractionId = null,
     physics = null,
@@ -501,8 +513,23 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       validated = validateGrid(pinned.map(r => r.join("")), { gameMode: gridMode });
     }
 
+    const nextTheme = CONFIG.ALLOWED_THEMES.includes(data.theme) ? data.theme : undefined;
+    const baseTheme = nextTheme || (CONFIG.ALLOWED_THEMES.includes(theme) ? theme : "pastel");
+    const nextPalette =
+      data.palette && typeof data.palette === "object"
+        ? sanitizePalette(data.palette, baseTheme)
+        : nextTheme
+          ? getDefaultPaletteForTheme(nextTheme)
+          : undefined;
+    const nextPhysics = clampPhysics(data.physics || physics);
+    const basePhysics = clampPhysics(physics);
+    const physicsChanged = JSON.stringify(nextPhysics) !== JSON.stringify(basePhysics);
+
     if (!validated || !validated.ok) {
-      if (safeMode === "custom" && adaptedCustom) {
+      const hasUsefulNonGridAdaptation =
+        (safeMode === "custom" && Boolean(adaptedCustom)) ||
+        Boolean(nextTheme || nextPalette || physicsChanged || (cleanRequest && data.hint));
+      if (hasUsefulNonGridAdaptation) {
         validated = baseCheck;
       } else {
         throw new Error("Adapted grid failed validation");
@@ -511,7 +538,6 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
 
     const change = data.difficultyChange || target;
     const difficultyScale = change === "easier" ? 0.8 : change === "harder" ? 1.22 : 1.0;
-    const nextTheme = CONFIG.ALLOWED_THEMES.includes(data.theme) ? data.theme : undefined;
     const buildMs = Date.now() - tStart;
 
     console.log(
@@ -531,8 +557,9 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
 
     return res.json({
       grid: validated.grid,
-      physics: clampPhysics(data.physics || physics),
-      ...(nextTheme ? { theme: nextTheme, palette: getDefaultPaletteForTheme(nextTheme) } : {}),
+      physics: nextPhysics,
+      ...(nextTheme ? { theme: nextTheme } : {}),
+      ...(nextPalette ? { palette: nextPalette } : {}),
       customGame: adaptedCustom || (safeMode === "custom" ? customGame : null),
       difficultyScale,
       interactionId,
@@ -620,6 +647,7 @@ app.post(
     }
   },
   async (req, res) => {
+    res.set("Cache-Control", "no-store");
     let audioBuffer = req.file?.buffer || null;
     let audioMimeType = req.file?.mimetype || null;
     if (!audioBuffer && req.body?.audioDataUrl) {
@@ -670,6 +698,7 @@ app.post("/api/tts", apiRateLimit, async (req, res) => {
         source: "gemini"
       });
     }
+    res.set("Cache-Control", "private, max-age=300");
     res.set("X-TTS-Model", result.model);
     res.set("X-Key-Slot", result.keySlot);
     return res.status(200).type(result.mimeType).send(result.audioBuffer);
