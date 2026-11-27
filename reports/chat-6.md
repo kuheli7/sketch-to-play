@@ -1,8 +1,37 @@
 # Chat 6 Report (`s6-gemini` — Gemini Backend, Solver & Server Contracts)
 
-Last updated: Run 10 (2026-11-28 ~04:30 IST)
+Last updated: Run 11 (2026-11-28 ~04:55 IST)
 
 ## Done
+
+### Run 11 — 5-Frame Custom Arcade VM Pre-Flight (Restart + Backdrop + Timer Guards), Photo+Audio Routing, Coach Context & Smart Fallback Solver
+
+1. **5-Frame Custom Arcade VM Pre-Flight, Timer Hygiene & Bounding-Box Aspect Guard (`lib/gemini.js`, `server.js`)**
+   - Upgraded `smokeTestArcadeCode()` in `lib/gemini.js` from 4 frames to **5 frames**: after the initial 4 frames (`dt=0.0001` preview, action tap, directional drag, mobile `dt=0.05` idle), the sandbox now resets `sdk.state = {}`, attaches a loaded mock `sdk.backdrop` (`640×360`), and re-runs `setup(sdk)` + frame-4 preview (`dt=0.0001`) — mirroring `public/arcade.js`'s exact `rerenderPreviewFn` (when Chat 9's art arrives) and Play Again restart lifecycle.
+   - Extended non-finite (`NaN`/`Infinity`) coordinate detection to `sdk.particles`, `sdk.burst`, and `sdk.popup` in addition to all draw calls, and blocked runaway `setInterval`/`setTimeout`/`requestAnimationFrame` calls in `FORBIDDEN_ARCADE_PATTERNS` so generated custom games never leak timers across pauses/restarts.
+   - Added explicit `dt`-timer and clean `setup(sdk)` restart guidance to `genreGuidance.custom` and `adaptLevelWithCoach` (`NEVER use Date.now() or performance.now() for gameplay clocks — accumulate dt so Start Screen and Pause stay frozen`), preventing the Critique-0254 pre-start countdown drift bug. Live-verified on `"hungry frog catching falling boba pearls while dodging spicy chilies"` → *Boba Hop* (`custom`, `gemini-4-hydrogen`, `2,626` chars, `smokeTested: true`, `usesDateNow: false`, `12.6s`).
+   - Added an aspect-ratio guard (`Math.max(w/h, h/w) > 4.5`) in `sanitizeBoundingBox()` so stretched horizontal wall lines or notebook margin lines are never cropped into doodle sprites.
+   - Updated `verification.checks` on `/api/level` and `/api/adapt` to report `"Custom ArcadeSDK 5-frame sandbox test passed"`. Preserved Chat 9's two `registerMediaRoutes` lines in `server.js` untouched.
+   - **How to test:** `node lib/chat6-unit.test.js` (Section 14 covers timer/RAF rejection, backdrop-load crash detection, Play-Again restart crash detection, `NaN` particle guard, and wall-line bounding-box rejection).
+
+2. **Photo+Audio 5-Genre Routing, Racing vs. Delivery Disambiguation & Full Coach Theme/Sprite Context (`lib/gemini.js`)**
+   - Fixed `wantsMazeVariant` in `routeSketchWithDecision` (`Boolean(audioBuffer && !imageBuffer)` plus explicit variant keywords) so **Photo + Voice** uploads (`DEMO.md` Step 1) keep the crisp 5-genre criteria and avoid 4-way maze probability splitting into slow Neon escalation.
+   - Fixed `inferKeywordMode` so explicit racing ideas containing `"pizza delivery"` (e.g. `"pizza delivery scooter racing through busy city streets"`) route to `racer` while non-racing `"pizza delivery chase"` / `"mini GTA"` stays `custom`; added `"whack a mole"`, `"road crossing"`, and `"traffic dodge"` → `custom`. Live-verified `"pizza delivery scooter racing through busy city streets"` → *Pizza Scooter Dash* (`racer`, 2 laps, `gemini-4-hydrogen`, `9.1s`).
+   - Fixed `adaptLevelWithCoach` to actually pass `theme` and `sprites` (`Current sprites: ...`) into `promptText` so Coach sees the live theme and emojis during free-text requests. Live-verified `"change my hero to a dinosaur and keep the space vibe"` → `heroEmoji: "🦖"`, `theme: "space"`, `7.4s`.
+   - **How to test:** `node lib/chat6-unit.test.js` (Section 14) and live `POST /api/level` + `POST /api/adapt`.
+
+3. **Platformer Post-Grounding Spawn Safety & Smarter Local Fallback Adapter (`lib/grid.js`)**
+   - Widened post-grounding spawn safety in `repairPlatformerLevel()` from `manhattan <= 1` to `manhattan <= 2`, preventing a floating `P` that drops down onto a platform from landing 2 tiles from a patrolling slime or lava hazard.
+   - Upgraded `adaptGridFallback()`:
+     - Added request-aware `"add lava"` / `"lava floor"` support for `platformer` mode (adds bottom-row lava basin `'x'` tiles safely away from `P` and `F`).
+     - Protected `P`'s supporting `'#'` tile during `"easier"` wall openings in `platformer` mode.
+     - Fixed `"harder"` foe placement so `platformer` places new foes on standable `'#'`-supported tiles (never floating in the top-left sky) and maze/arena modes pick reachable, spaced floor tiles outside `P`'s unobstructed same-row/col line-of-sight `<= 4` so newly added foes survive `validateGrid`.
+   - **How to test:** `node lib/chat6-unit.test.js` (Section 14).
+
+4. **Run 11 Verification & Live Browser Smoke**
+   - `node --check lib/gemini.js lib/grid.js server.js config.js lib/chat6-unit.test.js` & `node lib/chat6-unit.test.js`: all unit, 5-frame VM pre-flight, solver, routing, Coach context, failover & HTTP endpoint tests passed.
+   - `npm test` (`scripts/verify-core.js`): all unit & live Gemini checks passed (`2-kid-rough-doodle.png` → `quest 0.97`, `0` fixes, `0` walls opened, `hasHeroBox: false`, `11.8s`; Drift Racer `8.7s`; live Brick Breaker custom `4,039` chars passed 5-frame VM test on attempt 1 in `16.7s`; stateful Coach adapt `7.6s`).
+   - `npm run smoke -- --port 8086 --live`: **0 errors** across desktop (`1280×800`), phone (`390×844`), all **11 samples**, `print.html`, and live upload; visually inspected `desktop-live-screen2.png` (`Maze Quest · 98% confidence`, `Solver verified: 19-step path · 0 walls opened`), `desktop-live-play.png` (crisp runner emoji hero, warm lantern palette, 0 deaths), `desktop-sky-jumper-play.png`, and `phone-sunstone-runner-play.png`.
 
 ### Run 10 — Critique-0254 Fixes (All 4 Chat 6 Items), 4-Frame Custom Arcade VM Pre-Flight, Genre Disambiguation, Zero Soft-Lock Blaster/Chase Solver & Coach Sprite Swaps
 
@@ -359,6 +388,9 @@ Last updated: Run 10 (2026-11-28 ~04:30 IST)
 - **Additive Coach sprite emoji swaps & keyword disambiguation (Run 10):** Made `heroEmoji`/`coinEmoji`/`foeEmoji`/`goalEmoji` optional in `ADAPT_SCHEMA` (omitted from `/api/adapt` response unless changed, sanitized via `sanitizeSpriteEmoji`) and tightened `catch`/`bounce` regexes in `inferKeywordMode` so platformer/racer ideas never misroute into `custom`.
 - **Critique-0254 Decision 1 5-genre collapse & `heroBox` doodle-only rule (Run 10):** Collapsed `best_engine.criteria` to 5 distinct genres (`racer`, `platformer`, `blaster`, `custom`, `quest`) unless text/audio asks for `treasure`/`chase`/`rush`, eliminating 4-way maze probability splits on photo uploads, and excluded plain `'P'`/`'F'` markers from `heroBox`/`goalBox` so only true character/goal doodles become sprite cutouts.
 - **Lava-basin platformer reachability & maze spawn-camp clearance (Run 10):** Excluded `'x'` from `isStandable()` in `lib/grid.js` (rising solid `'#'` islands out of wide `>4`-tile lava pits during repair) and extended maze spawn clearance to `manhattan <= 2` plus unobstructed same-row/col line-of-sight `<= 4` tiles.
+- **5-frame VM restart/backdrop check & timer hygiene (Run 11):** Added a 5th VM pre-flight phase resetting `sdk.state = {}` with a loaded `sdk.backdrop` and re-running `setup(sdk)` + frame-4 preview (matching `arcade.js`'s restart & backdrop-arrival lifecycle), blocked `setInterval`/`setTimeout`/`requestAnimationFrame` in custom game code (requiring `dt` timers instead of `Date.now()` clocks), and rejected `> 4.5` aspect-ratio wall-line boxes in `sanitizeBoundingBox`.
+- **Photo+Audio 5-genre routing & Coach theme/sprite prompt context (Run 11):** Scoped `wantsMazeVariant` audio expansion to audio-only (`audioBuffer && !imageBuffer`) so Photo+Voice uploads (`DEMO.md` Step 1) keep fast 5-genre calibration, allowed explicit racing prompts to take priority over `"pizza delivery"`, and forwarded current `theme` + `sprites` into `adaptLevelWithCoach` `promptText`.
+- **Standable platformer fallback foes & post-grounding spawn safety (Run 11):** Widened `repairPlatformerLevel` post-grounding foe clearance to `manhattan <= 2` and upgraded `adaptGridFallback` to stand new platformer foes on solid ledges, protect `P`'s supporting `#` tile during `"easier"`, support `"add lava"` for platformers, and space maze foes outside `P`'s line of sight.
 
 ## Requests for other chats
 

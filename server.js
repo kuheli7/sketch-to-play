@@ -395,7 +395,7 @@ app.post(
         checks: [...(validated.verification?.checks || [])]
       };
       if (customGame && data.customGame?.smokeTested) {
-        verification.checks.push("Custom ArcadeSDK 4-frame sandbox test passed");
+        verification.checks.push("Custom ArcadeSDK 5-frame sandbox test passed");
       }
       if (decision?.selfHealed) {
         verification.checks.push("Self-healed custom game code via previous_interaction_id");
@@ -641,7 +641,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       checks: [...(validated.verification?.checks || [])]
     };
     if (adaptedCustom?.smokeTested) {
-      adaptVerification.checks.push("Custom ArcadeSDK 4-frame sandbox test passed");
+      adaptVerification.checks.push("Custom ArcadeSDK 5-frame sandbox test passed");
     }
     if (selfHealed) {
       adaptVerification.checks.push("Self-healed custom game code via previous_interaction_id");
