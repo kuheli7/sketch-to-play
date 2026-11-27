@@ -107,6 +107,36 @@
   let lastProtectToastAt = 0;
   let genStepTimers = [];
   let pendingUnusableLevel = null;
+  let currentActionBaseLabel = "⚡ Boost";
+  let ttsAudio = null;
+  let ttsAbort = null;
+  let ttsPlaying = false;
+  const ttsUrlCache = new Map();
+  let inStageMode = false;
+  let stageWaitingToStart = false;
+  let stageUsedNativeFullscreen = false;
+  let stageHistoryPushed = false;
+  let backdropReqSeq = 0;
+  let currentStageBackdropImg = null;
+  let stageScene3dMounted = false;
+  let scene3dLoadPromise = null;
+  let stageParallaxRaf = null;
+
+  // Muted atmospheric world palettes for the Full-Screen Game Stage
+  const STAGE_THEMES = {
+    pastel: { bg: "#2B2542", bg2: "#413763", surface: "rgba(40, 34, 62, 0.76)", accent: "#A78DE6", accentDeep: "#7E62C4", ink: "#F6F3FF", glow: "rgba(167, 141, 230, 0.34)" },
+    terracotta: { bg: "#34221F", bg2: "#50352D", surface: "rgba(50, 33, 29, 0.78)", accent: "#D98C6E", accentDeep: "#B5674A", ink: "#FCF4EE", glow: "rgba(217, 140, 110, 0.32)" },
+    lava: { bg: "#34201E", bg2: "#522F2A", surface: "rgba(52, 31, 28, 0.78)", accent: "#D98266", accentDeep: "#B05D44", ink: "#FCF3EE", glow: "rgba(217, 130, 102, 0.34)" },
+    moss: { bg: "#1E2E26", bg2: "#2F483C", surface: "rgba(28, 44, 36, 0.78)", accent: "#7EB896", accentDeep: "#579271", ink: "#F1F8F3", glow: "rgba(126, 184, 150, 0.3)" },
+    jungle: { bg: "#1D2E25", bg2: "#2E493A", surface: "rgba(27, 44, 35, 0.78)", accent: "#7CB792", accentDeep: "#558F6C", ink: "#F0F8F2", glow: "rgba(124, 183, 146, 0.32)" },
+    coastal: { bg: "#1C2E3B", bg2: "#2C485B", surface: "rgba(26, 44, 57, 0.78)", accent: "#79B5CC", accentDeep: "#518CA4", ink: "#EEF8FC", glow: "rgba(121, 181, 204, 0.32)" },
+    ocean: { bg: "#1A2C3A", bg2: "#28455A", surface: "rgba(24, 42, 56, 0.78)", accent: "#73B2CC", accentDeep: "#4B89A3", ink: "#EDF7FC", glow: "rgba(115, 178, 204, 0.34)" },
+    lantern: { bg: "#1D1F33", bg2: "#2E3150", surface: "rgba(28, 31, 51, 0.8)", accent: "#C9A86A", accentDeep: "#A28146", ink: "#F8F4EC", glow: "rgba(201, 168, 106, 0.3)" },
+    space: { bg: "#171C30", bg2: "#272F4F", surface: "rgba(23, 28, 48, 0.8)", accent: "#8DA4E0", accentDeep: "#637BBF", ink: "#EFF3FD", glow: "rgba(141, 164, 224, 0.34)" },
+    castle: { bg: "#242133", bg2: "#39344F", surface: "rgba(35, 32, 50, 0.8)", accent: "#B59AD4", accentDeep: "#8B6FB0", ink: "#F6F2FC", glow: "rgba(181, 154, 212, 0.3)" },
+    candy: { bg: "#352336", bg2: "#50354F", surface: "rgba(52, 34, 53, 0.78)", accent: "#DF8FB2", accentDeep: "#BA698D", ink: "#FDF3F8", glow: "rgba(223, 143, 178, 0.34)" },
+    noir: { bg: "#1E2028", bg2: "#313441", surface: "rgba(30, 32, 41, 0.82)", accent: "#C6A876", accentDeep: "#9C7E4F", ink: "#F4F1EA", glow: "rgba(198, 168, 118, 0.28)" }
+  };
 
   const $ = id => document.getElementById(id);
 
@@ -173,6 +203,8 @@
     document.body.classList.toggle("is-play-screen", screenId === "screen3");
 
     if (prev === "screen3" && screenId !== "screen3") {
+      if (inStageMode) exitGameStage({ skipHistoryBack: true });
+      stopStoryNarration();
       try {
         game?.pause?.();
       } catch {}
@@ -215,6 +247,7 @@
     try {
       window.SketchSFX?.setMuted?.(nextMuted);
     } catch {}
+    if (nextMuted) stopStoryNarration();
     syncMuteUi();
     if (!nextMuted) sfxClick();
     toast(nextMuted ? "Sound muted" : "Sound on");
@@ -624,21 +657,31 @@
 
     if (shouldCallServer) {
       try {
-        const res = await fetch("/api/validate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ grid: gridRows, mode: mode || "quest" })
-        });
-        if (res.status === 404) {
-          serverValidateUnavailable = true;
-        } else if (res.ok) {
-          const data = await res.json();
+        let data = null;
+        if (typeof window.SketchAPI?.validateGrid === "function") {
+          data = await window.SketchAPI.validateGrid({ grid: gridRows, mode: mode || "quest" });
+        } else {
+          const res = await fetch("/api/validate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ grid: gridRows, mode: mode || "quest" })
+          });
+          if (res.status === 404) {
+            serverValidateUnavailable = true;
+          } else if (res.ok) {
+            data = await res.json();
+          }
+        }
+        if (data) {
           if (Array.isArray(data.grid) && data.grid.length > 0) {
             editGrid = data.grid.map(r => [...r]);
             currentLevel.grid = data.grid;
           }
           if (data.verification) {
             currentLevel.verification = data.verification;
+          }
+          if (Array.isArray(data.fixes)) {
+            currentLevel.fixes = data.fixes;
           }
           if (data.changed) {
             const noteText =
@@ -830,12 +873,148 @@
     });
   });
 
-  function buildSampleMiniSvg(gridRows, wallColor = "#9266CC") {
+  let svgUid = 0;
+
+  function buildSampleMiniSvg(gridRows, wallColor = "#9266CC", gameMode = "quest") {
     const h = gridRows.length;
     const w = gridRows[0].length;
+    const vw = w * 10;
+    const vh = h * 10;
+    const uid = ++svgUid;
+
+    if (gameMode === "custom") {
+      // Flappy / Custom Arcade preview: pastel sky, candy pillars, diamonds, and gliding hero
+      return `
+        <svg viewBox="0 0 120 70" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="flSky${uid}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#FFF4FA"/>
+              <stop offset="100%" stop-color="#FFE8D6"/>
+            </linearGradient>
+          </defs>
+          <rect width="120" height="70" fill="url(#flSky${uid})" rx="6"/>
+          <ellipse cx="26" cy="15" rx="13" ry="5" fill="#FFFFFF" opacity="0.85"/>
+          <ellipse cx="88" cy="13" rx="15" ry="5.5" fill="#FFFFFF" opacity="0.85"/>
+          <rect x="44" y="0" width="11" height="22" rx="3" fill="#EC7EA9"/>
+          <rect x="42" y="18" width="15" height="5" rx="2" fill="#D45B8C"/>
+          <rect x="44" y="47" width="11" height="23" rx="3" fill="#EC7EA9"/>
+          <rect x="42" y="45" width="15" height="5" rx="2" fill="#D45B8C"/>
+          <rect x="84" y="0" width="11" height="30" rx="3" fill="#F29B59"/>
+          <rect x="82" y="26" width="15" height="5" rx="2" fill="#DC7A38"/>
+          <rect x="84" y="54" width="11" height="16" rx="3" fill="#F29B59"/>
+          <rect x="82" y="52" width="15" height="5" rx="2" fill="#DC7A38"/>
+          <polygon points="49.5,31 53.5,35 49.5,39 45.5,35" fill="#38BDF8"/>
+          <polygon points="89.5,39 93.5,43 89.5,47 85.5,43" fill="#38BDF8"/>
+          <circle cx="22" cy="36" r="6.5" fill="#8B5CF6"/>
+          <path d="M16 34 L10 30 L15 39 Z" fill="#C084FC"/>
+          <circle cx="24.5" cy="34.5" r="1.4" fill="#FFFFFF"/>
+        </svg>
+      `;
+    }
+
+    if (gameMode === "platformer") {
+      // Side-view Platformer preview: open sky, soft clouds, floating beveled ledges (no boxy border)
+      return `
+        <svg viewBox="0 0 ${vw} ${vh}" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="plSky${uid}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#EEF5FF"/>
+              <stop offset="100%" stop-color="#FAFCFF"/>
+            </linearGradient>
+          </defs>
+          <rect width="${vw}" height="${vh}" fill="url(#plSky${uid})" rx="5"/>
+          <ellipse cx="${vw * 0.25}" cy="${vh * 0.2}" rx="${vw * 0.12}" ry="${vh * 0.08}" fill="#FFFFFF" opacity="0.9"/>
+          <ellipse cx="${vw * 0.72}" cy="${vh * 0.16}" rx="${vw * 0.14}" ry="${vh * 0.08}" fill="#FFFFFF" opacity="0.9"/>
+          ${gridRows
+            .map((row, y) =>
+              [...row]
+                .map((ch, x) => {
+                  const isSideOrTop = y === 0 || x === 0 || x === w - 1;
+                  if (ch === "#" && isSideOrTop) return "";
+                  const px = x * 10;
+                  const py = y * 10;
+                  if (ch === "#") {
+                    const isFloor = y === h - 1;
+                    const fill = isFloor ? "#6AA8E8" : wallColor;
+                    return `<rect x="${px + 0.5}" y="${py + 1}" width="9" height="8" rx="2.4" fill="${fill}"/><rect x="${px + 1.2}" y="${py + 1}" width="7.6" height="2.2" rx="1" fill="#FFFFFF" opacity="0.35"/>`;
+                  }
+                  if (ch === "o") return `<circle cx="${px + 5}" cy="${py + 5}" r="3.1" fill="none" stroke="#F5B52E" stroke-width="2.1"/>`;
+                  if (ch === "x") return `<circle cx="${px + 5}" cy="${py + 5.6}" r="3.1" fill="#E0637B"/>`;
+                  if (ch === "P") return `<circle cx="${px + 5}" cy="${py + 5.2}" r="3.6" fill="#29A9DF"/>`;
+                  if (ch === "F") return `<rect x="${px + 2}" y="${py + 2}" width="6" height="6" rx="1.6" fill="#3EA67B"/>`;
+                  return "";
+                })
+                .join("")
+            )
+            .join("")}
+        </svg>
+      `;
+    }
+
+    if (gameMode === "racer") {
+      // Top-down Drift Racer preview: asphalt road corridors, pink-coral racing barriers & nitro pads
+      return `
+        <svg viewBox="0 0 ${vw} ${vh}" xmlns="http://www.w3.org/2000/svg">
+          <rect width="${vw}" height="${vh}" fill="#FFF1F7" rx="5"/>
+          ${gridRows
+            .map((row, y) =>
+              [...row]
+                .map((ch, x) => {
+                  const px = x * 10;
+                  const py = y * 10;
+                  if (ch === "#") {
+                    const isOuter = y === 0 || x === 0 || y === h - 1 || x === w - 1;
+                    if (isOuter) return `<rect x="${px + 1.4}" y="${py + 1.4}" width="7.2" height="7.2" rx="2.4" fill="${wallColor}" opacity="0.45"/>`;
+                    return `<rect x="${px + 0.7}" y="${py + 0.7}" width="8.6" height="8.6" rx="2.8" fill="${wallColor}"/><rect x="${px + 2}" y="${py + 2}" width="6" height="2" rx="1" fill="#FFFFFF" opacity="0.35"/>`;
+                  }
+                  const road = `<rect x="${px}" y="${py}" width="10" height="10" fill="#47415D"/>`;
+                  if (ch === "o") return road + `<circle cx="${px + 5}" cy="${py + 5}" r="2.7" fill="#FBBF24"/>`;
+                  if (ch === "x") return road + `<circle cx="${px + 5}" cy="${py + 5}" r="2.4" fill="#38BDF8" opacity="0.85"/>`;
+                  if (ch === "P") return road + `<rect x="${px + 2}" y="${py + 2.6}" width="6.2" height="4.8" rx="1.8" fill="#FB7185"/>`;
+                  if (ch === "F") return road + `<rect x="${px + 1.8}" y="${py + 1.8}" width="6.4" height="6.4" rx="1.4" fill="#34D399"/>`;
+                  return road;
+                })
+                .join("")
+            )
+            .join("")}
+        </svg>
+      `;
+    }
+
+    if (gameMode === "blaster") {
+      // Space Blaster preview: starry indigo arena, rocky asteroids & glowing laser bolt
+      return `
+        <svg viewBox="0 0 ${vw} ${vh}" xmlns="http://www.w3.org/2000/svg">
+          <rect width="${vw}" height="${vh}" fill="#1E183D" rx="5"/>
+          <circle cx="${vw * 0.22}" cy="${vh * 0.24}" r="1.2" fill="#FFFFFF" opacity="0.7"/>
+          <circle cx="${vw * 0.56}" cy="${vh * 0.18}" r="1" fill="#C4B5FD" opacity="0.8"/>
+          <circle cx="${vw * 0.8}" cy="${vh * 0.72}" r="1.3" fill="#FDE047" opacity="0.7"/>
+          ${gridRows
+            .map((row, y) =>
+              [...row]
+                .map((ch, x) => {
+                  const isOuter = y === 0 || x === 0 || y === h - 1 || x === w - 1;
+                  if (ch === "#" && isOuter) return "";
+                  const px = x * 10;
+                  const py = y * 10;
+                  if (ch === "#") return `<circle cx="${px + 5}" cy="${py + 5}" r="4.1" fill="#6E5FA8"/><circle cx="${px + 3.8}" cy="${py + 3.8}" r="1.3" fill="#9E8FD8" opacity="0.6"/>`;
+                  if (ch === "o") return `<circle cx="${px + 5}" cy="${py + 5}" r="2.4" fill="#FDE047"/>`;
+                  if (ch === "x") return `<ellipse cx="${px + 5}" cy="${py + 5}" rx="3.4" ry="2.4" fill="#F472B6"/>`;
+                  if (ch === "P") return `<polygon points="${px + 8.5},${py + 5} ${px + 2},${py + 2} ${px + 3.5},${py + 5} ${px + 2},${py + 8}" fill="#38BDF8"/>`;
+                  if (ch === "F") return `<circle cx="${px + 5}" cy="${py + 5}" r="3.4" fill="none" stroke="#34D399" stroke-width="2"/>`;
+                  return "";
+                })
+                .join("")
+            )
+            .join("")}
+        </svg>
+      `;
+    }
+
+    // Maze Quest / Treasure Lock / Monster Tag / Time Dash
     return `
-      <svg viewBox="0 0 ${w * 10} ${h * 10}" xmlns="http://www.w3.org/2000/svg">
-        <rect width="${w * 10}" height="${h * 10}" fill="#FCF9FF" rx="4" />
+      <svg viewBox="0 0 ${vw} ${vh}" xmlns="http://www.w3.org/2000/svg">
+        <rect width="${vw}" height="${vh}" fill="#FCF9FF" rx="4" />
         ${gridRows
           .map((row, y) =>
             [...row]
@@ -920,7 +1099,7 @@
       btn.dataset.sampleMode = s.gameMode || "quest";
       btn.dataset.category = style.cat;
       btn.innerHTML = `
-        ${buildSampleMiniSvg(s.grid, style.wall)}
+        ${buildSampleMiniSvg(s.grid, style.wall, s.gameMode)}
         <div class="sample-name">${s.name}</div>
         <div class="sample-mode-tag">${T.modeLabels[s.gameMode] || s.gameMode}</div>
       `;
@@ -1085,6 +1264,18 @@
       chips.innerHTML += `<span class="info-chip">✓ ${f}</span>`;
     });
 
+    const twistEl = $("decisionTwist");
+    if (twistEl) {
+      const twist = String(currentLevel.twist || "").trim();
+      if (twist) {
+        twistEl.textContent = `✨ Creative twist: ${twist}`;
+        twistEl.hidden = false;
+      } else {
+        twistEl.hidden = true;
+        twistEl.textContent = "";
+      }
+    }
+
     // Solver Verified Badge (Item 3)
     let ver = currentLevel.verification;
     if (!ver) {
@@ -1104,6 +1295,12 @@
         : `Solver verified: level ready · ${wallsLabel}`;
     const solverTextEl = $("solverBadgeText");
     if (solverTextEl) solverTextEl.textContent = badgeText;
+    const solverBanner = $("solverBadge");
+    if (solverBanner) {
+      solverBanner.title = Array.isArray(ver.checks) && ver.checks.length
+        ? ver.checks.join(" · ")
+        : badgeText;
+    }
   }
 
   function renderStampView() {
@@ -1127,7 +1324,8 @@
       }
     } else {
       previewCard?.classList.add("no-photo");
-      box.innerHTML = buildSampleMiniSvg(editGrid.map(r => r.join("")));
+      const st = TEMPLATE_STYLE[currentLevel.id] || { wall: "#9266CC" };
+      box.innerHTML = buildSampleMiniSvg(editGrid.map(r => r.join("")), st.wall, currentLevel.gameMode || "quest");
       if (underlayBar && underlayImg) {
         underlayBar.hidden = true;
         underlayImg.hidden = true;
@@ -1220,7 +1418,15 @@
       }
 
       if (typeof hud.actionReady === "boolean") {
-        $("actionBtn")?.classList.toggle("cooling", !hud.actionReady);
+        const aBtn = $("actionBtn");
+        if (aBtn) {
+          aBtn.classList.toggle("cooling", !hud.actionReady);
+          if (!hud.actionReady && typeof hud.actionCooldown === "number" && hud.actionCooldown > 0) {
+            aBtn.textContent = `${currentActionBaseLabel} (${hud.actionCooldown}s)`;
+          } else if (aBtn.textContent !== currentActionBaseLabel) {
+            aBtn.textContent = currentActionBaseLabel;
+          }
+        }
       }
     },
     onDeath: ({ deaths }) => {
@@ -1230,6 +1436,7 @@
     },
     onWin: stats => {
       try { game?.pause?.(); } catch {}
+      closeCoachDrawer(true);
       if ($("winBadge")) $("winBadge").textContent = "🏆";
       $("resultHeading").textContent = `Level Cleared! ${"⭐".repeat(stats.stars || 3)}`;
       $("winStats").innerHTML = `
@@ -1237,16 +1444,19 @@
         <span class="hud-chip deaths">💀 ${stats.deaths}</span>
         <span class="hud-chip time">⏱️ ${stats.timeSec}s</span>
       `;
+      syncWinTrailerUi();
       $("winSheet").classList.add("show");
     },
     onLoss: stats => {
       try { game?.pause?.(); } catch {}
+      closeCoachDrawer(true);
       if ($("winBadge")) $("winBadge").textContent = "⏱️";
       $("resultHeading").textContent = stats.reason || "Time's Up!";
       $("winStats").innerHTML = `
         <span class="hud-chip coins">🪙 ${stats.coinsGot}/${stats.coinsTotal}</span>
         <span class="hud-chip deaths">💀 ${stats.deaths}</span>
       `;
+      syncWinTrailerUi();
       $("winSheet").classList.add("show");
     }
   });
@@ -1257,12 +1467,666 @@
     }
   }
 
-  function launchPlay() {
+  // Optional Item 10: Gemini TTS Story Narration ("🔊 Listen" via POST /api/tts)
+  function setListenUi(state) {
+    const pairs = [
+      [$("listenStoryBtn"), $("listenStoryLabel")],
+      [$("stageListenBtn"), $("stageListenLabel")]
+    ];
+    pairs.forEach(([btn, lbl]) => {
+      if (!btn) return;
+      const icon = btn.querySelector(".listen-icon");
+      if (state === "loading") {
+        btn.disabled = true;
+        btn.classList.remove("is-speaking");
+        if (icon) icon.textContent = "⏳";
+        if (lbl) lbl.textContent = "Loading…";
+      } else if (state === "speaking") {
+        btn.disabled = false;
+        btn.classList.add("is-speaking");
+        if (icon) icon.textContent = "⏹";
+        if (lbl) lbl.textContent = "Stop";
+      } else {
+        btn.disabled = false;
+        btn.classList.remove("is-speaking");
+        if (icon) icon.textContent = "🔊";
+        if (lbl) lbl.textContent = "Listen";
+      }
+    });
+  }
+
+  function stopStoryNarration() {
+    ttsPlaying = false;
+    if (ttsAbort) {
+      try { ttsAbort.abort(); } catch {}
+      ttsAbort = null;
+    }
+    if (ttsAudio) {
+      try {
+        ttsAudio.pause();
+        ttsAudio.currentTime = 0;
+      } catch {}
+      ttsAudio = null;
+    }
+    try {
+      if (window.speechSynthesis?.speaking || window.speechSynthesis?.pending) {
+        window.speechSynthesis.cancel();
+      }
+    } catch {}
+    setListenUi("idle");
+  }
+
+  function speakWithBrowserFallback(text) {
+    if (!("speechSynthesis" in window)) {
+      setListenUi("idle");
+      toast("Voice narration isn't available right now.");
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utt = new SpeechSynthesisUtterance(text);
+      utt.rate = 1.02;
+      utt.pitch = 1.05;
+      ttsPlaying = true;
+      setListenUi("speaking");
+      utt.onend = () => {
+        ttsPlaying = false;
+        setListenUi("idle");
+      };
+      utt.onerror = () => {
+        ttsPlaying = false;
+        setListenUi("idle");
+      };
+      window.speechSynthesis.speak(utt);
+    } catch {
+      ttsPlaying = false;
+      setListenUi("idle");
+    }
+  }
+
+  async function toggleStoryNarration() {
+    if (ttsPlaying || ttsAbort) {
+      stopStoryNarration();
+      return;
+    }
+    if (!currentLevel) return;
+    const title = String(currentLevel.title || "").trim();
+    const story = String(currentLevel.story || "").trim();
+    const text = [title, story].filter(Boolean).join(". ").slice(0, 380);
+    if (!text) return;
+
+    if (window.SketchSFX?.muted) {
+      toast("Unmute sound to listen to the story!");
+      return;
+    }
+
+    const playAudioUrl = url => {
+      const audio = new Audio(url);
+      ttsAudio = audio;
+      ttsPlaying = true;
+      setListenUi("speaking");
+      audio.onended = () => {
+        if (ttsAudio === audio) {
+          ttsAudio = null;
+          ttsPlaying = false;
+          setListenUi("idle");
+        }
+      };
+      audio.onerror = () => {
+        if (ttsAudio === audio) {
+          ttsAudio = null;
+          ttsPlaying = false;
+          speakWithBrowserFallback(text);
+        }
+      };
+      audio.play().catch(() => {
+        if (ttsAudio === audio) {
+          ttsAudio = null;
+          ttsPlaying = false;
+          speakWithBrowserFallback(text);
+        }
+      });
+    };
+
+    const cachedUrl = ttsUrlCache.get(text);
+    if (cachedUrl) {
+      playAudioUrl(cachedUrl);
+      return;
+    }
+
+    setListenUi("loading");
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    ttsAbort = controller;
+    try {
+      const res = await fetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+        signal: controller?.signal
+      });
+      if (ttsAbort !== controller) return;
+      ttsAbort = null;
+
+      if (!res.ok) {
+        speakWithBrowserFallback(text);
+        return;
+      }
+
+      const blob = await res.blob();
+      if (!blob || blob.size === 0) {
+        speakWithBrowserFallback(text);
+        return;
+      }
+
+      if (ttsUrlCache.size >= 12) {
+        const oldestKey = ttsUrlCache.keys().next().value;
+        const oldestUrl = ttsUrlCache.get(oldestKey);
+        ttsUrlCache.delete(oldestKey);
+        if (oldestUrl) URL.revokeObjectURL(oldestUrl);
+      }
+      const objUrl = URL.createObjectURL(blob);
+      ttsUrlCache.set(text, objUrl);
+      playAudioUrl(objUrl);
+    } catch (err) {
+      if (err?.name === "AbortError") {
+        setListenUi("idle");
+        return;
+      }
+      ttsAbort = null;
+      speakWithBrowserFallback(text);
+    }
+  }
+
+  $("listenStoryBtn")?.addEventListener("click", () => {
     blurActiveButton();
+    toggleStoryNarration();
+  });
+
+  $("stageListenBtn")?.addEventListener("pointerdown", e => {
+    e.stopPropagation();
+  });
+  $("stageListenBtn")?.addEventListener("click", e => {
+    e.stopPropagation();
+    blurActiveButton();
+    toggleStoryNarration();
+  });
+
+  // Full-Screen Game Stage helpers (02:20 & 02:35 high-priority requests)
+  function normalizeHex(hex) {
+    if (typeof hex !== "string") return null;
+    const h = hex.trim();
+    if (/^#[0-9a-f]{6}$/i.test(h)) return h;
+    if (/^#[0-9a-f]{3}$/i.test(h)) {
+      return `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}`;
+    }
+    return null;
+  }
+
+  function hexToRgb(hex) {
+    const norm = normalizeHex(hex);
+    if (!norm) return null;
+    const n = parseInt(norm.slice(1), 16);
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  }
+
+  function relativeLuminance(rgb) {
+    if (!rgb) return 0.1;
+    const toLin = c => {
+      const s = c / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * toLin(rgb.r) + 0.7152 * toLin(rgb.g) + 0.0722 * toLin(rgb.b);
+  }
+
+  function shadeHex(hex, factor = 0.78) {
+    const rgb = hexToRgb(hex);
+    if (!rgb) return hex;
+    const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
+    const toHex = v => clamp(v).toString(16).padStart(2, "0");
+    return `#${toHex(rgb.r * factor)}${toHex(rgb.g * factor)}${toHex(rgb.b * factor)}`;
+  }
+
+  function resolveStagePalette(level) {
+    const textHint = `${level?.title || ""} ${level?.story || ""} ${level?.customGame?.genreLabel || ""}`.toLowerCase();
+    const themeKey =
+      /\b(detective|mystery|clue|noir|sleuth)\b/.test(textHint)
+        ? "noir"
+        : (level?.theme || "pastel").toLowerCase();
+    const base = STAGE_THEMES[themeKey] || STAGE_THEMES.pastel;
+    const p = level?.palette;
+    if (p && typeof p === "object") {
+      const bg = normalizeHex(p.bg) || base.bg;
+      const bg2 = normalizeHex(p.surface) || shadeHex(bg, 1.12);
+      const accent = normalizeHex(p.accent) || base.accent;
+      const bgRgb = hexToRgb(bg);
+      const accentRgb = hexToRgb(accent);
+      const isLight = relativeLuminance(bgRgb) > 0.45;
+      const pInk = normalizeHex(p.ink);
+      const pInkLum = pInk ? relativeLuminance(hexToRgb(pInk)) : null;
+      let ink = isLight ? "#2B2145" : "#F6F3FF";
+      if (pInk && ((isLight && pInkLum < 0.35) || (!isLight && pInkLum > 0.55))) {
+        ink = pInk;
+      }
+      return {
+        bg,
+        bg2,
+        surface: isLight ? "rgba(255, 255, 255, 0.78)" : base.surface,
+        accent,
+        accentDeep: shadeHex(accent, 0.78),
+        ink,
+        glow: accentRgb ? `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, 0.34)` : base.glow,
+        isLight
+      };
+    }
+    return { ...base, isLight: false };
+  }
+
+  function applyStagePalette(level) {
+    const s3 = $("screen3");
+    if (!s3) return;
+    const pal = resolveStagePalette(level);
+    s3.classList.toggle("stage-light", Boolean(pal.isLight));
+    s3.style.setProperty("--stage-bg", pal.bg);
+    s3.style.setProperty("--stage-bg-2", pal.bg2);
+    s3.style.setProperty("--stage-surface", pal.surface);
+    s3.style.setProperty("--stage-accent", pal.accent);
+    s3.style.setProperty("--stage-accent-deep", pal.accentDeep);
+    s3.style.setProperty("--stage-ink", pal.ink);
+    s3.style.setProperty("--stage-glow", pal.glow);
+  }
+
+  // Lazy loader & mount lifecycle for Chat 9's 3D Diorama (02:35 request)
+  function ensureScene3DLoaded() {
+    if (window.SketchScene3D?.mount) return Promise.resolve(window.SketchScene3D);
+    if (scene3dLoadPromise) return scene3dLoadPromise;
+    const url =
+      window.SketchMedia?.scene3dUrl ||
+      (window.SketchMedia?.available?.scene3d ? "/scene3d.js" : null);
+    if (!url) return Promise.resolve(null);
+    scene3dLoadPromise = new Promise(resolve => {
+      const s = document.createElement("script");
+      if (window.SketchMedia?.scene3dModule) s.type = "module";
+      s.src = url;
+      s.async = true;
+      s.onload = () => resolve(window.SketchScene3D || null);
+      s.onerror = () => resolve(null);
+      document.head.appendChild(s);
+    });
+    return scene3dLoadPromise;
+  }
+
+  function unmountStageScene3D() {
+    const backdrop = $("stageBackdrop");
+    const el = $("stageScene3d");
+    if (stageScene3dMounted) {
+      try {
+        window.SketchScene3D?.unmount?.();
+      } catch {}
+      stageScene3dMounted = false;
+    }
+    if (el) el.innerHTML = "";
+    backdrop?.classList.remove("has-3d");
+  }
+
+  function mountStageScene3D(image = currentStageBackdropImg) {
+    if (!inStageMode || !currentLevel) return;
+    const el = $("stageScene3d");
+    const backdrop = $("stageBackdrop");
+    if (!el) return;
+    const levelRef = currentLevel;
+    const pal = resolveStagePalette(levelRef);
+    const paletteArg = {
+      bg: pal.bg,
+      surface: pal.bg2,
+      accent: pal.accent,
+      ink: pal.ink
+    };
+
+    ensureScene3DLoaded()
+      .then(scene3d => {
+        if (!inStageMode || currentLevel !== levelRef || !scene3d?.mount) return;
+        if (stageScene3dMounted && typeof scene3d.setImage === "function") {
+          try {
+            scene3d.setImage(image || null, paletteArg);
+            backdrop?.classList.add("has-3d");
+            return;
+          } catch {}
+        }
+        if (stageScene3dMounted) {
+          try { scene3d.unmount?.(); } catch {}
+          stageScene3dMounted = false;
+        }
+        try {
+          const mounted = scene3d.mount(el, { image: image || null, palette: paletteArg });
+          if (mounted !== false) {
+            stageScene3dMounted = true;
+            backdrop?.classList.add("has-3d");
+          }
+        } catch {
+          stageScene3dMounted = false;
+          backdrop?.classList.remove("has-3d");
+        }
+      })
+      .catch(() => {});
+  }
+
+  function loadStageBackdropAsync(level) {
+    const reqId = ++backdropReqSeq;
+    currentStageBackdropImg = null;
+    const bgImg = $("stageBackdropImg");
+    if (bgImg) {
+      bgImg.classList.remove("loaded");
+      bgImg.hidden = true;
+      bgImg.removeAttribute("src");
+    }
+    try { game?.setBackdrop?.(null); } catch {}
+    if (typeof window.SketchMedia?.backdrop !== "function") return;
+    Promise.resolve()
+      .then(() => window.SketchMedia.backdrop(level))
+      .then(img => {
+        if (reqId !== backdropReqSeq || !img || currentLevel !== level) return;
+        currentStageBackdropImg = img;
+        if (bgImg && img.src) {
+          bgImg.src = img.src;
+          bgImg.hidden = false;
+          requestAnimationFrame(() => bgImg.classList.add("loaded"));
+        }
+        try { game?.setBackdrop?.(img); } catch {}
+        if (inStageMode) {
+          mountStageScene3D(img);
+        }
+      })
+      .catch(() => {});
+  }
+
+  function sendArcadeStartSignal() {
+    const iframe = document.querySelector("#screen3 iframe.arcade-frame");
+    if (iframe?.contentWindow) {
+      try {
+        iframe.contentWindow.postMessage({ type: "start" }, "*");
+        iframe.contentWindow.postMessage({ type: "arcade:resume" }, "*");
+      } catch {}
+    }
+  }
+
+  function sendArcadePauseSignal() {
+    const iframe = document.querySelector("#screen3 iframe.arcade-frame");
+    if (iframe?.contentWindow) {
+      try {
+        iframe.contentWindow.postMessage({ type: "arcade:pause" }, "*");
+      } catch {}
+    }
+  }
+
+  // Keep custom arcade iframes synchronized with the Stage Start screen
+  window.addEventListener("message", ev => {
+    if (activeScreen !== "screen3" || !inStageMode) return;
+    const iframe = document.querySelector("#screen3 iframe.arcade-frame");
+    if (!iframe || ev.source !== iframe.contentWindow) return;
+    if (ev.data?.type === "arcade:ready") {
+      if (stageWaitingToStart) {
+        sendArcadePauseSignal();
+      } else {
+        sendArcadeStartSignal();
+      }
+    }
+  });
+
+  // Gentle pointer parallax for CSS depth fallback when SketchScene3D is not mounted
+  const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  window.addEventListener("pointermove", e => {
+    if (!inStageMode || stageScene3dMounted || reducedMotionQuery?.matches) return;
+    if (stageParallaxRaf) return;
+    const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * -18;
+    const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * -14;
+    stageParallaxRaf = requestAnimationFrame(() => {
+      stageParallaxRaf = null;
+      const s3 = $("screen3");
+      if (s3 && inStageMode) {
+        s3.style.setProperty("--stage-px", `${nx.toFixed(1)}px`);
+        s3.style.setProperty("--stage-py", `${ny.toFixed(1)}px`);
+      }
+    });
+  }, { passive: true });
+
+  function showStageStartOverlay(level) {
+    const overlay = $("stageStartOverlay");
+    if (!overlay) return;
+    const gm = level?.gameMode || "quest";
+    const modeLabel =
+      gm === "custom" && level?.customGame?.genreLabel
+        ? level.customGame.genreLabel
+        : T.modeLabels[gm] || "Game";
+    if ($("stageStartMode")) $("stageStartMode").textContent = modeLabel;
+    if ($("stageStartTitle")) $("stageStartTitle").textContent = level?.title || "Sketch Game";
+    const storyText = String(level?.story || "").trim();
+    const oneLine = storyText.split(/(?<=[.!?])\s+/)[0] || storyText;
+    if ($("stageStartStory")) $("stageStartStory").textContent = oneLine;
+
+    const twistEl = $("stageStartTwist");
+    if (twistEl) {
+      const twist = String(level?.twist || "").trim();
+      if (twist) {
+        twistEl.textContent = `✨ Twist: ${twist}`;
+        twistEl.hidden = false;
+      } else {
+        twistEl.hidden = true;
+        twistEl.textContent = "";
+      }
+    }
+    const stageListenBtn = $("stageListenBtn");
+    if (stageListenBtn) {
+      stageListenBtn.hidden = !storyText && !level?.title;
+    }
+    stageWaitingToStart = true;
+    overlay.hidden = false;
+    try { game?.pause?.(); } catch {}
+    sendArcadePauseSignal();
+  }
+
+  function dismissStageStart() {
+    if (!stageWaitingToStart) return;
+    stageWaitingToStart = false;
+    const overlay = $("stageStartOverlay");
+    if (overlay) overlay.hidden = true;
+    sfxClick();
+    try { game?.resume?.(); } catch {}
+    sendArcadeStartSignal();
+  }
+
+  function openCoachDrawer() {
+    if (!inStageMode) return;
+    const s3 = $("screen3");
+    if (!s3) return;
+    sfxClick();
+    s3.classList.add("coach-open");
+    try { game?.pause?.(); } catch {}
+  }
+
+  function closeCoachDrawer(silent = false) {
+    const s3 = $("screen3");
+    if (!s3 || !s3.classList.contains("coach-open")) return;
+    if (!silent) sfxClick();
+    s3.classList.remove("coach-open");
+    if (
+      activeScreen === "screen3" &&
+      !stageWaitingToStart &&
+      !$("winSheet").classList.contains("show") &&
+      !$("qrModal").classList.contains("open")
+    ) {
+      try { game?.resume?.(); } catch {}
+    }
+  }
+
+  function enterGameStage({ showStart = true, tryFullscreen = false } = {}) {
+    const s3 = $("screen3");
+    if (!s3) return;
+    inStageMode = true;
+    stageUsedNativeFullscreen = false;
+    applyStagePalette(currentLevel);
+    document.body.classList.add("is-stage-mode");
+    s3.classList.add("stage-mode");
+    s3.classList.remove("coach-open");
+
+    if (!stageHistoryPushed && typeof history?.pushState === "function") {
+      try {
+        history.pushState({ stpStage: true }, "", window.location.href);
+        stageHistoryPushed = true;
+      } catch {}
+    }
+
+    if (tryFullscreen && typeof s3.requestFullscreen === "function" && !document.fullscreenElement) {
+      try {
+        const p = s3.requestFullscreen();
+        if (p && typeof p.then === "function") {
+          p.then(() => {
+            if (inStageMode && document.fullscreenElement === s3) {
+              stageUsedNativeFullscreen = true;
+            }
+          }).catch(() => {});
+        }
+      } catch {
+        // Fixed full-viewport layer stays active cleanly
+      }
+    }
+
+    if (showStart) {
+      showStageStartOverlay(currentLevel);
+    } else {
+      stageWaitingToStart = false;
+      const overlay = $("stageStartOverlay");
+      if (overlay) overlay.hidden = true;
+    }
+
+    requestAnimationFrame(() => {
+      try { game?.resize?.(); } catch {}
+    });
+    mountStageScene3D(currentStageBackdropImg);
+  }
+
+  function exitGameStage({ fromPopstate = false, fromFullscreenExit = false, skipHistoryBack = false } = {}) {
+    if (!inStageMode) return;
+    inStageMode = false;
+    stageWaitingToStart = false;
+    const s3 = $("screen3");
+    const overlay = $("stageStartOverlay");
+    if (overlay) overlay.hidden = true;
+    closeCoachDrawer(true);
+    unmountStageScene3D();
+    try { game?.pause?.(); } catch {}
+
+    document.body.classList.remove("is-stage-mode");
+    s3?.classList.remove("stage-mode");
+    s3?.classList.remove("stage-light");
+
+    if (!fromFullscreenExit && document.fullscreenElement === s3) {
+      stageUsedNativeFullscreen = false;
+      try { document.exitFullscreen?.().catch?.(() => {}); } catch {}
+    } else {
+      stageUsedNativeFullscreen = false;
+    }
+
+    if (stageHistoryPushed) {
+      stageHistoryPushed = false;
+      if (!fromPopstate && !skipHistoryBack && history.state?.stpStage) {
+        try { history.back(); } catch {}
+      }
+    }
+
+    requestAnimationFrame(() => {
+      try { game?.resize?.(); } catch {}
+    });
+  }
+
+  function syncWinTrailerUi() {
+    const trailerBtn = $("winTrailerBtn");
+    const trailerBox = $("winTrailerBox");
+    if (trailerBox) {
+      trailerBox.hidden = true;
+      trailerBox.innerHTML = "";
+    }
+    if (trailerBtn) {
+      trailerBtn.disabled = false;
+      trailerBtn.textContent = "🎬 Make a trailer";
+      trailerBtn.hidden = !Boolean(window.SketchMedia?.available?.trailer);
+    }
+  }
+
+  $("stageStartOverlay")?.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    dismissStageStart();
+  });
+  $("stageExitBtn")?.addEventListener("click", () => {
+    sfxClick();
+    exitGameStage();
+  });
+  $("winExitBtn")?.addEventListener("click", () => {
+    sfxClick();
     $("winSheet").classList.remove("show");
+    exitGameStage();
+  });
+  $("winHarderBtn")?.addEventListener("click", () => runAdapt("harder"));
+  $("stageCoachToggleBtn")?.addEventListener("click", () => {
+    if ($("screen3")?.classList.contains("coach-open")) closeCoachDrawer();
+    else openCoachDrawer();
+  });
+  $("coachDrawerCloseBtn")?.addEventListener("click", () => closeCoachDrawer());
+  $("coachDrawerScrim")?.addEventListener("click", () => closeCoachDrawer());
+
+  $("winTrailerBtn")?.addEventListener("click", async () => {
+    if (!currentLevel || typeof window.SketchMedia?.trailer !== "function") return;
+    sfxClick();
+    const btn = $("winTrailerBtn");
+    const box = $("winTrailerBox");
+    btn.disabled = true;
+    btn.textContent = "🎬 Making trailer…";
+    try {
+      const res = await window.SketchMedia.trailer(currentLevel);
+      if (res?.url && box) {
+        box.innerHTML = `<video src="${res.url}" controls autoplay loop playsinline></video>`;
+        box.hidden = false;
+        btn.textContent = "🎬 Trailer Ready!";
+      } else {
+        btn.disabled = false;
+        btn.textContent = "🎬 Make a trailer";
+        toast("Trailer couldn't be generated right now.");
+      }
+    } catch {
+      btn.disabled = false;
+      btn.textContent = "🎬 Make a trailer";
+      toast("Trailer couldn't be generated right now.");
+    }
+  });
+
+  window.addEventListener("popstate", () => {
+    if (inStageMode) {
+      exitGameStage({ fromPopstate: true });
+    }
+  });
+
+  document.addEventListener("fullscreenchange", () => {
+    if (inStageMode && stageUsedNativeFullscreen && !document.fullscreenElement) {
+      exitGameStage({ fromFullscreenExit: true });
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    if (activeScreen === "screen3") {
+      try { game?.resize?.(); } catch {}
+    }
+  });
+
+  function launchPlay({ showStart = true, openStage = true } = {}) {
+    blurActiveButton();
+    stopStoryNarration();
+    closeCoachDrawer(true);
+    $("winSheet").classList.remove("show");
+    syncWinTrailerUi();
     const gm = currentLevel.gameMode || "quest";
     $("playTitle").textContent = currentLevel.title || "Sketch Game";
     $("playStory").textContent = currentLevel.story || "";
+    const listenBtn = $("listenStoryBtn");
+    if (listenBtn) listenBtn.hidden = !currentLevel.story && !currentLevel.title;
     const realModel = currentLevel.decision?.modelUsed || currentLevel.model || "";
     const modelTag = realModel && !/^sample/i.test(realModel) ? `Built by ${realModel}` : "Interactive Sandbox";
     const customRule =
@@ -1272,7 +2136,8 @@
           ? `Custom Arcade · ${modelTag}`
           : T.modeRules[gm] || T.modeRules.quest;
     $("modeRuleBanner").textContent = customRule;
-    $("actionBtn").textContent = T.actionLabels[gm] || "🅰️ Action";
+    currentActionBaseLabel = T.actionLabels[gm] || "🅰️ Action";
+    $("actionBtn").textContent = currentActionBaseLabel;
     $("actionBtn").classList.remove("cooling");
     $("controlsHelpText").textContent =
       gm === "custom" && currentLevel.customGame?.controlsHint
@@ -1293,43 +2158,51 @@
     if (currentHeroCanvas && game?.setHeroImage) {
       try { game.setHeroImage(currentHeroCanvas); } catch {}
     }
-    try { game?.resume?.(); } catch {}
+    loadStageBackdropAsync(currentLevel);
+
+    if (openStage) {
+      enterGameStage({ showStart, tryFullscreen: true });
+      if (!showStart) {
+        try { game?.resume?.(); } catch {}
+        sendArcadeStartSignal();
+      }
+    } else {
+      try { game?.resume?.(); } catch {}
+    }
   }
 
   $("restartBtn").addEventListener("click", () => {
     sfxClick();
     blurActiveButton();
     $("winSheet").classList.remove("show");
+    stageWaitingToStart = false;
+    if ($("stageStartOverlay")) $("stageStartOverlay").hidden = true;
     game.restart();
     try { game?.resume?.(); } catch {}
+    sendArcadeStartSignal();
   });
   $("winReplayBtn").addEventListener("click", () => {
     sfxClick();
     blurActiveButton();
     $("winSheet").classList.remove("show");
+    stageWaitingToStart = false;
+    if ($("stageStartOverlay")) $("stageStartOverlay").hidden = true;
     game.restart();
     try { game?.resume?.(); } catch {}
+    sendArcadeStartSignal();
   });
   $("editTilesBtn").addEventListener("click", () => {
     sfxClick();
     goStep(2);
   });
 
-  $("fullscreenBtn")?.addEventListener("click", async () => {
+  $("fullscreenBtn")?.addEventListener("click", () => {
     sfxClick();
     blurActiveButton();
-    const card = document.querySelector("#screen3 .board-card");
-    if (!card) return;
-    try {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-      } else if (card.requestFullscreen) {
-        await card.requestFullscreen();
-      } else {
-        toast("Fullscreen isn't supported in this browser");
-      }
-    } catch {
-      toast("Could not toggle fullscreen");
+    enterGameStage({ showStart: false, tryFullscreen: true });
+    if (!$("winSheet").classList.contains("show")) {
+      try { game?.resume?.(); } catch {}
+      sendArcadeStartSignal();
     }
   });
 
@@ -1337,7 +2210,12 @@
     if (activeScreen !== "screen3") return;
     if (document.hidden) {
       try { game?.pause?.(); } catch {}
-    } else if (!$("winSheet").classList.contains("show") && !$("qrModal").classList.contains("open")) {
+    } else if (
+      !stageWaitingToStart &&
+      !$("screen3").classList.contains("coach-open") &&
+      !$("winSheet").classList.contains("show") &&
+      !$("qrModal").classList.contains("open")
+    ) {
       try { game?.resume?.(); } catch {}
     }
   });
@@ -1362,13 +2240,28 @@
   };
 
   window.addEventListener("keydown", e => {
-    if (e.key === "Escape" && $("qrModal")?.classList.contains("open")) {
-      closeQrModal();
-      return;
+    if (e.key === "Escape") {
+      if ($("qrModal")?.classList.contains("open")) {
+        closeQrModal();
+        return;
+      }
+      if ($("screen3")?.classList.contains("coach-open")) {
+        closeCoachDrawer();
+        return;
+      }
+      if (inStageMode) {
+        exitGameStage();
+        return;
+      }
     }
     if (!$("screen3").classList.contains("active")) return;
     const tag = document.activeElement?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if ($("screen3").classList.contains("coach-open")) return;
+    if (stageWaitingToStart) {
+      if (["Shift", "Control", "Alt", "Meta", "Tab"].includes(e.key)) return;
+      dismissStageStart();
+    }
     const dir = keyDirMap[e.key];
     if (dir) {
       e.preventDefault();
@@ -1403,6 +2296,7 @@
     };
     btn.addEventListener("pointerdown", e => {
       e.preventDefault();
+      if (stageWaitingToStart) dismissStageStart();
       stopRepeat();
       if (isActiveMaze()) {
         const dx = Number(btn.dataset.dx);
@@ -1433,6 +2327,7 @@
   const actionBtn = $("actionBtn");
   actionBtn.addEventListener("pointerdown", e => {
     e.preventDefault();
+    if (stageWaitingToStart) dismissStageStart();
     game.setInput("action", true);
   });
   const releaseAction = () => game.setInput("action", false);
@@ -1467,6 +2362,7 @@
         won: stats.finished,
         requestedMode,
         gameMode: currentLevel.gameMode,
+        fallbackGenre: currentLevel.fallbackGenre || "quest",
         title: currentLevel.title,
         previousInteractionId: currentLevel.interactionId || null,
         physics: currentLevel.physics || null,
@@ -1479,10 +2375,16 @@
       const res = await window.SketchAPI.adaptLevel(payload);
       currentLevel.grid = res.grid;
       currentLevel.hint = res.hint;
+      if (res.theme) {
+        currentLevel.theme = res.theme;
+        applyTheme(res.theme);
+      }
       if (res.physics) currentLevel.physics = res.physics;
       if (res.customGame) currentLevel.customGame = res.customGame;
       if (res.difficultyScale) currentLevel.difficultyScale = res.difficultyScale;
       if (res.interactionId) currentLevel.interactionId = res.interactionId;
+      if (res.verification) currentLevel.verification = res.verification;
+      if (Array.isArray(res.fixes)) currentLevel.fixes = res.fixes;
       currentLevel.coachTag = customRequest
         ? "Custom Tweak"
         : res.difficultyChange === "easier"
@@ -1492,7 +2394,7 @@
             : "Adapted";
       editGrid = res.grid.map(r => [...r]);
       if ($("coachRequestInput")) $("coachRequestInput").value = "";
-      launchPlay();
+      launchPlay({ showStart: false, openStage: inStageMode });
       toast(`Coach updated game (${currentLevel.coachTag})`);
     } catch (err) {
       toast(err.message || "Coach could not adapt right now");
@@ -1523,37 +2425,78 @@
     }
   });
 
-  // Share + QR Modal (pauses game while open; supports sync & async CompressionStream share hashes)
+  // Share + QR Modal (uses Chat 5's deflate-raw compressed #lvlz= share links + QR M/L fallback)
   let latestShareUrl = window.location.href;
   $("shareBtn").addEventListener("click", async () => {
     if (!currentLevel) return;
     sfxClick();
+    stopStoryNarration();
     try { game?.pause?.(); } catch {}
+
+    let shareInfo = null;
     try {
-      const hash = await window.SketchAPI.encodeShareHash(currentLevel);
-      latestShareUrl = `${window.location.origin}${window.location.pathname}${hash}`;
+      if (typeof window.SketchAPI.getShareInfo === "function") {
+        shareInfo = await window.SketchAPI.getShareInfo(currentLevel);
+        latestShareUrl = shareInfo.url;
+      } else {
+        const hash = window.SketchAPI.encodeShareHashAsync
+          ? await window.SketchAPI.encodeShareHashAsync(currentLevel)
+          : await window.SketchAPI.encodeShareHash(currentLevel);
+        latestShareUrl = `${window.location.origin}${window.location.pathname}${hash}`;
+      }
     } catch {
       latestShareUrl = window.location.href;
     }
+
     const qrBox = $("qrBox");
+    const qrMeta = $("qrMeta");
+    let rendered = false;
     if (window.qrcode) {
-      try {
-        const qr = window.qrcode(0, "M");
-        qr.addData(latestShareUrl);
-        qr.make();
-        qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
-      } catch {
-        qrBox.innerHTML = `<div style="font-size:0.8rem; word-break:break-all;">Game link is ready — tap Copy Link below!</div>`;
+      const levelsToTry = shareInfo?.qrLevel ? [shareInfo.qrLevel, "L"] : ["M", "L"];
+      const seen = new Set();
+      for (const ecLevel of levelsToTry) {
+        if (!ecLevel || seen.has(ecLevel)) continue;
+        seen.add(ecLevel);
+        try {
+          const qr = window.qrcode(0, ecLevel);
+          qr.addData(latestShareUrl);
+          qr.make();
+          qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+          rendered = true;
+          break;
+        } catch {
+          // Try next error-correction level
+        }
       }
-    } else {
-      qrBox.innerHTML = `<div style="font-size:0.8rem; word-break:break-all;">${latestShareUrl}</div>`;
+    }
+
+    if (!rendered) {
+      qrBox.innerHTML = `<div style="font-size:0.82rem; color:var(--ink-soft); padding:10px 6px;">This custom game is super rich — tap <strong>Copy Link</strong> below to share it!</div>`;
+    }
+
+    if (qrMeta) {
+      if (rendered && shareInfo?.compressed) {
+        qrMeta.textContent = "✨ Compressed link · full game fits right inside the QR!";
+        qrMeta.hidden = false;
+      } else if (!rendered) {
+        qrMeta.textContent = "Link ready to paste into any browser or chat.";
+        qrMeta.hidden = false;
+      } else {
+        qrMeta.hidden = true;
+        qrMeta.textContent = "";
+      }
     }
     $("qrModal").classList.add("open");
   });
 
   function closeQrModal() {
     $("qrModal").classList.remove("open");
-    if (activeScreen === "screen3" && !$("winSheet").classList.contains("show")) {
+    if (
+      activeScreen === "screen3" &&
+      !stageWaitingToStart &&
+      !$("screen3").classList.contains("coach-open") &&
+      !$("winSheet").classList.contains("show")
+    ) {
       try { game?.resume?.(); } catch {}
     }
   }
@@ -1572,15 +2515,60 @@
     if (e.target === $("qrModal")) closeQrModal();
   });
 
-  (async () => {
-    const [shared] = await Promise.all([
-      Promise.resolve(window.SketchAPI.decodeShareHash()).catch(() => null),
-      loadSamples()
-    ]);
+  // Home screen hero video (activates cleanly when Chat 9 provides /media/hero.mp4 via SketchMedia)
+  function initHomeHeroVideo() {
+    const wrap = $("heroVideoWrap");
+    const vid = $("heroVideo");
+    const stage = wrap?.closest?.(".mascot-stage");
+    const videoUrl =
+      window.SketchMedia?.heroVideoUrl ||
+      (window.SketchMedia?.available?.heroVideo ? "/media/hero.mp4" : null);
+    if (!wrap || !vid || !videoUrl) return;
+    const posterUrl =
+      window.SketchMedia?.heroPosterUrl ||
+      (window.SketchMedia?.available?.heroVideo ? "/media/hero.jpg" : null);
+    if (posterUrl) vid.poster = posterUrl;
+    vid.src = videoUrl;
+    vid.addEventListener("error", () => {
+      wrap.hidden = true;
+      stage?.classList.remove("has-video");
+    }, { once: true });
+    vid.addEventListener("loadeddata", () => {
+      wrap.hidden = false;
+      stage?.classList.add("has-video");
+      vid.play().catch(() => {});
+    }, { once: true });
+  }
+
+  let lastLoadedShareHash = "";
+
+  async function loadSharedHashIfPresent() {
+    const rawHash = window.location.hash || "";
+    if (!rawHash || rawHash === lastLoadedShareHash) return false;
+    if (!rawHash.startsWith("#lvl=") && !rawHash.startsWith("#lvlz=") && !rawHash.startsWith("#lvl%3D") && !rawHash.startsWith("#lvlz%3D")) {
+      return false;
+    }
+    const decodeFn = window.SketchAPI.decodeShareHashAsync || window.SketchAPI.decodeShareHash;
+    const shared = await Promise.resolve().then(() => decodeFn(rawHash)).catch(() => null);
     if (shared && Array.isArray(shared.grid)) {
+      lastLoadedShareHash = rawHash;
       acceptLevel(shared, null);
       goStep(3);
       toast("Loaded shared game!");
+      return true;
     }
+    return false;
+  }
+
+  window.addEventListener("hashchange", () => {
+    loadSharedHashIfPresent();
+  });
+
+  (async () => {
+    initHomeHeroVideo();
+    await Promise.all([
+      loadSharedHashIfPresent(),
+      loadSamples()
+    ]);
   })();
 })();

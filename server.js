@@ -11,8 +11,12 @@ import {
   transcribeIdeaAudio,
   synthesizeSpeech,
   sanitizeBoundingBox,
+  sanitizePalette,
+  sanitizeTwist,
+  getDefaultPaletteForTheme,
   safeErrorMessage
 } from "./lib/gemini.js";
+import { registerMediaRoutes } from "./lib/media.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -136,9 +140,13 @@ function inferThemeFromRequest(request = "") {
   if (/\b(lava|volcano|magma|fire)\b/.test(req)) return "lava";
   if (/\b(space|galaxy|star|moon|alien|nebula)\b/.test(req)) return "space";
   if (/\b(ocean|sea|water|underwater|reef|shark)\b/.test(req)) return "ocean";
-  if (/\b(jungle|forest|dino|swamp)\b/.test(req)) return "jungle";
+  if (/\b(ice|icy|snow|winter|arctic|frozen)\b/.test(req)) return "coastal";
+  if (/\b(jungle|dino|swamp|rainforest)\b/.test(req)) return "jungle";
+  if (/\b(forest|woods|nature|garden|moss|meadow)\b/.test(req)) return "moss";
   if (/\b(castle|knight|dungeon|dragon)\b/.test(req)) return "castle";
   if (/\b(candy|sweet|cake|sugar|rainbow)\b/.test(req)) return "candy";
+  if (/\b(spooky|haunted|night|midnight|noir|detective|lantern)\b/.test(req)) return "lantern";
+  if (/\b(desert|sand|egypt|sunset|canyon|terracotta)\b/.test(req)) return "terracotta";
   return null;
 }
 
@@ -151,7 +159,9 @@ function pickSampleFallback(preferredMode, note, decision = null) {
   return {
     title: sample.title,
     story: sample.story,
+    twist: sample.twist || null,
     theme: sample.theme,
+    palette: sanitizePalette(sample.palette, sample.theme),
     gameMode: sample.gameMode,
     fallbackGenre: sample.fallbackGenre || "quest",
     physics: clampPhysics(sample.physics),
@@ -179,10 +189,12 @@ app.get(["/health", "/healthz"], (_req, res) => {
 });
 
 app.get("/api/samples", (_req, res) => {
+  res.set("Cache-Control", "public, max-age=60");
   res.json({ samples: SAMPLE_LEVELS });
 });
 
 app.post("/api/validate", (req, res) => {
+  res.set("Cache-Control", "no-store");
   const { grid, mode, gameMode, fallbackGenre } = req.body || {};
   const rawMode = mode || gameMode || "quest";
   const safeMode = CONFIG.ALLOWED_MODES.includes(rawMode) ? rawMode : "quest";
@@ -238,6 +250,7 @@ app.post(
     }
   },
   async (req, res) => {
+    res.set("Cache-Control", "no-store");
     const preferredMode = CONFIG.ALLOWED_MODES.includes(req.body?.preferredMode)
       ? req.body.preferredMode
       : "auto";
@@ -248,6 +261,9 @@ app.post(
     if (!imageBuffer && req.body?.imageDataUrl) {
       const parsedImg = parseDataUrl(req.body.imageDataUrl, "image/");
       if (parsedImg) {
+        if (parsedImg.buffer.length > CONFIG.MAX_IMAGE_BYTES) {
+          return res.status(400).json({ error: "Sketch photo is too large (max 10 MB)." });
+        }
         imageBuffer = parsedImg.buffer;
         imageMimeType = parsedImg.mimeType;
       }
@@ -335,8 +351,8 @@ app.post(
         );
       }
 
-      const heroBox = imageBuffer ? sanitizeBoundingBox(data.heroBox) : null;
-      const goalBox = imageBuffer ? sanitizeBoundingBox(data.goalBox) : null;
+      const heroBox = imageBuffer && !decision?.unusablePhoto ? sanitizeBoundingBox(data.heroBox) : null;
+      const goalBox = imageBuffer && !decision?.unusablePhoto ? sanitizeBoundingBox(data.goalBox) : null;
       const buildMs = Date.now() - tStart;
       console.log(
         JSON.stringify({
@@ -360,7 +376,9 @@ app.post(
         story: String(
           data.story || "Guide your hero past the hazards and reach the goal!"
         ).slice(0, 320),
+        twist: sanitizeTwist(data.twist),
         theme: chosenTheme,
+        palette: sanitizePalette(data.palette, chosenTheme),
         gameMode: chosenMode,
         fallbackGenre,
         physics: clampPhysics(data.physics),
@@ -422,6 +440,7 @@ app.post(
 );
 
 app.post("/api/adapt", apiRateLimit, async (req, res) => {
+  res.set("Cache-Control", "no-store");
   const {
     grid,
     deaths = 0,
@@ -432,6 +451,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
     requestedMode = "auto",
     gameMode = "quest",
     fallbackGenre = "quest",
+    theme = "pastel",
     title = "My Game",
     previousInteractionId = null,
     physics = null,
@@ -476,20 +496,41 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       });
 
     let candidate = Array.isArray(data.grid) ? data.grid : [];
-    const sameShape =
+    const expectedCols = origGrid[0].length;
+    const salvageableShape =
       candidate.length === origGrid.length &&
-      candidate.every(r => typeof r === "string" && r.length === origGrid[0].length);
+      candidate.every(r => typeof r === "string" && Math.abs(r.length - expectedCols) <= 1);
 
     let validated;
-    if (sameShape) {
-      const pinned = candidate.map(r => [...r.replace(/[PF]/g, ".")]);
+    if (salvageableShape) {
+      const normalizedRows = candidate.map(r => {
+        if (r.length === expectedCols) return r;
+        if (r.length < expectedCols) return r + "#".repeat(expectedCols - r.length);
+        return r.slice(0, expectedCols - 1) + "#";
+      });
+      const pinned = normalizedRows.map(r => [...r.replace(/[PF]/g, ".")]);
       if (origP) pinned[origP.y][origP.x] = "P";
       if (origF) pinned[origF.y][origF.x] = "F";
       validated = validateGrid(pinned.map(r => r.join("")), { gameMode: gridMode });
     }
 
+    const nextTheme = CONFIG.ALLOWED_THEMES.includes(data.theme) ? data.theme : undefined;
+    const baseTheme = nextTheme || (CONFIG.ALLOWED_THEMES.includes(theme) ? theme : "pastel");
+    const nextPalette =
+      data.palette && typeof data.palette === "object"
+        ? sanitizePalette(data.palette, baseTheme)
+        : nextTheme
+          ? getDefaultPaletteForTheme(nextTheme)
+          : undefined;
+    const nextPhysics = clampPhysics(data.physics || physics);
+    const basePhysics = clampPhysics(physics);
+    const physicsChanged = JSON.stringify(nextPhysics) !== JSON.stringify(basePhysics);
+
     if (!validated || !validated.ok) {
-      if (safeMode === "custom" && adaptedCustom) {
+      const hasUsefulNonGridAdaptation =
+        (safeMode === "custom" && Boolean(adaptedCustom)) ||
+        Boolean(nextTheme || nextPalette || physicsChanged || (cleanRequest && data.hint));
+      if (hasUsefulNonGridAdaptation) {
         validated = baseCheck;
       } else {
         throw new Error("Adapted grid failed validation");
@@ -498,7 +539,6 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
 
     const change = data.difficultyChange || target;
     const difficultyScale = change === "easier" ? 0.8 : change === "harder" ? 1.22 : 1.0;
-    const nextTheme = CONFIG.ALLOWED_THEMES.includes(data.theme) ? data.theme : undefined;
     const buildMs = Date.now() - tStart;
 
     console.log(
@@ -518,8 +558,9 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
 
     return res.json({
       grid: validated.grid,
-      physics: clampPhysics(data.physics || physics),
+      physics: nextPhysics,
       ...(nextTheme ? { theme: nextTheme } : {}),
+      ...(nextPalette ? { palette: nextPalette } : {}),
       customGame: adaptedCustom || (safeMode === "custom" ? customGame : null),
       difficultyScale,
       interactionId,
@@ -534,6 +575,30 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       buildMs
     });
   } catch (err) {
+    if (err?.code === "KID_SAFETY_BLOCKED") {
+      console.warn(
+        JSON.stringify({
+          severity: "WARNING",
+          event: "api_adapt_kid_safety_blocked"
+        })
+      );
+      return res.json({
+        grid: origGrid,
+        physics: clampPhysics(physics),
+        customGame: safeMode === "custom" ? customGame : null,
+        difficultyScale: 1.0,
+        interactionId: typeof previousInteractionId === "string" ? previousInteractionId : null,
+        hint: "Let's keep it kid-friendly! Try asking for lava, space, turbo speed, or extra coins.",
+        difficultyChange: "balanced",
+        fixes: [],
+        verification: baseCheck.verification,
+        stats: baseCheck.stats,
+        decision: { ...(err.decision || {}), kidSafe: false },
+        source: "safety-gate",
+        model: CONFIG.DECISION_MODEL,
+        buildMs: Date.now() - tStart
+      });
+    }
     console.warn(`[api/adapt] fallback triggered: ${safeErrorMessage(err)}`);
     const target =
       requestedMode === "easier" || requestedMode === "harder"
@@ -551,7 +616,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
     return res.json({
       grid: fbValidated.ok ? fbValidated.grid : fb.grid,
       physics: tunePhysicsFallback(physics, target, cleanRequest),
-      ...(nextTheme ? { theme: nextTheme } : {}),
+      ...(nextTheme ? { theme: nextTheme, palette: getDefaultPaletteForTheme(nextTheme) } : {}),
       customGame: safeMode === "custom" ? customGame : null,
       difficultyScale,
       interactionId: null,
@@ -583,6 +648,7 @@ app.post(
     }
   },
   async (req, res) => {
+    res.set("Cache-Control", "no-store");
     let audioBuffer = req.file?.buffer || null;
     let audioMimeType = req.file?.mimetype || null;
     if (!audioBuffer && req.body?.audioDataUrl) {
@@ -633,6 +699,7 @@ app.post("/api/tts", apiRateLimit, async (req, res) => {
         source: "gemini"
       });
     }
+    res.set("Cache-Control", "private, max-age=300");
     res.set("X-TTS-Model", result.model);
     res.set("X-Key-Slot", result.keySlot);
     return res.status(200).type(result.mimeType).send(result.audioBuffer);
@@ -645,6 +712,7 @@ app.post("/api/tts", apiRateLimit, async (req, res) => {
   }
 });
 
+registerMediaRoutes(app, { rateLimit: apiRateLimit });
 app.get("/print.html", (_req, res) => {
   res.sendFile(path.join(__dirname, "public", "print.html"));
 });

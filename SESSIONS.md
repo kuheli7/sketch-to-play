@@ -490,6 +490,11 @@ Each run:
   - **18:30–21:00:** phone test, rehearse DEMO.md, final README, submit
 
 ## Requests (Chat 8 copies these from the reports; check for your chat number)
+- **From the user at 03:00, ALL CHATS: memory is very tight** (11 chats on one laptop, under 1 GB free).
+  - Every test or script that opens a browser must close it in a `finally` block, run headless, and open one browser at a time.
+  - Stop your local server when your test ends.
+  - Never leave a browser, tab or server running after your run.
+  - Chat 11: open at most one page at a time and close it after each game.
 - **From the user at 02:20. HIGH PRIORITY: do these next, before the rest of your list.**
   - **Order:** first the full-screen stage, muted colours and twist; then the generated backdrop; the video trailer last.
   - **Rule: build time must not go up.** Nothing here may make the game take longer to appear. Art loads after the game is playable, and videos are made ahead of time or only on a button press.

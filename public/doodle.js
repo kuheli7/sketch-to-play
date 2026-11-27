@@ -81,8 +81,14 @@
   }
 
   function parseBox(box) {
-    if (!Array.isArray(box) || box.length !== 4) return null;
-    const nums = box.map(v => Number(v));
+    let raw = null;
+    if (Array.isArray(box) && box.length === 4) {
+      raw = box;
+    } else if (box && typeof box === "object" && "ymin" in box && "xmin" in box && "ymax" in box && "xmax" in box) {
+      raw = [box.ymin, box.xmin, box.ymax, box.xmax];
+    }
+    if (!raw) return null;
+    const nums = raw.map(v => Number(v));
     if (nums.some(n => !Number.isFinite(n))) return null;
     const ymin = Math.max(0, Math.min(1000, nums[0]));
     const xmin = Math.max(0, Math.min(1000, nums[1]));
@@ -230,25 +236,130 @@
         const span = highThresh - lowThresh;
 
         const darkness = Math.max(0, pluma - luma);
-        const chroma = Math.max(r, g, b) - Math.min(r, g, b);
         const dr = r - pr;
         const dg = g - pg;
         const db = b - pb;
+        // Measure chroma RELATIVE to the local paper tint so warm indoor tungsten lighting
+        // or cool fluorescent paper casts strip cleanly to transparent while colorful inks stay crisp.
+        const relChroma = Math.max(dr, dg, db) - Math.min(dr, dg, db);
         const colorDist = Math.sqrt(dr * dr + dg * dg + db * db);
 
-        // High inkScore for dark strokes OR vivid marker/crayon colors; low for paper & faint ruled/grid lines
-        const inkScore = Math.max(darkness * 1.15, chroma * 0.92, colorDist * 0.68);
+        // Dampen faint pastel notebook ruled/margin lines that are nearly as bright as paper
+        // and low in relative chroma, while keeping vivid bright markers (gold eyes/coins) crisp.
+        const paleLineWeight = darkness < 22 && relChroma < 48 ? 0.45 + 0.55 * (darkness / 22) : 1;
+        const inkScore = Math.max(
+          darkness * 1.18,
+          relChroma * 0.92 * paleLineWeight,
+          colorDist * 0.68 * paleLineWeight
+        );
 
         if (inkScore <= lowThresh) {
           data[i + 3] = 0;
         } else if (inkScore < highThresh) {
           const t = (inkScore - lowThresh) / span;
           data[i + 3] = Math.round(a * t * t);
-          // Decontaminate paper color from anti-aliased edge pixels so dark backgrounds have no white halo
-          const invT = Math.max(0.32, t);
-          data[i] = Math.max(0, Math.min(255, Math.round((r - (1 - t) * pr) / invT)));
-          data[i + 1] = Math.max(0, Math.min(255, Math.round((g - (1 - t) * pg) / invT)));
-          data[i + 2] = Math.max(0, Math.min(255, Math.round((b - (1 - t) * pb) / invT)));
+        }
+      }
+    }
+  }
+
+  /**
+   * Removes bright paper-color halos on anti-aliased edges (especially visible on dark
+   * game backgrounds like Space Blaster) by bleeding interior opaque ink color outward
+   * into semi-transparent fringe pixels and thinning bright border rim pixels.
+   */
+  function decontaminateEdges(imgData) {
+    const { data, width: w, height: h } = imgData;
+    const total = w * h;
+    if (total < 16) return;
+
+    const orig = new Uint8ClampedArray(data);
+    const hasTransparentNeighbor = (x, y) => {
+      const y0 = y > 0 ? y - 1 : 0;
+      const y1 = y < h - 1 ? y + 1 : h - 1;
+      const x0 = x > 0 ? x - 1 : 0;
+      const x1 = x < w - 1 ? x + 1 : w - 1;
+      for (let ny = y0; ny <= y1; ny++) {
+        const row = ny * w;
+        for (let nx = x0; nx <= x1; nx++) {
+          if (orig[(row + nx) * 4 + 3] < 24) return true;
+        }
+      }
+      return false;
+    };
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4;
+        const a = orig[idx + 3];
+        if (a === 0) continue;
+
+        const r = orig[idx];
+        const g = orig[idx + 1];
+        const b = orig[idx + 2];
+        const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+        const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+
+        // Identify anti-aliased fringe OR lighter low-chroma paper-blend rim touching transparent background
+        const isFringe = a < 238;
+        const isBrightRim = !isFringe && luma > 78 && chroma < 55 && hasTransparentNeighbor(x, y);
+        if (!isFringe && !isBrightRim) continue;
+
+        // Collect nearby strong opaque ink neighbors (radius 2) so fringe inherits pure ink color
+        let sr = 0;
+        let sg = 0;
+        let sb = 0;
+        let sw = 0;
+        let strongestLuma = 255;
+
+        const y0 = Math.max(0, y - 2);
+        const y1 = Math.min(h - 1, y + 2);
+        const x0 = Math.max(0, x - 2);
+        const x1 = Math.min(w - 1, x + 2);
+        for (let ny = y0; ny <= y1; ny++) {
+          const dy = ny - y;
+          const row = ny * w;
+          for (let nx = x0; nx <= x1; nx++) {
+            const dx = nx - x;
+            if (dx === 0 && dy === 0) continue;
+            const nIdx = (row + nx) * 4;
+            const na = orig[nIdx + 3];
+            if (na < 238) continue;
+            const nr = orig[nIdx];
+            const ng = orig[nIdx + 1];
+            const nb = orig[nIdx + 2];
+            const nLuma = 0.299 * nr + 0.587 * ng + 0.114 * nb;
+            const nChroma = Math.max(nr, ng, nb) - Math.min(nr, ng, nb);
+            // Skip other pale rim pixels when sampling true ink color
+            if (nLuma > 145 && nChroma < 45) continue;
+            const distSq = dx * dx + dy * dy;
+            const wgt = (1 / distSq) * (1 + (255 - nLuma) / 140 + nChroma / 120);
+            sr += nr * wgt;
+            sg += ng * wgt;
+            sb += nb * wgt;
+            sw += wgt;
+            if (nLuma < strongestLuma) strongestLuma = nLuma;
+          }
+        }
+
+        if (sw > 0) {
+          const avgR = Math.round(sr / sw);
+          const avgG = Math.round(sg / sw);
+          const avgB = Math.round(sb / sw);
+          if (isFringe) {
+            data[idx] = avgR;
+            data[idx + 1] = avgG;
+            data[idx + 2] = avgB;
+            if (a < 22) data[idx + 3] = 0;
+          } else if (isBrightRim && luma - strongestLuma > 36) {
+            // Soften anti-aliased paper-blend rim sitting just outside a dark stroke
+            data[idx] = avgR;
+            data[idx + 1] = avgG;
+            data[idx + 2] = avgB;
+            data[idx + 3] = Math.round(a * 0.45);
+          }
+        } else if (a < 32) {
+          data[idx + 3] = 0;
         }
       }
     }
@@ -430,6 +541,7 @@
       }
 
       stripPaperBackground(imgData);
+      decontaminateEdges(imgData);
       pruneBorderArtifacts(imgData);
       const bounds = findOpaqueBounds(imgData);
       if (!bounds) return null;
