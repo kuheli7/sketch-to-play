@@ -27,6 +27,20 @@
     }
   }
 
+  async function friendlyHttpError(res, fallbackMsg) {
+    const err = await res.json().catch(() => ({}));
+    if (err && typeof err.error === "string" && err.error.trim()) {
+      return err.error.trim();
+    }
+    if (res.status === 429) {
+      return "Whoa, slow down a sec! Try again in a few seconds.";
+    }
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      return "The game studio is waking up — please tap try again!";
+    }
+    return fallbackMsg;
+  }
+
   function audioFilename(blob) {
     const t = String(blob?.type || "").toLowerCase();
     if (t.includes("mp4") || t.includes("m4a")) return "idea.mp4";
@@ -95,8 +109,7 @@
 
     const res = await fetchWithTimeout("/api/level", { method: "POST", body: fd }, 75000);
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || "Could not build level");
+      throw new Error(await friendlyHttpError(res, "Could not build level"));
     }
     return res.json();
   }
@@ -112,8 +125,7 @@
       50000
     );
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || "Could not adapt level");
+      throw new Error(await friendlyHttpError(res, "Could not adapt level"));
     }
     return res.json();
   }
@@ -129,8 +141,7 @@
       12000
     );
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || "Could not validate grid");
+      throw new Error(await friendlyHttpError(res, "Could not validate grid"));
     }
     return res.json();
   }
@@ -172,10 +183,22 @@
   }
 
   async function fetchSamples() {
-    const res = await fetchWithTimeout("/api/samples", {}, 12000);
-    if (!res.ok) throw new Error("Failed to fetch samples");
-    const data = await res.json();
-    return data.samples || [];
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetchWithTimeout("/api/samples", {}, 12000);
+        if (res.ok) {
+          const data = await res.json();
+          return data.samples || [];
+        }
+        if (attempt === 1 || (res.status >= 400 && res.status < 500 && res.status !== 429)) {
+          throw new Error(await friendlyHttpError(res, "Failed to fetch samples"));
+        }
+      } catch (err) {
+        if (attempt === 1) throw err;
+      }
+      await new Promise(r => setTimeout(r, 450));
+    }
+    return [];
   }
 
   function bytesToBase64Url(bytes) {
@@ -243,12 +266,13 @@
     if (!raw) return "";
     const hashPos = raw.indexOf("#");
     if (hashPos > 0) raw = raw.slice(hashPos);
+    if (/^(lvlz|lvl)(=|%3d)/i.test(raw)) raw = "#" + raw;
     if (raw.startsWith("#lvlz%3D") || raw.startsWith("#lvlz%3d")) {
       raw = "#lvlz=" + raw.slice(8);
     } else if (raw.startsWith("#lvl%3D") || raw.startsWith("#lvl%3d")) {
       raw = "#lvl=" + raw.slice(7);
     }
-    return raw;
+    return raw.replace(/[.,;!?)]+$/, "");
   }
 
   function compactSprites(sprites) {
@@ -305,7 +329,7 @@
 
   function buildCompactSharePayload(level, { maxUncompressedCustomChars = Infinity } = {}) {
     const rawCode = level.gameMode === "custom" && typeof level.customGame?.code === "string"
-      ? level.customGame.code.replace(/\r\n?/g, "\n")
+      ? level.customGame.code.replace(/\r\n?/g, "\n").trim()
       : "";
     const hasCustom = Boolean(rawCode);
     const includeCustom = hasCustom && rawCode.length <= maxUncompressedCustomChars;
@@ -360,6 +384,12 @@
     if (!obj.g.every(row => typeof row === "string" && row.length >= 5 && row.length <= 30)) {
       return null;
     }
+    const cleanGrid = obj.g.map(row => {
+      const safe = row.replace(/[^#.oxPF]/g, ".");
+      if (safe.length === width) return safe;
+      if (safe.length > width) return safe.slice(0, width);
+      return safe + ".".repeat(width - safe.length);
+    });
 
     const mode = ALLOWED_SHARED_MODES.has(obj.m) ? obj.m : "quest";
     const fallbackGenre = ALLOWED_SHARED_MODES.has(obj.fg) && obj.fg !== "custom" ? obj.fg : "quest";
@@ -372,11 +402,13 @@
       };
     }
     const cleanPalette = sanitizeSharedPalette(obj.pa || obj.pal);
+    const rawTheme = typeof obj.th === "string" ? obj.th.trim().toLowerCase() : "";
+    const cleanTheme = /^[a-z0-9-]{1,24}$/.test(rawTheme) ? rawTheme : "pastel";
 
     return {
       title: String(obj.t || "Shared Sketch Game").slice(0, 60),
       story: String(obj.s || "A friend sent you this hand-drawn game!").slice(0, 360),
-      theme: typeof obj.th === "string" && obj.th ? obj.th.slice(0, 24) : "pastel",
+      theme: cleanTheme,
       ...(typeof obj.tw === "string" && obj.tw ? { twist: obj.tw.slice(0, 140) } : {}),
       ...(cleanPalette ? { palette: cleanPalette } : {}),
       gameMode: mode === "custom" && !customGame ? fallbackGenre : mode,
@@ -385,7 +417,7 @@
       sprites: sanitizeSharedSprites(obj.sp),
       customGame,
       difficultyScale: typeof obj.ds === "number" && isFinite(obj.ds) ? Math.max(0.5, Math.min(2.0, obj.ds)) : 1.0,
-      grid: obj.g,
+      grid: cleanGrid,
       source: "shared"
     };
   }
