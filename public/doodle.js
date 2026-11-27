@@ -236,21 +236,27 @@
         const span = highThresh - lowThresh;
 
         const darkness = Math.max(0, pluma - luma);
+        const brightLift = Math.max(0, luma - pluma);
         const dr = r - pr;
         const dg = g - pg;
         const db = b - pb;
         // Measure chroma RELATIVE to the local paper tint so warm indoor tungsten lighting
         // or cool fluorescent paper casts strip cleanly to transparent while colorful inks stay crisp.
         const relChroma = Math.max(dr, dg, db) - Math.min(dr, dg, db);
+        const rawChroma = Math.max(r, g, b) - Math.min(r, g, b);
+        const paperChroma = Math.max(pr, pg, pb) - Math.min(pr, pg, pb);
+        const excessChroma = Math.max(0, rawChroma - paperChroma);
         const colorDist = Math.sqrt(dr * dr + dg * dg + db * db);
 
         // Dampen faint pastel notebook ruled/margin lines that are nearly as bright as paper
-        // and low in relative chroma, while keeping vivid bright markers (gold eyes/coins) crisp.
-        const paleLineWeight = darkness < 22 && relChroma < 48 ? 0.45 + 0.55 * (darkness / 22) : 1;
+        // and low in relative chroma, while keeping vivid bright markers (gold eyes/coins) 100% opaque.
+        const paleLineWeight = darkness < 22 && relChroma < 48 && excessChroma < 42 ? 0.45 + 0.55 * (darkness / 22) : 1;
+        const vividBrightBoost = relChroma >= 48 || excessChroma >= 48 ? brightLift * 0.65 : 0;
         const inkScore = Math.max(
           darkness * 1.18,
-          relChroma * 0.92 * paleLineWeight,
-          colorDist * 0.68 * paleLineWeight
+          relChroma * 1.04 * paleLineWeight + vividBrightBoost,
+          excessChroma * 1.05 * paleLineWeight + vividBrightBoost,
+          colorDist * 0.72 * paleLineWeight
         );
 
         if (inkScore <= lowThresh) {

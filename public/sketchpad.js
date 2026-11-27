@@ -431,6 +431,46 @@
         .sp-pill-btn { height: 40px; }
         .sp-done-btn { height: 48px; }
       }
+
+      /* Landscape phone layout (e.g. 844x390): paper on the left, compact tools & Generate CTA on the right */
+      @media (max-height: 520px) and (min-width: 560px) {
+        .sp-overlay { padding: 6px 12px; }
+        .sp-shell {
+          max-width: 920px;
+          display: grid;
+          grid-template-columns: minmax(260px, 1.15fr) minmax(240px, 0.85fr);
+          grid-template-rows: auto auto auto auto 1fr;
+          column-gap: 14px;
+          row-gap: 6px;
+          align-items: center;
+          align-content: center;
+        }
+        .sp-topbar { grid-column: 1 / -1; grid-row: 1; }
+        .sp-header { display: none; }
+        .sp-paper-card {
+          grid-column: 1;
+          grid-row: 2 / 6;
+          width: min(100%, calc(78vh * 4 / 3), 480px);
+          justify-self: center;
+          padding: 6px;
+          border-radius: 18px;
+        }
+        .sp-legend { grid-column: 2; grid-row: 2; justify-self: stretch; padding: 3px 6px; gap: 2px 3px; }
+        .sp-legend-btn { font-size: 0.68rem; padding: 2px 6px; }
+        .sp-tools-row { grid-column: 2; grid-row: 3; max-width: none; gap: 7px; }
+        .sp-tool-btn { height: 44px; border-radius: 14px; }
+        .sp-secondary-row { grid-column: 2; grid-row: 4; max-width: none; gap: 7px; }
+        .sp-pill-btn { height: 38px; font-size: 0.84rem; }
+        .sp-done-btn { grid-column: 2; grid-row: 5; max-width: none; height: 46px; font-size: 0.94rem; align-self: start; }
+        .sp-notice {
+          grid-column: 1;
+          grid-row: 5;
+          align-self: end;
+          z-index: 2;
+          pointer-events: none;
+          margin-bottom: 4px;
+        }
+      }
     `;
     document.head.appendChild(style);
   }
@@ -786,6 +826,18 @@
 
     function setTool(nextTool) {
       tool = nextTool;
+      // Wall Box tool always uses crisp dark wall ink so kids tapping Coins -> Box still draw walls
+      if (tool === "rect" && inkColor !== DEFAULT_INK) {
+        inkColor = DEFAULT_INK;
+        legendBtns.forEach(btn => {
+          const isActive = btn.dataset.ink === inkColor;
+          btn.classList.toggle("active", isActive);
+          btn.setAttribute("aria-pressed", String(isActive));
+        });
+        if (inkDotEl) {
+          inkDotEl.style.background = inkColor;
+        }
+      }
       toolBtns.forEach(btn => {
         const isActive = btn.dataset.tool === tool;
         btn.classList.toggle("active", isActive);
@@ -881,6 +933,8 @@
 
     function onPointerDown(e) {
       if (e.button !== undefined && e.button !== 0) return;
+      // Palm / multi-touch rejection: ignore secondary touches while a stroke is active
+      if (activePointerId !== null) return;
       e.preventDefault();
       setNotice("");
       activePointerId = e.pointerId;
@@ -935,21 +989,30 @@
         currentStroke.x1 = pt.x;
         currentStroke.y1 = pt.y;
         drawRectPreview(currentStroke);
-      } else if (currentStroke.tool === "eraser") {
-        const pts = currentStroke.points;
-        const prev = pts[pts.length - 1];
-        if (Math.hypot(pt.x - prev.x, pt.y - prev.y) < 2.2) return;
-        pts.push(pt);
-        eraseSegmentLive(prev, pt);
-        drawEraserRing(pt);
       } else {
-        const pts = currentStroke.points;
-        const prev = pts[pts.length - 1];
-        if (Math.hypot(pt.x - prev.x, pt.y - prev.y) < 2.2) return;
-        pts.push(pt);
-        // Zero-lag live stroke preview on separate overlay canvas (never replays full history per frame)
-        previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
-        renderStroke(previewCtx, currentStroke, false);
+        const samples = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : null;
+        const events = samples && samples.length > 0 ? samples : [e];
+        let added = false;
+        let lastPt = pt;
+        for (const ev of events) {
+          const sp = clientToLogical(ev.clientX, ev.clientY);
+          const pts = currentStroke.points;
+          const prev = pts[pts.length - 1];
+          if (Math.hypot(sp.x - prev.x, sp.y - prev.y) < 2.2) continue;
+          pts.push(sp);
+          added = true;
+          lastPt = sp;
+          if (currentStroke.tool === "eraser") {
+            eraseSegmentLive(prev, sp);
+          }
+        }
+        if (currentStroke.tool === "eraser") {
+          drawEraserRing(lastPt);
+        } else if (added) {
+          // Zero-lag live stroke preview on separate overlay canvas (never replays full history per frame)
+          previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+          renderStroke(previewCtx, currentStroke, false);
+        }
       }
     }
 
@@ -1115,12 +1178,17 @@
       }
     }
 
+    function onWindowBlur() {
+      if (currentStroke) finishStroke(null);
+    }
+
     drawCanvas.addEventListener("pointerdown", onPointerDown);
     drawCanvas.addEventListener("pointermove", onPointerMove);
     drawCanvas.addEventListener("pointerleave", onPointerLeave);
     drawCanvas.addEventListener("pointerup", finishStroke);
     drawCanvas.addEventListener("pointercancel", finishStroke);
     window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("blur", onWindowBlur);
 
     toolBtns.forEach(btn => {
       btn.addEventListener("click", () => setTool(btn.dataset.tool));
@@ -1155,6 +1223,7 @@
         drawCanvas.removeEventListener("pointerup", finishStroke);
         drawCanvas.removeEventListener("pointercancel", finishStroke);
         window.removeEventListener("keydown", onKeyDown, true);
+        window.removeEventListener("blur", onWindowBlur);
         document.body.style.overflow = prevOverflow;
         overlay.remove();
         if (prevFocus && typeof prevFocus.focus === "function" && document.contains(prevFocus)) {
