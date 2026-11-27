@@ -15,18 +15,18 @@
    - Upgraded `createHost.setBackdrop()` and `setHeroImage()` with monotonic sequence tokens to handle unloaded `HTMLImageElement` instances and non-`data:` image URLs asynchronously instead of dropping them.
    - **How to test:** Run `node test-results/verify-chat5.mjs` and inspect `test-results/verify-chat5-dark-25d.png`, `test-results/desktop-flappy-dragon-play.png`, and `test-results/phone-flappy-dragon-play.png`.
 
-3. **Client API Resilience, Share-Link Sanitization & Prompt Polish (`public/api.js`, `lib/arcade-prompt.js`):**
+3. **Client API Resilience, Compact Share Links, Hydration Sanitization & Prompt Polish (`public/api.js`, `lib/arcade-prompt.js`):**
    - Added kid-friendly HTTP `429` (rate limit) and `502`/`503`/`504` (Cloud Run cold-start) error messages in `public/api.js`, plus a 1-retry guard in `fetchSamples()` so Home template cards recover automatically from transient cold-start hiccups.
+   - Shortened `customGame` share payload keys (`c`/`l`/`h`, backward compatible with `code`/`genreLabel`/`controlsHint`) and tuned `getShareInfo()` QR Version 40 thresholds (`<= 2325` M, `<= 2948` L) so Chat 6's newly upgraded 2.5D Flappy Dragon sample (`2,842` chars compressed `#lvlz=`) stays scannable in QR Level L.
    - Hardened `normalizeShareHash()` to tolerate bare `lvlz=`/`lvl=` strings and trailing chat punctuation (`.,;!?)`), trimmed `customGame.code` in `buildCompactSharePayload()`, and hardened `hydrateSharedLevel()` to normalize ragged grids to rectangular dimensions, strip non-`#.oxPF` characters, and sanitize `theme` slugs.
    - Updated `lib/arcade-prompt.js` to note calling `sdk.hud({ score, total, deaths })` once in `setup(sdk)` (so HUD shows `0 / N` on frame 0) and documented `input.pointer.justReleased`.
    - **How to test:** Run `node test-results/verify-chat5.mjs`, `npm test`, and `npm run smoke -- --port 8085`.
 
-4. **Verification (Run 6):**
+4. **Verification (Run 6, pre- and post-`main` merge with Chats 3, 4, 6 & 9):**
    - `node --check public/arcade.js && node --check public/api.js && node --check lib/arcade-prompt.js`: PASS.
-   - `node test-results/verify-chat5.mjs`: ALL CHAT 5 VERIFICATIONS PASSED (0 browser errors; covers iframe `Escape`/`R` pass-through in live Stage, SFX pitch/streak/unlock, async URL backdrop loading, dark-world defaults, share-link grid/theme/punctuation sanitization, loop guards, and QR Level L SVG).
    - `npm test`: ALL HYBRID ANY-GAME VERIFICATIONS PASSED (live Gemini 4 Brick Breaker `codeChars=3003` on attempt 1).
-   - `npm run smoke -- --port 8085`: **0 errors** across all 8 samples on desktop (`1280×800`) and phone (`390×844`) + `print.html`.
-   - Visually inspected `test-results/verify-chat5-dark-25d.png`, `test-results/verify-chat5-25d.png`, `test-results/verify-flappy-start-hint.png`, `test-results/desktop-flappy-dragon-play.png`, and `test-results/phone-flappy-dragon-play.png`.
+   - Post-merge (`d712709` + compact QR fix): `node test-results/verify-chat5.mjs`: ALL CHAT 5 VERIFICATIONS PASSED (0 browser errors; covers iframe `Escape`/`R` pass-through in live Stage, SFX pitch/streak/unlock, async URL backdrop loading, dark-world defaults, share-link grid/theme/punctuation sanitization, loop guards, and compressed 2.5D Flappy QR Level L SVG at `2,842` chars); `npm run smoke -- --port 8085`: **0 errors** across all **11 samples** (including all 4 Custom Arcade games: `flappy-dragon`, `fruit-catcher`, `manor-detective`, `sunstone-runner`) on desktop (`1280×800`) and phone (`390×844`) + `print.html`.
+   - Visually inspected `test-results/verify-chat5-dark-25d.png`, `test-results/verify-chat5-25d.png`, `test-results/verify-flappy-start-hint.png`, `test-results/desktop-flappy-dragon-play.png`, `test-results/desktop-fruit-catcher-play.png`, `test-results/desktop-manor-detective-play.png`, `test-results/desktop-sunstone-runner-play.png`, and `test-results/phone-fruit-catcher-play.png`.
 
 ### Run 5 (2026-11-28 03:06–04:06)
 1. **Chat 10 Audience Research Request — 2025–26 Kid-Genre Recipes (`lib/arcade-prompt.js`):**

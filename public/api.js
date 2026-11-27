@@ -350,11 +350,11 @@
     const sp = compactSprites(level.sprites);
     if (sp) compact.sp = sp;
     if (includeCustom) {
-      const cg = { code: rawCode };
+      const cg = { c: rawCode };
       const gl = String(level.customGame.genreLabel || "").trim().slice(0, 40);
       const ch = String(level.customGame.controlsHint || "").trim().slice(0, 120);
-      if (gl && gl !== "Custom Arcade") cg.genreLabel = gl;
-      if (ch && ch !== "Arrow keys / WASD + Action / Tap") cg.controlsHint = ch;
+      if (gl && gl !== "Custom Arcade") cg.l = gl;
+      if (ch && ch !== "Arrow keys / WASD + Action / Tap") cg.h = ch;
       compact.cg = cg;
     }
     if (typeof level.difficultyScale === "number" && level.difficultyScale !== 1) {
@@ -394,11 +394,12 @@
     const mode = ALLOWED_SHARED_MODES.has(obj.m) ? obj.m : "quest";
     const fallbackGenre = ALLOWED_SHARED_MODES.has(obj.fg) && obj.fg !== "custom" ? obj.fg : "quest";
     let customGame = null;
-    if (obj.cg && typeof obj.cg === "object" && typeof obj.cg.code === "string" && obj.cg.code.length <= MAX_SHARE_CODE_CHARS) {
+    const rawCgCode = typeof obj.cg?.code === "string" ? obj.cg.code : (typeof obj.cg?.c === "string" ? obj.cg.c : null);
+    if (obj.cg && typeof obj.cg === "object" && rawCgCode !== null && rawCgCode.length <= MAX_SHARE_CODE_CHARS) {
       customGame = {
-        genreLabel: String(obj.cg.genreLabel || "Custom Arcade").slice(0, 40),
-        controlsHint: String(obj.cg.controlsHint || "Arrow keys / WASD + Action / Tap").slice(0, 120),
-        code: obj.cg.code
+        genreLabel: String(obj.cg.genreLabel || obj.cg.l || "Custom Arcade").slice(0, 40),
+        controlsHint: String(obj.cg.controlsHint || obj.cg.h || "Arrow keys / WASD + Action / Tap").slice(0, 120),
+        code: rawCgCode
       };
     }
     const cleanPalette = sanitizeSharedPalette(obj.pa || obj.pal);
@@ -470,7 +471,7 @@
     const hash = await encodeShareHashAsync(level);
     const url = `${cleanBase}${hash}`;
     const totalLen = url.length;
-    const qrLevel = totalLen <= 2300 ? "M" : totalLen <= 2900 ? "L" : null;
+    const qrLevel = totalLen <= 2325 ? "M" : totalLen <= 2948 ? "L" : null;
     return {
       hash,
       url,
