@@ -502,10 +502,20 @@
       emitHud();
     }
 
+    function drawGroundShadow(cx, cy, rx, ry, alpha = 0.2) {
+      ctx.save();
+      ctx.fillStyle = `rgba(26, 20, 42, ${Math.max(0, Math.min(0.5, alpha)).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, Math.max(2, rx), Math.max(1.5, ry), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     const api = {
       getLayout,
       getViewSize,
       hasBackdrop,
+      drawGroundShadow,
       isWallAt,
       rectHitsWall,
       bfsShortestLen,
@@ -948,13 +958,15 @@
 
       const st = getComputedStyle(document.body);
       const wallTop = st.getPropertyValue("--wall-top").trim() || "#847BB8";
+      const wallFront = st.getPropertyValue("--wall-front").trim() || "#625A94";
       return {
         isDefaultTheme: false,
         isCustomPalette: false,
         wallTop,
-        wallTopLight: null,
-        wallTopDark: null,
-        wallFront: st.getPropertyValue("--wall-front").trim() || "#625A94",
+        wallTopLight: parseHexRgb(wallTop) ? mixHex(wallTop, "#FFFFFF", 0.14) : null,
+        wallTopDark: parseHexRgb(wallTop) ? mixHex(wallTop, "#1D1829", 0.1) : null,
+        wallFront,
+        wallSideRight: parseHexRgb(wallTop) ? mixHex(wallTop, "#191326", 0.2) : wallFront,
         floorA: st.getPropertyValue("--floor-a").trim() || "#F7F5FB",
         floorB: st.getPropertyValue("--floor-b").trim() || "#EEEBF6",
         gridLine: "rgba(35, 34, 43, 0.06)",
@@ -1315,52 +1327,99 @@
               const inset = colors.isDefaultTheme || colors.isCustomPalette ? 1.5 : 2;
               const w = tile - inset * 2;
               const h = tile - inset * 2;
+              const sideDepthX = Math.max(2, Math.round(tile * 0.065));
+              const shadowOffX = Math.max(2, Math.round(tile * 0.06));
+              const shadowOffY = Math.max(3, Math.round(tile * 0.095));
 
+              // 1. Soft 2.5D drop shadow cast down-right (lit from top-left)
               ctx.fillStyle = backdropVisible
-                ? "rgba(22, 16, 36, 0.26)"
+                ? "rgba(20, 14, 34, 0.30)"
                 : colors.isDefaultTheme
-                  ? "rgba(78, 60, 114, 0.14)"
-                  : "rgba(35, 34, 43, 0.12)";
+                  ? "rgba(70, 52, 108, 0.17)"
+                  : "rgba(30, 24, 42, 0.16)";
               ctx.beginPath();
-              ctx.roundRect(px + inset, py + inset + 2, w, h, wallRadius);
+              ctx.roundRect(px + inset + shadowOffX, py + inset + shadowOffY, w, h, wallRadius);
               ctx.fill();
 
+              // 2. Darker extruded bottom + right side body
               ctx.fillStyle = colors.wallFront;
               ctx.beginPath();
               ctx.roundRect(px + inset, py + inset, w, h, wallRadius);
               ctx.fill();
 
+              // Subtle right-side vertical bevel shading (slightly lighter than bottom face, darker than top)
+              const rightShade =
+                colors.wallSideRight ||
+                (parseHexRgb(colors.wallTop) ? mixHex(colors.wallTop, "#191326", 0.18) : colors.wallFront);
+              ctx.fillStyle = rightShade;
+              ctx.beginPath();
+              ctx.roundRect(
+                px + inset + Math.max(2, w - sideDepthX - wallRadius * 0.6),
+                py + inset,
+                Math.min(w, sideDepthX + wallRadius * 0.6),
+                Math.max(4, h - Math.max(2, bevel * 0.55)),
+                wallRadius
+              );
+              ctx.fill();
+
+              // 3. Lighter top face shifted slightly up-left, lit diagonally from top-left to bottom-right
+              const topW = Math.max(4, w - sideDepthX * 0.65);
+              const topH = Math.max(4, h - bevel + 1);
               if (colors.wallTopLight && colors.wallTopDark) {
-                const grad = ctx.createLinearGradient(px, py + inset, px, py + tile - bevel);
+                const grad = ctx.createLinearGradient(
+                  px + inset,
+                  py + inset,
+                  px + inset + topW,
+                  py + inset + topH
+                );
                 grad.addColorStop(0, colors.wallTopLight);
+                grad.addColorStop(0.55, colors.wallTop);
                 grad.addColorStop(1, colors.wallTopDark);
                 ctx.fillStyle = grad;
               } else {
                 ctx.fillStyle = colors.wallTop;
               }
               ctx.beginPath();
-              ctx.roundRect(px + inset, py + inset - 0.5, w, Math.max(4, h - bevel + 1), wallRadius);
+              ctx.roundRect(px + inset - 0.3, py + inset - 0.6, topW, topH, wallRadius);
               ctx.fill();
 
-              ctx.strokeStyle =
-                colors.isDefaultTheme || colors.isCustomPalette
-                  ? "rgba(255, 255, 255, 0.24)"
-                  : "rgba(255, 255, 255, 0.15)";
-              ctx.lineWidth = colors.isDefaultTheme ? 1.2 : 1;
+              // 4. Crisp top-left sunlit highlight rim + subtle bottom-right bevel crease
+              ctx.save();
+              const rimGrad = ctx.createLinearGradient(
+                px + inset,
+                py + inset,
+                px + inset + topW,
+                py + inset + topH
+              );
+              rimGrad.addColorStop(0, "rgba(255, 255, 255, 0.42)");
+              rimGrad.addColorStop(0.52, "rgba(255, 255, 255, 0.12)");
+              rimGrad.addColorStop(1, "rgba(24, 16, 40, 0.12)");
+              ctx.strokeStyle = rimGrad;
+              ctx.lineWidth = colors.isDefaultTheme ? 1.3 : 1.1;
               ctx.beginPath();
               ctx.roundRect(
-                px + inset + 1,
-                py + inset + 0.5,
-                w - 2,
-                Math.max(4, h - bevel - 1),
+                px + inset + 0.6,
+                py + inset + 0.3,
+                Math.max(3, topW - 1.8),
+                Math.max(3, topH - 1.8),
                 Math.max(3, wallRadius - 1)
               );
               ctx.stroke();
+              ctx.restore();
             } else if (ch === "o") {
               const spin = Math.max(0.32, Math.abs(Math.cos(ts / 340 + x * 0.7)));
-              const bob = Math.sin(ts / 240 + x) * 2.4;
+              const bobPhase = Math.sin(ts / 240 + x);
+              const bob = bobPhase * 2.5;
+              const shadowScale = 1 - bobPhase * 0.12;
+              drawGroundShadow(
+                px + tile / 2 + 1,
+                py + tile * 0.79,
+                tile * 0.21 * shadowScale,
+                tile * 0.08 * shadowScale,
+                backdropVisible ? 0.28 : 0.17
+              );
               ctx.save();
-              ctx.translate(px + tile / 2, py + tile / 2 + bob);
+              ctx.translate(px + tile / 2, py + tile / 2 + bob - 1.5);
               ctx.scale(spin, 1);
               ctx.fillStyle = "rgba(223, 170, 68, 0.22)";
               ctx.beginPath();
@@ -1389,6 +1448,7 @@
               ctx.stroke();
 
               if (locked) {
+                drawGroundShadow(cx + 1, py + tile * 0.79, tile * 0.22, tile * 0.08, 0.2);
                 ctx.fillStyle = "#CE6B58";
                 ctx.beginPath();
                 ctx.roundRect(cx - tile * 0.16, cy - tile * 0.04, tile * 0.32, tile * 0.25, 4);
@@ -1405,7 +1465,9 @@
                   ctx.roundRect(px + 3, py + 3, tile - 6, tile - 6, Math.max(5, wallRadius - 1));
                   ctx.fill();
                 }
-                drawEmoji(S.sprites.goal || "🏁", cx, cy, tile * 0.56);
+                const goalBob = S.paused ? 0 : Math.sin(ts / 340) * 1.6;
+                drawGroundShadow(cx + 1, py + tile * 0.78, tile * 0.22, tile * 0.075, 0.16);
+                drawEmoji(S.sprites.goal || "🏁", cx, cy - 1 + goalBob, tile * 0.56);
               }
             }
           }

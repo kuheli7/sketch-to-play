@@ -808,37 +808,46 @@
 
       if (S.mode === "treasure") {
         if (ch === "o") {
-          const bob = Math.sin(ts / 240 + x * 0.9) * 2.5;
-          drawKeyIcon(ctx, cx, cy, tile * 0.28, bob, colors);
+          const bobPhase = Math.sin(ts / 240 + x * 0.9);
+          const bob = bobPhase * 2.5;
+          const sScale = 1 - bobPhase * 0.12;
+          api.drawGroundShadow?.(cx + 1, py + tile * 0.79, tile * 0.23 * sScale, tile * 0.08 * sScale, 0.18);
+          drawKeyIcon(ctx, cx, cy - 1.5, tile * 0.28, bob, colors);
           return true;
         }
         if (ch === "F") {
           if (api.isGoalLocked()) {
             const rem = Math.max(0, S.coinsTotal - S.coinsGot);
+            api.drawGroundShadow?.(cx + 1, py + tile * 0.8, tile * 0.24, tile * 0.085, 0.2);
             drawLockedGoal(ctx, cx, cy, tile, rem, ts, S.lockShake || 0);
             return true;
           }
           // Unlocked Treasure Gate: glowing emerald celebration halo
           const pulse = 1 + Math.sin(ts / 200) * 0.1;
           ctx.save();
-          ctx.fillStyle = "rgba(75, 159, 120, 0.2)";
+          ctx.fillStyle = "rgba(91, 155, 126, 0.2)";
           ctx.beginPath();
           ctx.arc(cx, cy, tile * 0.42 * pulse, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = "rgba(75, 159, 120, 0.72)";
+          ctx.strokeStyle = "rgba(91, 155, 126, 0.72)";
           ctx.lineWidth = 2.4;
           ctx.stroke();
           ctx.restore();
-          api.drawEmoji(S.sprites.goal || "🏁", cx, cy, tile * 0.56);
+          const goalBob = S.paused ? 0 : Math.sin(ts / 340) * 1.6;
+          api.drawGroundShadow?.(cx + 1, py + tile * 0.78, tile * 0.22, tile * 0.075, 0.16);
+          api.drawEmoji(S.sprites.goal || "🏁", cx, cy - 1 + goalBob, tile * 0.56);
           return true;
         }
       }
 
       if (S.mode === "rush" && ch === "o") {
         const spin = Math.max(0.45, Math.abs(Math.cos(ts / 320 + x * 0.7)));
-        const bob = Math.sin(ts / 220 + x) * 2.2;
+        const bobPhase = Math.sin(ts / 220 + x);
+        const bob = bobPhase * 2.2;
+        const sScale = 1 - bobPhase * 0.12;
+        api.drawGroundShadow?.(cx + 1, py + tile * 0.79, tile * 0.21 * sScale, tile * 0.075 * sScale, 0.18);
         ctx.save();
-        ctx.translate(cx, cy + bob);
+        ctx.translate(cx, cy + bob - 1.5);
         ctx.scale(spin, 1);
         ctx.fillStyle = "rgba(75, 159, 120, 0.22)";
         ctx.beginPath();
@@ -887,22 +896,34 @@
         });
       }
 
-      // Foes
+      // Foes (with grounded 2.5D drop shadow, gentle bob, and top-left rim sheen)
       S.foes.forEach((f, idx) => {
         if (!S.paused) {
           f.vx += (f.x - f.vx) * 0.24;
           f.vy += (f.y - f.vy) * 0.24;
         }
+        const bobMag = S.paused ? 0 : Math.abs(Math.sin(ts / 210 + idx));
         const fx = offX + (f.vx + 0.5) * tile;
-        const fy = offY + (f.vy + 0.52) * tile + (S.paused ? 0 : Math.abs(Math.sin(ts / 180 + idx)) * -2.5);
+        const baseFy = offY + (f.vy + 0.5) * tile;
+        const fy = baseFy - bobMag * (tile * 0.085);
+
+        // Grounded soft shadow on floor beneath bobbing foe
+        const fShadowScale = 1 - bobMag * 0.14;
+        api.drawGroundShadow?.(
+          fx + 1.5,
+          offY + (f.vy + 0.8) * tile,
+          tile * 0.26 * fShadowScale,
+          tile * 0.095 * fShadowScale,
+          S.hasBackdrop ? 0.3 : 0.22
+        );
 
         if (S.mode === "chase") {
           const pulse = 1 + Math.sin(ts / 200 + idx) * 0.12;
           ctx.save();
           ctx.strokeStyle =
             (S.chaseGrace || 0) > 0
-              ? "rgba(229, 169, 60, 0.55)"
-              : "rgba(222, 107, 125, 0.55)";
+              ? "rgba(223, 170, 68, 0.55)"
+              : "rgba(207, 109, 126, 0.55)";
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.arc(fx, fy, tile * 0.36 * pulse, 0, Math.PI * 2);
@@ -912,7 +933,7 @@
           const ddx = (f.nextX ?? f.x) - f.x;
           const ddy = (f.nextY ?? f.y) - f.y;
           if ((ddx !== 0 || ddy !== 0) && (S.chaseGrace || 0) <= 0) {
-            ctx.fillStyle = "rgba(222, 107, 125, 0.85)";
+            ctx.fillStyle = "rgba(207, 109, 126, 0.85)";
             ctx.beginPath();
             ctx.arc(fx + ddx * tile * 0.36, fy + ddy * tile * 0.36, Math.max(3, tile * 0.08), 0, Math.PI * 2);
             ctx.fill();
@@ -924,19 +945,39 @@
         ctx.beginPath();
         ctx.arc(fx, fy, tile * 0.28, 0, Math.PI * 2);
         ctx.fill();
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(fx, fy, tile * 0.265, Math.PI * 0.9, Math.PI * 1.75);
+        ctx.stroke();
+        ctx.restore();
         api.drawEmoji(S.sprites.foe || "👾", fx, fy, tile * 0.44);
       });
 
-      // Player
+      // Player (with grounded 2.5D shadow + gentle idle bob + hop squash/stretch)
       if (!S.paused) {
         S.player.vx += (S.player.x - S.player.vx) * 0.28;
         S.player.vy += (S.player.y - S.player.vy) * 0.28;
         S.player.hop = Math.max(0, S.player.hop - 0.09);
       }
       const hopSine = Math.sin(S.player.hop * Math.PI);
-      const hopOffset = hopSine * (tile * 0.16);
-      const px = offX + (S.player.vx + (S.player.bumpX || 0) + 0.5) * tile;
-      const py = offY + (S.player.vy + (S.player.bumpY || 0) + 0.5) * tile - hopOffset;
+      const idleBob = S.paused ? 0 : Math.sin(ts / 340) * (tile * 0.035);
+      const hopOffset = hopSine * (tile * 0.16) - idleBob;
+      const basePx = offX + (S.player.vx + (S.player.bumpX || 0) + 0.5) * tile;
+      const basePy = offY + (S.player.vy + (S.player.bumpY || 0) + 0.5) * tile;
+      const px = basePx;
+      const py = basePy - hopOffset;
+
+      // Grounded soft shadow stays on floor and scales cleanly with hop/bob height
+      const hShadowScale = Math.max(0.68, 1 - hopSine * 0.26 + (idleBob / Math.max(1, tile)) * 0.8);
+      api.drawGroundShadow?.(
+        basePx + 1.5,
+        offY + (S.player.vy + (S.player.bumpY || 0) + 0.81) * tile,
+        tile * 0.29 * hShadowScale,
+        tile * 0.105 * hShadowScale,
+        S.hasBackdrop ? 0.32 : 0.22
+      );
 
       // Danger pulse halo in Monster Tag when a chaser is <= 2 steps away
       if (S.mode === "chase" && (S.chaseGrace || 0) <= 0 && (S.chaseMinDist ?? 99) <= 2 && !S.finished) {
