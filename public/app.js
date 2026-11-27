@@ -81,6 +81,9 @@
     "sky-jumper": { tint: "tint-blue", wall: "#7E9AE8", cat: "platformer", thumb: "/img/sample-sky-jumper.jpg", subtitle: "Cloud Hop · Jump & Stomp" },
     "star-blaster": { tint: "tint-lav", wall: "#7A69D4", cat: "arcade", thumb: "/img/sample-star-blaster.jpg", subtitle: "Nebula Arena · Lasers" },
     "flappy-dragon": { tint: "tint-cream", wall: "#EE9F58", cat: "arcade", thumb: "/img/sample-flappy-dragon.jpg", subtitle: "Candy Dragon · Any-Game" },
+    "fruit-catcher": { tint: "tint-mint", wall: "#5D8768", cat: "arcade", thumb: "/img/sample-fruit-catcher.jpg", subtitle: "Starfruit Orchard · Catch" },
+    "manor-detective": { tint: "tint-lav", wall: "#7C6BA0", cat: "arcade", thumb: "/img/sample-manor-detective.jpg", subtitle: "Lantern Manor · Mystery" },
+    "sunstone-runner": { tint: "tint-peach", wall: "#C87A56", cat: "arcade", thumb: "/img/sample-sunstone-runner.jpg", subtitle: "Sandstone Trail · Runner" },
     "sunlit-courtyard": { tint: "tint-lav", wall: "#966AD8", cat: "maze", thumb: "/img/sample-sunlit-courtyard.jpg", subtitle: "Notebook Quest · Classic" },
     "pearl-reef": { tint: "tint-aqua", wall: "#5AA3C2", cat: "maze", thumb: "/img/sample-pearl-reef.jpg", subtitle: "Coral Reef · Key & Lock" },
     "space-tag": { tint: "tint-pink", wall: "#8E63C4", cat: "maze", thumb: "/img/sample-space-tag.jpg", subtitle: "Starlight · Monster Tag" },
@@ -128,6 +131,7 @@
   let lastSketchBlob = null;
   let recordedAudioBlob = null;
   let currentLevel = null;
+  let originalLevelMeta = null;
   let lastCompletedStats = null;
   let originalGrid = [];
   let editGrid = [];
@@ -177,10 +181,23 @@
 
   const $ = id => document.getElementById(id);
 
-  // Mascot pose helper — auto-uses Chat 9's pose PNGs when advertised, zero 404s otherwise
+  // Mascot pose helper — uses Chat 9's transparent pose PNGs (window.SketchMedia.mascots) with safe fallback
+  const DEFAULT_MASCOT_POSES = {
+    laptop: "/img/mascot-laptop.png",
+    waving: "/img/mascot-waving.png",
+    pencil: "/img/mascot-pencil.png",
+    thinking: "/img/mascot-thinking.png",
+    cheering: "/img/mascot-cheering.png",
+    sad: "/img/mascot-sad.png"
+  };
+
   function resolveMascotPoseUrl(pose) {
-    const custom = window.SketchMedia?.mascotPoses?.[pose];
-    return typeof custom === "string" && custom ? custom : "/img/mascot-laptop.png";
+    const custom =
+      window.SketchMedia?.mascots?.[pose] ||
+      window.SketchMedia?.mascotPoses?.[pose];
+    return typeof custom === "string" && custom
+      ? custom
+      : DEFAULT_MASCOT_POSES[pose] || "/img/mascot-laptop.png";
   }
 
   function setMascotImgPose(imgEl, pose) {
@@ -769,6 +786,7 @@
   function startGeneratingScreen() {
     clearGenTimers();
     pendingUnusableLevel = null;
+    setMascotImgPose($("genMascotImg"), "laptop");
     const tipCard = $("photoTipCard");
     if (tipCard) tipCard.hidden = true;
     const list = $("genChecklist");
@@ -789,6 +807,7 @@
   function showPhotoTip(level, previewUrl) {
     clearGenTimers();
     pendingUnusableLevel = { level, previewUrl };
+    setMascotImgPose($("genMascotImg"), "sad");
     const backBtn = $("backBtn");
     if (backBtn) backBtn.hidden = false;
     const list = $("genChecklist");
@@ -977,6 +996,19 @@
           if (Array.isArray(data.fixes)) {
             currentLevel.fixes = data.fixes;
           }
+          if (modeChanged && data.modeDefaults && typeof data.modeDefaults === "object") {
+            if (originalLevelMeta && mode === originalLevelMeta.gameMode) {
+              if (originalLevelMeta.physics) currentLevel.physics = { ...originalLevelMeta.physics };
+              if (originalLevelMeta.sprites) currentLevel.sprites = { ...originalLevelMeta.sprites };
+            } else {
+              if (data.modeDefaults.physics && typeof data.modeDefaults.physics === "object") {
+                currentLevel.physics = { ...(currentLevel.physics || {}), ...data.modeDefaults.physics };
+              }
+              if (data.modeDefaults.sprites && typeof data.modeDefaults.sprites === "object") {
+                currentLevel.sprites = { ...(currentLevel.sprites || {}), ...data.modeDefaults.sprites };
+              }
+            }
+          }
           if (data.changed) {
             const noteText =
               (Array.isArray(data.fixes) && data.fixes[0]) ||
@@ -1069,6 +1101,11 @@
 
   function acceptLevel(level, previewUrl) {
     currentLevel = level;
+    originalLevelMeta = {
+      gameMode: level.gameMode || "quest",
+      physics: level.physics ? { ...level.physics } : null,
+      sprites: level.sprites ? { ...level.sprites } : null
+    };
     lastCompletedStats = null;
     uploadedDataUrl = previewUrl || null;
     originalGrid = level.grid.map(r => [...r]);
@@ -1364,7 +1401,14 @@
 
     gridEl.classList.toggle("show-all", showingAllTemplates);
     if (filtersEl) filtersEl.hidden = !showingAllTemplates;
-    if (moreBtn) moreBtn.textContent = showingAllTemplates ? "Show Less ↑" : "View All →";
+    if (moreBtn) {
+      const totalCount = samples.length;
+      moreBtn.textContent = showingAllTemplates
+        ? "Show Less ↑"
+        : totalCount > 4
+          ? `View All (${totalCount}) →`
+          : "View All →";
+    }
 
     gridEl.querySelectorAll(".sample-card").forEach(card => {
       if (!showingAllTemplates || activeTemplateFilter === "all") {
@@ -1425,9 +1469,8 @@
       btn.dataset.sampleId = s.id || s.gameMode || "sample";
       btn.dataset.sampleMode = s.gameMode || "quest";
       btn.dataset.category = style.cat;
-      const loadingAttr = idx < 4 ? "eager" : "lazy";
       const thumbHtml = style.thumb
-        ? `<div class="sample-thumb"><img src="${style.thumb}" alt="${s.title || s.name}" loading="${loadingAttr}" decoding="async" />${bestHtml}<span class="sample-play-chip" aria-hidden="true">▶</span></div>`
+        ? `<div class="sample-thumb"><img src="${style.thumb}" alt="${s.title || s.name}" decoding="async" />${bestHtml}<span class="sample-play-chip" aria-hidden="true">▶</span></div>`
         : `<div class="sample-thumb">${buildSampleMiniSvg(s.grid, style.wall, s.gameMode)}${bestHtml}<span class="sample-play-chip" aria-hidden="true">▶</span></div>`;
       btn.innerHTML = `
         ${thumbHtml}
@@ -1600,6 +1643,16 @@
     if (gm === "custom" && currentLevel.customGame?.genreLabel) {
       chips.innerHTML += `<span class="info-chip decision">🪄 ${currentLevel.customGame.genreLabel}</span>`;
     }
+    const verChecks = Array.isArray(currentLevel.verification?.checks)
+      ? currentLevel.verification.checks
+      : [];
+    const wasSelfHealed = Boolean(
+      currentLevel.decision?.selfHealed ||
+      verChecks.some(c => /self-heal/i.test(String(c)))
+    );
+    if (wasSelfHealed) {
+      chips.innerHTML += `<span class="info-chip healed">🩹 Self-healed by Gemini</span>`;
+    }
     (currentLevel.fixes || []).forEach(f => {
       chips.innerHTML += `<span class="info-chip">✓ ${f}</span>`;
     });
@@ -1620,13 +1673,18 @@
     const solverTextEl = $("solverBadgeText");
     const solverBanner = $("solverBadge");
     if (gm === "custom") {
-      const customChecks = [
-        "Sandboxed iframe",
-        "Syntax validated",
-        "50k-loop freeze guard",
-        "60fps smoke check"
-      ];
-      const customBadgeText = "Sandbox verified: syntax, 50k-loop guard & 60fps smoke check passed";
+      const hasVmCheck = verChecks.some(c => /[34]-frame sandbox/i.test(String(c)));
+      const customChecks = verChecks.length
+        ? verChecks
+        : [
+            "Sandboxed iframe",
+            "Syntax validated",
+            "50k-loop freeze guard",
+            "60fps smoke check"
+          ];
+      const customBadgeText = hasVmCheck
+        ? "Sandbox verified: syntax, 4-frame VM & 50k-loop guard passed"
+        : "Sandbox verified: syntax, 50k-loop guard & 60fps smoke check passed";
       if (solverTextEl) solverTextEl.textContent = customBadgeText;
       if (solverBanner) solverBanner.title = customChecks.join(" · ");
       return;
@@ -2579,12 +2637,14 @@
       } catch {}
     }
 
-    if (tryFullscreen && typeof s3.requestFullscreen === "function" && !document.fullscreenElement) {
+    // Chat 5 Run 6 request: fullscreen document.documentElement so #qrModal & #toast stay inside the fullscreen top-layer subtree
+    const fsRoot = document.documentElement;
+    if (tryFullscreen && typeof fsRoot?.requestFullscreen === "function" && !document.fullscreenElement) {
       try {
-        const p = s3.requestFullscreen();
+        const p = fsRoot.requestFullscreen();
         if (p && typeof p.then === "function") {
           p.then(() => {
-            if (inStageMode && document.fullscreenElement === s3) {
+            if (inStageMode && (document.fullscreenElement === fsRoot || document.fullscreenElement === s3)) {
               stageUsedNativeFullscreen = true;
             }
           }).catch(() => {});
@@ -2624,7 +2684,10 @@
     s3?.classList.remove("stage-light");
     try { game?.setStageActive?.(false); } catch {}
 
-    if (!fromFullscreenExit && document.fullscreenElement === s3) {
+    if (
+      !fromFullscreenExit &&
+      (document.fullscreenElement === document.documentElement || document.fullscreenElement === s3)
+    ) {
       stageUsedNativeFullscreen = false;
       try { document.exitFullscreen?.().catch?.(() => {}); } catch {}
     } else {
@@ -2774,6 +2837,7 @@
     if ($("coachTitle")) {
       $("coachTitle").textContent = T.coachTitles[gm] || "✨ Coach";
     }
+    if ($("coachNote")) $("coachNote").classList.remove("is-safety");
     if (currentLevel.hint) {
       $("coachNote").textContent = currentLevel.hint;
     } else if (gm === "custom" && currentLevel.customGame?.genreLabel) {
@@ -3006,6 +3070,8 @@
         gameMode: currentLevel.gameMode,
         fallbackGenre: currentLevel.fallbackGenre || "quest",
         title: currentLevel.title,
+        theme: currentLevel.theme || "pastel",
+        sprites: currentLevel.sprites || null,
         previousInteractionId: currentLevel.interactionId || null,
         physics: currentLevel.physics || null,
         customGame: currentLevel.customGame || null
@@ -3015,11 +3081,36 @@
       }
 
       const res = await window.SketchAPI.adaptLevel(payload);
+      if (res.decision?.kidSafe === false) {
+        const safeMsg =
+          res.hint || "Let's keep it kid-friendly! Try another fun twist for your game.";
+        if ($("coachNote")) {
+          $("coachNote").textContent = `🛡️ ${safeMsg}`;
+          $("coachNote").classList.add("is-safety");
+        }
+        if ($("coachRequestInput")) $("coachRequestInput").value = "";
+        toast(safeMsg);
+        return;
+      }
+
+      if ($("coachNote")) $("coachNote").classList.remove("is-safety");
       currentLevel.grid = res.grid;
       currentLevel.hint = res.hint;
+      let paletteChanged = false;
       if (res.theme) {
+        if (res.theme !== currentLevel.theme && !res.palette) {
+          currentLevel.palette = null;
+        }
         currentLevel.theme = res.theme;
         applyTheme(res.theme);
+        paletteChanged = true;
+      }
+      if (res.palette && typeof res.palette === "object") {
+        currentLevel.palette = res.palette;
+        paletteChanged = true;
+      }
+      if (res.sprites && typeof res.sprites === "object") {
+        currentLevel.sprites = { ...(currentLevel.sprites || {}), ...res.sprites };
       }
       if (res.physics) currentLevel.physics = res.physics;
       if (res.customGame) currentLevel.customGame = res.customGame;
@@ -3037,6 +3128,17 @@
       editGrid = res.grid.map(r => [...r]);
       if ($("coachRequestInput")) $("coachRequestInput").value = "";
       launchPlay({ showStart: false, openStage: inStageMode });
+      if (paletteChanged && inStageMode && stageScene3dMounted && typeof window.SketchScene3D?.setPalette === "function") {
+        const pal = resolveStagePalette(currentLevel);
+        try {
+          window.SketchScene3D.setPalette({
+            bg: pal.bg,
+            surface: pal.bg2,
+            accent: pal.accent,
+            ink: pal.ink
+          });
+        } catch {}
+      }
       toast(`Coach updated game (${currentLevel.coachTag})`);
     } catch (err) {
       toast(err.message || "Coach could not adapt right now");
