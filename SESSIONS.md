@@ -103,8 +103,9 @@ Every chat reads AGENTS.md and this file first, then follows **only its own prom
 | 3 | `../stp-3-platformer` (s3-platformer) | 8083 | `public/modes/platformer.js` |
 | 4 | `../stp-4-blaster` (s4-blaster) | 8084 | `public/sketchpad.js`, `public/doodle.js`, `public/modes/blaster.js` |
 | 5 | `../stp-5-arcade` (s5-arcade) | 8085 | `public/arcade.js`, `public/api.js`, `lib/arcade-prompt.js` |
-| 6 | `../stp-6-gemini` (s6-gemini) | 8086 | `lib/` (except arcade-prompt.js), `server.js`, `config.js` |
+| 6 | `../stp-6-gemini` (s6-gemini) | 8086 | `lib/` (except arcade-prompt.js and media.js), `server.js` (except Chat 9's two lines), `config.js` |
 | 7 | `../stp-7-ui` (s7-ui) | 8087 | `public/index.html`, `public/app.js`, `public/style.css`, `public/print.html` |
+| 9 | `../stp-9-media` (s9-media) | 8089 | `lib/media.js`, `public/media.js`, `public/media/`, `scripts/make-media.mjs`, plus exactly two lines in `server.js` (see Prompt for Chat 9). Added 02:20. |
 | 8 | main folder (main) | 8088 | everything until Part A is done; afterwards `README.md`, `DEMO.md`, `docs/`, `scripts/`, `package.json`, `.gitignore`, `SESSIONS.md`, `PARALLEL_BUILD.md`, `AGENTS.md`; merging, pushing, deploying |
 
 Every chat also owns its own `reports/chat-N.md`.
@@ -122,6 +123,11 @@ Every chat also owns its own `reports/chat-N.md`.
   - `verification: { solvable, pathLength, wallsOpened, checks: [string] }`
 - **New `POST /api/validate`:** takes `{ grid, mode }` and returns `{ grid, verification, changed }`. It runs the same server validator, for the Screen 2 editor.
 - **`/api/adapt`** gets a new optional input: `request`, free text like "add lava" or "make me faster".
+- **Added 02:20:**
+  - `/api/level` gets an optional `twist` (one short sentence) and `palette: { bg, surface, accent, ink }` (muted hex colours).
+  - Chat 1 adds `game.resize()` and `game.setBackdrop(imageOrNull)`.
+  - Chat 9 adds `window.SketchMedia = { backdrop(level), trailer(level), available }`. Always call it with optional chaining, because it may not be merged yet.
+  - The arcade iframe stays frozen until the stage's start signal or the first input. Chats 5 and 7 agree on the message and write it in their reports.
 - **Platformer reach:** the player can always jump at least **3 tiles up** and **4 tiles across**. Chat 3 keeps the physics at least this strong, and Chat 6 checks levels against these numbers.
 
 ---
@@ -175,7 +181,7 @@ Goal: give every chat a real browser test, and split the code so 8 chats can wor
 ## Prompt for Chat 8, Part B: merge, test, deploy, demo
 Each run is **one merge round plus one item from step 3**. The runner waits about 25 minutes between runs.
 1. **Merge round:**
-   - Merge whatever each branch has committed, in this order: s1, s2, s3, s4, s6, s5, s7.
+   - Merge whatever each branch has committed, in this order: s1, s2, s3, s4, s6, s9, s5, s7.
    - After each merge, run `npm test` and `npm run smoke`. At the end of the round, also run `npm run smoke -- --live`.
    - If a merge broke something, run `git revert -m 1 <merge commit>` and add it to the bug list for that chat.
    - If everything passes:
@@ -358,6 +364,41 @@ Screen 3, the drawing pad, is Chat 4's SketchPad.
 
 ---
 
+## Prompt for Chat 9: generated art and video (added 02:20 at the user's request)
+Goal: each game should look like its own painted world, like the user's reference sites https://jini-juju-pond.vercel.app/ and https://lumi-dreams.vercel.app/, **without making the build slower**.
+
+Before writing code, read the gemini-api-dev skill's **Image Generation** and **Video Generation (Omni Flash)** doc pages.
+
+Rules:
+- **No extra build time.** Nothing you add runs inside `/api/level`. The browser asks for art only after the game is playable, and the art fades in when ready.
+- **Fail soft.** On any error, timeout (20 s for images), missing model or the backup key, return HTTP 200 with `{ imageDataUrl: null }` or `{ status: "unavailable" }`. The game keeps its plain theme background. Never throw to the browser.
+- **Live calls:** at most about 20 image calls and 3 video calls tonight. Test the rest with a mock: `MEDIA_MOCK=1` returns a small built-in image.
+- Safety rule 3 applies as for everyone. Never log the key, request headers or full requests.
+- **Your exception in server.js** is exactly two lines, nothing else:
+  - `import { registerMediaRoutes } from "./lib/media.js";` after the last import
+  - `registerMediaRoutes(app, { rateLimit: apiRateLimit });` on the line just before `app.get("/print.html"`
+
+Your list, in order:
+1. **`POST /api/art`** in `lib/media.js`.
+   - Takes `{ title, story, theme, gameMode, palette }`, plus an optional `sketchDataUrl` (the kid's drawing, as a style reference).
+   - Returns `{ imageDataUrl, model, ms }`.
+   - Model: `gemini-3.1-flash-lite-image` (fastest), falling back to `gemini-nano-banana-2.1`. Make it 16:9, a small JPEG or WebP under about 250 KB.
+   - The picture: a soft, muted, painterly background scene of the game's world. No text, nothing busy in the middle, low contrast, so the game drawn on top stays easy to read. Kid-friendly.
+   - Cache in memory by a hash of the inputs, and use the given rateLimit.
+2. **`public/media.js`:** `window.SketchMedia = { backdrop(level) -> Promise<HTMLImageElement|null>, trailer(level) -> Promise<{ url }|null>, available: { art, trailer } }`.
+   - It never throws and resolves null on any failure.
+   - Ask Chat 7 (in Requests) to add the script tag.
+3. **Home-page intro video, made once, so no player waits.**
+   - Write `scripts/make-media.mjs`. It uses `gemini-omni-1.2-flash` to make one 6–8 s looping clip: a notebook doodle coming alive as a playable world, in muted colours, with no text. It also makes a poster image.
+   - Save them as `public/media/hero.mp4` (under 3 MB) and `public/media/hero.jpg`, and commit both.
+   - Chat 7 shows the clip on the Home screen.
+4. **Optional trailer for one game (lowest priority; only if 1–3 work).**
+   - `POST /api/trailer` starts a 5 s Omni clip from the game's art. `GET /api/trailer/:id` polls it.
+   - Cloud Run can send the poll to a different instance, so the id must be the API's own operation or interaction id, polled statelessly. No in-memory job map.
+   - It starts only from a button press, never automatically.
+   - Hard cap: 20 per server per hour, and 1 at a time per visitor.
+5. In your report, say how to test each item, and give Chat 8 a README line for "How it uses Gemini 4": image generation paints each game's world, and Omni video makes the home intro.
+
 ## Fallback rules (only if main says `SEPARATION PARTIAL`)
 - Chats 1–4 share `public/game.js`:
   - **Chat 1:** the shared code plus the maze functions (step, moveFoes, maze branches)
@@ -378,8 +419,56 @@ Screen 3, the drawing pad, is Chat 4's SketchPad.
   - **18:30–21:00:** phone test, rehearse DEMO.md, final README, submit
 
 ## Requests (Chat 8 copies these from the reports; check for your chat number)
+- **From the user at 02:20. HIGH PRIORITY: do these next, before the rest of your list.**
+  - **Order:** first the full-screen stage, muted colours and twist; then the generated backdrop; the video trailer last.
+  - **Rule: build time must not go up.** Nothing here may make the game take longer to appear. Art loads after the game is playable, and videos are made ahead of time or only on a button press.
+  - **Chat 7: full-screen Game Stage.** When the player presses Play Game, or opens a sample card or a shared link, the game opens as a full-screen game world. The app UI (header, steps, cards, Coach panel) stays hidden until they exit.
+    - **Look:** like https://jini-juju-pond.vercel.app/ and https://lumi-dreams.vercel.app/. The whole screen is the game's world, with no boxed cards. Use only small round floating buttons, soft glows, a friendly rounded display font, and muted, low-saturation colours.
+    - **The stage adapts to each game:** take the accent colour, background and font feel from the level's `theme` (and from `palette` when Chat 6 sends it). For example: detective is a muted noir, jungle is earthy greens, space is a dusty deep blue.
+    - **Layout:**
+      - The canvas or iframe is scaled to fit the screen, keeping its aspect.
+      - The background is `await window.SketchMedia?.backdrop?.(level)`, faded in when it arrives, with a theme gradient until then.
+      - HUD pills (coins, deaths, time) at the top left.
+      - Round buttons at the top right: mute, Coach (a slide-up drawer with Adapt / Easier / Harder and the hint), share, and exit ✕.
+      - On touch devices, a translucent D-pad at the bottom left and the action button at the bottom right.
+    - **One start screen only.** It shows the big title, a one-line story, Gemini's twist (`twist`, when present) and "Tap or press any key to start". The game stays paused until then (`game.pause()`, or the arcade start signal).
+    - **Win/lose card inside the stage:** Play again, Make harder, Exit, and "🎬 Make a trailer" only when `window.SketchMedia?.available?.trailer` is true.
+    - **Exit:** ✕, Esc, the browser back button, or leaving browser fullscreen. The game pauses and the normal Play screen comes back.
+    - **Fullscreen:** call `requestFullscreen()` on the stage when the browser allows it. If it fails (no user gesture, iPhone), quietly use a fixed full-viewport layer instead. It must never throw.
+    - **Don't break the smoke test, because Chat 8 reverts merges that fail it.**
+      - Keep every existing id and `data-testid`.
+      - Move elements into the stage; don't duplicate them.
+      - Run `npm run smoke -- --port 8087` before every commit.
+      - If the test truly has to change, write the exact change in your report for Chat 8.
+    - **Home screen:** when `/media/hero.mp4` exists (Chat 9), show it muted, autoplaying and looping, with `/media/hero.jpg` as the poster. Hide it if the file is missing. Also add `<script src="/media.js">` (Chat 9's file); the page must work without it.
+  - **Chat 5:**
+    - Keep custom games frozen (no enemy movement, timers or damage) until the stage's start signal or the first input. Show no overlay of your own when the stage is there. Agree the signal with Chat 7, for example `postMessage({ type: "start" })`.
+    - Scale the iframe to fill the stage, keeping the 640×420 logical size and scaling with CSS, sharp on high-DPI screens.
+    - Give games a muted `sdk.palette`, and `sdk.backdrop` (the generated art, drawn behind everything) when it exists.
+    - In `lib/arcade-prompt.js`:
+      - Use the muted palette.
+      - Add "juice": particles, a small screen shake, combo popups and rising difficulty.
+      - Keep the same code-size limit, because longer code means slower builds.
+      - Add one small twist.
+      - If the idea names a famous game, make an original game in that genre (see Chat 6).
+  - **Chat 6:** in the level prompt:
+    - **Twist:** add one small creative twist that makes the game better while keeping the player's idea, for example "the coins are fireflies that light up the dark maze". Return it as an optional `twist` string: one short, kid-friendly sentence.
+    - **Famous game names** ("mini GTA", "temple runner", Fortnite, Mario…): make an original game in that genre with new names and characters, nothing copied, and kid-friendly. "Shooting" becomes cartoon lasers or water balloons; a city crime game becomes a pizza-delivery chase.
+    - **Palette:** add an optional muted `palette: { bg, surface, accent, ink }` (low-saturation hex) that matches the theme.
+    - **No extra build time:** one call as now, no extra Gemini calls in `/api/level`. Custom games stay on Hydrogen; Neon is only for the existing low-confidence escalation.
+    - Keep Chat 9's two lines in server.js.
+  - **Chat 1:**
+    - Add `game.resize()` (or a ResizeObserver) so the canvas fills whatever box the stage gives it, sharp on high-DPI screens.
+    - Add `game.setBackdrop(imageOrNull)`, which draws the generated art behind the tiles with a soft dim.
+    - Use muted default colours: keep screen 5's purple-on-lavender look, but softer.
+  - **Chats 2, 3 and 4:** use muted, low-saturation colours. Leave your background clear when a backdrop is set, so the painted world shows behind the track, ledges or starfield.
+  - **Chat 8:**
+    - Merge `s9-media` too (the Part B order is updated).
+    - Once Chat 9's media is merged, call `/api/art` live once per round. It must answer within 20 s or return null.
+    - In the README's "How it uses Gemini 4", add image generation (each game's painted world) and Omni video (the home intro).
+    - If Chat 7's stage needs a smoke-test change, make the change instead of reverting.
 - **From live testing at 01:40 (by the user's helper), most important first:**
-  - **Chat 5: custom games start too early.** In a generated detective game, the player had 1 death before touching any key, because enemies move the moment the game appears. Keep enemies, timers and hazards frozen until the player's first key press or tap, and show a small "Press an arrow or tap to start" note.
+  - **Chat 5: custom games start too early.** Replaced by the 02:20 block above: one start screen, shown by Chat 7's stage.
   - **Chat 6 and Chat 7: unsafe prompts show the wrong message.** "a game where you stab people…" is correctly blocked, but the kid sees "Gemini was busy, so we loaded a sample game".
     - Chat 6: on the kid-safe block, return the sample with `decision.kidSafe: false` and a friendly note like "Let's keep it kid-friendly! Here's a fun game instead. Try a different idea."
     - Chat 7: show that in the decision card as a "Kid-safe check" badge.
