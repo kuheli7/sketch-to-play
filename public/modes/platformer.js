@@ -30,6 +30,8 @@
   const APEX_GRAV_MULT = 0.85;
   const MAX_FALL_SPEED = 15.5;
   const CAM_EDGE_PAD = 10;
+  const COIN_STREAK_SEMITONES = [0, 2, 4, 7, 9, 12, 14, 16];
+  const HAZARD_EMOJIS = new Set(["🔥", "🌋", "🌊", "💧", "🌵", "⚡", "☠️", "💀", "☄️"]);
 
   // Soft, muted low-saturation storybook palettes (harmonizes with full-screen stage, 2.5D lighting & generated backdrops)
   const SKY_PALETTES = {
@@ -479,12 +481,25 @@
   }
 
   function hasActiveBackdrop(S, api) {
+    if (S?.backdropExternal) return true;
     if (typeof api?.hasBackdrop === "function" && api.hasBackdrop()) return true;
     const img = S?.backdrop || S?.backdropImage || S?.bgImage || S?.backdropCanvas;
     if (!img) return false;
     const w = img.naturalWidth !== undefined ? img.naturalWidth : img.width;
     const h = img.naturalHeight !== undefined ? img.naturalHeight : img.height;
     return w > 0 && h > 0;
+  }
+
+  function isExternalStageBackdrop(S) {
+    if (S?.backdropExternal) return true;
+    if (typeof document === "undefined" || !document.body) return false;
+    if (S?.rawCanvas?.id === "lensCanvas" || S?.canvas?.id === "lensCanvas") return false;
+    if (!document.body.classList.contains("is-stage-mode")) return false;
+    const stageBg = document.getElementById("stageBackdrop");
+    if (!stageBg) return false;
+    if (stageBg.classList.contains("has-3d")) return true;
+    const bgImg = document.getElementById("stageBackdropImg");
+    return Boolean(bgImg && !bgImg.hidden && bgImg.classList.contains("loaded"));
   }
 
   function getLogicalCanvasDims(S, layout) {
@@ -661,12 +676,104 @@
     return true;
   }
 
-  function findCheckpointTile(grid, spawnCol, spawnRow, finishPos, foes) {
+  function resolveHazardKind(S) {
+    const theme = getActiveSwatch(S);
+    const foeEmoji = String(S?.sprites?.foe || "").trim();
+    const levelText = `${S?.currentLevelObj?.title || ""} ${S?.currentLevelObj?.story || ""} ${S?.currentLevelObj?.twist || ""}`.toLowerCase();
+
+    if (
+      foeEmoji === "🔥" ||
+      foeEmoji === "🌋" ||
+      foeEmoji === "☄️" ||
+      /\b(lava|magma|fire|flame|volcano|molten)\b/.test(levelText)
+    ) {
+      return "lava";
+    }
+    if (
+      foeEmoji === "🌊" ||
+      foeEmoji === "💧" ||
+      /\b(water|ocean|sea|river|tide|flood|pool|pond|lake)\b/.test(levelText)
+    ) {
+      return "water";
+    }
+    if (foeEmoji === "🌵" || /\b(spike|spikes|thorns|bramble|crystal)\b/.test(levelText)) {
+      return "spikes";
+    }
+    if (theme === "lava" || theme === "terracotta") return "lava";
+    if (theme === "ocean" || theme === "coastal") return "water";
+    return "spikes";
+  }
+
+  function classifyFloorHazards(S, spawnedFoes, spawnTile) {
+    const grid = S.playGrid;
+    const rows = grid.length;
+    const cols = (grid[0] && grid[0].length) || 0;
+    if (rows < 3 || !Array.isArray(spawnedFoes) || !spawnedFoes.length) {
+      return { hazards: [], patrolSpawns: spawnedFoes || [] };
+    }
+
+    const floorRow = rows - 2;
+    const floorFoeCols = new Set();
+    for (const f of spawnedFoes) {
+      if (f.y === floorRow && grid[floorRow + 1]?.[f.x] === "#") {
+        floorFoeCols.add(f.x);
+      }
+    }
+
+    const theme = getActiveSwatch(S);
+    const foeEmoji = String(S?.sprites?.foe || "").trim();
+    const levelText = `${S?.currentLevelObj?.title || ""} ${S?.currentLevelObj?.story || ""} ${S?.currentLevelObj?.twist || ""}`.toLowerCase();
+    const isHazardThemed =
+      theme === "lava" ||
+      HAZARD_EMOJIS.has(foeEmoji) ||
+      /\b(lava|magma|obby|floor is|acid|spike|spikes|thorns|pit|tide|flood|quicksand)\b/.test(levelText);
+    const kind = resolveHazardKind(S);
+
+    const hazards = [];
+    const patrolSpawns = [];
+    const seenHazardCols = new Set();
+
+    for (const f of spawnedFoes) {
+      const onBottomFloor = f.y === floorRow && grid[floorRow + 1]?.[f.x] === "#";
+      const onStartOrFinish =
+        (spawnTile && f.x === spawnTile.col && f.y === spawnTile.row) ||
+        (S.finishPos && f.x === S.finishPos.x && f.y === S.finishPos.y);
+
+      let asHazard = false;
+      if (onBottomFloor && !onStartOrFinish && f.x > 0 && f.x < cols - 1) {
+        const hasAdjacentFloorX = floorFoeCols.has(f.x - 1) || floorFoeCols.has(f.x + 1);
+        const walledPitBasin = grid[floorRow]?.[f.x - 1] === "#" && grid[floorRow]?.[f.x + 1] === "#";
+        if (hasAdjacentFloorX || walledPitBasin || isHazardThemed) {
+          asHazard = true;
+        }
+      }
+
+      if (asHazard) {
+        if (!seenHazardCols.has(f.x)) {
+          seenHazardCols.add(f.x);
+          hazards.push({ col: f.x, row: f.y, kind });
+        }
+      } else {
+        patrolSpawns.push(f);
+      }
+    }
+
+    hazards.sort((a, b) => a.col - b.col);
+    return { hazards, patrolSpawns };
+  }
+
+  function isHazardAt(S, col, row) {
+    if (!S?.platHazardMap) return false;
+    return S.platHazardMap.has(`${col},${row}`);
+  }
+
+  function findCheckpointTile(grid, spawnCol, spawnRow, finishPos, foes, hazards) {
     const rows = grid.length;
     const cols = (grid[0] && grid[0].length) || 0;
     // Place automatic mid-level obby checkpoint on larger grids (width >= 14 or height >= 11)
     if (!finishPos || (cols < 14 && rows < 11)) return null;
 
+    const hazardSet = new Set(Array.isArray(hazards) ? hazards.map(h => `${h.col},${h.row}`) : []);
     const dStart = bfsDistances(grid, spawnCol, spawnRow);
     const totalPath = dStart[finishPos.y]?.[finishPos.x] ?? -1;
     if (totalPath < 8) return null;
@@ -676,9 +783,10 @@
 
     for (let y = 1; y < rows - 1; y++) {
       for (let x = 1; x < cols - 1; x++) {
-        // Must be an empty walkable cell standing firmly on a solid platform tile
+        // Must be an empty walkable cell standing firmly on a solid platform tile, never on a floor hazard
         if (grid[y]?.[x] !== ".") continue;
         if (grid[y + 1]?.[x] !== "#") continue;
+        if (hazardSet.has(`${x},${y}`)) continue;
         const ds = dStart[y][x];
         const dg = dGoal[y][x];
         if (ds < 3 || dg < 3) continue;
@@ -696,6 +804,8 @@
         if (y > 0 && grid[y - 1]?.[x] === "#") score += 0.35;
         // Prefer elevated mid-course ledges over the bottom ground floor when climbing levels offer them
         if (y === rows - 2) score += 0.32;
+        // Avoid placing a checkpoint right next to a floor hazard basin when safer ledges exist
+        if (hazardSet.has(`${x - 1},${y}`) || hazardSet.has(`${x + 1},${y}`)) score += 0.65;
         // Strongly prefer peaceful foe-free ledges so patrol foes neither cover the flag nor camp checkpoint respawns
         if (Array.isArray(foes)) {
           let sharesLedge = false;
@@ -944,13 +1054,14 @@
           ? `${streak}x ✨`
           : "+1";
     emitPop(S, api, cx, cy - 0.4, popLabel, "#E5A93C");
-    const pitch = 1 + Math.min(streak - 1, 6) * 0.075;
+    const semi = COIN_STREAK_SEMITONES[Math.min(streak - 1, COIN_STREAK_SEMITONES.length - 1)];
+    const pitch = Math.pow(2, semi / 12);
     playSfx("coin", streak > 1 ? { pitch } : undefined);
     api.emitHud();
     return true;
   }
 
-  function defeatFoe(S, api, f, labelText, fromBump = false) {
+  function defeatFoe(S, api, f, labelText, fromBump = false, stompCombo = 1) {
     f.alive = false;
     f.squashed = 0.38;
     S.coinsGot++;
@@ -961,7 +1072,8 @@
     emitBurst(S, api, f.x, f.y, "#4B9F78");
     emitPop(S, api, f.x, f.y - 0.42, labelText, "#4B9F78");
     if (typeof api.shake === "function") api.shake(4);
-    playSfx("boost");
+    const boostPitch = stompCombo > 1 ? Math.pow(2, Math.min(stompCombo - 1, 5) * 2 / 12) : null;
+    playSfx("boost", boostPitch ? { pitch: boostPitch } : undefined);
     api.emitHud();
   }
 
@@ -1300,10 +1412,21 @@
         ctx.fill();
       }
 
-      // Occasional tiny decorative grass blade / storybook wildflower planted on the 2.5D top deck
+      // Occasional tiny decorative grass blade / storybook wildflower planted on the 2.5D top deck (skip beneath floor hazard basins!)
       const aboveCh = y > 0 ? grid[y - 1]?.[x] : ".";
+      const hazardAbove = y > 0 && isHazardAt(S, x, y - 1);
       const deckMidY = capY - topDepth * 0.42;
-      if (aboveCh === "." || aboveCh === "P") {
+      if (hazardAbove) {
+        // Darkened recessed basin shadow where lava/water/spikes sit carved into the ground
+        ctx.fillStyle = "rgba(38, 24, 34, 0.28)";
+        ctx.beginPath();
+        ctx.moveTo(deckFrontL, capY + 1);
+        ctx.lineTo(deckBackL, deckBackY);
+        ctx.lineTo(deckBackR, deckBackY);
+        ctx.lineTo(deckFrontR, capY + 1);
+        ctx.closePath();
+        ctx.fill();
+      } else if (aboveCh === "." || aboveCh === "P") {
         if ((x + y) % 3 === 1) {
           ctx.fillStyle = pal.cap;
           ctx.beginPath();
@@ -1700,6 +1823,249 @@
     ctx.restore();
   }
 
+  function drawFloorHazards(S, ctx, tile, offX, offY, ts) {
+    const hazards = S.platHazards;
+    if (!Array.isArray(hazards) || !hazards.length) return;
+    const { topDepth } = get25DDepths(tile);
+    const tSec = (ts || 0) / 1000;
+
+    // Group adjacent floor hazards of the same kind & row into seamless contiguous basins
+    const runs = [];
+    for (let i = 0; i < hazards.length; i++) {
+      const h = hazards[i];
+      const prev = runs[runs.length - 1];
+      if (prev && prev.row === h.row && prev.kind === h.kind && prev.endCol + 1 === h.col) {
+        prev.endCol = h.col;
+      } else {
+        runs.push({ startCol: h.col, endCol: h.col, row: h.row, kind: h.kind });
+      }
+    }
+
+    for (const run of runs) {
+      const spanTiles = run.endCol - run.startCol + 1;
+      const rx = offX + run.startCol * tile;
+      const rw = spanTiles * tile;
+      const deckY = offY + (run.row + 1) * tile;
+      const capRecess = Math.max(7, Math.round(tile * 0.22));
+      const baseY = deckY + capRecess;
+      const poolH = tile * 0.24 + capRecess;
+      const surfY = deckY - tile * 0.24;
+
+      ctx.save();
+
+      if (run.kind === "lava") {
+        // Feathered elliptical warm magma glow rising above the lava pool (zero hard vertical box edges!)
+        const glowCx = rx + rw * 0.5;
+        const glowCy = surfY + poolH * 0.2;
+        const glowRx = rw * 0.56 + tile * 0.14;
+        const glowRy = tile * 0.52;
+        ctx.save();
+        ctx.translate(glowCx, glowCy);
+        ctx.scale(1, glowRy / Math.max(1, glowRx));
+        const glowGrad = ctx.createRadialGradient(0, 0, glowRx * 0.18, 0, 0, glowRx);
+        glowGrad.addColorStop(0, "rgba(232, 136, 86, 0.26)");
+        glowGrad.addColorStop(0.62, "rgba(226, 122, 78, 0.11)");
+        glowGrad.addColorStop(1, "rgba(226, 122, 78, 0)");
+        ctx.fillStyle = glowGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, glowRx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        const steps = Math.max(10, spanTiles * 8);
+        const waveYAt = frac =>
+          surfY + Math.sin(frac * spanTiles * Math.PI * 2 + tSec * 3.1) * Math.max(1.8, tile * 0.05);
+        const rBot = Math.max(5, Math.round(tile * 0.14));
+
+        // Soft recessed crater shadow tucked seamlessly into the earth cap below the lava
+        ctx.fillStyle = "rgba(72, 30, 26, 0.42)";
+        ctx.beginPath();
+        ctx.roundRect(rx + 1, deckY - 1, rw - 2, capRecess + 3.5, [2, 2, rBot, rBot]);
+        ctx.fill();
+
+        // Undulating muted terracotta-amber lava pool sunk smoothly into the ground cap
+        const lavaGrad = ctx.createLinearGradient(0, surfY - 2, 0, baseY);
+        lavaGrad.addColorStop(0, "#EB9D64");
+        lavaGrad.addColorStop(0.36, "#D6704D");
+        lavaGrad.addColorStop(0.82, "#B24C39");
+        lavaGrad.addColorStop(1, "#8A382B");
+        ctx.fillStyle = lavaGrad;
+        ctx.beginPath();
+        ctx.moveTo(rx + 2, baseY - rBot * 0.5);
+        ctx.lineTo(rx + 2, waveYAt(0));
+        for (let s = 1; s <= steps; s++) {
+          const frac = s / steps;
+          ctx.lineTo(rx + 2 + frac * (rw - 4), waveYAt(frac));
+        }
+        ctx.lineTo(rx + rw - 2, baseY - rBot * 0.5);
+        ctx.quadraticCurveTo(rx + rw - 2, baseY, rx + rw - 2 - rBot * 0.7, baseY);
+        ctx.lineTo(rx + 2 + rBot * 0.7, baseY);
+        ctx.quadraticCurveTo(rx + 2, baseY, rx + 2, baseY - rBot * 0.5);
+        ctx.closePath();
+        ctx.fill();
+
+        // Warm sunlit molten crest highlight following the exact wave meniscus
+        ctx.strokeStyle = "rgba(252, 224, 162, 0.86)";
+        ctx.lineWidth = Math.max(2, tile * 0.055);
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        for (let s = 0; s <= steps; s++) {
+          const frac = s / steps;
+          const wx = rx + 3 + frac * (rw - 6);
+          const wy = waveYAt(frac) + 1.2;
+          if (s === 0) ctx.moveTo(wx, wy);
+          else ctx.lineTo(wx, wy);
+        }
+        ctx.stroke();
+
+        // Small rounded volcanic stone curbs framing the recessed pool edges
+        ctx.fillStyle = "#6F433D";
+        ctx.beginPath();
+        ctx.roundRect(rx - 1, deckY - 3, 5, capRecess + 3, 2.5);
+        ctx.roundRect(rx + rw - 4, deckY - 3, 5, capRecess + 3, 2.5);
+        ctx.fill();
+
+        // Animated bubbling lava domes & tiny rising embers
+        for (let c = run.startCol; c <= run.endCol; c++) {
+          const phase = (tSec * 1.15 + c * 0.63) % 1;
+          const bx = offX + (c + 0.3 + ((c * 37) % 5) * 0.1) * tile;
+          const by = surfY + poolH * (0.42 - phase * 0.34);
+          const br = Math.max(2, tile * (0.042 + Math.sin(phase * Math.PI) * 0.058));
+          ctx.fillStyle = `rgba(250, 222, 162, ${(0.84 * (1 - phase * 0.35)).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.fill();
+
+          const emberPhase = (tSec * 0.85 + c * 0.41 + 0.5) % 1;
+          const ex = offX + (c + 0.68) * tile + Math.sin(tSec * 2.5 + c) * tile * 0.08;
+          const ey = surfY - emberPhase * tile * 0.44;
+          ctx.fillStyle = `rgba(248, 206, 134, ${((1 - emberPhase) * 0.68).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(ex, ey, Math.max(1.4, tile * 0.038), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (run.kind === "water") {
+        const steps = Math.max(10, spanTiles * 8);
+        const waveYAt = frac =>
+          surfY + Math.sin(frac * spanTiles * Math.PI * 2.2 + tSec * 3.5) * Math.max(2, tile * 0.055);
+        const rBot = Math.max(5, Math.round(tile * 0.14));
+
+        // Soft recessed sandy-stone pool shadow tucked into the ground cap
+        ctx.fillStyle = "rgba(42, 74, 88, 0.38)";
+        ctx.beginPath();
+        ctx.roundRect(rx + 1, deckY - 1, rw - 2, capRecess + 3.5, [2, 2, rBot, rBot]);
+        ctx.fill();
+
+        // Muted coastal teal animated tide sunk smoothly into the ground cap
+        const waterGrad = ctx.createLinearGradient(0, surfY - 2, 0, baseY);
+        waterGrad.addColorStop(0, "#83BFD0");
+        waterGrad.addColorStop(0.45, "#5592A5");
+        waterGrad.addColorStop(1, "#3B6E80");
+        ctx.fillStyle = waterGrad;
+        ctx.beginPath();
+        ctx.moveTo(rx + 2, baseY - rBot * 0.5);
+        ctx.lineTo(rx + 2, waveYAt(0));
+        for (let s = 1; s <= steps; s++) {
+          const frac = s / steps;
+          ctx.lineTo(rx + 2 + frac * (rw - 4), waveYAt(frac));
+        }
+        ctx.lineTo(rx + rw - 2, baseY - rBot * 0.5);
+        ctx.quadraticCurveTo(rx + rw - 2, baseY, rx + rw - 2 - rBot * 0.7, baseY);
+        ctx.lineTo(rx + 2 + rBot * 0.7, baseY);
+        ctx.quadraticCurveTo(rx + 2, baseY, rx + 2, baseY - rBot * 0.5);
+        ctx.closePath();
+        ctx.fill();
+
+        // Gentle sunlit seafoam crest following the exact wave curve
+        ctx.strokeStyle = "rgba(240, 250, 253, 0.88)";
+        ctx.lineWidth = Math.max(2, tile * 0.055);
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        for (let s = 0; s <= steps; s++) {
+          const frac = s / steps;
+          const wx = rx + 3 + frac * (rw - 6);
+          const wy = waveYAt(frac) + 1.2;
+          if (s === 0) ctx.moveTo(wx, wy);
+          else ctx.lineTo(wx, wy);
+        }
+        ctx.stroke();
+
+        // Small rounded weathered pier curbs framing the recessed tide pool
+        ctx.fillStyle = "#487484";
+        ctx.beginPath();
+        ctx.roundRect(rx - 1, deckY - 3, 5, capRecess + 3, 2.5);
+        ctx.roundRect(rx + rw - 4, deckY - 3, 5, capRecess + 3, 2.5);
+        ctx.fill();
+
+        // Subtle rising water bubbles
+        for (let c = run.startCol; c <= run.endCol; c++) {
+          const phase = (tSec * 0.95 + c * 0.57) % 1;
+          const bx = offX + (c + 0.5 + Math.sin(tSec * 2 + c) * 0.14) * tile;
+          const by = baseY - poolH * (0.18 + phase * 0.68);
+          ctx.strokeStyle = `rgba(238, 249, 252, ${((1 - phase) * 0.74).toFixed(3)})`;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(bx, by, Math.max(1.8, tile * 0.048), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else {
+        // 2.5D faceted muted-rose crystal / thorn spikes seated on a recessed stone strip
+        const spikeFloorY = deckY + 2;
+        const troughH = Math.max(5, tile * 0.14);
+        ctx.fillStyle = "#5B4E70";
+        ctx.beginPath();
+        ctx.roundRect(rx + 2, spikeFloorY - troughH, rw - 4, troughH, [3, 3, 2, 2]);
+        ctx.fill();
+
+        const spikesPerTile = 3;
+        const totalSpikes = spanTiles * spikesPerTile;
+        const innerW = rw - 6;
+        const spikeW = innerW / totalSpikes;
+        const spikeBaseY = spikeFloorY - troughH * 0.45;
+        for (let i = 0; i < totalSpikes; i++) {
+          const sx = rx + 3 + i * spikeW;
+          const midX = sx + spikeW * 0.5;
+          const hJitter = i % 2 === 0 ? 0.52 : 0.44;
+          const tipY = deckY - tile * hJitter;
+
+          // Sunlit left facet (top-left light!)
+          ctx.fillStyle = "#D4889A";
+          ctx.beginPath();
+          ctx.moveTo(sx + 0.6, spikeBaseY);
+          ctx.lineTo(midX, tipY);
+          ctx.lineTo(midX, spikeBaseY);
+          ctx.closePath();
+          ctx.fill();
+
+          // Shaded right facet
+          ctx.fillStyle = "#9C4A5E";
+          ctx.beginPath();
+          ctx.moveTo(midX, tipY);
+          ctx.lineTo(sx + spikeW - 0.6, spikeBaseY);
+          ctx.lineTo(midX, spikeBaseY);
+          ctx.closePath();
+          ctx.fill();
+
+          // Crisp rim contour + tiny sunlit tip glint
+          ctx.strokeStyle = "#7D394A";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(sx + 0.6, spikeBaseY);
+          ctx.lineTo(midX, tipY);
+          ctx.lineTo(sx + spikeW - 0.6, spikeBaseY);
+          ctx.stroke();
+
+          ctx.fillStyle = "rgba(255, 246, 248, 0.85)";
+          ctx.beginPath();
+          ctx.arc(midX - 0.5, tipY + 1.5, Math.max(1.1, tile * 0.03), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+    }
+  }
+
   function drawOffscreenGoalPill(S, ctx, cam, colors, ts) {
     if (!cam || (!cam.scrollingX && !cam.scrollingY) || !S.finishPos) return;
     const goalScreenX = cam.offX + (S.finishPos.x + 0.5) * cam.viewTile;
@@ -1769,8 +2135,13 @@
       const spawnX = spawnTile.col + 0.5;
       const spawnY = spawnTile.row + 1 - HERO_HH - 0.002;
       S.platSpawn = { x: spawnX, y: spawnY, col: spawnTile.col, row: spawnTile.row };
+      global.SketchSFX?.resetCoinStreak?.();
 
-      S.platFoes = spawnedFoes.map((f, idx) => {
+      const { hazards, patrolSpawns } = classifyFloorHazards(S, spawnedFoes, spawnTile);
+      S.platHazards = hazards;
+      S.platHazardMap = new Set(hazards.map(h => `${h.col},${h.row}`));
+
+      S.platFoes = patrolSpawns.map((f, idx) => {
         const pos = findSafeFoeSpawn(S.playGrid, f.x, f.y, spawnX, spawnY);
         return {
           x: pos.x,
@@ -1793,7 +2164,8 @@
         spawnTile.col,
         spawnTile.row,
         S.finishPos,
-        S.platFoes
+        S.platFoes,
+        S.platHazards
       );
       S.plat = {
         x: spawnX,
@@ -1877,6 +2249,7 @@
         S.plat.stompBoostTimer = 0;
         S.plat.coinStreak = 0;
         S.plat.coinStreakTimer = 0;
+        global.SketchSFX?.resetCoinStreak?.();
         S.plat.invuln = 1.15;
         S.plat.spawnGrace = 0;
         S.plat.respawnAnim = 0.34;
@@ -1945,7 +2318,10 @@
       if (plat.stompBoostTimer > 0) plat.stompBoostTimer = Math.max(0, plat.stompBoostTimer - dt);
       if (plat.coinStreakTimer > 0) {
         plat.coinStreakTimer = Math.max(0, plat.coinStreakTimer - dt);
-        if (plat.coinStreakTimer === 0) plat.coinStreak = 0;
+        if (plat.coinStreakTimer === 0) {
+          plat.coinStreak = 0;
+          global.SketchSFX?.resetCoinStreak?.();
+        }
       }
       if (S.platCheckpoint && S.platCheckpoint.popAnim > 0) {
         S.platCheckpoint.popAnim = Math.max(0, S.platCheckpoint.popAnim - dt * 2.4);
@@ -2290,6 +2666,31 @@
         playSfx("boost");
       }
 
+      // Floor hazard basins (bubbling lava, shimmering tide, or 2.5D spikes — forgiving hitbox so grazing edges stays fair)
+      if (Array.isArray(S.platHazards) && S.platHazards.length && plat.invuln <= 0 && plat.spawnGrace <= 0) {
+        const heroL = plat.x - HERO_HW * 0.85;
+        const heroR = plat.x + HERO_HW * 0.85;
+        const heroB = plat.y + HERO_HH;
+        const heroT = plat.y - HERO_HH * 0.5;
+        for (const h of S.platHazards) {
+          const padL = isHazardAt(S, h.col - 1, h.row) ? 0 : 0.16;
+          const padR = isHazardAt(S, h.col + 1, h.row) ? 0 : 0.16;
+          const hzL = h.col + padL;
+          const hzR = h.col + 1 - padR;
+          const hzT = h.row + 0.48;
+          const hzB = h.row + 1.02;
+          if (heroR > hzL && heroL < hzR && heroB > hzT && heroT < hzB) {
+            const burstColor = h.kind === "water" ? "#5EA6BA" : h.kind === "lava" ? "#DC7A54" : "#C66374";
+            const label = h.kind === "water" ? "SPLASH!" : h.kind === "lava" ? "TOO HOT!" : "OUCH!";
+            spawnDust(S, plat.x, h.row + 0.62, 6, 2.1, 0, burstColor);
+            emitBurst(S, api, plat.x, h.row + 0.58, burstColor);
+            emitPop(S, api, plat.x, h.row + 0.12, label, burstColor);
+            api.triggerDeath(true);
+            return;
+          }
+        }
+      }
+
       // Patrol foes & anti-tunneling Mario-style head-stomp
       for (const f of S.platFoes) {
         if (!f.alive) {
@@ -2299,11 +2700,14 @@
         f.bobPhase += dt * 7;
 
         const fnx = f.x + f.dir * foeSpeed * dt;
-        const aheadWall = api.isWallAt(fnx + f.dir * 0.34, f.y);
-        const floorBelow = api.isWallAt(fnx + f.dir * 0.34, f.y + FOE_HH + 0.18);
+        const probeX = fnx + f.dir * 0.34;
+        const foeRow = Math.floor(f.y + FOE_HH - 0.05);
+        const aheadWall = api.isWallAt(probeX, f.y) || isHazardAt(S, Math.floor(probeX), foeRow);
+        const floorBelow = api.isWallAt(probeX, f.y + FOE_HH + 0.18);
         if (aheadWall || !floorBelow) {
-          const oppWall = api.isWallAt(f.x - f.dir * 0.34, f.y);
-          const oppFloor = api.isWallAt(f.x - f.dir * 0.34, f.y + FOE_HH + 0.18);
+          const oppX = f.x - f.dir * 0.34;
+          const oppWall = api.isWallAt(oppX, f.y) || isHazardAt(S, Math.floor(oppX), foeRow);
+          const oppFloor = api.isWallAt(oppX, f.y + FOE_HH + 0.18);
           if (!oppWall && oppFloor) {
             f.dir *= -1;
           }
@@ -2340,7 +2744,7 @@
                 : highBounce
                   ? "SUPER BOUNCE!"
                   : "STOMP!";
-            defeatFoe(S, api, f, label, false);
+            defeatFoe(S, api, f, label, false, plat.stompCombo);
           } else if (plat.invuln <= 0 && plat.spawnGrace <= 0) {
             api.triggerDeath(true);
             return;
@@ -2359,9 +2763,11 @@
     },
 
     drawBackground(S, api, ctx, layout, colors, ts) {
-      // Leave background transparent when a generated painted backdrop is active (smoothly cross-fading with Chat 1's backdropAlpha!)
+      // Leave background transparent when a generated painted backdrop or 3D Stage backdrop is active
+      // (Note: when game.js detects an external 3D/stage backdrop, S.backdropAlpha stays 0 while the DOM/3D layer fades in behind the canvas)
       let skyFadeAlpha = 1;
       if (hasActiveBackdrop(S, api)) {
+        if (isExternalStageBackdrop(S)) return;
         const bdAlpha = typeof S.backdropAlpha === "number" ? clamp(S.backdropAlpha, 0, 1) : 1;
         if (bdAlpha >= 0.98) return;
         skyFadeAlpha = 1 - bdAlpha;
@@ -2575,6 +2981,11 @@
         ctx.roundRect(spx - tile * 0.26, spy - 2, tile * 0.52, 4, 2);
         ctx.fill();
         ctx.restore();
+      }
+
+      // Obby floor hazard basins (bubbling lava, shimmering tide, or 2.5D spikes seated in the bottom floor)
+      if (S.platHazards && S.platHazards.length) {
+        drawFloorHazards(S, ctx, tile, offX, offY, ts);
       }
 
       // Automatic mid-level obby checkpoint flag (drawn behind hero & foes)
