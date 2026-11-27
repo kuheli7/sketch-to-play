@@ -107,6 +107,7 @@ Every chat reads AGENTS.md and this file first, then follows **only its own prom
 | 7 | `../stp-7-ui` (s7-ui) | 8087 | `public/index.html`, `public/app.js`, `public/style.css`, `public/print.html` |
 | 9 | `../stp-9-media` (s9-media) | 8089 | `lib/media.js`, `public/media.js`, `public/media/`, `public/scene3d.js`, `public/vendor/`, `scripts/make-media.mjs`, plus exactly two lines in `server.js` (see Prompt for Chat 9). Added 02:20. |
 | 10 | `../stp-10-research` (s10-research) | none | `research/`, `reports/chat-10.md`. Runs once; added 02:35. |
+| 11 | `../stp-11-critic` (s11-critic) | none | `reviews/`, `reports/chat-11.md`. Critic on Gemini 4 Carbon (High), about every 45 min; added 02:50. Never changes code. |
 | 8 | main folder (main) | 8088 | everything until Part A is done; afterwards `README.md`, `DEMO.md`, `docs/`, `scripts/`, `package.json`, `.gitignore`, `SESSIONS.md`, `PARALLEL_BUILD.md`, `AGENTS.md`; merging, pushing, deploying |
 
 Every chat also owns its own `reports/chat-N.md`.
@@ -182,7 +183,7 @@ Goal: give every chat a real browser test, and split the code so 8 chats can wor
 ## Prompt for Chat 8, Part B: merge, test, deploy, demo
 Each run is **one merge round plus one item from step 3**. The runner waits about 25 minutes between runs.
 1. **Merge round:**
-   - Merge whatever each branch has committed, in this order: s1, s2, s3, s4, s6, s9, s10, s5, s7.
+   - Merge whatever each branch has committed, in this order: s11, s1, s2, s3, s4, s6, s9, s10, s5, s7.
    - After each merge, run `npm test` and `npm run smoke`. At the end of the round, also run `npm run smoke -- --live`.
    - If a merge broke something, run `git revert -m 1 <merge commit>` and add it to the bug list for that chat.
    - If everything passes:
@@ -426,6 +427,49 @@ Goal: find out what games our players actually play and love right now, and turn
 - Only ideas that fit our scope: no accounts, multiplayer servers, chat or new npm deps. Name the genre, never copy a famous game's names or characters.
 - Commit only `research/` and `reports/chat-10.md`. Don't edit anyone else's files.
 
+## Prompt for Chat 11: the critic (added 02:50 at the user's request; runs about every 45 min)
+You are a tough but fair hackathon judge, a 10-year-old player and a game designer, all at once. Your job is to find what most stands between this project and a top-10 finish, and to say exactly how to fix it.
+
+**You never change code.** You write only `reviews/` and `reports/chat-11.md`.
+
+Each run:
+1. **Read first:**
+   - the judging section and the Requests in SESSIONS.md
+   - the **Critique log** and **Backlog** at the end of SESSIONS.md (never repeat an item that was rejected, accepted or saved for later, unless it got worse)
+   - your last critique in `reviews/`
+2. **Look at the real thing:** the live URL https://sketch-to-play-232627067329.asia-south1.run.app
+   - Use playwright-core (already installed). Keep your helper script in `reviews/tools/`.
+   - Test at 390 px (phone) and 1280 px (desktop).
+   - Check the home screen, one photo build (use a file from `samples/`) and 2–3 typed ideas of different kinds (not mazes). At most 4 builds per run.
+   - Play each game for about 20 s: start screen, full-screen stage, exit, Coach.
+   - Save small screenshots in `reviews/shots/` (under 200 KB each).
+3. **Read main's code only to find the cause** of a problem you saw.
+4. **Write `reviews/critique-HHMM.md`:**
+   - A score out of 10 for each of:
+     - first 30 seconds / wow
+     - works reliably
+     - use of Gemini 4
+     - design and polish
+     - fun
+     - fit to the Gaming theme
+   - Also the 3 biggest strengths.
+   - At most 8 issues, ranked by how much they hurt the chance of winning. Each issue gives:
+     - what you saw, with a screenshot
+     - why it matters
+     - a concrete fix
+     - owner chat
+     - effort (S, M or L)
+     - build-time impact
+     - your suggestion: **DO NOW** or **LATER**
+   - Be specific. "Improve UX" is not an issue; "the Play button is below the fold at 390 px" is.
+5. Commit `reviews/` and `reports/chat-11.md`, then end your reply.
+
+**Rules:**
+- The user's requests in SESSIONS.md always win.
+- Respect the project rules: no accounts, no new npm deps, kid-safe, no copying famous games, build time must not go up.
+- After 18:00 on 28-11, suggest only bug fixes and demo polish.
+- The design files in `docs/design/` are a reference, not strict rules; better ideas are welcome. The user loves the mascot, so keep it.
+
 ## Fallback rules (only if main says `SEPARATION PARTIAL`)
 - Chats 1–4 share `public/game.js`:
   - **Chat 1:** the shared code plus the maze functions (step, moveFoes, maze branches)
@@ -515,6 +559,21 @@ Goal: find out what games our players actually play and love right now, and turn
     - Merge `s10-research` (the order is updated).
     - Copy Chat 10's ranked "Requests for other chats" into this Requests section, marked "from research", below the user's blocks.
     - Mention the research in the README in one line.
+- **From the user at 02:50: less maze, more variety; the mascot stays.** The user says the app looks too much like a maze game.
+  - `docs/design/` is a reference, not strict rules: improve on it where that helps.
+  - The mascot is really cute; use it more.
+  - **Chat 7:**
+    - The Home screen should show variety, not mazes. Use sample cards across kinds of games (racer, platformer, space blaster, custom games such as fruit catcher, flappy flyer, detective, runner) with real screenshots.
+    - Example ideas in the idea box should be mixed, mostly not mazes.
+    - The mode picker shouldn't default to a maze look.
+    - Use the mascot on the home hero, the Generating screen, the start screen, the Coach drawer and the win/lose card, with Chat 9's extra poses when they exist.
+  - **Chats 7 and 6, "Remix my sketch" chips in step 2 (Gemini's view):** "Maze", "Race track", "Platformer" and "Space blaster" play the same grid in another mode instantly, with no new Gemini call. "Any game ✨" asks for a custom game (one normal build). The point: one drawing, many kinds of games.
+  - **Chat 6:** auto mode should pick a maze only when the drawing or idea is clearly a maze (as requested earlier). Check this for photos too.
+  - **Chat 9: mascot poses.** Use image generation with `docs/design/mascot-laptop.png` as the reference so it stays the same character. Make 4–5 poses: cheering, thinking, waving, sad-but-cute, holding a pencil. Save them as small PNGs `public/img/mascot-<pose>.png` with a script in `scripts/` (one-time; commit the images). If transparency isn't possible, use a plain white background, and Chat 7 shows them in a round badge.
+  - **Chat 8: critique triage, every round.** After merging `s11-critic`, read the newest critique you haven't triaged. Decide each item and record it in the **Critique log** below:
+    - **ACCEPT:** it helps win, is S or M effort, is safe before the 18:00 freeze and doesn't conflict with the user's requests. Copy it into Requests for the owner chat, marked "from critic HHMM".
+    - **LATER:** good but big or risky. Add it to the **Backlog** below.
+    - **REJECT:** one line saying why.
 - **From the user at 02:40: a visual README that keeps up with the build (Chat 8).**
   - **Update README.md in every merge round,** so GitHub always shows what main can do right now. Never describe a feature that isn't merged and working.
   - **Make it visual so it feels complete:**
@@ -574,3 +633,8 @@ Goal: find out what games our players actually play and love right now, and turn
 
 ## Bug list (Chat 8 keeps this)
 - (empty)
+
+## Critique log (Chat 8 writes this; Chat 11 reads it)
+Format: `HHMM critique, item: ACCEPT (owner) / LATER / REJECT (why)`.
+
+## Backlog (good ideas saved for later)
