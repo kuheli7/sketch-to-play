@@ -4,36 +4,99 @@
  */
 (function (global) {
   const ART_TIMEOUT_MS = 22000;
+  const STATUS_WAIT_CAP_MS = 700;
   const TRAILER_POLL_MS = 3500;
   const TRAILER_MAX_WAIT_MS = 120000;
+  const CACHE_MAX = 24;
+  const SKETCH_DOWNSCALE_THRESHOLD = 100000; // ~75 KB binary
+  const SKETCH_MAX_DIM = 384;
 
   const available = {
     art: true,
-    trailer: false
+    trailer: false,
+    scene3d: true,
+    heroVideo: true
   };
+
+  const MASCOTS = Object.freeze({
+    laptop: "/img/mascot-laptop.png",
+    waving: "/img/mascot-waving.png",
+    pencil: "/img/mascot-pencil.png",
+    thinking: "/img/mascot-thinking.png",
+    cheering: "/img/mascot-cheering.png",
+    sad: "/img/mascot-sad.png"
+  });
 
   const imageCache = new Map();
   const pendingCache = new Map();
   const dataUrlCache = new Map();
 
-  let statusSynced = false;
+  let statusResolved = false;
+  let statusKnown = false;
   let trailerActive = false;
 
-  async function syncStatus() {
-    if (statusSynced) return available;
-    statusSynced = true;
+  function boundedGet(map, key) {
+    if (!map.has(key)) return undefined;
+    const val = map.get(key);
+    map.delete(key);
+    map.set(key, val);
+    return val;
+  }
+
+  function boundedSet(map, key, val) {
+    if (map.has(key)) {
+      map.delete(key);
+    } else if (map.size >= CACHE_MAX) {
+      const oldest = map.keys().next().value;
+      if (oldest !== undefined) map.delete(oldest);
+    }
+    map.set(key, val);
+  }
+
+  function quickHash(str) {
+    if (!str || typeof str !== "string") return "";
+    let h = 2166136261;
+    const step = Math.max(1, Math.floor(str.length / 256));
+    for (let i = 0; i < str.length; i += step) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return `${str.length}:${(h >>> 0).toString(16)}`;
+  }
+
+  const ready = (async function syncStatus() {
     try {
+      if (typeof global.fetch !== "function") return available;
       const res = await fetch("/api/media/status", { method: "GET" });
       if (!res.ok) return available;
       const data = await res.json().catch(() => null);
       if (data && typeof data === "object") {
         available.art = Boolean(data.art);
         available.trailer = Boolean(data.trailer);
+        if ("scene3d" in data) available.scene3d = Boolean(data.scene3d);
+        if ("heroVideo" in data) available.heroVideo = Boolean(data.heroVideo);
+        statusKnown = true;
       }
     } catch {
       // Fail soft; keep defaults
+    } finally {
+      statusResolved = true;
     }
     return available;
+  })();
+
+  async function waitForStatusBriefly() {
+    if (statusResolved) return;
+    await Promise.race([
+      ready,
+      new Promise(resolve => setTimeout(resolve, STATUS_WAIT_CAP_MS))
+    ]);
+  }
+
+  function resolveSketchUrl(level) {
+    const raw =
+      level?.sketchDataUrl || level?.sourcePhotoDataUrl || level?.photoDataUrl || null;
+    return typeof raw === "string" && raw.startsWith("data:image/") ? raw : null;
   }
 
   function makeCacheKey(level) {
@@ -41,12 +104,15 @@
     const pal = level.palette
       ? `${level.palette.bg || ""}|${level.palette.surface || ""}|${level.palette.accent || ""}`
       : "";
+    const sketchUrl = resolveSketchUrl(level);
     return [
       String(level.title || "").trim().slice(0, 60),
       String(level.theme || "pastel").trim().toLowerCase(),
       String(level.gameMode || "quest").trim().toLowerCase(),
       String(level.story || "").trim().slice(0, 100),
-      pal
+      String(level.twist || "").trim().slice(0, 80),
+      pal,
+      sketchUrl ? quickHash(sketchUrl) : ""
     ].join("::");
   }
 
@@ -73,10 +139,42 @@
     });
   }
 
-  async function fetchJsonSoft(url, options, timeoutMs) {
+  async function downscaleSketchDataUrl(dataUrl) {
+    if (!dataUrl || typeof dataUrl !== "string") return null;
+    if (dataUrl.length <= SKETCH_DOWNSCALE_THRESHOLD) return dataUrl;
+    try {
+      const img = await loadImageFromDataUrl(dataUrl);
+      if (!img) return dataUrl.length < 1500000 ? dataUrl : null;
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      if (!w || !h) return null;
+      const scale = Math.min(1, SKETCH_MAX_DIM / Math.max(w, h));
+      const tw = Math.max(32, Math.round(w * scale));
+      const th = Math.max(32, Math.round(h * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = tw;
+      canvas.height = th;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return dataUrl.length < 1500000 ? dataUrl : null;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, tw, th);
+      ctx.drawImage(img, 0, 0, tw, th);
+      const compact = canvas.toDataURL("image/jpeg", 0.72);
+      return compact && compact.startsWith("data:image/") ? compact : null;
+    } catch {
+      return dataUrl.length < 1500000 ? dataUrl : null;
+    }
+  }
+
+  async function fetchJsonSoft(url, options, timeoutMs, externalSignal) {
+    if (externalSignal?.aborted) return null;
     const hasAbort = typeof AbortController === "function";
     const controller = hasAbort ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    const onExternalAbort = () => controller?.abort();
+    if (externalSignal && controller) {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
     try {
       const res = await fetch(url, {
         ...options,
@@ -88,19 +186,65 @@
       return null;
     } finally {
       if (timer) clearTimeout(timer);
+      if (externalSignal && controller) {
+        externalSignal.removeEventListener("abort", onExternalAbort);
+      }
     }
   }
 
-  async function backdrop(level) {
+  function sleepSoft(ms, signal) {
+    return new Promise(resolve => {
+      if (signal?.aborted) return resolve();
+      const timer = setTimeout(() => {
+        if (signal) signal.removeEventListener("abort", onAbort);
+        resolve();
+      }, ms);
+      const onAbort = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      if (signal) signal.addEventListener("abort", onAbort, { once: true });
+    });
+  }
+
+  function raceWithAbort(promise, signal) {
+    if (!signal) return promise;
+    if (signal.aborted) return Promise.resolve(null);
+    return new Promise(resolve => {
+      let done = false;
+      const finish = val => {
+        if (done) return;
+        done = true;
+        signal.removeEventListener("abort", onAbort);
+        resolve(val);
+      };
+      const onAbort = () => finish(null);
+      signal.addEventListener("abort", onAbort, { once: true });
+      promise.then(
+        val => finish(val),
+        () => finish(null)
+      );
+    });
+  }
+
+  async function backdrop(level, options = {}) {
     try {
       if (!level || typeof level !== "object") return null;
+      const signal = options?.signal || null;
+      if (signal?.aborted) return null;
+
+      await raceWithAbort(waitForStatusBriefly(), signal);
+      if (signal?.aborted) return null;
+      if (statusKnown && !available.art) return null;
+
       const key = makeCacheKey(level);
 
-      if (imageCache.has(key)) {
-        return imageCache.get(key);
+      const cached = boundedGet(imageCache, key);
+      if (cached) {
+        return cached;
       }
       if (pendingCache.has(key)) {
-        return await pendingCache.get(key);
+        return await raceWithAbort(pendingCache.get(key), signal);
       }
 
       const work = (async () => {
@@ -114,10 +258,12 @@
         if (level.twist) {
           payload.twist = level.twist;
         }
-        const sketchUrl =
-          level.sketchDataUrl || level.sourcePhotoDataUrl || level.photoDataUrl || null;
-        if (typeof sketchUrl === "string" && sketchUrl.startsWith("data:image/")) {
-          payload.sketchDataUrl = sketchUrl;
+        const sketchUrl = resolveSketchUrl(level);
+        if (sketchUrl) {
+          const compactSketch = await downscaleSketchDataUrl(sketchUrl);
+          if (compactSketch) {
+            payload.sketchDataUrl = compactSketch;
+          }
         }
 
         const data = await fetchJsonSoft(
@@ -127,7 +273,8 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload)
           },
-          ART_TIMEOUT_MS
+          ART_TIMEOUT_MS,
+          null
         );
 
         if (!data || !data.imageDataUrl) {
@@ -143,17 +290,19 @@
             // Ignore dataset errors
           }
         }
-        dataUrlCache.set(key, data.imageDataUrl);
-        imageCache.set(key, img);
+        boundedSet(dataUrlCache, key, data.imageDataUrl);
+        boundedSet(imageCache, key, img);
         return img;
       })();
 
       pendingCache.set(key, work);
-      try {
-        return await work;
-      } finally {
-        pendingCache.delete(key);
-      }
+      work.finally(() => {
+        if (pendingCache.get(key) === work) {
+          pendingCache.delete(key);
+        }
+      });
+
+      return await raceWithAbort(work, signal);
     } catch {
       return null;
     }
@@ -163,14 +312,21 @@
     if (trailerActive) return null;
     trailerActive = true;
     const onProgress = typeof options?.onProgress === "function" ? options.onProgress : null;
+    const signal = options?.signal || null;
     try {
       if (!level || typeof level !== "object") return null;
+      if (signal?.aborted) return null;
+
+      await waitForStatusBriefly();
+      if (signal?.aborted) return null;
+      if (statusKnown && !available.trailer) return null;
+
       const key = makeCacheKey(level);
       const artDataUrl =
         (typeof level.artDataUrl === "string" && level.artDataUrl.startsWith("data:image/")
           ? level.artDataUrl
           : null) ||
-        dataUrlCache.get(key) ||
+        boundedGet(dataUrlCache, key) ||
         null;
 
       if (onProgress) onProgress("starting");
@@ -189,7 +345,8 @@
             artDataUrl
           })
         },
-        20000
+        20000,
+        signal
       );
 
       if (!start || start.status === "unavailable") {
@@ -204,12 +361,15 @@
 
       const deadline = Date.now() + TRAILER_MAX_WAIT_MS;
       while (Date.now() < deadline) {
+        if (signal?.aborted) return null;
         if (onProgress) onProgress("in_progress");
-        await new Promise(r => setTimeout(r, TRAILER_POLL_MS));
+        await sleepSoft(TRAILER_POLL_MS, signal);
+        if (signal?.aborted) return null;
         const poll = await fetchJsonSoft(
           `/api/trailer/${encodeURIComponent(start.id)}`,
           { method: "GET" },
-          14000
+          14000,
+          signal
         );
         if (!poll || poll.status === "unavailable") {
           return null;
@@ -226,14 +386,15 @@
     }
   }
 
-  // Kick off lightweight non-blocking status sync so available.art / available.trailer reflect server config
-  if (typeof global.fetch === "function") {
-    syncStatus();
-  }
-
   global.SketchMedia = {
     backdrop,
     trailer,
-    available
+    available,
+    ready,
+    scene3dUrl: "/scene3d.js",
+    scene3dModule: false,
+    heroVideoUrl: "/media/hero.mp4",
+    heroPosterUrl: "/media/hero.jpg",
+    mascots: MASCOTS
   };
 })(window);

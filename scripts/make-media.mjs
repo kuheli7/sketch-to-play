@@ -49,7 +49,7 @@ function parseArgs(argv) {
     else if (raw === "--poster-only") args.posterOnly = true;
     else if (raw === "--video-only") args.videoOnly = true;
     else if (raw.startsWith("--duration=")) args.duration = raw.split("=")[1] || "6s";
-    else if (raw.startsWith("--resolution=")) args.resolution = raw.split("=")[1] || "720p";
+    else if (raw.startsWith("--resolution=")) args.resolution = raw.split("=")[1] || "360p";
   }
   return args;
 }
@@ -122,7 +122,7 @@ async function generatePoster(ai) {
   throw lastErr || new Error("Poster generation failed");
 }
 
-async function generateHeroVideo(ai, { duration = "6s", resolution = "720p" } = {}) {
+async function generateHeroVideo(ai, { duration = "6s", resolution = "360p" } = {}) {
   const t0 = Date.now();
   const hasPoster = fs.existsSync(HERO_JPG);
   const input = hasPoster
