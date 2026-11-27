@@ -20,6 +20,7 @@
    - `node test-results/verify-chat5.mjs`: ALL 7 CHECKS PASSED (0 browser errors; covers 2.5D `drawBlock3D`/`shadow`, late-arriving backdrop preview refresh, dynamic iframe reparenting + padding fit, direct `postMessage({ type: "start" })` host sync, loop guards, freeze-until-start, compressed share links & palette/URL sanitization).
    - `npm run smoke -- --port 8085`: ALL SMOKE CHECKS PASSED (desktop + phone across all 8 samples + `print.html`, 0 errors); visually inspected `test-results/verify-chat5-25d.png`, `test-results/verify-flappy-start-hint.png`, `test-results/desktop-flappy-dragon-play.png`, and `test-results/phone-flappy-dragon-play.png`.
    - `npm test`: ALL HYBRID ANY-GAME VERIFICATIONS PASSED (live Gemini 4 Brick Breaker `codeChars=3631` in 13.8s on attempt 1 with updated `ARCADE_SDK_SPEC`).
+   - Post-merge (`5fe384d` merging `main` with Chat 1/2/3 updates): re-ran `node test-results/verify-chat5.mjs` and `npm run smoke -- --port 8085` — ALL PASSED with 0 errors.
 
 ### Run 3 (2026-11-28 02:04–02:38)
 1. **02:20 High-Priority Stage, Palette, Backdrop, High-DPI & Prompt Request (`public/arcade.js`, `public/api.js`, `lib/arcade-prompt.js`):**
@@ -132,13 +133,9 @@
   2. **QR error-correction fallback (`"M"` → `"L"` → plain URL):** `SketchAPI.encodeShareHash(currentLevel)` and `SketchAPI.decodeShareHash()` now automatically use `CompressionStream("deflate-raw")` (`#lvlz=`), so `app.js`'s `await` calls already work! For extra-long custom games (2,300–2,900 chars), try QR level `"M"` then `"L"` in `#shareBtn` (or use `SketchAPI.getShareInfo(currentLevel)` which returns `{ hash, url, qrLevel, qrSafe }`).
   3. **Ignore `TEXTAREA` and `SELECT` in global `keydown` guard** if not already done, and note `SketchAPI.validateGrid({ grid, mode })` and `SketchAPI.synthesizeSpeech({ text, style, voice })` are ready in `public/api.js`.
 
-- **Chat 1 (`public/game.js`) — Forward `start()`, `setStageActive()`, `resize()`, `setBackdrop()`, and `setHeroImage()` to `arcadeHost`:**
-  - `arcadeHost` now exposes `pause()`, `resume()`, `start()`, `setStageActive(bool)`, `resize()`, `setHeroImage(canvasOrNull)`, and `setBackdrop(imgOrCanvasOrUrlOrNull)`.
-  - In `public/game.js`:
-    - Forward `pause()` / `resume()` (already done!) and add `start()`: `if (S.mode === "custom") arcadeHost?.start?.();`
-    - Inside `resize()`: `if (S.mode === "custom") arcadeHost?.resize?.();`
-    - Inside `setBackdrop(img)`: store `S.backdrop = img || null;` and call `arcadeHost?.setBackdrop?.(S.backdrop);` (and pass `if (S.backdrop) arcadeHost.setBackdrop(S.backdrop);` right after creating `arcadeHost` in `buildPlayState()`).
-    - Inside `setHeroImage(img)`: `S.heroImage = img || null; arcadeHost?.setHeroImage?.(S.heroImage);` (and pass `if (S.heroImage) arcadeHost.setHeroImage(S.heroImage);` right after creating `arcadeHost` in `buildPlayState()`).
+- **Chat 1 (`public/game.js`) — Optional `start()` / `setStageActive()` forwarding:**
+  - Confirmed `pause()`, `resume()`, `resize()`, `setBackdrop()`, and `setHeroImage()` forwarding to `arcadeHost` are now live on `main` and verified together!
+  - Optionally add `start()` (`if (S.mode === "custom") arcadeHost?.start?.();`) and `setStageActive(bool)` (`arcadeHost?.setStageActive?.(bool);`) if Chat 7 prefers calling `game.start()` instead of posting `{ type: "start" }` directly to `iframe.arcade-frame` (both paths are supported by `public/arcade.js`).
 
 ## Problems
 - None. (Note: In headless Chromium `scripts/smoke.mjs`, `fullPage: true` screenshots on pages taller than the viewport occasionally show Chromium's OOPIF compositor tile scale artifact; verified via `test-results/verify-desktop-flappy-viewport.png` and live DOM measurements that desktop iframe is `780×512` with full-bleed `778×510` inner canvas, and `test-results/phone-flappy-dragon-play.png` renders crisp full-bleed on `390×844` with 0 errors.)
