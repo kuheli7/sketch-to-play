@@ -141,6 +141,30 @@
     }
   }
 
+  async function synthesizeSpeech({ text, style, voice } = {}) {
+    const cleanText = String(text || "").trim();
+    if (!cleanText) throw new Error("Nothing to read aloud yet!");
+    const res = await fetchWithTimeout(
+      "/api/tts",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: cleanText, style, voice })
+      },
+      18000
+    );
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || "Voice narration is busy right now");
+    }
+    const blob = await res.blob();
+    return {
+      blob,
+      model: res.headers.get("X-TTS-Model") || null,
+      keySlot: res.headers.get("X-Key-Slot") || null
+    };
+  }
+
   async function fetchSamples() {
     const res = await fetchWithTimeout("/api/samples", {}, 12000);
     if (!res.ok) throw new Error("Failed to fetch samples");
@@ -167,6 +191,12 @@
     return bytes;
   }
 
+  const MAX_SHARE_DECOMPRESSED_BYTES = 65536;
+  const MAX_SHARE_CODE_CHARS = 24000;
+  const ALLOWED_SHARED_MODES = new Set([
+    "quest", "treasure", "chase", "rush", "racer", "platformer", "blaster", "custom"
+  ]);
+
   async function deflateRawBytes(bytes) {
     const stream = new Blob([bytes]).stream().pipeThrough(new global.CompressionStream("deflate-raw"));
     const buf = await new Response(stream).arrayBuffer();
@@ -175,8 +205,31 @@
 
   async function inflateRawBytes(bytes) {
     const stream = new Blob([bytes]).stream().pipeThrough(new global.DecompressionStream("deflate-raw"));
-    const buf = await new Response(stream).arrayBuffer();
-    return new Uint8Array(buf);
+    const reader = stream.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (!value || !value.byteLength) continue;
+        total += value.byteLength;
+        if (total > MAX_SHARE_DECOMPRESSED_BYTES) {
+          try { await reader.cancel(); } catch {}
+          throw new Error("Shared game payload is too large");
+        }
+        chunks.push(value);
+      }
+    } finally {
+      try { reader.releaseLock(); } catch {}
+    }
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) {
+      out.set(c, offset);
+      offset += c.byteLength;
+    }
+    return out;
   }
 
   function normalizeShareHash(input) {
@@ -215,43 +268,83 @@
     if (level.title) compact.t = level.title;
     if (level.story) compact.s = level.story;
     if (level.theme && level.theme !== "pastel") compact.th = level.theme;
+    if (level.twist) compact.tw = String(level.twist).slice(0, 140);
+    if (level.palette && typeof level.palette === "object") compact.pa = level.palette;
     if (mode !== "quest") compact.m = mode;
     if (level.fallbackGenre && level.fallbackGenre !== "quest") compact.fg = level.fallbackGenre;
     if (level.physics && Object.values(level.physics).some(v => v !== 1)) compact.ph = level.physics;
     const sp = compactSprites(level.sprites);
     if (sp) compact.sp = sp;
-    if (includeCustom) compact.cg = level.customGame;
+    if (includeCustom) {
+      const cg = { code: String(level.customGame.code) };
+      if (level.customGame.genreLabel) cg.genreLabel = String(level.customGame.genreLabel).slice(0, 40);
+      if (level.customGame.controlsHint) cg.controlsHint = String(level.customGame.controlsHint).slice(0, 120);
+      compact.cg = cg;
+    }
     if (typeof level.difficultyScale === "number" && level.difficultyScale !== 1) {
       compact.ds = level.difficultyScale;
     }
     return compact;
   }
 
+  function sanitizeSharedPalette(pa) {
+    if (!pa || typeof pa !== "object") return null;
+    const keys = ["bg", "surface", "accent", "ink", "accent2", "hazard", "good"];
+    const out = {};
+    for (const k of keys) {
+      const v = pa[k];
+      if (typeof v === "string" && /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s]+\))$/i.test(v.trim())) {
+        out[k] = v.trim();
+      }
+    }
+    return Object.keys(out).length ? out : null;
+  }
+
   function hydrateSharedLevel(obj) {
-    if (!obj || !Array.isArray(obj.g) || obj.g.length < 5) return null;
+    if (!obj || typeof obj !== "object" || !Array.isArray(obj.g)) return null;
+    if (obj.g.length < 5 || obj.g.length > 30) return null;
+    const width = typeof obj.g[0] === "string" ? obj.g[0].length : 0;
+    if (width < 5 || width > 30) return null;
+    if (!obj.g.every(row => typeof row === "string" && row.length >= 5 && row.length <= 30)) {
+      return null;
+    }
+
+    const mode = ALLOWED_SHARED_MODES.has(obj.m) ? obj.m : "quest";
+    const fallbackGenre = ALLOWED_SHARED_MODES.has(obj.fg) && obj.fg !== "custom" ? obj.fg : "quest";
+    let customGame = null;
+    if (obj.cg && typeof obj.cg === "object" && typeof obj.cg.code === "string" && obj.cg.code.length <= MAX_SHARE_CODE_CHARS) {
+      customGame = {
+        genreLabel: String(obj.cg.genreLabel || "Custom Arcade").slice(0, 40),
+        controlsHint: String(obj.cg.controlsHint || "Arrow keys / WASD + Action / Tap").slice(0, 120),
+        code: obj.cg.code
+      };
+    }
+    const cleanPalette = sanitizeSharedPalette(obj.pa);
+
     return {
-      title: obj.t || "Shared Sketch Game",
-      story: obj.s || "A friend sent you this hand-drawn game!",
-      theme: obj.th || "pastel",
-      gameMode: obj.m || "quest",
-      fallbackGenre: obj.fg || "quest",
-      physics: obj.ph || null,
+      title: String(obj.t || "Shared Sketch Game").slice(0, 60),
+      story: String(obj.s || "A friend sent you this hand-drawn game!").slice(0, 360),
+      theme: typeof obj.th === "string" && obj.th ? obj.th.slice(0, 24) : "pastel",
+      ...(typeof obj.tw === "string" && obj.tw ? { twist: obj.tw.slice(0, 140) } : {}),
+      ...(cleanPalette ? { palette: cleanPalette } : {}),
+      gameMode: mode === "custom" && !customGame ? fallbackGenre : mode,
+      fallbackGenre,
+      physics: obj.ph && typeof obj.ph === "object" ? obj.ph : null,
       sprites: Object.assign(
         { hero: "🦊", coin: "🪙", foe: "👾", goal: "🏁" },
-        obj.sp || {}
+        obj.sp && typeof obj.sp === "object" ? obj.sp : {}
       ),
-      customGame: obj.cg || null,
-      difficultyScale: typeof obj.ds === "number" ? obj.ds : 1.0,
+      customGame,
+      difficultyScale: typeof obj.ds === "number" && isFinite(obj.ds) ? Math.max(0.5, Math.min(2.0, obj.ds)) : 1.0,
       grid: obj.g,
       source: "shared"
     };
   }
 
   /**
-   * Synchronous share hash encoder (legacy compatibility; preserves custom code up to 1400 chars
-   * for uncompressed QR safety). Prefer encodeShareHashAsync for deflate-raw compressed links.
+   * Synchronous share hash encoder (legacy compatibility; preserves custom code up to 1400 chars).
    */
-  function encodeShareHash(level) {
+  function encodeShareHashSync(level) {
     const compact = buildCompactSharePayload(level, { maxUncompressedCustomChars: 1400 });
     const bytes = new TextEncoder().encode(JSON.stringify(compact));
     return "#lvl=" + bytesToBase64Url(bytes);
@@ -281,12 +374,20 @@
   }
 
   /**
+   * Primary share hash encoder (async deflate-raw compressed #lvlz=, awaited by app.js).
+   */
+  function encodeShareHash(level) {
+    return encodeShareHashAsync(level);
+  }
+
+  /**
    * Async helper returning the encoded share hash plus recommended QR error-correction level.
    * QR version 40 byte capacity: ~2331 bytes at level M, ~2953 bytes at level L.
    */
   async function getShareInfo(level, baseUrl = `${global.location?.origin || ""}${global.location?.pathname || ""}`) {
+    const cleanBase = String(baseUrl || "").split("#")[0];
     const hash = await encodeShareHashAsync(level);
-    const url = `${baseUrl}${hash}`;
+    const url = `${cleanBase}${hash}`;
     const totalLen = url.length;
     const qrLevel = totalLen <= 2300 ? "M" : totalLen <= 2900 ? "L" : null;
     return {
@@ -302,7 +403,7 @@
   /**
    * Synchronous share hash decoder (handles legacy #lvl= links).
    */
-  function decodeShareHash(hash = window.location.hash) {
+  function decodeShareHashSync(hash = window.location.hash) {
     const norm = normalizeShareHash(hash);
     if (!norm || !norm.startsWith("#lvl=")) return null;
     try {
@@ -321,7 +422,7 @@
     const norm = normalizeShareHash(hash);
     if (!norm) return null;
     if (norm.startsWith("#lvl=")) {
-      return decodeShareHash(norm);
+      return decodeShareHashSync(norm);
     }
     if (!norm.startsWith("#lvlz=")) return null;
     if (typeof global.DecompressionStream !== "function") return null;
@@ -335,17 +436,27 @@
     }
   }
 
+  /**
+   * Primary share hash decoder (async, supports both #lvlz= and legacy #lvl=, awaited by app.js).
+   */
+  function decodeShareHash(hash = window.location.hash) {
+    return decodeShareHashAsync(hash);
+  }
+
   global.SketchAPI = {
     downscaleImage,
     buildLevel,
     adaptLevel,
     validateGrid,
     transcribeVoice,
+    synthesizeSpeech,
     fetchSamples,
     encodeShareHash,
+    encodeShareHashSync,
     encodeShareHashAsync,
     getShareInfo,
     decodeShareHash,
+    decodeShareHashSync,
     decodeShareHashAsync
   };
 })(window);
