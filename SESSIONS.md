@@ -515,6 +515,17 @@ Goal: find out what games our players actually play and love right now, and turn
     - Merge `s10-research` (the order is updated).
     - Copy Chat 10's ranked "Requests for other chats" into this Requests section, marked "from research", below the user's blocks.
     - Mention the research in the README in one line.
+- **From the user at 02:40: a visual README that keeps up with the build (Chat 8).**
+  - **Update README.md in every merge round,** so GitHub always shows what main can do right now. Never describe a feature that isn't merged and working.
+  - **Make it visual so it feels complete:**
+    - **Top:** a short tagline; a hero image or GIF (sketch → Gemini → playable game); badges for the live demo, Cloud Run and Gemini 4; and one big "▶ Play it live" link.
+    - **"How it works":** a Mermaid flowchart (GitHub draws it): photo or idea → `/api/level` (Gemini 4 Hydrogen, Neon escalation) → validate → Gemini's view (tap to fix) → full-screen stage → Coach `/api/adapt`. Also show the media side path: `/api/art`, Omni video, the 3D diorama.
+    - **Architecture:** a Mermaid diagram of the browser, the Express server on Cloud Run, the Gemini models used and the fallback level. Then a short table: file → what it does.
+    - **Game modes as cards:** an HTML table, 3 per row. Each card has a real screenshot, the mode name and one line (maze modes, racer, platformer, blaster, custom "any game").
+    - **"How it uses Gemini 4" as cards:** vision to level, structured output, the Kid-safe gate, the Coach, the twist, image generation, Omni video, Deep Research for audience research.
+    - **Screenshots:** take them from the smoke test or live runs, at 390 px and desktop. Save small PNG or WebP files (under 300 KB each) in `docs/images/`.
+    - Keep the deploy and run-locally sections short. End with the audience research summary (from Chat 10) and credits.
+  - **Never put the key,** env values or the user's email in the README.
 - **From live testing at 01:40 (by the user's helper), most important first:**
   - **Chat 5: custom games start too early.** Replaced by the 02:20 block above: one start screen, shown by Chat 7's stage.
   - **Chat 6 and Chat 7: unsafe prompts show the wrong message.** "a game where you stab people…" is correctly blocked, but the kid sees "Gemini was busy, so we loaded a sample game".
