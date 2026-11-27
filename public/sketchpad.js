@@ -8,6 +8,7 @@
   const LOGICAL_H = 720; // Exact 4:3 notebook proportion (matches 3-sketch.png & grid aspect)
   const DEFAULT_INK = "#2A214A";
   const PEN_WIDTH = 16;
+  const PEN_FINE_WIDTH = 8;
   const RECT_WIDTH = 16;
   const ERASER_WIDTH = 40;
   const MARGIN_X_RATIO = 0.118;
@@ -396,6 +397,11 @@
         border: 2px solid #FFFFFF;
         box-shadow: 0 1px 4px rgba(41, 27, 84, 0.4);
         pointer-events: none;
+        transition: transform 0.14s ease;
+      }
+
+      .sp-ink-dot.sp-fine {
+        transform: scale(0.68);
       }
 
       .sp-tool-btn {
@@ -833,6 +839,7 @@
     injectStyles();
 
     let tool = "pen";
+    let finePen = false;
     let inkColor = DEFAULT_INK;
     let showGrid = true;
     let guideIdx = 0;
@@ -842,6 +849,8 @@
     let activePointerId = null;
     let settled = false;
     let noticeTimer = null;
+
+    const getPenWidth = () => (finePen ? PEN_FINE_WIDTH : PEN_WIDTH);
 
     const prevOverflow = document.body.style.overflow;
     const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -905,10 +914,10 @@
         <div class="sp-notice sp-tip" data-role="notice" aria-live="polite">${HERO_TIP}</div>
 
         <div class="sp-tools-row" role="toolbar" aria-label="Drawing tools">
-          <button type="button" class="sp-tool-btn active" data-tool="pen" data-testid="sketchpad-tool-pen" aria-label="Marker pen" aria-pressed="true" title="Pen (P)">
+          <button type="button" class="sp-tool-btn active" data-tool="pen" data-testid="sketchpad-tool-pen" aria-label="Marker pen (tap again for fine detail tip)" aria-pressed="true" title="Pen (P) · Tap again or [ / ] for Fine/Bold">
             <span class="sp-ink-dot" data-role="ink-dot" style="background:${DEFAULT_INK}"></span>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
-            <span class="sp-tool-lbl">Pen</span>
+            <span class="sp-tool-lbl" data-role="pen-label">Pen</span>
           </button>
           <button type="button" class="sp-tool-btn" data-tool="eraser" data-testid="sketchpad-tool-eraser" aria-label="Eraser" aria-pressed="false" title="Eraser (E)">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
@@ -964,6 +973,7 @@
     const guideLabelEl = overlay.querySelector('[data-role="guide-label"]');
     const doneBtn = overlay.querySelector('[data-action="done"]');
     const inkDotEl = overlay.querySelector('[data-role="ink-dot"]');
+    const penLabelEl = overlay.querySelector('[data-role="pen-label"]');
     const toolBtns = Array.from(overlay.querySelectorAll("[data-tool]"));
     const legendBtns = Array.from(overlay.querySelectorAll("[data-ink]"));
 
@@ -1020,6 +1030,30 @@
         renderStroke(drawCtx, s, false);
       }
       syncActionStates();
+    }
+
+    function syncPenSizeUi() {
+      if (inkDotEl) {
+        inkDotEl.classList.toggle("sp-fine", finePen);
+      }
+      if (penLabelEl) {
+        penLabelEl.textContent = finePen ? "Fine" : "Pen";
+      }
+    }
+
+    function setFinePen(nextFine) {
+      finePen = Boolean(nextFine);
+      syncPenSizeUi();
+      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      setNotice(
+        finePen ? "Fine pen — great for doodling your hero!" : "Bold pen — great for walls & symbols!",
+        true
+      );
+      if (tool !== "pen") {
+        setTool("pen");
+      } else {
+        playClick();
+      }
     }
 
     function setTool(nextTool) {
@@ -1082,17 +1116,18 @@
     function drawPenCursor(pt) {
       previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       if (!pt || tool !== "pen") return;
+      const w = getPenWidth();
       previewCtx.save();
       previewCtx.fillStyle = inkColor || DEFAULT_INK;
       previewCtx.globalAlpha = 0.28;
       previewCtx.beginPath();
-      previewCtx.arc(pt.x, pt.y, PEN_WIDTH * 0.5, 0, Math.PI * 2);
+      previewCtx.arc(pt.x, pt.y, w * 0.5, 0, Math.PI * 2);
       previewCtx.fill();
       previewCtx.globalAlpha = 0.82;
       previewCtx.strokeStyle = inkColor || DEFAULT_INK;
       previewCtx.lineWidth = 2;
       previewCtx.beginPath();
-      previewCtx.arc(pt.x, pt.y, PEN_WIDTH * 0.5 + 1.5, 0, Math.PI * 2);
+      previewCtx.arc(pt.x, pt.y, w * 0.5 + 1.5, 0, Math.PI * 2);
       previewCtx.stroke();
       previewCtx.restore();
     }
@@ -1156,6 +1191,12 @@
       // Palm / multi-touch rejection: ignore secondary touches while a stroke is active
       if (activePointerId !== null) return;
       e.preventDefault();
+      // Return focus to modal shell when drawing so Space/Enter can't re-trigger the last clicked toolbar button
+      if (document.activeElement && document.activeElement !== overlay && overlay.contains(document.activeElement)) {
+        try {
+          overlay.focus({ preventScroll: true });
+        } catch {}
+      }
       setNotice("");
       activePointerId = e.pointerId;
       try {
@@ -1186,7 +1227,7 @@
         currentStroke = {
           tool: "pen",
           color: inkColor,
-          width: PEN_WIDTH,
+          width: getPenWidth(),
           points: [pt]
         };
         previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
@@ -1399,6 +1440,12 @@
         } else if (k === "p") {
           e.stopPropagation();
           setTool("pen");
+        } else if (k === "[") {
+          e.stopPropagation();
+          setFinePen(true);
+        } else if (k === "]") {
+          e.stopPropagation();
+          setFinePen(false);
         } else if (k === "e") {
           e.stopPropagation();
           setTool("eraser");
@@ -1439,7 +1486,13 @@
     window.addEventListener("blur", onWindowBlur);
 
     toolBtns.forEach(btn => {
-      btn.addEventListener("click", () => setTool(btn.dataset.tool));
+      btn.addEventListener("click", () => {
+        if (btn.dataset.tool === "pen" && tool === "pen") {
+          setFinePen(!finePen);
+        } else {
+          setTool(btn.dataset.tool);
+        }
+      });
     });
     legendBtns.forEach(btn => {
       btn.addEventListener("click", () => setInkColor(btn.dataset.ink));

@@ -263,14 +263,16 @@
         const excessChroma = Math.max(0, rawChroma - paperChroma);
         const colorDist = Math.sqrt(dr * dr + dg * dg + db * db);
 
-        // Dampen faint pastel notebook ruled/graph-paper/margin lines (cyan, pink, or pale printed grey grids)
-        // that are nearly as bright as paper, while keeping vivid bright markers (gold eyes/coins) & pencil crisp.
+        // Dampen faint pastel notebook ruled/graph-paper/margin lines (cyan, pink, pale green math/engineering, or neutral grey grids)
+        // that are nearly as bright as paper, while keeping vivid bright markers (gold eyes/coins), green fills, & pencil crisp.
         const isPaleGraphOrRuled =
           (luma > 168 &&
             darkness < 46 &&
             relChroma < 62 &&
             excessChroma < 52 &&
-            ((b - r > 12 && g - r > 4) || (r - g > 12 && r - b > 6 && darkness < 30))) ||
+            ((b - r > 12 && g - r > 4) ||
+              (r - g > 12 && r - b > 6 && darkness < 30) ||
+              (g - r > 7 && g - b > 3 && luma > 172 && darkness < 44 && relChroma < 54 && excessChroma < 46))) ||
           (luma > 186 && darkness < 48 && relChroma < 18 && excessChroma < 18);
         const paleLineWeight = isPaleGraphOrRuled
           ? 0.36 + 0.34 * Math.min(1, darkness / 46)
@@ -290,6 +292,101 @@
         } else if (inkScore < highThresh) {
           const t = (inkScore - lowThresh) / span;
           data[i + 3] = Math.round(a * t * t);
+        }
+      }
+    }
+  }
+
+  /**
+   * Restores tiny enclosed interior pinholes (e.g. 1-2px anti-aliased color-blend seams
+   * between bright yellow eyes and a blue body on warm-lit paper) that never connect to
+   * the exterior border, while leaving genuine hollow interiors (O coins, P loops, hollow stars) transparent.
+   */
+  function fillInteriorPinholes(imgData, origData) {
+    const { data, width: w, height: h } = imgData;
+    const total = w * h;
+    if (total < 25) return;
+
+    const visited = new Uint8Array(total); // 1 = exterior transparent, 2 = inspected enclosed pocket
+    const queue = new Int32Array(total);
+    let head = 0;
+    let tail = 0;
+
+    // 1. Seed 4-connected flood-fill from all non-opaque border pixels so exterior anti-aliasing is untouched
+    const trySeed = idx => {
+      if (visited[idx] === 0 && data[idx * 4 + 3] < 220) {
+        visited[idx] = 1;
+        queue[tail++] = idx;
+      }
+    };
+    for (let x = 0; x < w; x++) {
+      trySeed(x);
+      trySeed((h - 1) * w + x);
+    }
+    for (let y = 1; y < h - 1; y++) {
+      trySeed(y * w);
+      trySeed(y * w + (w - 1));
+    }
+
+    while (head < tail) {
+      const idx = queue[head++];
+      const cx = idx % w;
+      const cy = (idx - cx) / w;
+      if (cx > 0) trySeed(idx - 1);
+      if (cx < w - 1) trySeed(idx + 1);
+      if (cy > 0) trySeed(idx - w);
+      if (cy < h - 1) trySeed(idx + w);
+    }
+
+    // 2. Inspect enclosed low-alpha pockets; restore 1px anti-aliased interior color-blend seams
+    //    (zero open interior core pixels, i.e. every pixel touches opaque ink) without filling real holes (P, O, hollow stars)
+    const comp = [];
+    for (let start = 0; start < total; start++) {
+      if (visited[start] !== 0 || data[start * 4 + 3] >= 220) continue;
+      comp.length = 0;
+      head = 0;
+      tail = 0;
+      visited[start] = 2;
+      queue[tail++] = start;
+
+      let interiorCore = 0;
+
+      while (head < tail) {
+        const idx = queue[head++];
+        comp.push(idx);
+        const cx = idx % w;
+        const cy = (idx - cx) / w;
+
+        let opaqueNeighbors = 0;
+        const neighbors = [];
+        if (cx > 0) neighbors.push(idx - 1);
+        if (cx < w - 1) neighbors.push(idx + 1);
+        if (cy > 0) neighbors.push(idx - w);
+        if (cy < h - 1) neighbors.push(idx + w);
+
+        for (const nIdx of neighbors) {
+          if (data[nIdx * 4 + 3] < 220) {
+            if (visited[nIdx] === 0) {
+              visited[nIdx] = 2;
+              queue[tail++] = nIdx;
+            }
+          } else {
+            opaqueNeighbors++;
+          }
+        }
+        if (opaqueNeighbors === 0 && neighbors.length === 4) {
+          interiorCore++;
+        }
+      }
+
+      // Restore 1px anti-aliased blend seams (0 core pixels) and tiny enclosed 1-2px specks
+      if ((interiorCore === 0 && comp.length <= 72) || comp.length <= 4) {
+        for (let k = 0; k < comp.length; k++) {
+          const p = comp[k] * 4;
+          data[p] = origData[p];
+          data[p + 1] = origData[p + 1];
+          data[p + 2] = origData[p + 2];
+          data[p + 3] = origData[p + 3];
         }
       }
     }
@@ -577,7 +674,9 @@
         return null;
       }
 
+      const origSnapshot = new Uint8ClampedArray(imgData.data);
       stripPaperBackground(imgData);
+      fillInteriorPinholes(imgData, origSnapshot);
       decontaminateEdges(imgData);
       pruneBorderArtifacts(imgData);
       const bounds = findOpaqueBounds(imgData);

@@ -93,6 +93,34 @@
       pebbleRim: "rgba(196, 166, 198, 0.22)",
       border: "rgba(216, 162, 198, 0.25)",
       bracket: "rgba(228, 180, 212, 0.58)"
+    },
+    lantern: {
+      sky: ["#151728", "#22233B", "#1A182D"],
+      neb1: ["rgba(198, 162, 102, 0.20)", "rgba(148, 118, 72, 0.07)"],
+      neb2: ["rgba(104, 118, 168, 0.18)", "rgba(74, 86, 132, 0.07)"],
+      neb3: "rgba(214, 178, 122, 0.08)",
+      rockTop: ["#968B9E", "#756B82", "#554D64"],
+      rockSide: "#363044",
+      pebbleTop: ["#6E667A", "#4E475C"],
+      pebbleSide: "#2C273A",
+      rim: "rgba(238, 220, 188, 0.34)",
+      pebbleRim: "rgba(198, 184, 162, 0.22)",
+      border: "rgba(212, 182, 126, 0.26)",
+      bracket: "rgba(228, 198, 144, 0.58)"
+    },
+    noir: {
+      sky: ["#14161F", "#1F2230", "#171A24"],
+      neb1: ["rgba(182, 164, 134, 0.17)", "rgba(130, 116, 94, 0.06)"],
+      neb2: ["rgba(116, 128, 152, 0.16)", "rgba(82, 92, 114, 0.06)"],
+      neb3: "rgba(198, 178, 142, 0.07)",
+      rockTop: ["#8D8E9B", "#6D6E7C", "#4E505E"],
+      rockSide: "#30323E",
+      pebbleTop: ["#686A76", "#4A4C58"],
+      pebbleSide: "#282A35",
+      rim: "rgba(228, 224, 214, 0.32)",
+      pebbleRim: "rgba(188, 184, 176, 0.22)",
+      border: "rgba(198, 180, 146, 0.24)",
+      bracket: "rgba(216, 196, 158, 0.56)"
     }
   };
 
@@ -201,6 +229,8 @@
     if (raw === "moss" || raw === "jungle") return SPACE_PALETTES.moss;
     if (raw === "ocean" || raw === "coastal") return SPACE_PALETTES.ocean;
     if (raw === "candy") return SPACE_PALETTES.candy;
+    if (raw === "lantern") return SPACE_PALETTES.lantern;
+    if (raw === "noir") return SPACE_PALETTES.noir;
     return SPACE_PALETTES.default;
   }
 
@@ -903,9 +933,30 @@
               }
               S.foesRemaining = countRemainingFoes(S);
               const activeLeft = S.blasterFoes.filter(k => k.alive).length;
+              if (f.isCommander) {
+                api.flash("rgba(234, 185, 92, 0.22)");
+                S.blasterHitRings.push({
+                  x: f.x,
+                  y: f.y,
+                  r: 0.32,
+                  maxR: 1.45,
+                  life: 0.34,
+                  maxLife: 0.34,
+                  color: "#76D4E6"
+                });
+              }
               if (S.foesRemaining === 0) {
                 sfx("boost", { pitch: 1.28 });
-                api.addPopup(f.x, f.y - 0.35, "WARP GATE OPEN!", "#4B9F78");
+                api.addPopup(
+                  f.x,
+                  f.y - 0.35,
+                  f.isCommander ? "COMMANDER DOWN! GATE OPEN!" : "WARP GATE OPEN!",
+                  "#4B9F78",
+                  f.isCommander ? 1.12 : 1.05
+                );
+              } else if (f.isCommander) {
+                sfx("boost", { pitch: 1.26 });
+                api.addPopup(f.x, f.y - 0.36, "COMMANDER DOWN!", "#EAB95C", 1.15);
               } else if (activeLeft === 0) {
                 sfx("boost", { pitch: 1.12 });
                 api.addPopup(f.x, f.y - 0.35, "WAVE CLEAR!", "#7C74BD");
@@ -949,6 +1000,18 @@
         if (f.warpTimer > 0) {
           f.warpTimer -= dt;
           continue;
+        }
+
+        // Subtle battle-damage spark wisps on wounded UFOs so players read damaged ships immediately
+        if (f.hp < f.maxHp && Math.random() < dt * 4.5) {
+          spawnSpaceSparks(
+            S,
+            f.x + (Math.random() - 0.5) * 0.25,
+            f.y + (Math.random() - 0.5) * 0.2,
+            1,
+            f.isCommander ? ["#EED084", "#D88AB8"] : ["#E88A98", "#F2D188"],
+            [0.5, 1.3]
+          );
         }
 
         const foeSpd = f.isCommander ? 1.95 : 1.55;
@@ -1759,23 +1822,37 @@
         ctx.restore();
       });
 
-      // Dodgeable enemy plasma shots (high-visibility glowing orbs)
+      // Dodgeable enemy plasma shots (high-visibility glowing orbs with directional comet tail)
       S.foeBullets.forEach(b => {
         const bx = offX + b.x * tile;
         const by = offY + b.y * tile;
+        const ang = Math.atan2(b.vy, b.vx);
         const pulse = 1 + Math.sin(ts / 90 + b.x) * 0.14;
         ctx.save();
-        ctx.fillStyle = "rgba(223, 107, 127, 0.30)";
+        ctx.translate(bx, by);
+        ctx.rotate(ang);
+        const tailGrad = ctx.createLinearGradient(-15, 0, -2, 0);
+        tailGrad.addColorStop(0, "rgba(223, 107, 127, 0)");
+        tailGrad.addColorStop(1, b.isCommander ? "rgba(197, 92, 150, 0.50)" : "rgba(223, 107, 127, 0.48)");
+        ctx.fillStyle = tailGrad;
         ctx.beginPath();
-        ctx.arc(bx, by, 8.6 * pulse, 0, Math.PI * 2);
+        ctx.moveTo(-15, 0);
+        ctx.lineTo(-2, -4.2);
+        ctx.lineTo(-2, 4.2);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = b.isCommander ? "rgba(197, 92, 150, 0.30)" : "rgba(223, 107, 127, 0.30)";
+        ctx.beginPath();
+        ctx.arc(0, 0, 8.6 * pulse, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = b.isCommander ? "#C55C96" : "#DF6B7F";
         ctx.beginPath();
-        ctx.arc(bx, by, 5.3, 0, Math.PI * 2);
+        ctx.arc(0, 0, 5.3, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = "#FFF4F6";
         ctx.beginPath();
-        ctx.arc(bx, by, 2.3, 0, Math.PI * 2);
+        ctx.arc(0, 0, 2.3, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       });
@@ -1897,11 +1974,14 @@
           ctx.restore();
         }
 
-        // Active power-up duration ring + orbiting energy sparks
+        // Active power-up duration ring + orbiting energy sparks (pulses gently under 1.8s remaining)
         if (ship.spreadTimer > 0 || ship.rapidTimer > 0) {
+          const rem = ship.spreadTimer > 0 ? ship.spreadTimer : ship.rapidTimer;
           const pct = ship.spreadTimer > 0 ? ship.spreadTimer / 8.0 : ship.rapidTimer / 6.0;
           const ringCol = ship.spreadTimer > 0 ? "#76D4E6" : "#EAB95C";
+          const lowPulse = rem < 1.8 ? 0.45 + 0.55 * Math.abs(Math.sin(ts / 95)) : 1;
           ctx.save();
+          ctx.globalAlpha = lowPulse;
           ctx.strokeStyle = ringCol;
           ctx.lineWidth = 3.2;
           ctx.beginPath();
@@ -1953,10 +2033,22 @@
         ctx.closePath();
         ctx.fill();
         if (ship.muzzleFlash > 0) {
+          const mfR = Math.max(4.5, tile * 0.14);
           ctx.fillStyle = "#FFF8CC";
           ctx.beginPath();
-          ctx.arc(tile * 0.52, 0, 6, 0, Math.PI * 2);
+          ctx.arc(tile * 0.52, 0, mfR, 0, Math.PI * 2);
           ctx.fill();
+          if (ship.spreadTimer > 0) {
+            ctx.strokeStyle = "rgba(118, 212, 230, 0.9)";
+            ctx.lineWidth = 2;
+            ctx.lineCap = "round";
+            for (const fa of [-0.26, 0, 0.26]) {
+              ctx.beginPath();
+              ctx.moveTo(tile * 0.52, 0);
+              ctx.lineTo(tile * 0.52 + Math.cos(fa) * mfR * 2.1, Math.sin(fa) * mfR * 2.1);
+              ctx.stroke();
+            }
+          }
         }
         ctx.restore();
 
@@ -2063,22 +2155,35 @@
       }
       ctx.restore();
 
-      // Animated wave-start banner (responsive on narrow portraits & suppressed while paused for single start screen)
+      // Animated wave-start banner positioned neatly below the arena frame so it never obscures center UFOs
       if (!S.paused && S.blasterWaveBanner && S.blasterWaveBanner.timer > 0) {
         const compact = S.canvas.width < 460;
         const alpha = Math.min(1, S.blasterWaveBanner.timer * 1.45);
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.font = compact
-          ? "800 15px 'Plus Jakarta Sans', 'DM Sans', sans-serif"
-          : "800 19px 'Plus Jakarta Sans', 'DM Sans', sans-serif";
+          ? "800 14.5px 'Plus Jakarta Sans', 'DM Sans', sans-serif"
+          : "800 18px 'Plus Jakarta Sans', 'DM Sans', sans-serif";
         const tw = ctx.measureText(S.blasterWaveBanner.text).width;
         const hasSub = Boolean(S.blasterWaveBanner.sub);
-        const bw = Math.min(S.canvas.width - 36, Math.max(tw + (compact ? 28 : 38), hasSub ? (compact ? 162 : 190) : 0));
-        const bh = hasSub ? (compact ? 46 : 52) : compact ? 32 : 36;
-        const bx = (S.canvas.width - bw) / 2;
-        const by = (S.canvas.height - bh) / 2;
-        ctx.fillStyle = "rgba(28, 22, 58, 0.86)";
+        const bw = Math.min(S.canvas.width - 36, Math.max(tw + (compact ? 28 : 38), hasSub ? (compact ? 162 : 196) : 0));
+        const bh = hasSub ? (compact ? 44 : 50) : compact ? 30 : 34;
+        const bx = Math.round((S.canvas.width - bw) / 2);
+        let hasBottomWall = true;
+        const rows = S.playGrid.length || 1;
+        for (let x = 0; x < cols; x++) {
+          if (S.playGrid[rows - 1]?.[x] !== "#") {
+            hasBottomWall = false;
+            break;
+          }
+        }
+        const arenaBottomY = offY + (rows - (hasBottomWall && rows > 2 ? 1 : 0)) * tile;
+        const spaceBelow = S.canvas.height - arenaBottomY;
+        const by =
+          spaceBelow >= bh + 18
+            ? Math.min(S.canvas.height - bh - 10, Math.round(arenaBottomY + Math.min(16, (spaceBelow - bh) * 0.35)))
+            : Math.max(py + pillH + 10, Math.round(arenaBottomY - bh - 10));
+        ctx.fillStyle = "rgba(24, 19, 50, 0.88)";
         ctx.beginPath();
         ctx.roundRect(bx, by, bw, bh, bh / 2);
         ctx.fill();
@@ -2088,11 +2193,11 @@
         ctx.fillStyle = "#FFFFFF";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(S.blasterWaveBanner.text, S.canvas.width / 2, by + (hasSub ? (compact ? 17 : 19) : bh / 2 + 0.5));
+        ctx.fillText(S.blasterWaveBanner.text, S.canvas.width / 2, by + (hasSub ? (compact ? 16 : 18) : bh / 2 + 0.5));
         if (hasSub) {
           ctx.font = compact ? "700 10.5px 'DM Sans', sans-serif" : "700 11.5px 'DM Sans', sans-serif";
           ctx.fillStyle = "#F4D47C";
-          ctx.fillText(S.blasterWaveBanner.sub, S.canvas.width / 2, by + (compact ? 33 : 37));
+          ctx.fillText(S.blasterWaveBanner.sub, S.canvas.width / 2, by + (compact ? 31 : 35));
         }
         ctx.restore();
       }
