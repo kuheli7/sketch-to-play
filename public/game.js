@@ -229,8 +229,20 @@
     let pauseStartTs = null;
     let hiddenStartTs = null;
     let arcadeHost = null;
+    let stageActiveOverride = null;
 
     let wallStampCache = null;
+
+    function hasExternalStageBackdrop() {
+      if (S.backdropExternal) return true;
+      if (canvas.id === "lensCanvas") return false;
+      if (!document.body?.classList?.contains("is-stage-mode")) return false;
+      const stageBg = document.getElementById("stageBackdrop");
+      if (!stageBg) return false;
+      if (stageBg.classList.contains("has-3d")) return true;
+      const bgImg = document.getElementById("stageBackdropImg");
+      return Boolean(bgImg && !bgImg.hidden && bgImg.classList.contains("loaded"));
+    }
 
     function isCanvasHidden() {
       if (document.hidden) return true;
@@ -332,15 +344,27 @@
       }
     }
 
-    function addPopup(gx, gy, text, color = "#DFAA44") {
+    function addPopup(gx, gy, text, color = "#DFAA44", scale = 1) {
       const { tile, offX, offY } = getLayout();
       const rawX = offX + gx * tile;
       const rawY = offY + gy * tile;
+      const safeScale = Math.max(0.85, Math.min(1.4, Number(scale) || 1));
+      const px = Math.max(48, Math.min(viewW - 48, rawX));
+      let py = Math.max(22, Math.min(viewH - 16, rawY));
+      // Prevent simultaneous popups on the same tile (e.g. Dash + 3x! Combo) from colliding
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const collides = S.popups.some(
+          p => p.life > 18 && Math.abs(p.x - px) < 88 && Math.abs(p.y - py) < 19
+        );
+        if (!collides) break;
+        py = py >= 42 ? py - 21 : py + 21;
+      }
       S.popups.push({
-        x: Math.max(42, Math.min(viewW - 42, rawX)),
-        y: Math.max(22, Math.min(viewH - 16, rawY)),
+        x: px,
+        y: Math.max(18, Math.min(viewH - 14, py)),
         text: String(text ?? ""),
         color: color || "#DFAA44",
+        scale: safeScale,
         life: 38,
         maxLife: 38
       });
@@ -361,8 +385,8 @@
       S.flashTime = S.flashDuration;
     }
 
-    function pop(gx, gy, text, color) {
-      addPopup(gx, gy, text, color || "#DFAA44");
+    function pop(gx, gy, text, color, scale) {
+      addPopup(gx, gy, text, color || "#DFAA44", scale);
     }
 
     function hasBackdrop() {
@@ -529,6 +553,7 @@
 
     function triggerDeath(respawn = true) {
       S.deaths++;
+      global.SketchSFX?.resetCoinStreak?.();
       const handler = getModeHandler();
       const pos = handler?.getHeroPos?.(S) || { x: S.startPos.x + 0.5, y: S.startPos.y + 0.5 };
       burst(pos.x, pos.y, "#CF6D7E");
@@ -573,6 +598,7 @@
 
     function buildPlayState() {
       stopFoeTicker();
+      global.SketchSFX?.resetCoinStreak?.();
       S.finished = false;
       S.paused = false;
       S.silentPause = false;
@@ -603,6 +629,9 @@
               buildPlayState();
             }
           });
+        }
+        if (stageActiveOverride !== null) {
+          arcadeHost.setStageActive?.(stageActiveOverride);
         }
         if (S.heroImage) {
           arcadeHost.setHeroImage?.(S.heroImage);
@@ -745,6 +774,22 @@
       if (S.mode === "custom" && arcadeHost?.resume) {
         arcadeHost.resume();
       }
+    }
+
+    function start() {
+      S.silentPause = false;
+      if (S.mode === "custom") {
+        S.paused = false;
+        pauseStartTs = null;
+        arcadeHost?.start?.();
+        return;
+      }
+      resume();
+    }
+
+    function setStageActive(on) {
+      stageActiveOverride = on == null ? null : Boolean(on);
+      arcadeHost?.setStageActive?.(stageActiveOverride);
     }
 
     function setHeroImage(img) {
@@ -1164,7 +1209,7 @@
     }
 
     function drawBackdropImage() {
-      if (S.backdropExternal) return false;
+      if (hasExternalStageBackdrop()) return false;
       const img = S.backdrop;
       if (!isDrawableImage(img)) return false;
       const rawAlpha = Math.max(0, Math.min(1, S.backdropAlpha));
@@ -1287,10 +1332,11 @@
       // Stats pills (time, deaths, coins)
       const mins = Math.floor(w.timeSec / 60);
       const secs = String(w.timeSec % 60).padStart(2, "0");
+      const coinIcon = (S.sprites?.coin && S.sprites.coin.trim()) || "🪙";
       const pills = [
         `⏱️ ${mins}:${secs}`,
         `💀 ${w.deaths}`,
-        `🪙 ${w.coinsGot}/${w.coinsTotal}`
+        `${coinIcon} ${w.coinsGot}/${w.coinsTotal}`
       ];
       ctx.font = "700 13px 'DM Sans', sans-serif";
       const gap = Math.min(10, Math.max(6, Math.floor((cardW - 32) * 0.03)));
@@ -1344,7 +1390,8 @@
       ctx.textBaseline = "middle";
       ctx.fillText(l.reason || "Time's Up!", 0, -20);
 
-      const pills = [`🪙 ${l.coinsGot}/${l.coinsTotal}`, `💀 ${l.deaths}`];
+      const coinIcon = (S.sprites?.coin && S.sprites.coin.trim()) || "🪙";
+      const pills = [`${coinIcon} ${l.coinsGot}/${l.coinsTotal}`, `💀 ${l.deaths}`];
       ctx.font = "700 13px 'DM Sans', sans-serif";
       const pillW = 94;
       const gap = 12;
@@ -1404,18 +1451,20 @@
         const colors = resolveThemeColors();
 
         // Advance backdrop fade-in even while paused (so painted worlds fade in smoothly behind start screens)
-        const backdropReady = Boolean(S.backdropExternal) || isDrawableImage(S.backdrop);
+        const hasDrawableBackdrop = isDrawableImage(S.backdrop);
+        const externalBackdrop = Boolean(S.backdropExternal) || (hasDrawableBackdrop && hasExternalStageBackdrop());
+        const backdropReady = Boolean(S.backdropExternal) || hasDrawableBackdrop;
         S.hasBackdrop = backdropReady;
-        if (!S.backdropExternal && backdropReady && S.backdropAlpha < 1) {
+        if (!externalBackdrop && hasDrawableBackdrop && S.backdropAlpha < 1) {
           S.backdropAlpha = Math.min(1, S.backdropAlpha + Math.max(0.016, dt) * 2.1);
         }
 
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, viewW, viewH);
 
-        // Draw generated world backdrop (if set & not external SketchScene3D) outside screen-shake so edges never gap
-        const painted2dBackdrop = drawBackdropImage();
-        const backdropVisible = Boolean(S.backdropExternal) || painted2dBackdrop;
+        // Draw generated world backdrop (if set & not already painted behind canvas by SketchScene3D/stage)
+        const painted2dBackdrop = externalBackdrop ? false : drawBackdropImage();
+        const backdropVisible = externalBackdrop || painted2dBackdrop;
 
         // Apply screen shake transform (never jitter in place during a mid-run pause)
         ctx.save();
@@ -1661,18 +1710,19 @@
         // Genre Entities
         handler?.drawActors?.(S, api, ctx, layout, colors, ts);
 
-        // Particles & Popups (let finish bursts/popups complete even if onWin/onLoss paused the game)
+        // Particles & Popups (dt-normalized so 120Hz matches 60Hz; finish bursts complete even when paused on win/loss)
         if ((!S.paused || S.finished) && dt > 0) {
+          const stepScale = Math.max(0.25, Math.min(2.5, dt * 60));
           S.particles = S.particles.filter(p => p.life > 0);
           S.particles.forEach(p => {
-            p.x += p.vx;
-            p.y += p.vy;
-            p.life--;
+            p.x += p.vx * stepScale;
+            p.y += p.vy * stepScale;
+            p.life -= stepScale;
           });
           S.popups = S.popups.filter(p => p.life > 0);
           S.popups.forEach(p => {
-            p.y -= 0.72;
-            p.life--;
+            p.y -= 0.72 * stepScale;
+            p.life -= stepScale;
           });
         }
 
@@ -1686,17 +1736,25 @@
         });
 
         S.popups.forEach(p => {
+          const age = Math.max(0, (p.maxLife || 38) - p.life);
+          const popT = Math.min(1, age / 7);
+          const popBounce = popT < 1 ? 0.68 + 0.44 * Math.sin(popT * Math.PI * 0.72) : 1;
+          const totalScale = (p.scale || 1) * popBounce;
           ctx.save();
           ctx.globalAlpha = Math.min(1, p.life / 14);
+          ctx.translate(p.x, p.y);
+          if (Math.abs(totalScale - 1) > 0.01) {
+            ctx.scale(totalScale, totalScale);
+          }
           ctx.font = "700 13px 'DM Sans', sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.lineJoin = "round";
           ctx.lineWidth = 4.2;
           ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
-          ctx.strokeText(p.text, p.x, p.y);
+          ctx.strokeText(p.text, 0, 0);
           ctx.fillStyle = p.color;
-          ctx.fillText(p.text, p.x, p.y);
+          ctx.fillText(p.text, 0, 0);
           ctx.restore();
         });
 
@@ -1837,6 +1895,68 @@
     function onPointerCancel() {
       touchOrigin = null;
     }
+    function restart() {
+      global.SketchSFX?.resetCoinStreak?.();
+      if (S.mode === "custom" && arcadeHost) {
+        S.paused = false;
+        S.silentPause = false;
+        S.finished = false;
+        pauseStartTs = null;
+        arcadeHost.restart();
+      } else {
+        buildPlayState();
+      }
+    }
+
+    function isInstantRetryContextReady() {
+      if (canvas.id === "lensCanvas") return false;
+      if (!S.currentLevelObj) return false;
+      if (S.mode !== "custom" && !S.playGrid.length) return false;
+      const screen3 = document.getElementById("screen3");
+      if (screen3 && !screen3.classList.contains("active")) return false;
+      if (screen3 && screen3.classList.contains("coach-open")) return false;
+      const qrModal = document.getElementById("qrModal");
+      if (qrModal && qrModal.classList.contains("open")) return false;
+      const stageStart = document.getElementById("stageStartOverlay");
+      if (stageStart && !stageStart.hidden) {
+        const sr = stageStart.getBoundingClientRect();
+        if (sr.width >= 1 && sr.height >= 1) return false;
+      }
+      if (S.mode === "custom") {
+        const hostBox = canvas.parentElement;
+        if (!hostBox) return false;
+        const rect = hostBox.getBoundingClientRect();
+        return rect.width >= 1 && rect.height >= 1;
+      }
+      return !isCanvasHidden();
+    }
+
+    // Instant R-key retry (outside text inputs & blocking modals)
+    function onKeyDown(e) {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key !== "r" && e.key !== "R") return;
+      const active = document.activeElement;
+      const tag = active?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || active?.isContentEditable) return;
+      if (!isInstantRetryContextReady()) return;
+
+      e.preventDefault();
+      const winSheet = document.getElementById("winSheet");
+      const winReplayBtn = document.getElementById("winReplayBtn");
+      if (winSheet && winSheet.classList.contains("show") && winReplayBtn) {
+        winReplayBtn.click();
+        return;
+      }
+      global.SketchSFX?.play("click");
+      restart();
+      if (S.mode === "custom") {
+        arcadeHost?.start?.();
+      } else {
+        pop(S.startPos.x + 0.5, S.startPos.y + 0.12, "↻ Retry!", "#7A5FA8");
+      }
+      callbacks.onRestart?.({ mode: S.mode });
+    }
+
     function onWindowResize() {
       resize();
     }
@@ -1855,6 +1975,9 @@
 
     global.addEventListener("resize", onWindowResize);
     document.addEventListener("fullscreenchange", onWindowResize);
+    if (canvas.id !== "lensCanvas") {
+      global.addEventListener("keydown", onKeyDown);
+    }
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", onPointerUp);
@@ -1869,23 +1992,15 @@
       setInput,
       triggerAction,
       setMode,
+      start,
+      setStageActive,
       pause,
       resume,
       isPaused: () => S.paused,
       setHeroImage,
       setBackdrop,
       resize,
-      restart: () => {
-        if (S.mode === "custom" && arcadeHost) {
-          S.paused = false;
-          S.silentPause = false;
-          S.finished = false;
-          pauseStartTs = null;
-          arcadeHost.restart();
-        } else {
-          buildPlayState();
-        }
-      },
+      restart,
       getStats: () => {
         if (S.mode === "custom" && arcadeHost) return arcadeHost.getStats();
         return {
@@ -1905,6 +2020,9 @@
         resizeObserver?.disconnect();
         global.removeEventListener("resize", onWindowResize);
         document.removeEventListener("fullscreenchange", onWindowResize);
+        if (canvas.id !== "lensCanvas") {
+          global.removeEventListener("keydown", onKeyDown);
+        }
         canvas.removeEventListener("pointerdown", onPointerDown);
         canvas.removeEventListener("pointermove", onPointerMove);
         canvas.removeEventListener("pointerup", onPointerUp);

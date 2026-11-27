@@ -7,6 +7,8 @@
 
   const DASH_COOLDOWN_SEC = 3.0;
   const CHASE_GRACE_SEC = 2.0;
+  const COIN_COMBO_WINDOW_SEC = 2.5;
+  const COIN_COMBO_SEMITONES = [0, 2, 4, 7, 9, 12, 14, 16];
 
   function computeBfsDistances(grid, targetX, targetY) {
     const rows = grid.length;
@@ -92,29 +94,52 @@
     if (S.playGrid[ny]?.[nx] !== "o") return false;
     S.playGrid[ny][nx] = ".";
     S.coinsGot++;
-    api.burst(nx + 0.5, ny + 0.5, "#DFAA44");
+
+    // Rising-pitch coin combo streak (2.5s pause-aware window)
+    S.coinStreak = (S.coinStreakTimer || 0) > 0 ? (S.coinStreak || 0) + 1 : 1;
+    S.coinStreakTimer = COIN_COMBO_WINDOW_SEC;
+    const streak = S.coinStreak;
+    const semi = COIN_COMBO_SEMITONES[Math.min(COIN_COMBO_SEMITONES.length - 1, streak - 1)];
+    const pitch = Math.pow(2, semi / 12);
+    const comboColor = streak >= 4 ? "#7A5FA8" : streak === 3 ? "#C7644E" : streak === 2 ? "#D98A1C" : "#C68D2C";
+
+    api.burst(nx + 0.5, ny + 0.5, streak >= 2 ? comboColor : "#DFAA44");
     if (soundDelayMs > 0) {
-      setTimeout(() => global.SketchSFX?.play("coin"), soundDelayMs);
+      setTimeout(() => global.SketchSFX?.play("coin", { pitch }), soundDelayMs);
     } else {
-      global.SketchSFX?.play("coin");
+      global.SketchSFX?.play("coin", { pitch });
     }
     const allCoinsJustGot = S.coinsTotal >= 2 && S.coinsGot === S.coinsTotal;
+    const comboSuffix = streak >= 2 ? ` · ${streak}x!` : "";
+    const popScale = streak >= 3 ? 1.18 : streak === 2 ? 1.1 : 1;
     if (S.mode === "rush") {
       S.rushBonusSec += 3;
       S.rushRemaining = Math.max(0, S.rushLimitSec + S.rushBonusSec - (Date.now() - S.startTs) / 1000);
       S.rushFlash = { text: "+3s!", color: "#5B9B7E", life: 0.9 };
-      api.pop(nx + 0.5, ny + 0.2, allCoinsJustGot ? "✨ +3s All!" : "+3s", "#5B9B7E");
+      api.pop(
+        nx + 0.5,
+        ny + 0.2,
+        allCoinsJustGot ? "✨ +3s All!" : `+3s${comboSuffix}`,
+        streak >= 2 && !allCoinsJustGot ? comboColor : "#5B9B7E",
+        allCoinsJustGot ? 1.15 : popScale
+      );
       if (allCoinsJustGot) {
         api.burst(nx + 0.5, ny + 0.5, "#5B9B7E");
       }
     } else if (S.mode === "treasure") {
       const icon = hasCustomTreasureEmoji(S) ? S.sprites.coin.trim() : "🗝️";
-      api.pop(nx + 0.5, ny + 0.2, `${icon} +1`, "#C68D2C");
+      api.pop(nx + 0.5, ny + 0.2, `${icon} +1${comboSuffix}`, comboColor, popScale);
     } else if (allCoinsJustGot) {
       api.burst(nx + 0.5, ny + 0.5, "#5B9B7E");
-      api.pop(nx + 0.5, ny + 0.15, "✨ All Coins!", "#5B9B7E");
+      api.pop(
+        nx + 0.5,
+        ny + 0.15,
+        streak >= 2 ? `✨ All Coins! ${streak}x!` : "✨ All Coins!",
+        "#5B9B7E",
+        1.16
+      );
     } else {
-      api.pop(nx + 0.5, ny + 0.2, "+1", "#C68D2C");
+      api.pop(nx + 0.5, ny + 0.2, streak >= 2 ? `+1 · ${streak}x!` : "+1", comboColor, popScale);
     }
     if (S.mode === "treasure" && S.coinsGot === S.coinsTotal) {
       S.unlockWave = 1.0;
@@ -127,7 +152,7 @@
         dur: 0.48
       };
       api.burst(S.finishPos.x + 0.5, S.finishPos.y + 0.5, "#5B9B7E");
-      api.pop(S.finishPos.x + 0.5, S.finishPos.y + 0.15, "🔓 Unlocked!", "#5B9B7E");
+      api.pop(S.finishPos.x + 0.5, S.finishPos.y + 0.15, "🔓 Unlocked!", "#5B9B7E", 1.15);
       global.SketchSFX?.play("boost");
     }
     return true;
@@ -243,7 +268,12 @@
     S.player.lastActionReady = false;
     S.player.dashTrail.push(...trail);
     api.burst(S.player.x + 0.5, S.player.y + 0.5, "#8368AE");
-    api.pop(S.player.x + 0.5, S.player.y + 0.15, "⚡ DASH!", "#7A5FA8");
+    api.pop(
+      S.player.x + 0.5,
+      coinsThisDash > 0 ? S.player.y + 0.65 : S.player.y + 0.15,
+      "⚡ DASH!",
+      "#7A5FA8"
+    );
     global.SketchSFX?.play("boost");
 
     // Check win first if we landed on unlocked goal
@@ -409,6 +439,8 @@
       S.lockShake = 0;
       S.unlockWave = 0;
       S.unlockOrb = null;
+      S.coinStreak = 0;
+      S.coinStreakTimer = 0;
       S.stepDust = [];
       S.dashPillRect = null;
       // Freeze foes & clocks on Play screens until the kid's first deliberate move/tap
@@ -469,6 +501,8 @@
     },
 
     onDeath(S, api, respawn) {
+      S.coinStreak = 0;
+      S.coinStreakTimer = 0;
       if (S.mode === "rush") {
         S.rushBonusSec -= 2;
         S.rushRemaining = Math.max(0, (S.rushRemaining ?? S.rushLimitSec) - 2);
@@ -671,6 +705,14 @@
           performDash(S, api);
         }
         return;
+      }
+
+      // Coin combo streak timer (pause-aware because update() pauses cleanly)
+      if ((S.coinStreakTimer || 0) > 0) {
+        S.coinStreakTimer = Math.max(0, S.coinStreakTimer - dt);
+        if (S.coinStreakTimer <= 0) {
+          S.coinStreak = 0;
+        }
       }
 
       // Dash cooldown + HUD readiness notification
