@@ -429,21 +429,38 @@
 
     function buildPlayState() {
       stopFoeTicker();
+      S.finished = false;
+      S.paused = false;
+      pauseStartTs = null;
+      hiddenStartTs = isCanvasHidden() ? Date.now() : null;
+
       if (S.mode === "custom" && S.currentLevelObj?.customGame?.code && global.SketchArcade) {
         if (!arcadeHost) {
           arcadeHost = global.SketchArcade.createHost(canvas, {
             onHud: h => callbacks.onHudUpdate?.({ ...h, mode: "custom", locked: false }),
             onHurt: d => callbacks.onDeath?.(d),
-            onWin: w => callbacks.onWin?.(w),
-            onLoss: l => callbacks.onLoss?.(l),
+            onWin: w => {
+              S.finished = true;
+              callbacks.onWin?.(w);
+            },
+            onLoss: l => {
+              S.finished = true;
+              callbacks.onLoss?.(l);
+            },
             onError: errMsg => {
               console.warn("[SketchArcade] runtime fallback:", errMsg);
-              const fb = S.currentLevelObj?.fallbackGenre || "blaster";
+              const rawFb = S.currentLevelObj?.fallbackGenre;
+              const fb = rawFb && rawFb !== "custom" ? rawFb : "blaster";
               arcadeHost?.hide();
               S.mode = fb;
               buildPlayState();
             }
           });
+        }
+        if (S.heroImage) {
+          arcadeHost.setHeroImage?.(S.heroImage);
+        } else {
+          arcadeHost.setHeroImage?.(null);
         }
         arcadeHost.mount(S.currentLevelObj);
         return;
@@ -466,8 +483,6 @@
       S.deaths = 0;
       S.elapsed = 0;
       S.rushBonusSec = 0;
-      S.finished = false;
-      S.paused = false;
       S.awaitingFirstMove = false;
       S.winData = null;
       S.lossData = null;
@@ -477,8 +492,6 @@
       S.held = { left: false, right: false, up: false, down: false, action: false };
       S.actionQueued = false;
       S.jumpQueued = false;
-      pauseStartTs = null;
-      hiddenStartTs = isCanvasHidden() ? Date.now() : null;
       S.startTs = Date.now();
 
       const handler = getModeHandler();
@@ -508,7 +521,8 @@
       S.sourceGrid = Array.isArray(levelObj.grid) ? levelObj.grid.slice() : [];
       S.mode = levelObj.gameMode || "quest";
       if (S.mode === "custom" && (!levelObj.customGame?.code || !global.SketchArcade)) {
-        S.mode = levelObj.fallbackGenre || "blaster";
+        const rawFb = levelObj.fallbackGenre;
+        S.mode = rawFb && rawFb !== "custom" ? rawFb : "blaster";
       }
       S.physics = Object.assign(
         { speed: 1, drift: 1, gravity: 1, jumpForce: 1, fireRate: 1, laps: 1 },
@@ -523,8 +537,9 @@
 
     function setMode(newMode) {
       S.mode = newMode || "quest";
-      if (S.mode === "custom" && !S.currentLevelObj?.customGame?.code) {
-        S.mode = S.currentLevelObj?.fallbackGenre || "blaster";
+      if (S.mode === "custom" && (!S.currentLevelObj?.customGame?.code || !global.SketchArcade)) {
+        const rawFb = S.currentLevelObj?.fallbackGenre;
+        S.mode = rawFb && rawFb !== "custom" ? rawFb : "blaster";
       }
       buildPlayState();
     }
@@ -536,6 +551,9 @@
           S.startTs += Math.max(0, Date.now() - hiddenStartTs);
         }
         hiddenStartTs = null;
+      }
+      if (!S.finished && !S.awaitingFirstMove && isMazeMode()) {
+        S.elapsed = Math.max(0, Math.floor((Date.now() - S.startTs) / 1000));
       }
       S.paused = true;
       pauseStartTs = Date.now();
@@ -567,6 +585,7 @@
 
     function setHeroImage(img) {
       S.heroImage = img || null;
+      arcadeHost?.setHeroImage?.(S.heroImage);
     }
 
     function setInput(name, down) {
@@ -1118,8 +1137,8 @@
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.lineJoin = "round";
-        ctx.lineWidth = 3.5;
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.lineWidth = 4.2;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
         ctx.strokeText(p.text, p.x, p.y);
         ctx.fillStyle = p.color;
         ctx.fillText(p.text, p.x, p.y);
@@ -1154,16 +1173,44 @@
       rafId = requestAnimationFrame(draw);
     }
 
-    // Touch swipe / tap-to-step (maze) & canvas tap/aim (60fps modes)
+    // Touch swipe, continuous drag-to-trace, tap-to-step (maze) & canvas tap/aim (60fps modes)
     let touchOrigin = null;
     function onPointerDown(e) {
       if (S.paused) return;
       const r = canvas.getBoundingClientRect();
       const cx = ((e.clientX - r.left) / Math.max(1, r.width)) * canvas.width;
       const cy = ((e.clientY - r.top) / Math.max(1, r.height)) * canvas.height;
-      touchOrigin = { x: e.clientX, y: e.clientY, cx, cy };
+      touchOrigin = {
+        x: e.clientX,
+        y: e.clientY,
+        dragX: e.clientX,
+        dragY: e.clientY,
+        cx,
+        cy,
+        dragStepped: false
+      };
 
       getModeHandler()?.onPointerDown?.(S, api, { cx, cy, layout: getLayout(), event: e });
+    }
+    function onPointerMove(e) {
+      if (!touchOrigin || S.paused || S.finished || !isMazeMode()) return;
+      if (S.canvas.id === "lensCanvas" || !S.playGrid.length) return;
+      const r = canvas.getBoundingClientRect();
+      const { tile } = getLayout();
+      const tileScreenPx = (tile * Math.max(1, r.width)) / Math.max(1, canvas.width);
+      const stepThresh = Math.max(26, tileScreenPx * 0.85);
+      const dx = e.clientX - touchOrigin.dragX;
+      const dy = e.clientY - touchOrigin.dragY;
+      if (Math.hypot(dx, dy) >= stepThresh) {
+        if (Math.abs(dx) >= Math.abs(dy)) {
+          step(dx > 0 ? 1 : -1, 0);
+        } else {
+          step(0, dy > 0 ? 1 : -1);
+        }
+        touchOrigin.dragX = e.clientX;
+        touchOrigin.dragY = e.clientY;
+        touchOrigin.dragStepped = true;
+      }
     }
     function onPointerUp(e) {
       if (!touchOrigin) return;
@@ -1171,24 +1218,25 @@
       const dy = e.clientY - touchOrigin.y;
       const origin = touchOrigin;
       touchOrigin = null;
-      if (S.paused || S.finished || !isMazeMode()) return;
+      if (S.paused || S.finished || !isMazeMode() || origin.dragStepped) return;
       if (Math.hypot(dx, dy) < 18) {
         if (S.canvas.id === "lensCanvas" || !S.playGrid.length) return;
         const { tile, offX, offY } = getLayout();
         const gx = (origin.cx - offX) / tile;
         const gy = (origin.cy - offY) / tile;
-        const rows = S.playGrid.length;
-        const cols = S.playGrid[0].length;
-        if (gx >= 0 && gx < cols && gy >= 0 && gy < rows) {
-          getModeHandler()?.onCanvasTap?.(S, api, { gx, gy });
-        }
+        getModeHandler()?.onCanvasTap?.(S, api, { gx, gy, cx: origin.cx, cy: origin.cy });
         return;
       }
       if (Math.abs(dx) > Math.abs(dy)) step(dx > 0 ? 1 : -1, 0);
       else step(0, dy > 0 ? 1 : -1);
     }
+    function onPointerCancel() {
+      touchOrigin = null;
+    }
     canvas.addEventListener("pointerdown", onPointerDown);
+    canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", onPointerUp);
+    canvas.addEventListener("pointercancel", onPointerCancel);
 
     rafId = requestAnimationFrame(draw);
 
@@ -1203,8 +1251,14 @@
       isPaused: () => S.paused,
       setHeroImage,
       restart: () => {
-        if (S.mode === "custom" && arcadeHost) arcadeHost.restart();
-        else buildPlayState();
+        if (S.mode === "custom" && arcadeHost) {
+          S.paused = false;
+          S.finished = false;
+          pauseStartTs = null;
+          arcadeHost.restart();
+        } else {
+          buildPlayState();
+        }
       },
       getStats: () => {
         if (S.mode === "custom" && arcadeHost) return arcadeHost.getStats();
@@ -1222,7 +1276,9 @@
         stopFoeTicker();
         arcadeHost?.destroy();
         canvas.removeEventListener("pointerdown", onPointerDown);
+        canvas.removeEventListener("pointermove", onPointerMove);
         canvas.removeEventListener("pointerup", onPointerUp);
+        canvas.removeEventListener("pointercancel", onPointerCancel);
         document.removeEventListener("visibilitychange", onVisibilityChange);
         global.removeEventListener("blur", onWindowBlur);
       }

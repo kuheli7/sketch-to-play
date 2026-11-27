@@ -66,11 +66,25 @@
    - **Mobile-proof SFX (`public/sfx.js`):** Routed master gain through a gentle `DynamicsCompressorNode` (with clean fallback) to prevent clipping when sounds overlap, and kept a lightweight passive gesture listener so mobile Safari/Chrome automatically re-unlocks suspended `AudioContext` after tab switches.
    - **How to test:** Load Sunny Maze or Volcano Dino Dash and verify foes and timer stay frozen with `"✨ Move, swipe, or tap to start"` until you press an arrow, swipe, or tap the canvas; tap beside the hero to step and tap directly on the hero to Dash; test `game.pause()` mid-run to see the `"⏸ Paused"` pill; pass a dark-ink `<canvas>` to `game.setHeroImage(canvas)` on Racer/Maze to verify sticker legibility.
 
-10. **Verification**
-   - Ran syntax checks (`node --check`) on `public/sfx.js`, `public/game.js`, and `public/modes/maze.js`.
-   - Expanded and ran automated headless Chrome contract suite (`test-results/verify-chat1.mjs`): 12/12 suites (16 assertions: SFX mute persistence & 7 sounds, wait-for-first-move freeze, wall-bump Dash facing, held-direction 2-coin Dash, L-corner Dash assist, `pause`/`resume`/`isPaused`, canvas tap-to-step & tap-hero-to-dash, `setHeroImage` canvas & broken-image fallback, swatch reset to Screen 5 palette, Treasure lock/unlock/3-star win, Rush `+3s` bonus, Chase 0-foe safety) passed with 0 console/page errors.
-   - Ran `npm run smoke -- --port 8081` across all 8 samples on desktop (`1280x800`) and phone (`390x844`) plus `print.html`: `Errors: 0`, `ALL SMOKE CHECKS PASSED`.
-   - Visually inspected updated screenshots in `test-results/` (`chat1-ready-state.png`, `chat1-racer-live.png`, `desktop-sunlit-courtyard-play.png`, `desktop-pearl-reef-play.png`, `desktop-space-tag-play.png`, `desktop-dino-dash-play.png`, `desktop-turbo-drift-play.png`, `phone-dino-dash-play.png`).
+10. **Run 4 Custom-Sandbox Bridge, Maze Touch Tracing & Polish (`public/game.js`, `public/modes/maze.js`, `public/sfx.js`)**
+    - **Custom Arcade `setHeroImage` forwarding & pause-state fix (`public/game.js`):**
+      - Wired `game.setHeroImage(img)` to forward `S.heroImage` live to `arcadeHost.setHeroImage?.(S.heroImage)` and sync it before `arcadeHost.mount(...)`, so kids' cutout doodles now work across all 8 modes including Custom Any-Game Sandbox.
+      - Fixed a cross-mode pause bug in `buildPlayState()` and `restart()`: switching from a paused maze into a custom game now resets `S.paused = false`, `S.finished = false`, and `pauseStartTs = null` before mounting `arcadeHost`, preventing dropped inputs.
+      - Added a self-recursion guard on `fallbackGenre !== "custom"` across `loadLevel`, `setMode`, and `arcadeHost` `onError`, plus synced `S.finished = true` on custom win/loss and flushed maze `S.elapsed` inside `pause()`.
+    - **Continuous finger-drag maze tracing & tappable Dash pill (`public/game.js`, `public/modes/maze.js`):**
+      - Added smooth `pointermove` continuous drag-to-trace stepping on maze Play canvases (advances tile-by-tile along a finger drag without double-stepping on `pointerup`, plus `pointercancel` cleanup).
+      - Made the bottom-right on-canvas `"⚡ Dash Ready"` pill directly tappable with a 6px touch cushion (`S.dashPillRect` hit-test in `onCanvasTap`), even when positioned in the canvas bottom margin.
+    - **Visual & sound polish (`public/game.js`, `public/modes/maze.js`, `public/sfx.js`):**
+      - Strengthened popup white stroke halo (`lineWidth = 4.2`) and Dash cooldown contrast (`#5B3EB8`) for crisp readability over dark Space/Lantern walls.
+      - Suppressed Time Dash (`rush`) `+3s` coin tags while a patrolling foe overlaps that exact tile so the tag never floats over an enemy's head, and added a pulsing crimson border on the center timer chip during the final 6 seconds.
+      - Added subtle ±1.4–2.5% organic pitch micro-variation on repeated `coin`, `laser`, and `click` synths plus a safe `SketchSFX.unlock()` helper and non-string `play()` guard.
+    - **How to test:** Drag a finger across multiple maze tiles on phone/desktop to trace a path; tap the bottom-right `"⚡ Dash Ready"` canvas pill directly; pause a maze then load a custom game with `setHeroImage(canvas)` and verify inputs work immediately; play Volcano Dino Dash and verify `+3s` hides whenever a fireball passes over a coin.
+
+11. **Verification**
+    - Ran syntax checks (`node --check`) on `public/sfx.js`, `public/game.js`, and `public/modes/maze.js`.
+    - Expanded and ran automated headless Chrome contract suite (`test-results/verify-chat1.mjs`): 15/15 suites (19 assertions including continuous canvas drag tracing, tappable on-canvas Dash pill, paused-to-custom unpause + `setHeroImage` forwarding, `SketchSFX.unlock()` and non-string guard) passed with 0 console/page errors.
+    - Ran `npm run smoke -- --port 8081` across all 8 samples on desktop (`1280x800`) and phone (`390x844`) plus `print.html`: `Errors: 0`, `ALL SMOKE CHECKS PASSED`.
+    - Visually inspected fresh screenshots in `test-results/` (`desktop-sunlit-courtyard-play.png`, `desktop-dino-dash-play.png`, `desktop-space-tag-play.png`, `desktop-pearl-reef-play.png`, `desktop-flappy-dragon-play.png`, `chat1-ready-state.png`).
 
 ## Decisions
 - Added a 55ms per-sound debounce in `SketchSFX.play()` so `triggerDeath` can safely play `"hurt"` centrally without double-playing if a mode file also calls `SketchSFX.play("hurt")`.
@@ -82,10 +96,11 @@
 - Added a 220ms resume window in `SketchSFX.play()` when `AudioContext.resume()` is pending so first-gesture sounds play instead of being silently dropped without replaying stale queued audio later.
 - Froze maze foes and timers until the player's first deliberate input (`S.awaitingFirstMove`) on Play canvases (excluding `#lensCanvas` so the Screen 1 split-lens preview keeps animating), matching the 01:40 live-testing principle so players never take a hit before moving.
 - Added a soft white die-cut sticker disc behind `S.heroImage` in `api.drawHero()` so dark pencil/marker kid cutouts remain clearly visible on dark backgrounds like Drift Racer's asphalt and Space themes.
+- Forwarded `S.heroImage` from `public/game.js` to `arcadeHost.setHeroImage(...)` both on live updates and on `buildPlayState()` mount so kids' doodle heroes appear in Custom Any-Game Sandbox without requiring any extra caller wiring.
+- Used continuous drag-to-trace stepping (`pointermove` threshold `max(26px, 0.85 * tilePx)`) on maze canvases while suppressing duplicate swipe/tap on `pointerup`, keeping quick taps, quick swipes, and long finger traces all working smoothly together.
 
 ## Requests for other chats
-- **Chat 3 (`public/modes/platformer.js`) & Chat 4 (`public/modes/blaster.js`):** Please draw the player sprite using `api.drawHero(x, y, size, angle)` instead of `api.drawEmoji(S.sprites.hero, ...)` so `game.setHeroImage(img)` displays the kid's own cutout doodle in Platformer and Space Blaster too (Chat 2 is already updating Racer).
-- **Chat 7 (`public/app.js`):** `onHudUpdate` now includes `actionReady` (boolean) and `actionCooldown` (seconds). When wiring `#actionBtn` and `game.pause()` / `game.resume()`, you can dim/label `#actionBtn` when `hud.actionReady === false` (e.g. `⚡ Dash (2s)`).
+- **Chat 7 (`public/app.js`):** `onHudUpdate` now includes `actionReady` (boolean) and `actionCooldown` (seconds). When wiring `#actionBtn` and `game.pause()` / `game.resume()`, you can dim/label `#actionBtn` when `hud.actionReady === false` (e.g. `⚡ Dash (2s)`). (Note: Chats 2, 3, 4, and 5 have all now wired `api.drawHero` / `setHeroImage`, so doodle heroes work across all 8 modes once Chat 7 calls `game.setHeroImage(cutout)`.)
 
 ## Problems
 - None.

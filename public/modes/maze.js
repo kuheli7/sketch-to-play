@@ -134,7 +134,7 @@
         S.player.x + 0.5,
         S.player.y + 0.15,
         `⚡ ${Math.ceil(S.player.dashCooldown)}s`,
-        "#7C74BD"
+        "#5B3EB8"
       );
       global.SketchSFX?.play("click");
       return;
@@ -377,6 +377,7 @@
       S.lockShake = 0;
       S.unlockWave = 0;
       S.stepDust = [];
+      S.dashPillRect = null;
       // Freeze foes & clocks on Play screens until the kid's first deliberate move/tap
       S.awaitingFirstMove = S.canvas.id !== "lensCanvas";
 
@@ -511,8 +512,27 @@
       api.emitHud();
     },
 
-    onCanvasTap(S, api, { gx, gy }) {
+    onCanvasTap(S, api, { gx, gy, cx, cy }) {
       if (S.finished || S.paused || !S.playGrid.length) return;
+      // Tapping the on-canvas "⚡ Dash Ready" pill triggers Dash directly
+      const pill = S.dashPillRect;
+      if (
+        pill &&
+        typeof cx === "number" &&
+        typeof cy === "number" &&
+        cx >= pill.x - 6 &&
+        cx <= pill.x + pill.w + 6 &&
+        cy >= pill.y - 6 &&
+        cy <= pill.y + pill.h + 6
+      ) {
+        performDash(S, api);
+        return;
+      }
+
+      const rows = S.playGrid.length;
+      const cols = S.playGrid[0].length;
+      if (gx < 0 || gx >= cols || gy < 0 || gy >= rows) return;
+
       const vx = gx - (S.player.x + 0.5);
       const vy = gy - (S.player.y + 0.5);
       // Tapping directly on the hero triggers Dash
@@ -831,17 +851,20 @@
         ctx.stroke();
         ctx.restore();
 
-        // Crisp +3s hint tag
-        ctx.save();
-        ctx.font = `700 ${Math.max(9, Math.round(tile * 0.22))}px 'DM Sans', sans-serif`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.lineWidth = 2.5;
-        ctx.strokeStyle = "rgba(255,255,255,0.9)";
-        ctx.strokeText("+3s", cx, py + tile * 0.18);
-        ctx.fillStyle = "#2E855E";
-        ctx.fillText("+3s", cx, py + tile * 0.18);
-        ctx.restore();
+        // Crisp +3s hint tag (hide while a foe is standing directly on top of the coin)
+        const coveredByFoe = S.foes.some(f => Math.round(f.vx) === x && Math.round(f.vy) === y);
+        if (!coveredByFoe) {
+          ctx.save();
+          ctx.font = `700 ${Math.max(9, Math.round(tile * 0.22))}px 'DM Sans', sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = "rgba(255,255,255,0.9)";
+          ctx.strokeText("+3s", cx, py + tile * 0.18);
+          ctx.fillStyle = "#2E855E";
+          ctx.fillText("+3s", cx, py + tile * 0.18);
+          ctx.restore();
+        }
         return true;
       }
 
@@ -1057,6 +1080,11 @@
         ctx.beginPath();
         ctx.roundRect(bx + barW / 2 - chipW / 2, by + 3, chipW, barH - 6, 9);
         ctx.fill();
+        if (urgent) {
+          ctx.strokeStyle = `rgba(229, 72, 91, ${(0.45 + Math.abs(Math.sin(ts / 160)) * 0.5).toFixed(3)})`;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        }
 
         ctx.font = "700 12px 'DM Sans', sans-serif";
         ctx.textAlign = "center";
@@ -1148,7 +1176,8 @@
         ctx.restore();
       }
 
-      // 4. Ready-to-start prompt (until first move) OR compact Dash readiness badge
+      // 4. Ready-to-start prompt (until first move) OR compact tappable Dash readiness badge
+      S.dashPillRect = null;
       if (!S.finished && S.awaitingFirstMove) {
         const promptText =
           S.canvas.width < 420 ? "✨ Tap or swipe to start" : "✨ Move, swipe, or tap to start";
@@ -1185,6 +1214,7 @@
         const pillH = 22;
         const dx = Math.min(S.canvas.width - pillW - 10, offX + boardW - pillW - 4);
         const dy = bottomBarY;
+        S.dashPillRect = { x: dx, y: dy, w: pillW, h: pillH };
         ctx.save();
         ctx.fillStyle = ready ? accent : "rgba(255, 255, 255, 0.94)";
         ctx.strokeStyle = ready ? "rgba(35, 34, 43, 0.18)" : "rgba(124, 92, 196, 0.35)";

@@ -113,27 +113,33 @@
     osc.stop(t1 + 0.015);
   }
 
+  function jitter(freq, spread = 0.015) {
+    return freq * (1 + (Math.random() * 2 - 1) * spread);
+  }
+
   const SOUNDS = {
     coin(ctx) {
-      tone(ctx, { type: "triangle", freqStart: 987.77, freqEnd: 987.77, start: 0, dur: 0.075, gain: 0.72 });
-      tone(ctx, { type: "sine", freqStart: 1318.51, freqEnd: 1318.51, start: 0.06, dur: 0.17, gain: 0.82 });
-      tone(ctx, { type: "sine", freqStart: 1975.53, freqEnd: 1975.53, start: 0.065, dur: 0.11, gain: 0.22 });
+      const s = jitter(1, 0.014);
+      tone(ctx, { type: "triangle", freqStart: 987.77 * s, freqEnd: 987.77 * s, start: 0, dur: 0.075, gain: 0.72 });
+      tone(ctx, { type: "sine", freqStart: 1318.51 * s, freqEnd: 1318.51 * s, start: 0.06, dur: 0.17, gain: 0.82 });
+      tone(ctx, { type: "sine", freqStart: 1975.53 * s, freqEnd: 1975.53 * s, start: 0.065, dur: 0.11, gain: 0.22 });
     },
     jump(ctx) {
       tone(ctx, { type: "triangle", freqStart: 240, freqEnd: 560, start: 0, dur: 0.135, gain: 0.78 });
       tone(ctx, { type: "sine", freqStart: 360, freqEnd: 720, start: 0.02, dur: 0.1, gain: 0.25 });
     },
     laser(ctx) {
+      const s = jitter(1, 0.025);
       tone(ctx, {
         type: "sawtooth",
-        freqStart: 900,
-        freqEnd: 220,
+        freqStart: 900 * s,
+        freqEnd: 220 * s,
         start: 0,
         dur: 0.095,
         gain: 0.42,
         filterFreq: 2100
       });
-      tone(ctx, { type: "sine", freqStart: 640, freqEnd: 190, start: 0.008, dur: 0.085, gain: 0.36 });
+      tone(ctx, { type: "sine", freqStart: 640 * s, freqEnd: 190 * s, start: 0.008, dur: 0.085, gain: 0.36 });
     },
     hurt(ctx) {
       tone(ctx, {
@@ -167,7 +173,8 @@
       tone(ctx, { type: "sine", freqStart: 1567.98, freqEnd: 1567.98, start: 0.28, dur: 0.22, gain: 0.2 });
     },
     click(ctx) {
-      tone(ctx, { type: "sine", freqStart: 580, freqEnd: 350, start: 0, dur: 0.038, gain: 0.4 });
+      const s = jitter(1, 0.02);
+      tone(ctx, { type: "sine", freqStart: 580 * s, freqEnd: 350 * s, start: 0, dur: 0.038, gain: 0.4 });
     }
   };
 
@@ -204,8 +211,11 @@
         }
       }
     },
+    unlock() {
+      unlockFromGesture();
+    },
     play(name) {
-      if (muted || !unlocked) return;
+      if (muted || !unlocked || typeof name !== "string") return;
       const synth = SOUNDS[name];
       if (!synth) return;
       const now = performance.now();
