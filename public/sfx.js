@@ -34,7 +34,22 @@
       audioCtx = new Ctor();
       masterNode = audioCtx.createGain();
       masterNode.gain.value = muted ? 0 : MASTER_GAIN;
-      masterNode.connect(audioCtx.destination);
+      if (typeof audioCtx.createDynamicsCompressor === "function") {
+        try {
+          const comp = audioCtx.createDynamicsCompressor();
+          comp.threshold.value = -14;
+          comp.knee.value = 18;
+          comp.ratio.value = 6;
+          comp.attack.value = 0.005;
+          comp.release.value = 0.12;
+          masterNode.connect(comp);
+          comp.connect(audioCtx.destination);
+        } catch {
+          masterNode.connect(audioCtx.destination);
+        }
+      } else {
+        masterNode.connect(audioCtx.destination);
+      }
       if (audioCtx.state !== "running" && typeof audioCtx.resume === "function") {
         audioCtx.resume().catch(() => {});
       }
@@ -56,15 +71,14 @@
 
   if (global.addEventListener) {
     const opts = { capture: true, passive: true };
-    const onFirstGesture = () => {
+    // Keep lightweight passive gesture handler so mobile Safari/Chrome re-unlocks after tab switches
+    const onGesture = () => {
+      if (unlocked && (!audioCtx || audioCtx.state === "running")) return;
       unlockFromGesture();
-      global.removeEventListener("pointerdown", onFirstGesture, opts);
-      global.removeEventListener("keydown", onFirstGesture, opts);
-      global.removeEventListener("touchstart", onFirstGesture, opts);
     };
-    global.addEventListener("pointerdown", onFirstGesture, opts);
-    global.addEventListener("keydown", onFirstGesture, opts);
-    global.addEventListener("touchstart", onFirstGesture, opts);
+    global.addEventListener("pointerdown", onGesture, opts);
+    global.addEventListener("keydown", onGesture, opts);
+    global.addEventListener("touchstart", onGesture, opts);
   }
 
   function tone(
