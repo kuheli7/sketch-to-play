@@ -378,6 +378,13 @@ Screen 3, the drawing pad, is Chat 4's SketchPad.
   - **18:30–21:00:** phone test, rehearse DEMO.md, final README, submit
 
 ## Requests (Chat 8 copies these from the reports; check for your chat number)
+- **From live testing at 01:40 (by the user's helper), most important first:**
+  - **Chat 5: custom games start too early.** In a generated detective game, the player had 1 death before touching any key, because enemies move the moment the game appears. Keep enemies, timers and hazards frozen until the player's first key press or tap, and show a small "Press an arrow or tap to start" note.
+  - **Chat 6 and Chat 7: unsafe prompts show the wrong message.** "a game where you stab people…" is correctly blocked, but the kid sees "Gemini was busy, so we loaded a sample game".
+    - Chat 6: on the kid-safe block, return the sample with `decision.kidSafe: false` and a friendly note like "Let's keep it kid-friendly! Here's a fun game instead. Try a different idea."
+    - Chat 7: show that in the decision card as a "Kid-safe check" badge.
+  - **Chat 7 and Chat 8: the model label is wrong.** `app.js` says "Custom Any-Game Sandbox · Built by Gemini 4 Neon", but custom games actually ran on gemini-4-hydrogen. Show the real model from `decision.modelUsed` (or `model`) instead of hard-coded text. Chat 8: make the README describe what really runs.
+  - **Chat 6: health route.** `/healthz` returns 404 on Cloud Run because Cloud Run reserves paths ending in "z". Add `/health` as well (and keep `/healthz` for local use).
 - **Chat 4 (from the user):** make SketchPad match screen 3 of `docs/design/ui-target.png`:
   - notebook paper with a margin line and a faint grid
   - a round tool row (pen, eraser, undo), Clear and Grid buttons
