@@ -38,8 +38,8 @@
     <!-- SCREEN 1: SKETCH + OPTIONAL TEXT/VOICE IDEA -->
     <section class="screen active" id="screen1">
       <div class="hero-headline">
-        <h1>Simple paper doodles in. Playable games out.</h1>
-        <p>Works with neat grid paper OR messy marker sketches — add a quick typed or spoken idea if you want!</p>
+        <h1>Draw any game on paper. Play it in seconds.</h1>
+        <p>Maze, Drift Racer, Platformer, Space Blaster, or a custom Any-Game remix — snap your sketch and tell Gemini what to build!</p>
       </div>
 
       <div class="lens-frame">
@@ -89,7 +89,7 @@
             id="ideaInput"
             class="idea-input"
             maxlength="400"
-            placeholder="Optional idea: e.g., 'Underwater shark cave where I collect pearls'"
+            placeholder="Describe any game: e.g., 'F1 drift racetrack', 'Flappy dragon', or 'Underwater shark maze'"
           />
           <button type="button" class="ghost-btn mic-btn" id="voiceBtn">
             🎤 <span id="voiceBtnLabel">Speak Idea</span>
@@ -97,7 +97,11 @@
         </div>
 
         <div class="mode-pills" id="modePills" aria-label="Game style">
-          <button type="button" class="mode-pill active" data-mode="auto">✨ Auto Style</button>
+          <button type="button" class="mode-pill active" data-mode="auto">✨ Auto (Any Game)</button>
+          <button type="button" class="mode-pill" data-mode="racer">🏎️ Drift Racer</button>
+          <button type="button" class="mode-pill" data-mode="platformer">🍄 Platformer</button>
+          <button type="button" class="mode-pill" data-mode="blaster">🚀 Space Blaster</button>
+          <button type="button" class="mode-pill" data-mode="custom">🪄 Custom Arcade</button>
           <button type="button" class="mode-pill" data-mode="quest">🚩 Maze Quest</button>
           <button type="button" class="mode-pill" data-mode="treasure">🔑 Treasure Lock</button>
           <button type="button" class="mode-pill" data-mode="chase">👾 Monster Tag</button>
@@ -116,16 +120,17 @@
         <div class="banner-status" id="buildStatus"></div>
 
         <div style="margin-top:16px; font-size:0.84rem; font-weight:700; color:var(--ink-soft);">
-          Or test one of the 4 game styles right now:
+          Or test one of our instant-play game engines right now:
         </div>
         <div class="sample-grid" id="sampleGrid"></div>
 
         <div style="margin-top:14px; padding-top:12px; border-top:1px dashed var(--line); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
           <span style="font-size:0.8rem; font-weight:700; color:var(--ink-soft);">Test Live Gemini on Backup Kid Sketches:</span>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="ghost-btn test-sketch-btn" data-url="/samples/2-kid-rough-doodle.png" data-prompt="">✏️ Rough Notebook Doodle</button>
-            <button type="button" class="ghost-btn test-sketch-btn" data-url="/samples/3-simple-box-sketch.png" data-prompt="Underwater shark cave where I collect all pearls" data-mode="treasure">🦈 Simple Sketch + Idea</button>
-            <button type="button" class="ghost-btn test-sketch-btn" data-url="/samples/1-grid-maze.png" data-prompt="">📐 Grid Paper Sketch</button>
+            <button type="button" class="ghost-btn test-sketch-btn" data-url="/samples/2-kid-rough-doodle.png" data-prompt="">✏️ Rough Doodle (Auto)</button>
+            <button type="button" class="ghost-btn test-sketch-btn" data-url="/samples/3-simple-box-sketch.png" data-prompt="F1 drift racing track with turbo nitro pads and oil slicks" data-mode="auto">🏎️ Sketch → Drift Racer</button>
+            <button type="button" class="ghost-btn test-sketch-btn" data-url="/samples/3-simple-box-sketch.png" data-prompt="Brick Breaker paddle bouncing a ball to smash colorful blocks" data-mode="custom">🪄 Sketch → Custom Arcade</button>
+            <button type="button" class="ghost-btn test-sketch-btn" data-url="/samples/1-grid-maze.png" data-prompt="">📐 Grid Paper Maze</button>
           </div>
         </div>
       </div>
@@ -159,6 +164,10 @@
               <div style="font-size:0.8rem; color:var(--ink-soft);" id="editTitlePreview"></div>
             </div>
             <select id="editModeSelect" class="ghost-btn" aria-label="Game mode">
+              <option value="racer">🏎️ Drift Racer</option>
+              <option value="platformer">🍄 Platformer</option>
+              <option value="blaster">🚀 Space Blaster</option>
+              <option value="custom">🪄 Custom Arcade</option>
               <option value="quest">🚩 Maze Quest</option>
               <option value="treasure">🔑 Treasure Lock</option>
               <option value="chase">👾 Monster Tag</option>
@@ -228,14 +237,17 @@
           </div>
 
           <div class="panel dpad-card">
-            <div class="dpad" aria-label="Touch directional pad">
-              <button class="dpad-btn d-up" type="button" data-dx="0" data-dy="-1" aria-label="Up">▲</button>
-              <button class="dpad-btn d-left" type="button" data-dx="-1" data-dy="0" aria-label="Left">◀</button>
-              <button class="dpad-btn d-down" type="button" data-dx="0" data-dy="1" aria-label="Down">▼</button>
-              <button class="dpad-btn d-right" type="button" data-dx="1" data-dy="0" aria-label="Right">▶</button>
+            <div class="dpad-wrap">
+              <div class="dpad" aria-label="Touch directional pad">
+                <button class="dpad-btn d-up" type="button" data-dx="0" data-dy="-1" data-dir="up" aria-label="Up">▲</button>
+                <button class="dpad-btn d-left" type="button" data-dx="-1" data-dy="0" data-dir="left" aria-label="Left">◀</button>
+                <button class="dpad-btn d-down" type="button" data-dx="0" data-dy="1" data-dir="down" aria-label="Down">▼</button>
+                <button class="dpad-btn d-right" type="button" data-dx="1" data-dy="0" data-dir="right" aria-label="Right">▶</button>
+              </div>
+              <button class="action-btn" id="actionBtn" type="button">⚡ Boost</button>
             </div>
-            <div style="font-size:0.78rem; color:var(--ink-soft); font-weight:700;">
-              Arrow keys · WASD · Swipe · Tap pad
+            <div style="font-size:0.78rem; color:var(--ink-soft); font-weight:700;" id="controlsHelpText">
+              Arrow keys · WASD · Space (Action) · Touch
             </div>
           </div>
         </div>
@@ -259,6 +271,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
   <script src="/api.js"></script>
+  <script src="/arcade.js"></script>
   <script src="/game.js"></script>
   <script src="/app.js"></script>
 </body>

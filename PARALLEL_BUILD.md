@@ -11,12 +11,13 @@ This document keeps **two simultaneous Antigravity chats** aligned without overw
 
 | Path | Owner | Purpose |
 |---|---|---|
-| `server.js`, `config.js`, `lib/grid.js`, `lib/gemini.js` | **Core Chat** | Express server, Gemini 4 Hydrogen Multimodal & Coach calls, 0-1 BFS grid repair, rate limiting |
+| `server.js`, `config.js`, `lib/grid.js`, `lib/gemini.js` | **Core Chat** | Express server, `gemini-decision-1` router, `gemini-4-hydrogen` & `gemini-4-neon` multimodal/custom-code calls, `gemini-3.5-transcribe`, 0-1 BFS grid repair, rate limiting |
 | `public/api.js` | **Core Chat** | `window.SketchAPI` client wrapper (`downscaleImage`, `buildLevel`, `adaptLevel`, `transcribeVoice`, URL-hash share) |
-| `public/game.js` | **Core Chat** | `window.SketchGame` 2.5D HTML5 `<canvas>` game loop supporting all 4 modes (`quest`, `treasure`, `chase`, `rush`) |
+| `public/arcade.js` | **Core Chat** | `window.SketchArcade` sandboxed `<iframe sandbox="allow-scripts">` runner for `"custom"` Any-Game `setup(sdk)/tick(dt,input,sdk)` code |
+| `public/game.js` | **Core Chat** | `window.SketchGame` multi-genre HTML5 `<canvas>` engine (`quest`, `treasure`, `chase`, `rush`, `racer`, `platformer`, `blaster`, plus `custom` delegation) |
 | `public/print.html` | **Shared** | Printable blank kid-friendly sketch sheet |
 | `GOOGLE_STACK_IDEAS.md` | **Shared** | Prioritized menu of Google / Gemini 4 models, APIs, Chrome/PWA & Cloud Run features + session ownership |
-| `public/index.html`, `public/style.css`, `public/app.js` | **Core Chat (baseline) → UI Chat (final merge)** | Currently a complete, testable baseline UI using the Pastel Studio palette. The UI Chat can replace/upgrade `public/index.html`, `public/style.css`, and `public/app.js` while calling `window.SketchAPI` and `window.SketchGame`! |
+| `public/index.html`, `public/style.css`, `public/app.js` | **Core Chat (baseline) → UI Chat (final merge)** | Currently a complete, testable baseline UI using the Pastel Studio palette. When merging `ui-preview/`, include `<script src="/arcade.js"></script>` before `/game.js`, `#actionBtn`, and all 8 `gameMode` options while calling `window.SketchAPI` and `window.SketchGame`! |
 | `ui-preview/*` | **UI Chat ONLY** | Experimental UI prototypes (`ui-preview/` is in `.gitignore` & `.gcloudignore`) |
 | `scripts/*`, `samples/*` | **Core Chat** | Synthetic kid-sketch PNG generator and automated end-to-end verification tests |
 
@@ -28,45 +29,50 @@ This document keeps **two simultaneous Antigravity chats** aligned without overw
 - Returns `200 OK` plain text `"ok"`.
 
 ### `GET /api/samples`
-- Returns `{ samples: SampleLevel[] }` (4 kid-sketch sample levels across all 4 game modes).
+- Returns `{ samples: SampleLevel[] }` (8 instant-play showcase levels across `racer`, `platformer`, `blaster`, `custom`, `quest`, `treasure`, `chase`, `rush`).
 
 ### `POST /api/level`
 Accepts **either**:
 - `multipart/form-data`:
-  - `image` (file, image/*, max 10 MB) — optional ONLY if `imageDataUrl` or text `prompt` is given; normally required for sketch-to-play
+  - `image` (file, image/*, max 10 MB) — optional ONLY if `imageDataUrl` or text/audio idea is given
   - `audio` (file, audio/*, max 3 MB) — optional spoken idea clip
-  - `prompt` (string, max 500 chars) — optional child description (e.g., `"underwater shark cave with pearls"`)
-  - `preferredMode` (`"auto" | "quest" | "treasure" | "chase" | "rush"`) — optional
+  - `prompt` (string, max 500 chars) — optional description (e.g., `"F1 drift track"` or `"Brick Breaker"`)
+  - `preferredMode` (`"auto" | "racer" | "platformer" | "blaster" | "custom" | "quest" | "treasure" | "chase" | "rush"`) — optional
 - OR `application/json`:
   - `{ imageDataUrl?, audioDataUrl?, prompt?, preferredMode? }`
 
 **Response (`200 OK`):**
 ```json
 {
-  "title": "Pearl Reef Escape",
-  "story": "Splash through the coral tunnels...",
-  "theme": "pastel",
-  "gameMode": "treasure",
+  "title": "Turbo Paper Speedway",
+  "story": "Rev your pencil racer around the hairpin circuit...",
+  "theme": "terracotta",
+  "gameMode": "racer",
+  "fallbackGenre": "racer",
+  "physics": { "speed": 1.12, "drift": 0.92, "gravity": 1, "jumpForce": 1, "fireRate": 1, "laps": 2 },
   "sprites": {
-    "hero": "🐠",
-    "coin": "🫧",
-    "foe": "🦈",
-    "goal": "🐚",
-    "coinLabel": "Pearls",
-    "foeLabel": "Sharks"
+    "hero": "🏎️",
+    "coin": "⚡",
+    "foe": "🛢️",
+    "goal": "🏁",
+    "coinLabel": "Nitro Pads",
+    "foeLabel": "Oil Slicks"
   },
-  "grid": ["############", "#P..o...x.F#", "..."],
-  "fixes": ["Opened 1 wall tile so Goal is reachable"],
-  "sketchNotes": "Detected curved coral walls and 3 circle pearls.",
-  "voiceSummary": "Underwater shark cave with pearls",
-  "stats": { "rows": 8, "cols": 12, "coins": 3, "enemies": 1, "shortestPathLen": 14 },
+  "grid": ["################", "#P..o......o...#", "..."],
+  "fixes": [],
+  "sketchNotes": "Detected a looped paper track with 3 boost pads.",
+  "voiceSummary": "F1 drift track",
+  "customGame": null,
+  "decision": { "kidSafe": true, "bestEngine": "racer", "confidence": 0.92, "complexityScore": 0.6, "source": "gemini-decision-1" },
+  "interactionId": "int_...",
+  "stats": { "rows": 9, "cols": 16, "coins": 3, "enemies": 3, "shortestPathLen": 18 },
   "source": "gemini",
   "model": "gemini-4-hydrogen",
   "buildMs": 3120,
   "note": null
 }
 ```
-> Note: On any Gemini error/timeout, returns a valid fallback level with `source: "sample"` and a friendly `note`. The frontend will never crash.
+> Note: When `gameMode === "custom"`, `customGame` contains `{ genreLabel, controlsHint, code }`. On any Gemini/syntax error, falls back gracefully to a built-in engine or sample level so the frontend never crashes.
 
 ### `POST /api/adapt`
 **Request JSON:**
@@ -79,17 +85,22 @@ Accepts **either**:
   "totalCoins": 4,
   "won": false,
   "requestedMode": "auto",
-  "gameMode": "quest",
-  "title": "Sunlit Courtyard"
+  "gameMode": "racer",
+  "title": "Turbo Paper Speedway",
+  "previousInteractionId": "int_...",
+  "physics": { "speed": 1.12, "drift": 0.92, "gravity": 1, "jumpForce": 1, "fireRate": 1, "laps": 2 },
+  "customGame": null
 }
 ```
-- `requestedMode` can be `"auto"` (based on `deaths`/`won`), `"easier"`, or `"harder"`.
-
 **Response (`200 OK`):**
 ```json
 {
   "grid": ["############", "..."],
-  "hint": "I opened a side tunnel so you can slip past the middle guard!",
+  "physics": { "speed": 1.0, "drift": 1.05, "gravity": 1, "jumpForce": 1, "fireRate": 1, "laps": 2 },
+  "customGame": null,
+  "difficultyScale": 0.8,
+  "interactionId": "int_...",
+  "hint": "I widened the hairpin turn so you can drift cleanly!",
   "difficultyChange": "easier",
   "fixes": [],
   "source": "gemini",
@@ -106,29 +117,30 @@ Accepts **either**:
 
 ## 3. Frontend JS Hooks (for UI Integration)
 
-When the UI Chat merges `ui-preview/sketch-to-play-ui.html` into `public/`:
+When the UI Chat merges `ui-preview/*` into `public/`, load `/api.js`, `/arcade.js`, `/game.js`, then `/app.js`.
 
 ### `window.SketchAPI` (`public/api.js`)
-- `SketchAPI.downscaleImage(file, maxDim = 1280)` → `Promise<Blob>` (JPEG `0.85` for fast upload)
+- `SketchAPI.downscaleImage(file, maxDim = 1280)` → `Promise<{ blob, dataUrl }>`
 - `SketchAPI.buildLevel({ file, imageDataUrl, prompt, audioBlob, preferredMode })` → `Promise<LevelPayload>`
-- `SketchAPI.adaptLevel({ grid, deaths, timeSec, coins, totalCoins, won, requestedMode, gameMode, title })` → `Promise<AdaptPayload>`
+- `SketchAPI.adaptLevel({ grid, deaths, timeSec, coins, totalCoins, won, requestedMode, gameMode, title, previousInteractionId, physics, customGame })` → `Promise<AdaptPayload>`
 - `SketchAPI.transcribeVoice(audioBlob)` → `Promise<{ text, source }>`
 - `SketchAPI.fetchSamples()` → `Promise<SampleLevel[]>`
 - `SketchAPI.encodeShareHash(levelObj)` / `SketchAPI.decodeShareHash()` → URL-safe base64 hash sharing (`#lvl=...`)
 
 ### `window.SketchGame` (`public/game.js`)
-Create or control the 2.5D Canvas game cleanly:
 ```js
 const game = window.SketchGame.mount(canvasEl, {
-  onHudUpdate: ({ coinsGot, coinsTotal, deaths, timeSec, timeLeftSec, mode, locked }) => {},
+  onHudUpdate: ({ coinsGot, coinsTotal, deaths, timeSec, timeLeftSec, mode, locked, lap, lapsTotal, foesRemaining }) => {},
   onWin: ({ coinsGot, coinsTotal, deaths, timeSec, stars, mode }) => {},
   onLoss: ({ reason, deaths, coinsGot, coinsTotal, timeSec, mode }) => {},
   onDeath: ({ deaths }) => {}
 });
 
-game.loadLevel(levelObj); // { grid, gameMode, theme, sprites }
-game.step(dx, dy);        // e.g. D-pad button press
-game.setMode(mode);       // switch live between 'quest' | 'treasure' | 'chase' | 'rush'
+game.loadLevel(levelObj);          // supports all 8 modes including 'custom' via SketchArcade
+game.step(dx, dy);                 // discrete maze step (or tap nudge)
+game.setInput(name, down);         // 'left' | 'right' | 'up' | 'down' | 'action', boolean
+game.triggerAction();              // single-tap Turbo / Jump / Fire / Action
+game.setMode(mode);                // switch live between any built-in mode
 game.restart();
 game.destroy();
 ```
@@ -137,24 +149,20 @@ game.destroy();
 
 ## 4. Shared Design Tokens & Palettes
 
-Default theme is **`pastel`** (inspired by Kuheli's Data Visualization Visual Profile — soft lavender-mist canvas, crisp white cards, periwinkle walls, sky-teal hero, warm amber coins, coral-berry foes, mint-sage goal). Also supports `terracotta`, `moss`, `coastal`, `lantern`, `space`, `jungle`, `ocean`, `castle`, `candy`, `lava` via `body[data-swatch="..."]`.
+Default theme is **`pastel`**. Also supports `terracotta`, `moss`, `coastal`, `lantern`, `space`, `jungle`, `ocean`, `castle`, `candy`, `lava` via `body[data-swatch="..."]`.
 
 Key CSS variables read live by `window.SketchGame` from `getComputedStyle(document.body)`:
-- `--wall-top`, `--wall-front`
-- `--floor-a`, `--floor-b`
-- `--hero`, `--foe`, `--gold`, `--sage`
-- `--ink`, `--paper`
+- `--wall-top`, `--wall-front`, `--floor-a`, `--floor-b`, `--hero`, `--foe`, `--gold`, `--sage`, `--ink`, `--paper`.
 
 ---
 
 ## 5. Language Strategy
-- Current active language: **English (`en`)** across UI, prompts, stories, and coach hints.
-- All UI strings in `public/app.js` live under a single `STRINGS.en` dictionary so adding Hindi (`STRINGS.hi`) later is a one-object addition.
+- Active language: **English (`en`)** across UI, prompts, stories, and coach hints (`STRINGS.en` in `public/app.js`).
 
 ---
 
 ## 6. Notes Between Chats
-- **2026-11-27 (Core Chat):** Initialized backend, `lib/grid.js` (0-1 BFS minimal wall-breach repair + 4 game modes), `lib/gemini.js` (`gemini-4-hydrogen` multimodal sketch+text+voice + `gemini-3.5-transcribe`), `server.js`, `public/api.js`, `public/game.js`, and testable baseline `public/index.html`. Left `ui-preview/` completely untouched.
-- **2026-11-27 (Shared):** Added [GOOGLE_STACK_IDEAS.md](./GOOGLE_STACK_IDEAS.md) documenting prioritized Google & Gemini 4 feature ideas (`gemini-decision-1`, `gemini-4-neon` escalation, `media_resolution: "high"`, stateful `previous_interaction_id` coach memory, `gemini-3.8-flash-lite-tts` / `gemini-3.8-flash-tts`, Indic speech, SSE `thought_summary`, `gemini-nano-banana-2.1`, `lyria-3-clip-preview`, PWA/Web Share/Cloud Logging) and strict hackathon guardrails for both sessions.
-- **2026-11-27 (Core Chat):** Live Cloud Run URL deployed and verified at `https://sketch-to-play-232627067329.asia-south1.run.app` (and running locally at `http://localhost:8080`). Note: Google Cloud Run Frontend reserves `/healthz`, so verify live Cloud Run health via `/` or `/api/samples` (local `/healthz` returns `ok`).
+- **2026-11-27 (Core Chat):** Initialized backend, `lib/grid.js`, `lib/gemini.js`, `server.js`, `public/api.js`, `public/game.js`, and testable baseline `public/index.html`. Left `ui-preview/` completely untouched.
+- **2026-11-27 (Shared):** Added [GOOGLE_STACK_IDEAS.md](./GOOGLE_STACK_IDEAS.md).
+- **2026-11-27 (Core Chat — Hybrid Any-Game Studio):** Upgraded backend & engine to **8 game modes**: `racer` (60fps Drift Racer), `platformer` (60fps Side-View Gravity Platformer), `blaster` (60fps Laser Arena), `custom` (`gemini-4-neon` + `public/arcade.js` `ArcadeSDK` sandboxed iframe with automatic fallback), plus the 4 maze modes. Wired `gemini-decision-1` calibrated routing, `resolution: "high"` on sketches, and stateful `previousInteractionId` Coach memory. Remember to include `<script src="/arcade.js"></script>` and `#actionBtn` when merging `ui-preview/`!
 - *(Add UI Chat or user notes below here)*

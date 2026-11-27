@@ -1,9 +1,13 @@
 export const CONFIG = {
   PORT: Number(process.env.PORT) || 8080,
   PRIMARY_MODEL: "gemini-4-hydrogen",
-  FALLBACK_MODELS: ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
+  ESCALATION_MODEL: "gemini-4-neon",
+  DECISION_MODEL: "gemini-decision-1",
+  FALLBACK_MODELS: ["gemini-4-neon", "gemini-3.5-flash-lite"],
   TRANSCRIBE_MODEL: "gemini-3.5-transcribe",
-  GEMINI_TIMEOUT_MS: 25000,
+  DECISION_TIMEOUT_MS: 6500,
+  GEMINI_TIMEOUT_MS: 22000,
+  CUSTOM_GAME_TIMEOUT_MS: 25000,
   TRANSCRIBE_TIMEOUT_MS: 15000,
   MIN_ROWS: 5,
   MAX_ROWS: 25,
@@ -29,5 +33,15 @@ export const CONFIG = {
     "candy",
     "lava"
   ],
-  ALLOWED_MODES: ["quest", "treasure", "chase", "rush"]
+  ALLOWED_MODES: [
+    "quest",
+    "treasure",
+    "chase",
+    "rush",
+    "racer",
+    "platformer",
+    "blaster",
+    "custom"
+  ],
+  BUILT_IN_ENGINES: ["quest", "treasure", "chase", "rush", "racer", "platformer", "blaster"]
 };

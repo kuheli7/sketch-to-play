@@ -94,12 +94,20 @@
   }
 
   function encodeShareHash(level) {
+    const includeCustom =
+      level.gameMode === "custom" &&
+      level.customGame?.code &&
+      level.customGame.code.length <= 1400;
+
     const compact = {
       t: level.title,
       s: level.story,
       th: level.theme || "pastel",
-      m: level.gameMode || "quest",
+      m: level.gameMode === "custom" && !includeCustom ? level.fallbackGenre || "racer" : level.gameMode || "quest",
+      fg: level.fallbackGenre || "quest",
+      ph: level.physics || null,
       sp: level.sprites || null,
+      cg: includeCustom ? level.customGame : null,
       g: level.grid
     };
     const json = JSON.stringify(compact);
@@ -119,11 +127,14 @@
       const obj = JSON.parse(new TextDecoder().decode(bytes));
       if (!Array.isArray(obj.g) || obj.g.length < 5) return null;
       return {
-        title: obj.t || "Shared Sketch Maze",
-        story: obj.s || "A friend sent you this hand-drawn maze!",
+        title: obj.t || "Shared Sketch Game",
+        story: obj.s || "A friend sent you this hand-drawn game!",
         theme: obj.th || "pastel",
         gameMode: obj.m || "quest",
+        fallbackGenre: obj.fg || "quest",
+        physics: obj.ph || null,
         sprites: obj.sp || { hero: "🦊", coin: "🪙", foe: "👾", goal: "🏁" },
+        customGame: obj.cg || null,
         grid: obj.g,
         source: "shared"
       };

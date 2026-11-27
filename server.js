@@ -69,6 +69,45 @@ function findEntityCoord(grid, target) {
   return null;
 }
 
+function clampNum(val, min, max, fallback) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Number(Math.min(max, Math.max(min, n)).toFixed(2));
+}
+
+function clampPhysics(raw = {}) {
+  const p = raw && typeof raw === "object" ? raw : {};
+  const lapsRaw = Number(p.laps);
+  const laps = Number.isFinite(lapsRaw) ? Math.min(3, Math.max(1, Math.round(lapsRaw))) : 1;
+  return {
+    speed: clampNum(p.speed, 0.6, 1.6, 1.0),
+    drift: clampNum(p.drift, 0.6, 1.6, 1.0),
+    gravity: clampNum(p.gravity, 0.6, 1.6, 1.0),
+    jumpForce: clampNum(p.jumpForce, 0.6, 1.6, 1.0),
+    fireRate: clampNum(p.fireRate, 0.6, 1.6, 1.0),
+    laps
+  };
+}
+
+function tunePhysicsFallback(raw, targetDifficulty) {
+  const base = clampPhysics(raw);
+  if (targetDifficulty === "easier") {
+    return clampPhysics({
+      ...base,
+      speed: base.speed * 0.92,
+      gravity: base.gravity * 0.88,
+      jumpForce: base.jumpForce * 1.08,
+      fireRate: base.fireRate * 1.15
+    });
+  }
+  return clampPhysics({
+    ...base,
+    speed: base.speed * 1.12,
+    gravity: base.gravity * 1.06,
+    fireRate: base.fireRate * 0.95
+  });
+}
+
 function pickSampleFallback(preferredMode, note) {
   const sample =
     SAMPLE_LEVELS.find(s => s.gameMode === preferredMode) || SAMPLE_LEVELS[0];
@@ -78,11 +117,16 @@ function pickSampleFallback(preferredMode, note) {
     story: sample.story,
     theme: sample.theme,
     gameMode: sample.gameMode,
+    fallbackGenre: sample.fallbackGenre || "quest",
+    physics: clampPhysics(sample.physics),
     sprites: sample.sprites,
     grid: validated.grid,
     fixes: validated.fixes,
     sketchNotes: sample.sketchNotes,
     voiceSummary: "",
+    customGame: sample.customGame || null,
+    decision: null,
+    interactionId: null,
     stats: validated.stats,
     source: "sample",
     model: "sample-fallback",
@@ -156,7 +200,7 @@ app.post(
 
     const tStart = Date.now();
     try {
-      const { data, model } = await generateLevelFromSketch({
+      const { data, decision, interactionId, model } = await generateLevelFromSketch({
         imageBuffer,
         imageMimeType,
         audioBuffer,
@@ -165,34 +209,68 @@ app.post(
         preferredMode
       });
 
-      const chosenMode =
+      const fallbackGenre = CONFIG.BUILT_IN_ENGINES.includes(data.fallbackGenre)
+        ? data.fallbackGenre
+        : "blaster";
+
+      let chosenMode =
         preferredMode !== "auto"
           ? preferredMode
           : CONFIG.ALLOWED_MODES.includes(data.gameMode)
             ? data.gameMode
             : "quest";
 
+      let customGame = null;
+      if (chosenMode === "custom") {
+        if (data.customGame?.code) {
+          customGame = {
+            genreLabel: String(data.customGame.genreLabel || "Custom Arcade").slice(0, 32),
+            controlsHint: String(data.customGame.controlsHint || "Arrow keys / WASD + Action / Tap").slice(0, 110),
+            code: data.customGame.code
+          };
+        } else {
+          chosenMode = fallbackGenre;
+        }
+      }
+
       const chosenTheme = CONFIG.ALLOWED_THEMES.includes(data.theme)
         ? data.theme
         : "pastel";
 
-      const validated = validateGrid(data.grid, { gameMode: chosenMode });
+      const gridValidationMode = chosenMode === "custom" ? fallbackGenre : chosenMode;
+      const validated = validateGrid(data.grid, { gameMode: gridValidationMode });
       if (!validated.ok) {
         return res.json(
           pickSampleFallback(
             chosenMode,
-            "Gemini had trouble tracing that sketch, so we loaded a sample level you can tweak!"
+            "Gemini had trouble tracing that sketch, so we loaded a sample game you can tweak!"
           )
         );
       }
 
+      const buildMs = Date.now() - tStart;
+      console.log(
+        JSON.stringify({
+          severity: "INFO",
+          event: "api_level",
+          source: "gemini",
+          model,
+          chosenMode,
+          fixesCount: validated.fixes.length,
+          hasCustomGame: Boolean(customGame),
+          buildMs
+        })
+      );
+
       return res.json({
-        title: String(data.title || "My Sketch Maze").slice(0, 40),
+        title: String(data.title || "My Sketch Game").slice(0, 40),
         story: String(
-          data.story || "Guide your hero past the traps and reach the goal!"
+          data.story || "Guide your hero past the hazards and reach the goal!"
         ).slice(0, 320),
         theme: chosenTheme,
         gameMode: chosenMode,
+        fallbackGenre,
+        physics: clampPhysics(data.physics),
         sprites: {
           hero: data.heroEmoji || "🦊",
           coin: data.coinEmoji || "🪙",
@@ -205,18 +283,27 @@ app.post(
         fixes: validated.fixes,
         sketchNotes: String(data.sketchNotes || "").slice(0, 200),
         voiceSummary: String(data.voiceSummary || userPrompt || "").slice(0, 240),
+        customGame,
+        decision,
+        interactionId,
         stats: validated.stats,
         source: "gemini",
         model,
-        buildMs: Date.now() - tStart,
+        buildMs,
         note: null
       });
     } catch (err) {
-      console.error(`[api/level] fallback triggered: ${err?.message || err}`);
+      console.error(
+        JSON.stringify({
+          severity: "WARNING",
+          event: "api_level_fallback",
+          error: String(err?.message || err)
+        })
+      );
       return res.json(
         pickSampleFallback(
           preferredMode === "auto" ? "quest" : preferredMode,
-          "Gemini was busy, so we loaded a playable sample maze — feel free to edit or retry!"
+          "Gemini was busy, so we loaded a playable sample game — feel free to edit or retry!"
         )
       );
     }
@@ -233,11 +320,16 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
     won = false,
     requestedMode = "auto",
     gameMode = "quest",
-    title = "My Maze"
+    title = "My Game",
+    previousInteractionId = null,
+    physics = null,
+    customGame = null
   } = req.body || {};
 
   const safeMode = CONFIG.ALLOWED_MODES.includes(gameMode) ? gameMode : "quest";
-  const baseCheck = validateGrid(grid, { gameMode: safeMode });
+  const baseCheck = validateGrid(grid, {
+    gameMode: safeMode === "custom" ? "quest" : safeMode
+  });
   if (!baseCheck.ok) {
     return res.status(400).json({ error: "Invalid grid provided for adaptation." });
   }
@@ -248,7 +340,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
   const tStart = Date.now();
 
   try {
-    const { data, target, model } = await adaptLevelWithCoach({
+    const { data, customGame: adaptedCustom, target, interactionId, model } = await adaptLevelWithCoach({
       grid: origGrid,
       deaths: Number(deaths) || 0,
       timeSec: Number(timeSec) || 0,
@@ -257,33 +349,46 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       won: Boolean(won),
       requestedMode,
       gameMode: safeMode,
-      title: String(title || "My Maze").slice(0, 40)
+      title: String(title || "My Game").slice(0, 40),
+      previousInteractionId: typeof previousInteractionId === "string" ? previousInteractionId : null,
+      physics,
+      customGame
     });
 
-    // Enforce exact same width/height and preserve P & F positions
     let candidate = Array.isArray(data.grid) ? data.grid : [];
     const sameShape =
       candidate.length === origGrid.length &&
       candidate.every(r => typeof r === "string" && r.length === origGrid[0].length);
 
-    if (!sameShape) {
-      throw new Error("Adapted grid changed dimensions");
+    let validated;
+    if (sameShape) {
+      const pinned = candidate.map(r => [...r.replace(/[PF]/g, ".")]);
+      if (origP) pinned[origP.y][origP.x] = "P";
+      if (origF) pinned[origF.y][origF.x] = "F";
+      validated = validateGrid(pinned.map(r => r.join("")), {
+        gameMode: safeMode === "custom" ? "quest" : safeMode
+      });
     }
 
-    // Re-pin P and F to exact original coordinates before validateGrid
-    const pinned = candidate.map(r => [...r.replace(/[PF]/g, ".")]);
-    if (origP) pinned[origP.y][origP.x] = "P";
-    if (origF) pinned[origF.y][origF.x] = "F";
-
-    const validated = validateGrid(pinned.map(r => r.join("")), { gameMode: safeMode });
-    if (!validated.ok) {
-      throw new Error("Adapted grid failed path validation");
+    if (!validated || !validated.ok) {
+      if (safeMode === "custom" && adaptedCustom) {
+        validated = baseCheck;
+      } else {
+        throw new Error("Adapted grid failed validation");
+      }
     }
+
+    const change = data.difficultyChange || target;
+    const difficultyScale = change === "easier" ? 0.8 : change === "harder" ? 1.22 : 1.0;
 
     return res.json({
       grid: validated.grid,
-      hint: String(data.hint || "Keep going — watch the enemy rhythm!").slice(0, 120),
-      difficultyChange: data.difficultyChange || target,
+      physics: clampPhysics(data.physics || physics),
+      customGame: adaptedCustom || (safeMode === "custom" ? customGame : null),
+      difficultyScale,
+      interactionId,
+      hint: String(data.hint || "Keep going — watch the rhythm!").slice(0, 120),
+      difficultyChange: change,
       fixes: validated.fixes,
       stats: validated.stats,
       source: "gemini",
@@ -298,9 +403,14 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
         : deaths >= 3 || !won
           ? "easier"
           : "harder";
-    const fb = adaptGridFallback(origGrid, target, safeMode);
+    const fb = adaptGridFallback(origGrid, target, safeMode === "custom" ? "quest" : safeMode);
+    const difficultyScale = target === "easier" ? 0.8 : 1.22;
     return res.json({
       grid: fb.grid,
+      physics: tunePhysicsFallback(physics, target),
+      customGame: safeMode === "custom" ? customGame : null,
+      difficultyScale,
+      interactionId: null,
       hint: fb.hint,
       difficultyChange: target,
       fixes: [],

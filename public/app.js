@@ -1,16 +1,29 @@
 (function () {
-  // Localized string table (English active; ready for Hindi toggle later)
   const STRINGS = {
     en: {
-      building: "Gemini is reading your drawing…",
-      adapting: "Coach is redesigning your maze…",
+      building: "Gemini is reading your drawing & choosing the best game engine…",
+      adapting: "Coach is adapting your game…",
       listening: "Listening… tap to stop",
       speak: "Speak Idea",
       modeRules: {
         quest: "Maze Quest · Reach the flag & grab bonus coins",
         treasure: "Treasure Lock · Collect ALL coins to unlock the goal!",
         chase: "Monster Tag · Foes actively chase your steps!",
-        rush: "Time Dash · Beat the clock (+3s per coin, -2s on hit)"
+        rush: "Time Dash · Beat the clock (+3s per coin, -2s on hit)",
+        racer: "Drift Racer · Steer corners, hit nitro pads (o), Space/Action for Turbo!",
+        platformer: "Side Platformer · Run & Jump (Up/Space), stomp foes from above!",
+        blaster: "Space Blaster · Shoot lasers (Space/Click) & clear all foes to unlock exit!",
+        custom: "Custom Any-Game Sandbox · Built by Gemini 4 Neon"
+      },
+      actionLabels: {
+        racer: "⚡ Turbo",
+        platformer: "🦘 Jump",
+        blaster: "🔥 Fire",
+        custom: "🅰️ Action",
+        quest: "⚡ Dash",
+        treasure: "⚡ Dash",
+        chase: "⚡ Dash",
+        rush: "⚡ Dash"
       }
     }
   };
@@ -43,7 +56,7 @@
     el.textContent = msg;
     el.classList.add("show");
     clearTimeout(el._t);
-    el._t = setTimeout(() => el.classList.remove("show"), 2400);
+    el._t = setTimeout(() => el.classList.remove("show"), 2500);
   }
 
   function setStatus(msg) {
@@ -69,20 +82,14 @@
       $(`screen${i}`).classList.toggle("active", i === n);
       $(`nav${i}`).classList.toggle("active", i === n);
     });
-    if (n === 2 && currentLevel) {
-      renderStampView();
-    }
-    if (n === 3 && currentLevel) {
-      launchPlay();
-    }
+    if (n === 2 && currentLevel) renderStampView();
+    if (n === 3 && currentLevel) launchPlay();
   }
 
-  // Swatch clicks
   document.querySelectorAll(".swatch").forEach(btn => {
     btn.addEventListener("click", () => applyTheme(btn.dataset.swatch));
   });
 
-  // Top step navigation
   $("nav1").addEventListener("click", () => goStep(1));
   $("nav2").addEventListener("click", () => {
     if (!currentLevel) return toast("Upload a sketch or pick a sample first!");
@@ -93,7 +100,6 @@
     goStep(3);
   });
 
-  // Mode selector pills
   $("modePills").querySelectorAll(".mode-pill").forEach(btn => {
     btn.addEventListener("click", () => {
       preferredMode = btn.dataset.mode;
@@ -125,7 +131,6 @@
     painting = false;
   });
 
-  // Hero split-lens canvas demo
   const lensGame = window.SketchGame.mount($("lensCanvas"));
   lensGame.loadLevel({
     gameMode: "quest",
@@ -147,7 +152,7 @@
     requestAnimationFrame(breatheSplit);
   })();
 
-  // Voice Input: Web Speech API + MediaRecorder fallback for Gemini audio
+  // Voice Input
   let mediaRecorder = null;
   let audioChunks = [];
   let speechRec = null;
@@ -163,7 +168,6 @@
     $("voiceBtn").classList.add("recording");
     $("voiceBtnLabel").textContent = T.listening;
 
-    // Start Web Speech API if supported for instant live English text
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SpeechRec) {
       try {
@@ -171,9 +175,7 @@
         speechRec.lang = "en-US";
         speechRec.interimResults = true;
         speechRec.onresult = ev => {
-          const transcript = Array.from(ev.results)
-            .map(r => r[0].transcript)
-            .join(" ");
+          const transcript = Array.from(ev.results).map(r => r[0].transcript).join(" ");
           $("ideaInput").value = transcript;
         };
         speechRec.onerror = () => {};
@@ -181,7 +183,6 @@
       } catch {}
     }
 
-    // Also capture audio via MediaRecorder if mic permitted so Gemini can hear directly
     if (navigator.mediaDevices?.getUserMedia) {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -222,14 +223,18 @@
     } catch {}
   }
 
-  // Load level into Stamp/Gemini's View
   function acceptLevel(level, previewUrl) {
     currentLevel = level;
     uploadedDataUrl = previewUrl || null;
     originalGrid = level.grid.map(r => [...r]);
     editGrid = level.grid.map(r => [...r]);
     applyTheme(level.theme || "pastel");
-    $("editModeSelect").value = level.gameMode || "quest";
+    const modeSel = $("editModeSelect");
+    const customOpt = modeSel.querySelector('option[value="custom"]');
+    if (customOpt) {
+      customOpt.disabled = !level.customGame?.code;
+    }
+    modeSel.value = level.gameMode || "quest";
     goStep(2);
     if (level.note) toast(level.note);
   }
@@ -297,7 +302,6 @@
     });
   });
 
-  // Samples
   function buildSampleMiniSvg(gridRows) {
     const h = gridRows.length;
     const w = gridRows[0].length;
@@ -341,10 +345,7 @@
         <div style="font-size:0.74rem; color:var(--ink-soft);">${s.gameMode.toUpperCase()}</div>
       `;
       btn.addEventListener("click", () => {
-        acceptLevel(
-          { ...s, source: "sample", buildMs: 0, fixes: [] },
-          null
-        );
+        acceptLevel({ ...s, source: "sample", buildMs: 0, fixes: [] }, null);
       });
       gridEl.appendChild(btn);
     });
@@ -419,12 +420,24 @@
     chips.innerHTML = "";
     if (currentLevel.buildMs) {
       const sec = (currentLevel.buildMs / 1000).toFixed(1);
-      chips.innerHTML += `<span class="info-chip speed">⚡ Built by Gemini in ${sec}s</span>`;
+      chips.innerHTML += `<span class="info-chip speed">⚡ ${currentLevel.model || "Gemini"} · ${sec}s</span>`;
+    }
+    if (currentLevel.decision?.source === "gemini-decision-1") {
+      const pct = Math.round((currentLevel.decision.confidence || 0.5) * 100);
+      chips.innerHTML += `<span class="info-chip decision">🎯 Decision 1: ${currentLevel.decision.bestEngine} (${pct}%)</span>`;
+    }
+    if (currentLevel.gameMode === "custom" && currentLevel.customGame?.genreLabel) {
+      chips.innerHTML += `<span class="info-chip decision">🪄 ${currentLevel.customGame.genreLabel}</span>`;
     }
     (currentLevel.fixes || []).forEach(f => {
       chips.innerHTML += `<span class="info-chip">✓ ${f}</span>`;
     });
-    $("sketchNotesText").textContent = currentLevel.sketchNotes || "";
+
+    const extraNote =
+      currentLevel.gameMode === "custom" && currentLevel.customGame?.controlsHint
+        ? ` · Controls: ${currentLevel.customGame.controlsHint}`
+        : "";
+    $("sketchNotesText").textContent = (currentLevel.sketchNotes || "") + extraNote;
 
     renderStampDock();
     renderStampBoard();
@@ -451,18 +464,18 @@
     onHudUpdate: hud => {
       $("hudCoins").textContent = `${hud.coinsGot} / ${hud.coinsTotal}`;
       $("hudDeaths").textContent = `${hud.deaths}`;
-      const secVal = hud.timeLeftSec !== null ? hud.timeLeftSec : hud.timeSec;
+      const secVal = hud.timeLeftSec !== null && hud.timeLeftSec !== undefined ? hud.timeLeftSec : hud.timeSec;
       const mins = Math.floor(secVal / 60);
       const secs = String(secVal % 60).padStart(2, "0");
       $("hudTime").textContent = `${mins}:${secs}`;
     },
     onDeath: ({ deaths }) => {
       if (deaths >= 5) {
-        toast("Tip: Tap 'Coach: Adapt My Level' for an easier path!");
+        toast("Tip: Tap 'Coach: Adapt My Level' for an easier setup!");
       }
     },
     onWin: stats => {
-      $("resultHeading").textContent = `Maze Cleared! ${"⭐".repeat(stats.stars)}`;
+      $("resultHeading").textContent = `Level Cleared! ${"⭐".repeat(stats.stars || 3)}`;
       $("winStats").innerHTML = `
         <span class="hud-chip coins">🪙 ${stats.coinsGot}/${stats.coinsTotal}</span>
         <span class="hud-chip deaths">💀 ${stats.deaths}</span>
@@ -482,9 +495,19 @@
 
   function launchPlay() {
     $("winSheet").classList.remove("show");
-    $("playTitle").textContent = currentLevel.title || "Sketch Maze";
+    const gm = currentLevel.gameMode || "quest";
+    $("playTitle").textContent = currentLevel.title || "Sketch Game";
     $("playStory").textContent = currentLevel.story || "";
-    $("modeRuleBanner").textContent = T.modeRules[currentLevel.gameMode] || T.modeRules.quest;
+    const customRule =
+      gm === "custom" && currentLevel.customGame?.genreLabel
+        ? `${currentLevel.customGame.genreLabel} · ${currentLevel.customGame.controlsHint || "Custom Sandbox"}`
+        : T.modeRules[gm] || T.modeRules.quest;
+    $("modeRuleBanner").textContent = customRule;
+    $("actionBtn").textContent = T.actionLabels[gm] || "🅰️ Action";
+    $("controlsHelpText").textContent =
+      gm === "custom" && currentLevel.customGame?.controlsHint
+        ? currentLevel.customGame.controlsHint
+        : "Arrow keys · WASD · Space (Action) · Touch";
     $("coachModeTag").textContent = currentLevel.coachTag || "Original";
     if (currentLevel.hint) $("coachNote").textContent = currentLevel.hint;
     game.loadLevel(currentLevel);
@@ -500,28 +523,71 @@
   });
   $("editTilesBtn").addEventListener("click", () => goStep(2));
 
-  // Keyboard & D-pad
+  function isActiveMaze() {
+    const gm = currentLevel?.gameMode || "quest";
+    return gm === "quest" || gm === "treasure" || gm === "chase" || gm === "rush";
+  }
+
+  const keyDirMap = {
+    ArrowUp: "up", w: "up", W: "up",
+    ArrowDown: "down", s: "down", S: "down",
+    ArrowLeft: "left", a: "left", A: "left",
+    ArrowRight: "right", d: "right", D: "right",
+    " ": "action"
+  };
+  const keyStepMap = {
+    ArrowUp: [0, -1], w: [0, -1], W: [0, -1],
+    ArrowDown: [0, 1], s: [0, 1], S: [0, 1],
+    ArrowLeft: [-1, 0], a: [-1, 0], A: [-1, 0],
+    ArrowRight: [1, 0], d: [1, 0], D: [1, 0]
+  };
+
   window.addEventListener("keydown", e => {
     if (!$("screen3").classList.contains("active")) return;
     if (document.activeElement?.tagName === "INPUT") return;
-    const map = {
-      ArrowUp: [0, -1], w: [0, -1], W: [0, -1],
-      ArrowDown: [0, 1], s: [0, 1], S: [0, 1],
-      ArrowLeft: [-1, 0], a: [-1, 0], A: [-1, 0],
-      ArrowRight: [1, 0], d: [1, 0], D: [1, 0]
-    };
-    if (map[e.key]) {
+    const dir = keyDirMap[e.key];
+    if (dir) {
       e.preventDefault();
-      game.step(map[e.key][0], map[e.key][1]);
+      game.setInput(dir, true);
+    }
+    if (isActiveMaze() && keyStepMap[e.key]) {
+      e.preventDefault();
+      game.step(keyStepMap[e.key][0], keyStepMap[e.key][1]);
     }
   });
 
+  window.addEventListener("keyup", e => {
+    const dir = keyDirMap[e.key];
+    if (dir) game.setInput(dir, false);
+  });
+
   document.querySelectorAll(".dpad-btn").forEach(btn => {
+    const dir = btn.dataset.dir;
     btn.addEventListener("pointerdown", e => {
       e.preventDefault();
-      game.step(Number(btn.dataset.dx), Number(btn.dataset.dy));
+      if (isActiveMaze()) {
+        game.step(Number(btn.dataset.dx), Number(btn.dataset.dy));
+      } else if (dir) {
+        game.setInput(dir, true);
+      }
     });
+    const release = () => {
+      if (dir) game.setInput(dir, false);
+    };
+    btn.addEventListener("pointerup", release);
+    btn.addEventListener("pointercancel", release);
+    btn.addEventListener("pointerleave", release);
   });
+
+  const actionBtn = $("actionBtn");
+  actionBtn.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    game.setInput("action", true);
+  });
+  const releaseAction = () => game.setInput("action", false);
+  actionBtn.addEventListener("pointerup", releaseAction);
+  actionBtn.addEventListener("pointercancel", releaseAction);
+  actionBtn.addEventListener("pointerleave", releaseAction);
 
   // Coach Adapt
   async function runAdapt(requestedMode) {
@@ -541,10 +607,17 @@
         won: stats.finished,
         requestedMode,
         gameMode: currentLevel.gameMode,
-        title: currentLevel.title
+        title: currentLevel.title,
+        previousInteractionId: currentLevel.interactionId || null,
+        physics: currentLevel.physics || null,
+        customGame: currentLevel.customGame || null
       });
       currentLevel.grid = res.grid;
       currentLevel.hint = res.hint;
+      if (res.physics) currentLevel.physics = res.physics;
+      if (res.customGame) currentLevel.customGame = res.customGame;
+      if (res.difficultyScale) currentLevel.difficultyScale = res.difficultyScale;
+      if (res.interactionId) currentLevel.interactionId = res.interactionId;
       currentLevel.coachTag =
         res.difficultyChange === "easier"
           ? "Gentle Path"
@@ -553,7 +626,7 @@
             : "Adapted";
       editGrid = res.grid.map(r => [...r]);
       launchPlay();
-      toast(`Coach updated level (${currentLevel.coachTag})`);
+      toast(`Coach updated game (${currentLevel.coachTag})`);
     } catch (err) {
       toast(err.message || "Coach could not adapt right now");
     } finally {
@@ -598,13 +671,12 @@
     if (e.target === $("qrModal")) $("qrModal").classList.remove("open");
   });
 
-  // Boot: check URL hash for shared maze first, then load samples
   const shared = window.SketchAPI.decodeShareHash();
   loadSamples().then(() => {
     if (shared) {
       acceptLevel(shared, null);
       goStep(3);
-      toast("Loaded shared maze!");
+      toast("Loaded shared game!");
     }
   });
 })();

@@ -810,3 +810,45 @@ canvas#playCanvas {
   z-index: 70;
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+.info-chip.decision {
+  background: var(--tint-lav);
+  color: var(--accent-deep);
+}
+
+.dpad-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.action-btn {
+  min-width: 96px;
+  height: 72px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 20px;
+  background: var(--accent);
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.96rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 0 var(--accent-deep);
+  touch-action: none;
+  user-select: none;
+}
+
+.action-btn:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+
+.arcade-frame {
+  width: 100%;
+  display: block;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+}
