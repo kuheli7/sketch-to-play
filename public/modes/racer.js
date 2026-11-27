@@ -1356,9 +1356,19 @@
       const backdropActive = hasActiveBackdrop(S, colors);
 
       ctx.save();
-      // 1. Leave outer background transparent when a painted Gemini backdrop is active;
-      // otherwise render full-bleed muted mowed stadium grass (zero maze border box!)
-      if (!backdropActive) {
+      // 1. Cross-fade outer stadium grass out smoothly as a painted Gemini backdrop fades in
+      // (zero pop when Chat 1's game.setBackdrop fades S.backdropAlpha 0 -> 1; alpha === 0 once loaded!)
+      const backdropAlpha =
+        backdropActive
+          ? typeof S.backdropAlpha === "number"
+            ? Math.max(0, Math.min(1, S.backdropAlpha))
+            : 1
+          : 0;
+      const grassAlpha = 1 - backdropAlpha;
+
+      if (grassAlpha > 0.01) {
+        ctx.save();
+        if (grassAlpha < 0.999) ctx.globalAlpha = grassAlpha;
         ctx.fillStyle = pal.grassA;
         ctx.fillRect(0, 0, cw, ch);
 
@@ -1389,6 +1399,7 @@
             }
           }
         }
+        ctx.restore();
       }
 
       const meta = S.car?.trackMeta;
@@ -1435,9 +1446,10 @@
         }
       }
 
-      // 2. Soft sandy gravel verge & recessed track shadow framing the road silhouette (outer + concentric inner fillets)
-      const shadowShift = Math.max(2, tile * 0.055);
-      ctx.fillStyle = backdropActive ? "rgba(14, 18, 28, 0.34)" : pal.grassShadow;
+      // 2. 2.5D top-left-lit outer embankment drop shadow (cast bottom-right) & sandy gravel verge
+      const shadowShiftX = Math.max(2, tile * 0.065);
+      const shadowShiftY = Math.max(3, tile * 0.095);
+      ctx.fillStyle = backdropActive ? "rgba(12, 16, 26, 0.36)" : pal.grassShadow;
       for (const rt of meta.roadTiles) {
         const px = offX + rt.x * tile;
         const py = offY + rt.y * tile;
@@ -1447,7 +1459,7 @@
         const h = tile + (rt.wTop ? vergePad : 0.8) + (rt.wBot ? vergePad : 0.8);
         const rV = rOut + vergePad * 0.65;
         ctx.beginPath();
-        ctx.roundRect(x0, y0 + shadowShift, w, h, [
+        ctx.roundRect(x0 + shadowShiftX, y0 + shadowShiftY, w, h, [
           rt.rTL ? rV : 0,
           rt.rTR ? rV : 0,
           rt.rBR ? rV : 0,
@@ -1457,13 +1469,34 @@
       }
       const shadowFilletR = Math.max(1.5, rIn - vergePad);
       for (const f of meta.innerFillets) {
-        traceConcaveFillet(offX + f.x * tile, offY + f.y * tile, f.corner, rIn, shadowFilletR, shadowShift);
+        traceConcaveFillet(offX + f.x * tile + shadowShiftX * 0.6, offY + f.y * tile, f.corner, rIn, shadowFilletR, shadowShiftY);
+        ctx.fill();
+      }
+
+      // 2.5D Darker south/east extruded road apron lip (gives the whole speedway tactile raised slab depth)
+      const apronDepth = Math.max(2.5, tile * 0.075);
+      ctx.fillStyle = "rgba(18, 22, 32, 0.56)";
+      for (const rt of meta.roadTiles) {
+        if (!rt.wBot && !rt.wRight) continue;
+        const px = offX + rt.x * tile;
+        const py = offY + rt.y * tile;
+        const x0 = px - (rt.wLeft ? 0 : 0.75);
+        const y0 = py - (rt.wTop ? 0 : 0.75);
+        const w = tile + (rt.wLeft ? 0 : 0.75) + (rt.wRight ? apronDepth * 0.45 : 0.75);
+        const h = tile + (rt.wTop ? 0 : 0.75) + (rt.wBot ? apronDepth : 0.75);
+        ctx.beginPath();
+        ctx.roundRect(x0, y0, w, h, [
+          rt.rTL ? rOut : 0,
+          rt.rTR ? rOut : 0,
+          rt.rBR ? rOut + apronDepth * 0.4 : 0,
+          rt.rBL ? rOut + apronDepth * 0.4 : 0
+        ]);
         ctx.fill();
       }
 
       const vp = vergePad * 0.72;
       ctx.fillStyle = pal.verge;
-      ctx.globalAlpha = backdropActive ? 0.56 : 0.42;
+      ctx.globalAlpha = backdropActive ? 0.56 : 0.46;
       for (const rt of meta.roadTiles) {
         const px = offX + rt.x * tile;
         const py = offY + rt.y * tile;
@@ -1563,8 +1596,10 @@
         ctx.restore();
       }
 
-      // 7. Seamless clockwise alternating F1 racing kerbs (zero double-color seams across all straights & corners!)
+      // 7. Seamless clockwise alternating 2.5D beveled F1 kerbs (lit from top-left: light top face, darker side face, soft road-edge shadow)
       const kw = Math.max(3, tile * 0.105);
+      const kerbBevel = Math.max(1.2, kw * 0.28);
+      const kerbShadow = Math.max(2.2, tile * 0.065);
       const limitW = Math.max(1.2, tile * 0.032);
       for (const k of meta.kerbs) {
         const px = offX + k.x * tile;
@@ -1575,6 +1610,15 @@
         const s1 = k.trimEndOut ? tile - rOut : k.trimEndIn ? tile - rIn : tile;
         const span = Math.max(0, s1 - s0);
         if (span < 1.5) continue;
+
+        // Soft 2.5D top-left cast shadow onto asphalt along north/west track edges
+        if (k.side === 0) {
+          ctx.fillStyle = "rgba(12, 14, 24, 0.24)";
+          ctx.fillRect(px + s0, py + kw, span, kerbShadow);
+        } else if (k.side === 3) {
+          ctx.fillStyle = "rgba(12, 14, 24, 0.2)";
+          ctx.fillRect(px + kw, py + tile - s1, kerbShadow, span);
+        }
 
         // Topological parity invariant: untrimmed = A B A B; start-trimmed = B A B; end-trimmed = A B A; both = B A
         const segs = hasStart && hasEnd ? 2 : hasStart || hasEnd ? 3 : 4;
@@ -1595,8 +1639,31 @@
           }
         }
 
+        // 2.5D Bevel lighting: lighter top-left face + darker bottom-right side face on every raised kerb!
+        if (k.side === 0) {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
+          ctx.fillRect(px + s0, py, span, kerbBevel);
+          ctx.fillStyle = "rgba(16, 18, 28, 0.34)";
+          ctx.fillRect(px + s0, py + kw - kerbBevel, span, kerbBevel);
+        } else if (k.side === 1) {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+          ctx.fillRect(px + tile - kw, py + s0, kerbBevel, span);
+          ctx.fillStyle = "rgba(16, 18, 28, 0.36)";
+          ctx.fillRect(px + tile - kerbBevel, py + s0, kerbBevel, span);
+        } else if (k.side === 2) {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.3)";
+          ctx.fillRect(px + tile - s1, py + tile - kw, span, kerbBevel);
+          ctx.fillStyle = "rgba(16, 18, 28, 0.38)";
+          ctx.fillRect(px + tile - s1, py + tile - kerbBevel, span, kerbBevel);
+        } else {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.26)";
+          ctx.fillRect(px, py + tile - s1, kerbBevel, span);
+          ctx.fillStyle = "rgba(16, 18, 28, 0.32)";
+          ctx.fillRect(px + kw - kerbBevel, py + tile - s1, kerbBevel, span);
+        }
+
         // Subtle crisp white track-limit line just inside each straight kerb
-        ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
+        ctx.fillStyle = "rgba(255, 255, 255, 0.24)";
         if (k.side === 0) ctx.fillRect(px + s0, py + kw, span, limitW);
         else if (k.side === 1) ctx.fillRect(px + tile - kw - limitW, py + s0, limitW, span);
         else if (k.side === 2) ctx.fillRect(px + tile - s1, py + tile - kw - limitW, span, limitW);
@@ -1812,19 +1879,26 @@
         ctx.stroke();
         ctx.restore();
 
-        // High-contrast badge pill in center for phone legibility
+        // High-contrast 2.5D hovering badge pill in center for phone legibility
+        const cpBob = Math.sin(ts / 320) * Math.max(0.8, tile * 0.028);
         const badgeW = tile * 0.66;
         const badgeH = tile * 0.36;
-        ctx.fillStyle = car.hitCheckpoint ? "rgba(18, 68, 46, 0.88)" : "rgba(16, 36, 56, 0.88)";
+        // Soft ground shadow beneath floating badge
+        ctx.fillStyle = "rgba(10, 14, 22, 0.36)";
         ctx.beginPath();
-        ctx.roundRect(cpx - badgeW / 2, cpy - badgeH / 2, badgeW, badgeH, badgeH / 2);
+        ctx.roundRect(cpx - badgeW / 2 + 1.5, cpy - badgeH / 2 + 3, badgeW, badgeH, badgeH / 2);
+        ctx.fill();
+
+        ctx.fillStyle = car.hitCheckpoint ? "rgba(18, 68, 46, 0.9)" : "rgba(16, 36, 56, 0.9)";
+        ctx.beginPath();
+        ctx.roundRect(cpx - badgeW / 2, cpy - badgeH / 2 + cpBob, badgeW, badgeH, badgeH / 2);
         ctx.fill();
 
         ctx.fillStyle = car.hitCheckpoint ? "#9CF3C8" : "#D6F5FF";
         ctx.font = `800 ${Math.max(9, Math.round(tile * 0.24))}px 'DM Sans', sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(car.hitCheckpoint ? "✓ CP" : "CP", cpx, cpy + 0.5);
+        ctx.fillText(car.hitCheckpoint ? "✓ CP" : "CP", cpx, cpy + cpBob + 0.5);
         ctx.restore();
       }
 
@@ -1904,36 +1978,50 @@
           ctx.arc(cx - rad * 0.12, cy - rad * 0.32, rad * 0.36, 0, Math.PI * 2);
           ctx.fill();
         } else if (prop.kind === "barrier") {
-          // Sleek rounded F1 red-and-white safety foam barrier bar
+          // 2.5D extruded F1 safety foam barrier block (lit top-left: light top face, darker front side face, soft shadow)
           const bw = tile * 0.58;
           const bh = Math.max(6, tile * 0.21);
-          const br = bh * 0.48;
+          const depth = Math.max(2.5, tile * 0.08);
+          const br = bh * 0.44;
           ctx.translate(cx, cy);
           if (!prop.horiz) ctx.rotate(Math.PI / 2);
 
-          // Ground shadow
-          ctx.fillStyle = "rgba(18, 38, 22, 0.32)";
+          // Soft drop shadow cast bottom-right
+          ctx.fillStyle = "rgba(14, 28, 18, 0.36)";
           ctx.beginPath();
-          ctx.roundRect(-bw / 2 + 1.5, -bh / 2 + 2.2, bw, bh, br);
+          ctx.roundRect(-bw / 2 + 2.5, -bh / 2 + depth + 2.2, bw, bh, br);
           ctx.fill();
 
-          // Clipped striped barrier body
+          // Darker extruded side/front face
           ctx.save();
           ctx.beginPath();
-          ctx.roundRect(-bw / 2, -bh / 2, bw, bh, br);
+          ctx.roundRect(-bw / 2, -bh / 2 + depth, bw, bh, br);
           ctx.clip();
           const segs = 3;
           const sw = bw / segs;
           for (let i = 0; i < segs; i++) {
             ctx.fillStyle = i % 2 === 0 ? pal.tireA : pal.tireB;
-            ctx.fillRect(-bw / 2 + i * sw, -bh / 2, sw + 0.5, bh);
+            ctx.fillRect(-bw / 2 + i * sw, -bh / 2 + depth, sw + 0.5, bh);
           }
-          // Soft top highlight sheen
-          ctx.fillStyle = "rgba(255, 255, 255, 0.24)";
-          ctx.fillRect(-bw / 2, -bh / 2, bw, bh * 0.35);
+          ctx.fillStyle = "rgba(16, 18, 28, 0.34)";
+          ctx.fillRect(-bw / 2, -bh / 2 + depth, bw, bh);
           ctx.restore();
 
-          ctx.strokeStyle = "rgba(22, 26, 36, 0.45)";
+          // Lighter raised top face
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(-bw / 2, -bh / 2, bw, bh, br);
+          ctx.clip();
+          for (let i = 0; i < segs; i++) {
+            ctx.fillStyle = i % 2 === 0 ? pal.tireA : pal.tireB;
+            ctx.fillRect(-bw / 2 + i * sw, -bh / 2, sw + 0.5, bh);
+          }
+          // Top-left sunlit highlight strip
+          ctx.fillStyle = "rgba(255, 255, 255, 0.34)";
+          ctx.fillRect(-bw / 2, -bh / 2, bw, bh * 0.38);
+          ctx.restore();
+
+          ctx.strokeStyle = "rgba(22, 26, 36, 0.4)";
           ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.roundRect(-bw / 2, -bh / 2, bw, bh, br);
@@ -2030,8 +2118,14 @@
           Math.PI * 2
         );
         ctx.stroke();
+        // 2.5D directional drop shadow + gentle bob for oil hazard sprite
+        const oilBob = Math.sin(ts / 320 + x * 1.1 + y * 0.7) * Math.max(0.8, tile * 0.032);
+        ctx.fillStyle = "rgba(8, 10, 16, 0.42)";
+        ctx.beginPath();
+        ctx.ellipse(px + tile * 0.54, py + tile * 0.62, tile * 0.21, tile * 0.11, 0, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
-        api.drawEmoji(S.sprites.foe || "🛢️", px + tile / 2, py + tile / 2, tile * 0.46);
+        api.drawEmoji(S.sprites.foe || "🛢️", px + tile / 2, py + tile / 2 + oilBob, tile * 0.46);
         return true;
       }
 
@@ -2059,6 +2153,7 @@
         ctx.globalAlpha = 1;
 
         if (locked) {
+          const lockBob = Math.sin(ts / 290) * Math.max(0.8, tile * 0.03);
           // Subtle warm-amber dashed lock ring
           ctx.strokeStyle = "rgba(255, 168, 92, 0.72)";
           ctx.lineWidth = Math.max(1.8, tile * 0.055);
@@ -2068,30 +2163,42 @@
           ctx.stroke();
           ctx.setLineDash([]);
 
-          // Dark backing circle so padlock reads crisply against checkered squares
-          ctx.fillStyle = "rgba(20, 22, 32, 0.85)";
+          // 2.5D ground shadow cast bottom-right
+          ctx.fillStyle = "rgba(10, 12, 20, 0.44)";
           ctx.beginPath();
-          ctx.arc(cx, cy, tile * 0.28, 0, Math.PI * 2);
+          ctx.ellipse(cx + 2, cy + tile * 0.14, tile * 0.26, tile * 0.18, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Dark backing circle so padlock reads crisply against checkered squares
+          ctx.fillStyle = "rgba(20, 22, 32, 0.88)";
+          ctx.beginPath();
+          ctx.arc(cx, cy + lockBob, tile * 0.28, 0, Math.PI * 2);
           ctx.fill();
 
           // Bright silver-white shackle (high contrast on dark asphalt!)
           ctx.strokeStyle = "#F5F7FF";
           ctx.lineWidth = Math.max(2.4, tile * 0.075);
           ctx.beginPath();
-          ctx.arc(cx, cy - tile * 0.06, tile * 0.1, Math.PI, 0);
+          ctx.arc(cx, cy - tile * 0.06 + lockBob, tile * 0.1, Math.PI, 0);
           ctx.stroke();
 
-          // Warm coral-amber lock body + dark keyhole
+          // 2.5D lock body: darker lower side face + lighter top face + dark keyhole
+          ctx.fillStyle = "#B84930";
+          ctx.beginPath();
+          ctx.roundRect(cx - tile * 0.15, cy - tile * 0.01 + lockBob, tile * 0.3, tile * 0.23, 4);
+          ctx.fill();
+
           ctx.fillStyle = "#F07052";
           ctx.beginPath();
-          ctx.roundRect(cx - tile * 0.15, cy - tile * 0.03, tile * 0.3, tile * 0.23, 4);
+          ctx.roundRect(cx - tile * 0.15, cy - tile * 0.04 + lockBob, tile * 0.3, tile * 0.21, 4);
           ctx.fill();
+
           ctx.fillStyle = "#1E1F2A";
           ctx.beginPath();
-          ctx.arc(cx, cy + tile * 0.07, Math.max(1.6, tile * 0.038), 0, Math.PI * 2);
+          ctx.arc(cx, cy + tile * 0.065 + lockBob, Math.max(1.6, tile * 0.038), 0, Math.PI * 2);
           ctx.fill();
         } else {
-          // Unlocked Finish: vibrant pulsing emerald aura + waving 🏁
+          // Unlocked Finish: vibrant pulsing emerald aura + waving 🏁 with ground shadow
           const fg = ctx.createRadialGradient(cx, cy, tile * 0.08, cx, cy, tile * 0.6);
           fg.addColorStop(0, `rgba(93, 242, 155, ${0.38 + pulse * 0.2})`);
           fg.addColorStop(1, "rgba(93, 242, 155, 0)");
@@ -2117,6 +2224,12 @@
             ctx.arc(sx, sy, Math.max(2, tile * 0.055), 0, Math.PI * 2);
             ctx.fill();
           }
+
+          // Soft ground shadow beneath hovering goal flag
+          ctx.fillStyle = "rgba(10, 14, 22, 0.38)";
+          ctx.beginPath();
+          ctx.ellipse(cx + 2, cy + tile * 0.22, tile * 0.22, tile * 0.1, 0, 0, Math.PI * 2);
+          ctx.fill();
 
           const bob = Math.sin(ts / 210) * 1.8;
           api.drawEmoji(S.sprites.goal || "🏁", cx, cy + bob, tile * 0.6);
@@ -2194,16 +2307,21 @@
         ctx.restore();
       }
 
-      // Ground shadow, headlight cone, boost exhaust/speed lines, drift arc & dynamic underglow
+      // 2.5D top-left-lit directional ground shadow (cast consistently bottom-right in world space)
       ctx.save();
-      ctx.translate(cx, cy);
+      ctx.translate(cx + tile * 0.06, cy + tile * 0.1);
       ctx.rotate(car.angle);
-
-      // Soft ground shadow
-      ctx.fillStyle = "rgba(10, 12, 18, 0.44)";
+      ctx.fillStyle = "rgba(8, 10, 18, 0.44)";
       ctx.beginPath();
-      ctx.ellipse(0, tile * 0.06, tile * 0.38, tile * 0.26, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, tile * 0.39, tile * 0.27, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+
+      // Headlight cone, boost exhaust/speed lines, drift arc & dynamic underglow
+      const carBob = Math.sin(ts / (spd > 1.2 || car.revving ? 150 : 280)) * Math.max(0.7, tile * 0.024);
+      ctx.save();
+      ctx.translate(cx, cy + carBob);
+      ctx.rotate(car.angle);
 
       // Forward headlight beam so heading is unmistakable for any emoji or doodle
       const beamGrad = ctx.createLinearGradient(tile * 0.22, 0, tile * 0.98, 0);
@@ -2328,18 +2446,19 @@
       const blinkAlpha =
         car.invuln > 0 && Math.floor(car.invuln * 12) % 2 === 0 ? 0.58 : 1;
       const heroSize = S.heroImage ? tile * 0.68 : tile * 0.78;
+      const heroY = cy + carBob;
       ctx.save();
       ctx.globalAlpha = blinkAlpha;
       if (!S.heroImage && isLeftFacingVehicle(S.sprites?.hero)) {
         if (Math.cos(car.angle) >= 0) {
-          ctx.translate(cx, cy);
+          ctx.translate(cx, heroY);
           ctx.scale(-1, 1);
           api.drawHero(0, 0, heroSize, -car.angle);
         } else {
-          api.drawHero(cx, cy, heroSize, car.angle - Math.PI);
+          api.drawHero(cx, heroY, heroSize, car.angle - Math.PI);
         }
       } else {
-        api.drawHero(cx, cy, heroSize, car.angle);
+        api.drawHero(cx, heroY, heroSize, car.angle);
       }
       ctx.restore();
     },
