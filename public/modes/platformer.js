@@ -24,23 +24,113 @@
   const MIN_JUMP_SPAN = 4.7;    // Strict floor >= 4 tiles across from standing start
   const DOUBLE_JUMP_FACTOR = 0.9;
   const FALL_GRAV_MULT = 1.22;
-  const CUT_GRAV_MULT = 1.85;
+  const CUT_GRAV_MULT = 1.68;
+  const JUMP_CUT_FACTOR = 0.6;
+  const MIN_JUMP_TIME = 0.055; // Minimum rise before jump-cut so ultra-fast taps still clear 1-tile steps
   const APEX_GRAV_MULT = 0.85;
   const MAX_FALL_SPEED = 15.5;
   const CAM_EDGE_PAD = 10;
 
   const SKY_PALETTES = {
-    pastel: { top: "#E8E3FF", cloud: "rgba(255, 255, 255, 0.72)", stars: false, trim: "rgba(255, 255, 255, 0.42)" },
-    moss: { top: "#DDF3FF", cloud: "rgba(255, 255, 255, 0.68)", stars: false, trim: "rgba(210, 248, 214, 0.55)" },
-    jungle: { top: "#DDF3FF", cloud: "rgba(255, 255, 255, 0.68)", stars: false, trim: "rgba(210, 248, 214, 0.55)" },
-    terracotta: { top: "#FFEBD9", cloud: "rgba(255, 250, 244, 0.64)", stars: false, trim: "rgba(255, 232, 204, 0.48)" },
-    lava: { top: "#FFE5D4", cloud: "rgba(255, 244, 236, 0.56)", stars: false, trim: "rgba(255, 224, 194, 0.45)" },
-    coastal: { top: "#D8F4FC", cloud: "rgba(255, 255, 255, 0.72)", stars: false, trim: "rgba(220, 248, 255, 0.52)" },
-    ocean: { top: "#D8F4FC", cloud: "rgba(255, 255, 255, 0.72)", stars: false, trim: "rgba(220, 248, 255, 0.52)" },
-    candy: { top: "#FFEBF6", cloud: "rgba(255, 255, 255, 0.74)", stars: false, trim: "rgba(255, 236, 248, 0.56)" },
-    lantern: { top: "#E5DFF8", cloud: "rgba(255, 255, 255, 0.45)", stars: true, trim: "rgba(235, 228, 255, 0.42)" },
-    space: { top: "#E3DEF7", cloud: "rgba(255, 255, 255, 0.42)", stars: true, trim: "rgba(232, 226, 255, 0.42)" },
-    castle: { top: "#E6E1F5", cloud: "rgba(255, 255, 255, 0.48)", stars: true, trim: "rgba(238, 232, 255, 0.42)" }
+    pastel: {
+      top: "#E8E2FF",
+      cloud: "rgba(255, 255, 255, 0.76)",
+      stars: false,
+      trim: "rgba(255, 255, 255, 0.48)",
+      grid: "rgba(124, 116, 189, 0.06)",
+      hillBack: "rgba(167, 152, 232, 0.16)",
+      hillFront: "rgba(248, 212, 228, 0.24)"
+    },
+    moss: {
+      top: "#DDF3FF",
+      cloud: "rgba(255, 255, 255, 0.72)",
+      stars: false,
+      trim: "rgba(216, 252, 222, 0.62)",
+      grid: "rgba(75, 159, 120, 0.055)",
+      hillBack: "rgba(116, 198, 157, 0.16)",
+      hillFront: "rgba(168, 224, 192, 0.2)"
+    },
+    jungle: {
+      top: "#DDF3FF",
+      cloud: "rgba(255, 255, 255, 0.72)",
+      stars: false,
+      trim: "rgba(216, 252, 222, 0.62)",
+      grid: "rgba(75, 159, 120, 0.055)",
+      hillBack: "rgba(116, 198, 157, 0.16)",
+      hillFront: "rgba(168, 224, 192, 0.2)"
+    },
+    terracotta: {
+      top: "#FFEBD9",
+      cloud: "rgba(255, 250, 244, 0.68)",
+      stars: false,
+      trim: "rgba(255, 234, 206, 0.54)",
+      grid: "rgba(214, 122, 86, 0.055)",
+      hillBack: "rgba(224, 140, 104, 0.15)",
+      hillFront: "rgba(247, 198, 162, 0.2)"
+    },
+    lava: {
+      top: "#FFE5D4",
+      cloud: "rgba(255, 244, 236, 0.58)",
+      stars: false,
+      trim: "rgba(255, 224, 194, 0.5)",
+      grid: "rgba(214, 102, 76, 0.055)",
+      hillBack: "rgba(224, 122, 95, 0.15)",
+      hillFront: "rgba(244, 172, 140, 0.2)"
+    },
+    coastal: {
+      top: "#D8F4FC",
+      cloud: "rgba(255, 255, 255, 0.74)",
+      stars: false,
+      trim: "rgba(220, 248, 255, 0.58)",
+      grid: "rgba(59, 163, 199, 0.055)",
+      hillBack: "rgba(96, 188, 218, 0.16)",
+      hillFront: "rgba(164, 224, 242, 0.22)"
+    },
+    ocean: {
+      top: "#D8F4FC",
+      cloud: "rgba(255, 255, 255, 0.74)",
+      stars: false,
+      trim: "rgba(220, 248, 255, 0.58)",
+      grid: "rgba(59, 163, 199, 0.055)",
+      hillBack: "rgba(96, 188, 218, 0.16)",
+      hillFront: "rgba(164, 224, 242, 0.22)"
+    },
+    candy: {
+      top: "#FFEBF6",
+      cloud: "rgba(255, 255, 255, 0.78)",
+      stars: false,
+      trim: "rgba(255, 238, 249, 0.62)",
+      grid: "rgba(217, 101, 146, 0.055)",
+      hillBack: "rgba(232, 148, 192, 0.16)",
+      hillFront: "rgba(252, 204, 226, 0.24)"
+    },
+    lantern: {
+      top: "#E5DFF8",
+      cloud: "rgba(255, 255, 255, 0.46)",
+      stars: true,
+      trim: "rgba(235, 228, 255, 0.48)",
+      grid: "rgba(124, 116, 189, 0.065)",
+      hillBack: "rgba(124, 116, 189, 0.15)",
+      hillFront: "rgba(168, 156, 222, 0.18)"
+    },
+    space: {
+      top: "#E3DEF7",
+      cloud: "rgba(255, 255, 255, 0.44)",
+      stars: true,
+      trim: "rgba(232, 226, 255, 0.48)",
+      grid: "rgba(124, 116, 189, 0.065)",
+      hillBack: "rgba(116, 108, 184, 0.15)",
+      hillFront: "rgba(162, 152, 218, 0.18)"
+    },
+    castle: {
+      top: "#E6E1F5",
+      cloud: "rgba(255, 255, 255, 0.5)",
+      stars: true,
+      trim: "rgba(238, 232, 255, 0.48)",
+      grid: "rgba(124, 116, 189, 0.06)",
+      hillBack: "rgba(130, 120, 190, 0.15)",
+      hillFront: "rgba(176, 166, 224, 0.18)"
+    }
   };
 
   function clamp(val, min, max) {
@@ -87,9 +177,9 @@
     let r = clamp(startRow, 0, rows - 1);
 
     // If somehow inside a wall, search upward first for an open cell
-    if (grid[r][cx] === "#") {
+    if (grid[r]?.[cx] === "#") {
       for (let up = r - 1; up >= 0; up--) {
-        if (grid[up][cx] !== "#") {
+        if (grid[up]?.[cx] !== "#") {
           r = up;
           break;
         }
@@ -97,10 +187,48 @@
     }
 
     // Drop down onto the nearest floor tile below
-    while (r + 1 < rows && grid[r + 1][cx] !== "#") {
+    while (r + 1 < rows && grid[r + 1]?.[cx] !== "#") {
       r++;
     }
     return r;
+  }
+
+  function hasSolidFloor(grid, col, row) {
+    return row + 1 < grid.length && grid[row]?.[col] !== "#" && grid[row + 1]?.[col] === "#";
+  }
+
+  function findGroundedSpawn(grid, col, startRow) {
+    const rows = grid.length;
+    if (!rows) return { col, row: startRow };
+    const cols = (grid[0] && grid[0].length) || 0;
+    const cx = clamp(col, 0, Math.max(0, cols - 1));
+    const directRow = findGroundedRow(grid, cx, startRow);
+    if (hasSolidFloor(grid, cx, directRow)) {
+      return { col: cx, row: directRow };
+    }
+
+    // If an edited grid opened the bottom border right under P, find the nearest safe grounded tile
+    let best = null;
+    for (let dist = 1; dist < cols; dist++) {
+      for (const dir of [1, -1]) {
+        const nx = cx + dir * dist;
+        if (nx <= 0 || nx >= cols - 1) continue;
+        const candRow = findGroundedRow(grid, nx, startRow);
+        if (hasSolidFloor(grid, nx, candRow)) {
+          return { col: nx, row: candRow };
+        }
+        for (let r = rows - 2; r >= 0; r--) {
+          if (hasSolidFloor(grid, nx, r)) {
+            const score = dist * 3 + Math.abs(r - startRow);
+            if (!best || score < best.score) {
+              best = { col: nx, row: r, score };
+            }
+          }
+        }
+      }
+      if (best) return { col: best.col, row: best.row };
+    }
+    return { col: cx, row: clamp(startRow, 0, rows - 1) };
   }
 
   function findSafeFoeSpawn(grid, col, row, spawnX, spawnY) {
@@ -308,6 +436,28 @@
     });
   }
 
+  function spawnBlockBump(S, col, row) {
+    if (!S.platBumps) S.platBumps = [];
+    const existing = S.platBumps.find(b => b.x === col && b.y === row);
+    if (existing) {
+      existing.life = existing.maxLife;
+      return;
+    }
+    S.platBumps.push({ x: col, y: row, life: 0.14, maxLife: 0.14 });
+  }
+
+  function spawnTrailDot(S, gx, gy, color) {
+    if (!S.platTrail) S.platTrail = [];
+    if (S.platTrail.length >= 14) S.platTrail.shift();
+    S.platTrail.push({
+      x: gx,
+      y: gy,
+      color,
+      life: 0.22,
+      maxLife: 0.22
+    });
+  }
+
   function collectCoinAt(S, api, tx, ty, fromBump = false) {
     if (S.playGrid[ty]?.[tx] !== "o") return false;
     S.playGrid[ty][tx] = ".";
@@ -370,12 +520,16 @@
     ctx.save();
     ctx.translate(ix, iy);
     ctx.scale(pulse, pulse);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+    ctx.shadowColor = "rgba(35, 34, 43, 0.14)";
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 2;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
     ctx.strokeStyle = colors.sageCol;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.roundRect(-25, -14, 50, 28, 14);
     ctx.fill();
+    ctx.shadowColor = "transparent";
     ctx.stroke();
     ctx.fillStyle = "#23222B";
     ctx.font = "700 13px 'DM Sans', sans-serif";
@@ -387,10 +541,10 @@
 
   global.SketchModes.platformer = {
     init(S, api, spawnedFoes) {
-      const startRow = findGroundedRow(S.playGrid, S.startPos.x, S.startPos.y);
-      const spawnX = S.startPos.x + 0.5;
-      const spawnY = startRow + 1 - HERO_HH - 0.002;
-      S.platSpawn = { x: spawnX, y: spawnY };
+      const spawnTile = findGroundedSpawn(S.playGrid, S.startPos.x, S.startPos.y);
+      const spawnX = spawnTile.col + 0.5;
+      const spawnY = spawnTile.row + 1 - HERO_HH - 0.002;
+      S.platSpawn = { x: spawnX, y: spawnY, col: spawnTile.col, row: spawnTile.row };
 
       S.platFoes = spawnedFoes.map((f, idx) => {
         const pos = findSafeFoeSpawn(S.playGrid, f.x, f.y, spawnX, spawnY);
@@ -407,6 +561,8 @@
       S.platCoinPops = [];
       S.platDust = [];
       S.platRings = [];
+      S.platBumps = [];
+      S.platTrail = [];
       S.plat = {
         x: spawnX,
         y: spawnY,
@@ -417,6 +573,7 @@
         jumpBuffer: 0,
         jumpHoldTracked: false,
         jumpCutApplied: false,
+        minJumpTimer: 0,
         jumpsLeft: 2,
         face: 1,
         invuln: 0,
@@ -426,7 +583,9 @@
         squashY: 1,
         walkPhase: 0,
         runDustTimer: 0,
-        tapQueued: false
+        trailTimer: 0,
+        tapQueued: false,
+        bufferedFromTap: false
       };
 
       S.platCam = null;
@@ -462,12 +621,15 @@
         S.plat.onGround = true;
         S.plat.coyote = COYOTE_TIME;
         S.plat.jumpBuffer = 0;
+        S.plat.bufferedFromTap = false;
         S.plat.jumpsLeft = 2;
         S.plat.stompCombo = 0;
         S.plat.invuln = 1.15;
         S.plat.spawnGrace = 0;
         S.plat.squashX = 1;
         S.plat.squashY = 1;
+        S.plat.trailTimer = 0;
+        S.platTrail = [];
         updateCamera(S, api, 0, true);
       }
     },
@@ -533,6 +695,7 @@
       const fromTap = Boolean(plat.tapQueued);
       if (freshJumpPress) {
         plat.jumpBuffer = JUMP_BUFFER_TIME;
+        plat.bufferedFromTap = fromTap;
       }
       S.jumpQueued = false;
       S.actionQueued = false;
@@ -542,14 +705,19 @@
 
       // Execute jump: ground/coyote jump (supports buffered pre-landing press) or fresh double jump
       if (plat.jumpBuffer > 0) {
+        const isTapJump = Boolean(fromTap || plat.bufferedFromTap);
         if (plat.onGround || plat.coyote > 0) {
           plat.vy = -jumpVel;
           plat.onGround = false;
           plat.coyote = 0;
           plat.jumpBuffer = 0;
+          plat.bufferedFromTap = false;
           plat.jumpsLeft = 1;
-          plat.jumpHoldTracked = !fromTap && jumpHeld;
+          // Track variable jump hold for keyboard/button presses (even ultra-quick <16ms taps);
+          // direct canvas taps perform a full jump since canvas has no hold-release channel
+          plat.jumpHoldTracked = !isTapJump;
           plat.jumpCutApplied = false;
+          plat.minJumpTimer = MIN_JUMP_TIME;
           plat.squashX = 0.8;
           plat.squashY = 1.24;
           spawnDust(S, plat.x, plat.y + HERO_HH, 5, 1.8);
@@ -559,9 +727,11 @@
           plat.vy = -jumpVel * DOUBLE_JUMP_FACTOR;
           plat.onGround = false;
           plat.jumpBuffer = 0;
+          plat.bufferedFromTap = false;
           plat.jumpsLeft = Math.max(0, plat.jumpsLeft - 1);
-          plat.jumpHoldTracked = !fromTap && jumpHeld;
+          plat.jumpHoldTracked = !isTapJump;
           plat.jumpCutApplied = false;
+          plat.minJumpTimer = MIN_JUMP_TIME * 0.85;
           plat.squashX = 0.78;
           plat.squashY = 1.26;
           spawnDust(S, plat.x, plat.y + HERO_HH, 6, 2.2);
@@ -573,19 +743,25 @@
 
       if (plat.jumpBuffer > 0) {
         plat.jumpBuffer = Math.max(0, plat.jumpBuffer - dt);
+        if (plat.jumpBuffer === 0) plat.bufferedFromTap = false;
       }
 
-      // Variable jump height: release early for a crisp short hop
-      if (plat.vy < 0 && plat.jumpHoldTracked && !jumpHeld && !plat.jumpCutApplied) {
+      if (plat.minJumpTimer > 0) {
+        plat.minJumpTimer = Math.max(0, plat.minJumpTimer - dt);
+      }
+
+      // Variable jump height: release early (after minimum hop rise) for a crisp short hop
+      const canCutJump = plat.vy < 0 && plat.jumpHoldTracked && !jumpHeld && plat.minJumpTimer <= 0;
+      if (canCutJump && !plat.jumpCutApplied) {
         if (plat.vy < -3.2) {
-          plat.vy *= 0.54;
+          plat.vy *= JUMP_CUT_FACTOR;
         }
         plat.jumpCutApplied = true;
       }
 
       // Gravity curve: apex control + crisp jump-cut + snappy fall
       let effGravity = gravity;
-      if (plat.vy < 0 && plat.jumpHoldTracked && !jumpHeld) {
+      if (canCutJump) {
         effGravity = gravity * CUT_GRAV_MULT;
       } else if (Math.abs(plat.vy) < 1.6 && jumpHeld && !plat.onGround) {
         effGravity = gravity * APEX_GRAV_MULT;
@@ -594,25 +770,64 @@
       }
       plat.vy = Math.min(MAX_FALL_SPEED, plat.vy + effGravity * dt);
 
-      // Horizontal collision
+      // Subtle rising/stomp sparkle trail
+      if (!plat.onGround && plat.vy < -5.2) {
+        plat.trailTimer = (plat.trailTimer || 0) - dt;
+        if (plat.trailTimer <= 0) {
+          spawnTrailDot(S, plat.x, plat.y + 0.14, plat.stompCombo > 0 ? "#4B9F78" : "#7C74BD");
+          plat.trailTimer = 0.048;
+        }
+      } else {
+        plat.trailTimer = 0;
+      }
+
+      // Horizontal collision with subtle ledge toe-stub step-up forgiveness
       const nx = plat.x + plat.vx * dt;
+      let steppedUp = false;
       if (!api.rectHitsWall(nx, plat.y, HERO_HW, HERO_HH)) {
         plat.x = nx;
       } else {
-        if (plat.vx > 0) {
-          plat.x = Math.floor(nx + HERO_HW) - HERO_HW - 0.002;
-        } else if (plat.vx < 0) {
-          plat.x = Math.ceil(nx - HERO_HW) + HERO_HW + 0.002;
+        // If airborne and barely clipping the top sliver of a walkable ledge, step up smoothly
+        if (!plat.onGround && plat.vy > -2.5 && Math.abs(plat.vx) > 0.1) {
+          const ledgeRow = Math.floor(plat.y + HERO_HH);
+          const snapY = ledgeRow - HERO_HH - 0.002;
+          const climbDist = plat.y - snapY;
+          if (
+            climbDist > 0 &&
+            climbDist <= 0.2 &&
+            !api.rectHitsWall(nx, snapY, HERO_HW, HERO_HH) &&
+            !api.rectHitsWall(plat.x, snapY, HERO_HW, HERO_HH)
+          ) {
+            plat.x = nx;
+            plat.y = snapY;
+            plat.vy = Math.min(0, plat.vy);
+            plat.onGround = true;
+            plat.coyote = COYOTE_TIME;
+            plat.jumpsLeft = 2;
+            plat.squashX = 1.12;
+            plat.squashY = 0.88;
+            spawnDust(S, plat.x, plat.y + HERO_HH, 3, 1.1);
+            steppedUp = true;
+          }
         }
-        plat.vx = 0;
+        if (!steppedUp) {
+          if (plat.vx > 0) {
+            plat.x = Math.floor(nx + HERO_HW) - HERO_HW - 0.002;
+          } else if (plat.vx < 0) {
+            plat.x = Math.ceil(nx - HERO_HW) + HERO_HW + 0.002;
+          }
+          plat.vx = 0;
+        }
       }
 
-      // Vertical collision with corner-bonk forgiveness & Mario block-bump (coins + foes atop block)
+      // Vertical collision with provably safe corner-bonk forgiveness & Mario block-bump
       const wasOnGround = plat.onGround;
       const prevY = plat.y;
       const prevVy = plat.vy;
       const ny = plat.y + plat.vy * dt;
-      if (!api.rectHitsWall(plat.x, ny, HERO_HW, HERO_HH)) {
+      if (steppedUp && plat.vy >= 0) {
+        plat.onGround = true;
+      } else if (!api.rectHitsWall(plat.x, ny, HERO_HW, HERO_HH)) {
         plat.y = ny;
         plat.onGround = false;
       } else {
@@ -628,24 +843,34 @@
             spawnDust(S, plat.x, plat.y + HERO_HH, 4, 1.5);
           }
         } else {
-          // Corner forgiveness when barely clipping a ledge edge while ascending
+          // Corner forgiveness when barely clipping a ledge edge while ascending (strictly wall-safe)
           let nudged = false;
-          const nudgeStep = 0.22;
-          if (!api.rectHitsWall(plat.x - nudgeStep, ny, HERO_HW, HERO_HH)) {
-            plat.x -= nudgeStep * 0.65;
-            plat.y = ny;
-            nudged = true;
-          } else if (!api.rectHitsWall(plat.x + nudgeStep, ny, HERO_HW, HERO_HH)) {
-            plat.x += nudgeStep * 0.65;
-            plat.y = ny;
-            nudged = true;
+          const nudgeSteps = [0.06, 0.12, 0.18, 0.24];
+          const nudgeDirs = move !== 0 ? [move, -move] : [-1, 1];
+          outerNudge: for (const step of nudgeSteps) {
+            for (const dir of nudgeDirs) {
+              const candX = plat.x + dir * step;
+              if (
+                !api.rectHitsWall(candX, ny, HERO_HW, HERO_HH) &&
+                !api.rectHitsWall(candX, plat.y, HERO_HW, HERO_HH)
+              ) {
+                plat.x = candX;
+                plat.y = ny;
+                nudged = true;
+                break outerNudge;
+              }
+            }
           }
           if (!nudged) {
             const ceilRow = Math.floor(ny - HERO_HH);
             const hitCol = Math.floor(plat.x);
             spawnDust(S, plat.x, ceilRow + 1.02, 2, 0.9);
+            if (ceilRow >= 0 && S.playGrid[ceilRow]?.[hitCol] === "#") {
+              spawnBlockBump(S, hitCol, ceilRow);
+            }
+            let bumpedReward = false;
             if (ceilRow > 0 && S.playGrid[ceilRow - 1]?.[hitCol] === "o") {
-              collectCoinAt(S, api, hitCol, ceilRow - 1, true);
+              bumpedReward = collectCoinAt(S, api, hitCol, ceilRow - 1, true) || bumpedReward;
             }
             // Classic Mario bump: knock out any patrol foe standing directly on top of the bumped block!
             if (ceilRow > 0) {
@@ -655,9 +880,11 @@
                 const onBumpedRow = Math.abs((f.y + FOE_HH) - ceilRow) < 0.35;
                 if (onBumpedCol && onBumpedRow) {
                   defeatFoe(S, api, f, "BUMP KO!", true);
+                  bumpedReward = true;
                 }
               }
             }
+            if (!bumpedReward) playSfx("click");
             plat.y = Math.ceil(ny - HERO_HH) + HERO_HH + 0.002;
             plat.vy = 0;
           }
@@ -703,6 +930,18 @@
         r.life -= dt;
         return r.life > 0;
       });
+      if (S.platBumps && S.platBumps.length) {
+        S.platBumps = S.platBumps.filter(b => {
+          b.life -= dt;
+          return b.life > 0;
+        });
+      }
+      if (S.platTrail && S.platTrail.length) {
+        S.platTrail = S.platTrail.filter(t => {
+          t.life -= dt;
+          return t.life > 0;
+        });
+      }
 
       // Patrol foes & anti-tunneling Mario-style head-stomp
       for (const f of S.platFoes) {
@@ -807,18 +1046,47 @@
         ctx.fill();
       }
 
-      // Gentle distant rolling hills for depth & scrolling cue
-      ctx.globalAlpha = 0.1;
-      ctx.fillStyle = colors.wallTop;
-      const hillShift = -(camX * 0.35) % 240;
+      // Gentle distant rolling hills (two-tone pastel waves for depth & scrolling cue)
+      ctx.fillStyle = pal.hillBack || "rgba(124, 116, 189, 0.12)";
+      const backShift = -(camX * 0.24) % 280;
       ctx.beginPath();
       ctx.moveTo(0, ch);
-      for (let hx = hillShift - 240; hx <= cw + 240; hx += 240) {
-        ctx.quadraticCurveTo(hx + 120, ch - 95, hx + 240, ch - 26);
+      for (let hx = backShift - 280; hx <= cw + 280; hx += 280) {
+        ctx.quadraticCurveTo(hx + 140, ch - 118, hx + 280, ch - 38);
       }
       ctx.lineTo(cw, ch);
       ctx.closePath();
       ctx.fill();
+
+      ctx.fillStyle = pal.hillFront || "rgba(248, 212, 228, 0.2)";
+      const hillShift = -(camX * 0.38) % 240;
+      ctx.beginPath();
+      ctx.moveTo(0, ch);
+      for (let hx = hillShift - 240; hx <= cw + 240; hx += 240) {
+        ctx.quadraticCurveTo(hx + 120, ch - 82, hx + 240, ch - 20);
+      }
+      ctx.lineTo(cw, ch);
+      ctx.closePath();
+      ctx.fill();
+
+      // Faint notebook graph-paper grid lines (ties into the Sketch-to-Play paper aesthetic)
+      const gridStep = S.platCam?.viewTile || layout.tile || 36;
+      if (gridStep >= 16) {
+        const ox = (((S.platCam ? S.platCam.offX : layout.offX) % gridStep) + gridStep) % gridStep;
+        const oy = (((S.platCam ? S.platCam.offY : layout.offY) % gridStep) + gridStep) % gridStep;
+        ctx.strokeStyle = pal.grid || "rgba(124, 116, 189, 0.055)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let gx = ox; gx < cw; gx += gridStep) {
+          ctx.moveTo(gx + 0.5, 0);
+          ctx.lineTo(gx + 0.5, ch);
+        }
+        for (let gy = oy; gy < ch; gy += gridStep) {
+          ctx.moveTo(0, gy + 0.5);
+          ctx.lineTo(cw, gy + 0.5);
+        }
+        ctx.stroke();
+      }
       ctx.restore();
     },
 
@@ -859,6 +1127,43 @@
             }
           }
         }
+        ctx.restore();
+      }
+
+      // Snappy Mario-style upward block bump feedback when bonking a ceiling block
+      if (S.platBumps && S.platBumps.length) {
+        const bevel = Math.max(4, Math.round(tile * 0.14));
+        ctx.save();
+        for (const b of S.platBumps) {
+          const prog = 1 - clamp(b.life / b.maxLife, 0, 1);
+          const lift = Math.sin(prog * Math.PI) * tile * 0.22;
+          const bx = offX + b.x * tile;
+          const by = offY + b.y * tile - lift;
+          ctx.fillStyle = colors.wallFront;
+          ctx.beginPath();
+          ctx.roundRect(bx + 2, by + 2, tile - 4, tile - 4, 6);
+          ctx.fill();
+          ctx.fillStyle = colors.wallTop;
+          ctx.beginPath();
+          ctx.roundRect(bx + 2, by + 1, tile - 4, tile - bevel - 2, 6);
+          ctx.fill();
+          ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+          ctx.beginPath();
+          ctx.roundRect(bx + 4, by + 2, tile - 8, Math.max(3, tile * 0.11), 3);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Subtle grounded Start pad decal at spawn point
+      if (S.platSpawn) {
+        const spx = offX + S.platSpawn.x * tile;
+        const spy = offY + (S.platSpawn.y + HERO_HH) * tile;
+        ctx.save();
+        ctx.fillStyle = "rgba(59, 163, 199, 0.22)";
+        ctx.beginPath();
+        ctx.roundRect(spx - tile * 0.28, spy - 2, tile * 0.56, 4, 2);
+        ctx.fill();
         ctx.restore();
       }
 
@@ -926,6 +1231,20 @@
         }
       }
 
+      // Rising jump & stomp sparkle trail
+      if (S.platTrail && S.platTrail.length) {
+        ctx.save();
+        S.platTrail.forEach(tr => {
+          const frac = clamp(tr.life / tr.maxLife, 0, 1);
+          ctx.globalAlpha = frac * 0.42;
+          ctx.fillStyle = tr.color;
+          ctx.beginPath();
+          ctx.arc(offX + tr.x * tile, offY + tr.y * tile, tile * (0.06 + frac * 0.08), 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.restore();
+      }
+
       // Dust puffs
       S.platDust.forEach(d => {
         const alpha = clamp(d.life / d.maxLife, 0, 1) * 0.55;
@@ -965,6 +1284,9 @@
           ctx.beginPath();
           ctx.arc(0, 0, tile * 0.3, 0, Math.PI * 2);
           ctx.fill();
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
+          ctx.lineWidth = Math.max(1.4, tile * 0.04);
+          ctx.stroke();
           api.drawEmoji(S.sprites.foe || "👾", 0, 0, tile * 0.46);
         }
         ctx.restore();
@@ -1007,6 +1329,9 @@
           ctx.beginPath();
           ctx.arc(0, 0, tile * 0.32, 0, Math.PI * 2);
           ctx.fill();
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+          ctx.lineWidth = Math.max(1.8, tile * 0.05);
+          ctx.stroke();
         }
         if (typeof api.drawHero === "function") {
           api.drawHero(0, 0, S.heroImage ? tile * 0.72 : tile * 0.54, tilt * plat.face);
