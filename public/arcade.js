@@ -640,12 +640,67 @@
   var backdropImg = null;
   var backdropImgReady = false;
   var backdropFade = 0;
+  var gameCallsClear = false;
+  var rerenderPreviewFn = null;
+
+  function parseCssColor(str) {
+    if (typeof str !== "string") return null;
+    var s = str.trim();
+    if (s[0] === "#") {
+      var hex = s.slice(1);
+      if (hex.length === 3 || hex.length === 4) {
+        var r3 = parseInt(hex[0] + hex[0], 16);
+        var g3 = parseInt(hex[1] + hex[1], 16);
+        var b3 = parseInt(hex[2] + hex[2], 16);
+        var a3 = hex.length === 4 ? parseInt(hex[3] + hex[3], 16) / 255 : 1;
+        if (!isNaN(r3) && !isNaN(g3) && !isNaN(b3)) return [r3, g3, b3, a3];
+      } else if (hex.length === 6 || hex.length === 8) {
+        var r6 = parseInt(hex.slice(0, 2), 16);
+        var g6 = parseInt(hex.slice(2, 4), 16);
+        var b6 = parseInt(hex.slice(4, 6), 16);
+        var a6 = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1;
+        if (!isNaN(r6) && !isNaN(g6) && !isNaN(b6)) return [r6, g6, b6, a6];
+      }
+      return null;
+    }
+    var m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i.exec(s);
+    if (m) {
+      return [
+        Math.max(0, Math.min(255, Number(m[1]) || 0)),
+        Math.max(0, Math.min(255, Number(m[2]) || 0)),
+        Math.max(0, Math.min(255, Number(m[3]) || 0)),
+        m[4] != null ? Math.max(0, Math.min(1, Number(m[4]))) : 1
+      ];
+    }
+    return null;
+  }
+
+  function shadeColor(colorStr, delta) {
+    var rgba = parseCssColor(colorStr);
+    if (!rgba) return null;
+    var r = rgba[0], g = rgba[1], b = rgba[2], a = rgba[3];
+    if (delta >= 0) {
+      r = Math.round(r + (255 - r) * delta);
+      g = Math.round(g + (252 - g) * delta);
+      b = Math.round(b + (248 - b) * delta);
+    } else {
+      var f = Math.max(0, 1 + delta);
+      r = Math.round(r * f);
+      g = Math.round(g * f);
+      b = Math.round(b * f);
+    }
+    if (a < 0.999) {
+      return "rgba(" + r + "," + g + "," + b + "," + a.toFixed(3) + ")";
+    }
+    return "rgb(" + r + "," + g + "," + b + ")";
+  }
 
   function loadBackdropImage(dataUrl) {
     if (typeof dataUrl !== "string" || dataUrl.indexOf("data:image/") !== 0) {
       backdropImg = null;
       backdropImgReady = false;
       backdropFade = 0;
+      if (waitingForStart && typeof rerenderPreviewFn === "function") rerenderPreviewFn();
       return;
     }
     var img = new Image();
@@ -653,7 +708,8 @@
       if (img.naturalWidth > 0 && img.naturalHeight > 0) {
         backdropImg = img;
         backdropImgReady = true;
-        backdropFade = 0;
+        backdropFade = waitingForStart ? 1 : 0;
+        if (waitingForStart && typeof rerenderPreviewFn === "function") rerenderPreviewFn();
       }
     };
     img.onerror = function () {
@@ -805,6 +861,7 @@
     setWaitingForStart(false);
     startTs = Date.now();
     lastFrameTs = performance.now();
+    post("arcade:started", {});
   }
 
   function setKeyState(name, isDown) {
@@ -946,7 +1003,9 @@
     } else if (msg.type === "arcade:clear-input") {
       clearInputs();
     } else if (msg.type === "arcade:hero-image") {
-      loadHeroImage(msg.dataUrl || null);
+      loadHeroImage(msg.dataUrl || null, function () {
+        if (waitingForStart && typeof rerenderPreviewFn === "function") rerenderPreviewFn();
+      });
     } else if (msg.type === "arcade:pause") {
       if (!paused) {
         paused = true;
@@ -1001,6 +1060,10 @@
     ctx.save();
     ctx.translate(x, y);
     if (angle) ctx.rotate(angle);
+    ctx.shadowColor = "rgba(24, 22, 36, 0.22)";
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetX = 1;
+    ctx.shadowOffsetY = 3;
     if (heroImgReady && heroImg && heroImg.naturalWidth > 0) {
       var aspect = heroImg.naturalWidth / heroImg.naturalHeight;
       var dw = aspect >= 1 ? s : s * aspect;
@@ -1049,6 +1112,7 @@
       return out;
     },
     clear: function (bg) {
+      gameCallsClear = true;
       var fill = bg || (INIT.palette && INIT.palette.bg) || "#F6F3FB";
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1058,6 +1122,123 @@
       if (backdropImgReady) {
         drawBackdropCover(fill, backdropFade);
       }
+    },
+    drawBlock3D: function (x, y, w, h, color, depth) {
+      var bx = Number(x) || 0;
+      var by = Number(y) || 0;
+      var bw = Number(w) || 0;
+      var bh = Number(h) || 0;
+      if (bw <= 0 || bh <= 0) return;
+
+      var opts = (depth && typeof depth === "object") ? depth : null;
+      var rawDepth = opts
+        ? Number(opts.depth)
+        : (typeof depth === "number" ? depth : Math.round(Math.min(bw, bh) * 0.22));
+      if (!isFinite(rawDepth)) rawDepth = Math.round(Math.min(bw, bh) * 0.22);
+      var d = Math.max(2, Math.min(24, rawDepth, bh * 0.45));
+      var rad = opts && opts.r != null
+        ? Math.max(0, Number(opts.r) || 0)
+        : opts && opts.radius != null
+          ? Math.max(0, Number(opts.radius) || 0)
+          : Math.max(2, Math.min(8, bw * 0.2, bh * 0.2));
+      var baseCol = (typeof color === "string" && color) ? color : ((INIT.palette && INIT.palette.accent) || "#7B6FA8");
+
+      var topLight = shadeColor(baseCol, 0.18);
+      var topDark = shadeColor(baseCol, -0.04);
+      var sideCol = shadeColor(baseCol, -0.26);
+      var rightShade = shadeColor(baseCol, -0.34);
+
+      function traceRounded(rx, ry, rw, rh, rr) {
+        var rClamped = Math.max(0, Math.min(rr, rw / 2, rh / 2));
+        ctx.beginPath();
+        if (rClamped > 0 && typeof ctx.roundRect === "function") {
+          ctx.roundRect(rx, ry, rw, rh, rClamped);
+        } else {
+          ctx.rect(rx, ry, rw, rh);
+        }
+      }
+
+      ctx.save();
+      if (opts && typeof opts.alpha === "number") {
+        ctx.globalAlpha = Math.max(0, Math.min(1, opts.alpha));
+      }
+
+      // Soft drop shadow cast down-right (lit from top-left)
+      var shDx = Math.max(1.5, Math.min(5, d * 0.36));
+      var shDy = Math.max(2, Math.min(7, d * 0.52));
+      ctx.fillStyle = "rgba(24, 22, 36, 0.17)";
+      traceRounded(bx + shDx, by + shDy, bw, bh, rad);
+      ctx.fill();
+
+      // Darker front/side body face
+      traceRounded(bx, by, bw, bh, rad);
+      if (sideCol) {
+        ctx.fillStyle = sideCol;
+        ctx.fill();
+      } else {
+        ctx.fillStyle = baseCol;
+        ctx.fill();
+        ctx.fillStyle = "rgba(20, 18, 32, 0.28)";
+        ctx.fill();
+      }
+
+      // Subtle right-edge depth strip on side face for top-left lighting
+      if (bw >= 10 && bh >= 8) {
+        var sideStrip = Math.max(2, Math.min(6, bw * 0.14));
+        ctx.save();
+        traceRounded(bx, by, bw, bh, rad);
+        ctx.clip();
+        ctx.fillStyle = rightShade || "rgba(16, 14, 28, 0.16)";
+        ctx.fillRect(bx + bw - sideStrip, by, sideStrip, bh);
+        ctx.restore();
+      }
+
+      // Lighter top face (lit from top-left)
+      var topH = Math.max(2, bh - d);
+      traceRounded(bx, by, bw, topH, rad);
+      if (topLight && topDark) {
+        var grad = ctx.createLinearGradient(bx, by, bx + bw * 0.55, by + topH);
+        grad.addColorStop(0, topLight);
+        grad.addColorStop(1, topDark);
+        ctx.fillStyle = grad;
+        ctx.fill();
+      } else {
+        ctx.fillStyle = baseCol;
+        ctx.fill();
+        ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
+        ctx.fill();
+      }
+
+      // Crisp top-left rim highlight
+      if (bw >= 6 && topH >= 4) {
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.34)";
+        ctx.lineWidth = 1.2;
+        traceRounded(bx + 0.75, by + 0.75, Math.max(1, bw - 1.5), Math.max(1, topH - 1.5), Math.max(1, rad - 0.75));
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    },
+    shadow: function (x, y, r, fourthArg) {
+      var rx = Math.max(2, Number(r) || 14);
+      var ry = Math.max(1.5, rx * 0.38);
+      var alpha = 0.22;
+      if (typeof fourthArg === "number" && isFinite(fourthArg)) {
+        if (fourthArg > 1) ry = Math.max(1.5, fourthArg);
+        else alpha = Math.max(0.03, Math.min(0.55, fourthArg));
+      }
+      ctx.save();
+      ctx.translate(Number(x) || 0, Number(y) || 0);
+      ctx.scale(1, ry / rx);
+      var grad = ctx.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx);
+      grad.addColorStop(0, "rgba(24, 22, 36, " + alpha.toFixed(3) + ")");
+      grad.addColorStop(0.6, "rgba(24, 22, 36, " + (alpha * 0.5).toFixed(3) + ")");
+      grad.addColorStop(1, "rgba(24, 22, 36, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     },
     rect: function (x, y, w, h, fill, opts) {
       ctx.save();
@@ -1386,29 +1567,49 @@
       userSetup(sdk);
 
       // 1-frame smoke test + initial static preview render (minimal dt so enemies/hazards stay frozen)
-      syncCanvasDpr();
-      inSmokeTest = true;
-      __loopOps = 0;
-      __frameStartMs = performance.now();
-      __frameBudgetMs = 450;
-      ctx.save();
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (backdropImgReady) {
-        backdropFade = 1;
-        drawBackdropCover(null, 1);
+      function renderStaticPreview() {
+        syncCanvasDpr();
+        gameCallsClear = false;
+        inSmokeTest = true;
+        __loopOps = 0;
+        __frameStartMs = performance.now();
+        __frameBudgetMs = 450;
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (backdropImgReady) {
+          backdropFade = 1;
+          drawBackdropCover(null, 1);
+        }
+        userTick(0.0001, {
+          left: false, right: false, up: false, down: false, action: false,
+          leftJustPressed: false, rightJustPressed: false, upJustPressed: false, downJustPressed: false, actionJustPressed: false,
+          pointer: { x: 320, y: 210, down: false, justPressed: false }
+        }, sdk);
+        ctx.restore();
+        inSmokeTest = false;
+        particles = [];
+        popups = [];
+        shakeTimer = 0;
+        shakeStrength = 0;
+        flashTimer = 0;
       }
-      userTick(0.0001, {
-        left: false, right: false, up: false, down: false, action: false,
-        leftJustPressed: false, rightJustPressed: false, upJustPressed: false, downJustPressed: false, actionJustPressed: false,
-        pointer: { x: 320, y: 210, down: false, justPressed: false }
-      }, sdk);
-      ctx.restore();
-      inSmokeTest = false;
-      particles = [];
-      popups = [];
-      shakeTimer = 0;
-      shakeStrength = 0;
-      flashTimer = 0;
+
+      renderStaticPreview();
+      rerenderPreviewFn = function () {
+        if (!waitingForStart || ended || fatalReported || !userSetup || !userTick) return;
+        try {
+          inSmokeTest = true;
+          sdk.state = {};
+          __loopOps = 0;
+          __frameStartMs = performance.now();
+          __frameBudgetMs = 1200;
+          userSetup(sdk);
+          renderStaticPreview();
+        } catch (e) {
+          inSmokeTest = false;
+          try { ctx.restore(); } catch (err2) {}
+        }
+      };
     } catch (err) {
       inSmokeTest = false;
       try { ctx.restore(); } catch (e) {}
@@ -1511,7 +1712,7 @@
 
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr);
-      if (backdropImgReady) {
+      if (backdropImgReady && !gameCallsClear) {
         drawBackdropCover(null, backdropFade);
         ctx.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr);
       }
@@ -1640,13 +1841,23 @@
     return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(el.isContentEditable);
   }
 
+  function isElementEffectivelyVisible(el, { requirePointerEvents = false } = {}) {
+    if (!el || el.hidden) return false;
+    const cs = getComputedStyle(el);
+    if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) <= 0.02) {
+      return false;
+    }
+    if (requirePointerEvents && cs.pointerEvents === "none") return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
+
   function isOverlayBlockingKeys() {
     const blocking = document.querySelectorAll(
-      '.modal-bg.open, .win-sheet.show, .stage-start:not([hidden]), [data-testid="stage-start"]:not([hidden]), [role="dialog"]:not([hidden])'
+      '.modal-bg.open, .win-sheet.show, .stage-start:not([hidden]), [data-testid="stage-start"]:not([hidden]), .stage-coach.open, .coach-drawer.open, [role="dialog"]:not([hidden])'
     );
     for (const el of blocking) {
-      const r = el.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) return true;
+      if (isElementEffectivelyVisible(el, { requirePointerEvents: true })) return true;
     }
     return false;
   }
@@ -1657,10 +1868,7 @@
     const stageEl = document.querySelector(
       '[data-testid="game-stage"].open, .game-stage.open, [data-testid="stage-start"]:not([hidden]), .stage-start:not([hidden])'
     );
-    if (stageEl) {
-      const r = stageEl.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) return true;
-    }
+    if (stageEl && isElementEffectivelyVisible(stageEl)) return true;
     return false;
   }
 
@@ -1696,18 +1904,47 @@
       return detectStagePresent(iframe || canvasEl);
     }
 
+    function syncIframeParent() {
+      if (!iframe || !canvasEl.parentNode) return false;
+      if (iframe.parentNode !== canvasEl.parentNode) {
+        const wasActive = active && Boolean(iframe.srcdoc);
+        canvasEl.parentNode.insertBefore(iframe, canvasEl.nextSibling);
+        if (wasActive) {
+          iframeReady = false;
+          pendingQueue = [];
+          resetSentInputs();
+          postToFrame({ type: "arcade:stage-mode", active: isStageActive() });
+          if (heroImageDataUrl) postToFrame({ type: "arcade:hero-image", dataUrl: heroImageDataUrl });
+          if (backdropDataUrl) postToFrame({ type: "arcade:backdrop", dataUrl: backdropDataUrl });
+          if (paused) postToFrame({ type: "arcade:pause" });
+        }
+        if (resizeObserver) {
+          resizeObserver.disconnect();
+          resizeObserver.observe(canvasEl.parentNode);
+        }
+        return true;
+      }
+      return false;
+    }
+
     function resizeIframe() {
       if (!iframe || !active) return;
+      syncIframeParent();
       const stageActive = isStageActive();
       const parent = iframe.parentElement;
       if (stageActive && parent) {
         const rect = parent.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0) {
+        const cs = getComputedStyle(parent);
+        const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+        const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+        const availW = Math.max(0, rect.width - padX);
+        const availH = Math.max(0, rect.height - padY);
+        if (availW > 80 && availH > 80) {
           const aspect = 640 / 420;
-          let fitW = rect.width;
+          let fitW = availW;
           let fitH = fitW / aspect;
-          if (fitH > rect.height) {
-            fitH = rect.height;
+          if (fitH > availH) {
+            fitH = availH;
             fitW = fitH * aspect;
           }
           iframe.style.width = `${Math.floor(fitW)}px`;
@@ -1740,7 +1977,10 @@
     }
 
     function ensureIframe() {
-      if (iframe) return iframe;
+      if (iframe) {
+        syncIframeParent();
+        return iframe;
+      }
       iframe = document.createElement("iframe");
       iframe.setAttribute("sandbox", "allow-scripts");
       iframe.setAttribute("title", "Custom Arcade Sandbox");
@@ -1894,6 +2134,9 @@
           }
         }
         releaseButtonFocus();
+      } else if (msg.type === "arcade:started") {
+        paused = false;
+        releaseButtonFocus();
       } else if (msg.type === "arcade:sfx") {
         global.SketchSFX?.play?.(msg.data?.name || "click");
       } else if (msg.type === "arcade:hud") {
@@ -1932,10 +2175,18 @@
       }
     }
 
+    function onViewportResize() {
+      if (!active) return;
+      resizeIframe();
+      postToFrame({ type: "arcade:stage-mode", active: isStageActive() });
+    }
+
     window.addEventListener("message", onMessage);
     window.addEventListener("keydown", onParentKeyDown, true);
     window.addEventListener("keyup", onParentKeyUp, true);
     window.addEventListener("blur", onParentBlur);
+    window.addEventListener("resize", onViewportResize);
+    document.addEventListener("fullscreenchange", onViewportResize);
 
     return {
       mount(levelObj) {
@@ -2042,6 +2293,8 @@
         window.removeEventListener("keydown", onParentKeyDown, true);
         window.removeEventListener("keyup", onParentKeyUp, true);
         window.removeEventListener("blur", onParentBlur);
+        window.removeEventListener("resize", onViewportResize);
+        document.removeEventListener("fullscreenchange", onViewportResize);
         if (iframe?.parentNode) iframe.parentNode.removeChild(iframe);
         if (noticeEl?.parentNode) noticeEl.parentNode.removeChild(noticeEl);
         iframe = null;

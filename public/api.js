@@ -287,6 +287,19 @@
     return compact;
   }
 
+  function sanitizeSharedPalette(pa) {
+    if (!pa || typeof pa !== "object") return null;
+    const keys = ["bg", "surface", "accent", "ink", "accent2", "hazard", "good"];
+    const out = {};
+    for (const k of keys) {
+      const v = pa[k];
+      if (typeof v === "string" && /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s]+\))$/i.test(v.trim())) {
+        out[k] = v.trim();
+      }
+    }
+    return Object.keys(out).length ? out : null;
+  }
+
   function hydrateSharedLevel(obj) {
     if (!obj || typeof obj !== "object" || !Array.isArray(obj.g)) return null;
     if (obj.g.length < 5 || obj.g.length > 30) return null;
@@ -306,13 +319,14 @@
         code: obj.cg.code
       };
     }
+    const cleanPalette = sanitizeSharedPalette(obj.pa);
 
     return {
       title: String(obj.t || "Shared Sketch Game").slice(0, 60),
       story: String(obj.s || "A friend sent you this hand-drawn game!").slice(0, 360),
       theme: typeof obj.th === "string" && obj.th ? obj.th.slice(0, 24) : "pastel",
       ...(typeof obj.tw === "string" && obj.tw ? { twist: obj.tw.slice(0, 140) } : {}),
-      ...(obj.pa && typeof obj.pa === "object" ? { palette: obj.pa } : {}),
+      ...(cleanPalette ? { palette: cleanPalette } : {}),
       gameMode: mode === "custom" && !customGame ? fallbackGenre : mode,
       fallbackGenre,
       physics: obj.ph && typeof obj.ph === "object" ? obj.ph : null,
@@ -371,8 +385,9 @@
    * QR version 40 byte capacity: ~2331 bytes at level M, ~2953 bytes at level L.
    */
   async function getShareInfo(level, baseUrl = `${global.location?.origin || ""}${global.location?.pathname || ""}`) {
+    const cleanBase = String(baseUrl || "").split("#")[0];
     const hash = await encodeShareHashAsync(level);
-    const url = `${baseUrl}${hash}`;
+    const url = `${cleanBase}${hash}`;
     const totalLen = url.length;
     const qrLevel = totalLen <= 2300 ? "M" : totalLen <= 2900 ? "L" : null;
     return {

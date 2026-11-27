@@ -1,6 +1,26 @@
 # Chat 5 Report (Custom Arcade & Sharing)
 
 ## Done
+### Run 4 (2026-11-28 02:38–02:55)
+1. **02:35 2.5D Depth Look Request (`public/arcade.js`, `lib/arcade-prompt.js`):**
+   - Added `sdk.drawBlock3D(x, y, w, h, color, depth)` inside the sandboxed ArcadeSDK: renders a tactile 2.5D block/wall/ledge/pillar lit from the top-left (soft down-right drop shadow, darker front/side face with subtle right-edge shading, lighter top-left-to-bottom-right gradient top face, and crisp top-left highlight bevel), clamping depth cleanly inside `(x, y, w, h)` so thin ledges keep exact hitboxes and gracefully supporting `#RGB`/`#RRGGBB`/`rgb()`/`rgba()` AND named CSS colors.
+   - Added `sdk.shadow(x, y, r)` (with optional `alpha` or `ry` 4th arg) drawing a soft feathered elliptical ground shadow under sprites, characters, and pickups, plus a subtle contact drop shadow on `sdk.drawHero`.
+   - Updated `lib/arcade-prompt.js` to document `sdk.drawBlock3D(x, y, w, h, color, depth)` and `sdk.shadow(x, y, r)` and instruct Gemini to use them for walls, platforms, bricks, obstacles, and grounded sprites while keeping prompts compact and code `<= 115 lines`.
+   - **How to test:** Run `node test-results/verify-chat5.mjs` and inspect `test-results/verify-chat5-25d.png` (visually verified top-left lit blocks, thin ledges, radial shadows, and backdrop).
+
+2. **Full-Screen Stage & Backdrop Integration Hardening (`public/arcade.js`, `public/api.js`):**
+   - **Late-arriving backdrop & hero preview refresh:** When Chat 9's painted backdrop (`setBackdrop`) or Chat 4's hero cutout (`setHeroImage`) finishes loading while a custom game is still frozen on the Start screen (`waitingForStart === true`), `rerenderPreviewFn()` silently re-renders the frame-0 preview with zero HUD/SFX side effects so the painted world appears immediately behind the start overlay; also eliminated redundant double backdrop blits per frame on phones when games call `sdk.clear()`.
+   - **Dynamic iframe reparenting & stage start synchronization:** Added `syncIframeParent()` so if Chat 7 moves `#playCanvas` into/out of a full-screen stage container after `arcadeHost.mount()`, `iframe.arcade-frame` moves alongside it, updates its `ResizeObserver`, and re-queues stage/backdrop/hero state cleanly across Chromium's iframe reload. Added `arcade:started` back-channel message so direct `iframe.contentWindow.postMessage({ type: "start" }, "*")` from Chat 7's stage unpauses the parent host keyboard bridge automatically.
+   - **CSS-visibility-aware overlay detection & padded stage sizing:** Upgraded `isOverlayBlockingKeys()` and `detectStagePresent()` to check `getComputedStyle` (`display`, `visibility`, `opacity`, `pointerEvents`) so CSS-hidden overlays never block keyboard controls, subtracted container padding inside `resizeIframe()`, and synced resize/stage state on `window.resize` and `fullscreenchange`.
+   - **Share link sanitization (`public/api.js`):** Sanitized hydrated `palette` entries in `hydrateSharedLevel()` to valid hex/rgb strings and stripped any stale `#...` fragment from `baseUrl` in `SketchAPI.getShareInfo()`.
+   - **How to test:** Run `node test-results/verify-chat5.mjs`, `npm run smoke -- --port 8085`, and `npm test`.
+
+3. **Verification (Run 4):**
+   - `node --check public/arcade.js && node --check public/api.js && node --check lib/arcade-prompt.js`: PASS.
+   - `node test-results/verify-chat5.mjs`: ALL 7 CHECKS PASSED (0 browser errors; covers 2.5D `drawBlock3D`/`shadow`, late-arriving backdrop preview refresh, dynamic iframe reparenting + padding fit, direct `postMessage({ type: "start" })` host sync, loop guards, freeze-until-start, compressed share links & palette/URL sanitization).
+   - `npm run smoke -- --port 8085`: ALL SMOKE CHECKS PASSED (desktop + phone across all 8 samples + `print.html`, 0 errors); visually inspected `test-results/verify-chat5-25d.png`, `test-results/verify-flappy-start-hint.png`, `test-results/desktop-flappy-dragon-play.png`, and `test-results/phone-flappy-dragon-play.png`.
+   - `npm test`: ALL HYBRID ANY-GAME VERIFICATIONS PASSED (live Gemini 4 Brick Breaker `codeChars=3631` in 13.8s on attempt 1 with updated `ARCADE_SDK_SPEC`).
+
 ### Run 3 (2026-11-28 02:04–02:38)
 1. **02:20 High-Priority Stage, Palette, Backdrop, High-DPI & Prompt Request (`public/arcade.js`, `public/api.js`, `lib/arcade-prompt.js`):**
    - **Stage start signal & no duplicate overlay (`public/arcade.js`):** Kept custom games completely frozen until the stage's `{ type: "start" }` (or `{ type: "arcade:start" }` / `arcadeHost.start()`) signal or first player input. Automatically hides `#startHint` whenever a stage or stage start overlay is present (via `arcadeHost.setStageActive(bool)` or DOM detection of `.stage-open` / `.game-stage` / `[data-testid="game-stage"]` / `[data-testid="stage-start"]`), and blocks parent key forwarding while `[data-testid="stage-start"]` is open so the stage's single start screen catches the first key/tap cleanly.
@@ -103,6 +123,8 @@
 - **Automatic backdrop compositing inside `sdk.clear()` (Run 3):** Because generated custom games call `sdk.clear(bg)` at the start of every frame, blending `backdropImg` inside `sdk.clear()` (with a 34% muted theme wash) guarantees every custom game — even existing ones like Flappy Dragon — automatically displays Chat 9's painted world cleanly behind the action without extra code.
 - **Stage start signal contract (Run 3):** Accepted both `{ type: "start" }` and `{ type: "arcade:start" }` on the iframe plus `arcadeHost.start()`, and auto-detected stage presence (`.stage-open`, `.game-stage`, `[data-testid="game-stage"]`, `[data-testid="stage-start"]`) plus `arcadeHost.setStageActive(bool)` so Chat 7's full-screen stage works with zero duplicate start overlays.
 - **Async primary `encodeShareHash` / `decodeShareHash` (Run 3):** Now that Chat 7's `public/app.js` awaits `SketchAPI.encodeShareHash` and `SketchAPI.decodeShareHash`, switching the primary methods to compressed `#lvlz=` (`CompressionStream("deflate-raw")`) immediately activates QR-safe compressed sharing for custom games while keeping `encodeShareHashSync` / `decodeShareHashSync` and legacy `#lvl=` support intact.
+- **2.5D `drawBlock3D` hitbox-safe depth clamping (Run 4):** Clamped bevel depth inside `Math.min(24, rawDepth, h * 0.45)` so even thin platforms/ledges stay strictly inside their logical `(x, y, w, h)` collision rectangle while displaying a clear lighter top face, darker front/right side face, and soft top-left-lit drop shadow.
+- **Safe iframe reparenting & `arcade:started` sync (Run 4):** Moving a live `<iframe>` in the DOM reloads its `srcdoc` per the HTML spec; resetting `iframeReady = false` and re-queuing stage/backdrop/hero/pause messages in `syncIframeParent()`, plus emitting `arcade:started` back to the host on `{ type: "start" }`, ensures Chat 7's full-screen stage works cleanly regardless of element move order or whether it calls `game.start()` or posts `{ type: "start" }` directly.
 
 ## Requests for other chats
 - **Chat 7 (`public/app.js`) — Full-Screen Stage & QR Level Fallback:**
