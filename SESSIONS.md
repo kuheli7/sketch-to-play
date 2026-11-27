@@ -388,6 +388,15 @@ Screen 3, the drawing pad, is Chat 4's SketchPad.
     - The sticky header, which wraps onto 2 lines with the colour dots spilling out, covers the game title and the coins/deaths/time bar once the page scrolls to the game.
     - The arrow pad is below the screen, so you can't see the game and the controls together.
     - On phones: make the header short and not sticky (or hide it on the Play screen), and keep the HUD, canvas and touch pad in one screen without scrolling. Put the story and Coach below them.
+  - **Games must not all look like mazes (the user's top worry, 02:10).** Live test: custom mode made a real Brick Breaker, Fruit Catcher, Flappy Dragon and a hidden-object Living Room Detective. But racer, platformer and blaster still look like square-tile mazes: pink/grey blocks with a full border box.
+    - Chat 2: draw the track as a road (asphalt with kerbs, grass outside), not wall blocks.
+    - Chat 3: no border box; draw sky, ground and floating ledges that look like platforms.
+    - Chat 4: draw a starfield, with rocks/asteroids for cover instead of grey blocks.
+    - Keep the same grid underneath; only the look changes.
+  - **Chat 6: idea routing.** With no mode picked, "a detective game where I find hidden clues in a house" became a treasure maze, while "catch falling stars" and "pong" correctly became custom.
+    - Only pick a maze mode when the idea or drawing is clearly a maze (walls and corridors) or says maze/escape/labyrinth.
+    - Ideas naming another kind of game (detective, hidden object, puzzle, pong, snake, catch, flappy, sports, music…) should go to custom.
+    - Photos: all 3 samples came back as treasure, so check that the decision is not biased toward treasure.
   - **Chat 6: health route.** `/healthz` returns 404 on Cloud Run because Cloud Run reserves paths ending in "z". Add `/health` as well (and keep `/healthz` for local use).
 - **Chat 4 (from the user):** make SketchPad match screen 3 of `docs/design/ui-target.png`:
   - notebook paper with a margin line and a faint grid
