@@ -36,11 +36,15 @@
     return Array.isArray(sourceGrid) ? sourceGrid.join("\n") : "";
   }
 
-  function saveSessionGhost(trackKey, lapSec, samples) {
+  function saveSessionGhost(trackKey, lapSec, samples, cpSec = null) {
     if (!trackKey || !Array.isArray(samples) || samples.length < 2) return null;
     const prev = sessionGhosts.get(trackKey);
     if (prev && prev.lapSec <= lapSec) return prev;
-    const entry = { lapSec, samples: samples.slice() };
+    const entry = {
+      lapSec,
+      cpSec: typeof cpSec === "number" && Number.isFinite(cpSec) && cpSec > 0 ? cpSec : null,
+      samples: samples.slice()
+    };
     if (sessionGhosts.size >= 12 && !sessionGhosts.has(trackKey)) {
       const oldestKey = sessionGhosts.keys().next().value;
       sessionGhosts.delete(oldestKey);
@@ -87,9 +91,15 @@
     return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
   }
 
-  function playSfx(name) {
+  const NITRO_CHAIN_PITCH = [1.0, 1.12, 1.26, 1.41, 1.59];
+
+  function playSfx(name, opts) {
     try {
-      global.SketchSFX?.play?.(name);
+      if (opts !== undefined) {
+        global.SketchSFX?.play?.(name, opts);
+      } else {
+        global.SketchSFX?.play?.(name);
+      }
     } catch {
       // Audio is optional
     }
@@ -170,6 +180,49 @@
       if (w > 0 && h > 0) return true;
     }
     return Boolean(S?.hasBackdrop || colors?.hasBackdrop);
+  }
+
+  function isExternalStageBackdrop(S) {
+    if (S?.backdropExternal) return true;
+    if (S?.canvas?.id === "lensCanvas") return false;
+    if (!document.body?.classList?.contains("is-stage-mode")) return false;
+    const stageBg = document.getElementById("stageBackdrop");
+    if (!stageBg) return false;
+    if (stageBg.classList.contains("has-3d")) return true;
+    const bgImg = document.getElementById("stageBackdropImg");
+    return Boolean(bgImg && !bgImg.hidden && bgImg.classList.contains("loaded"));
+  }
+
+  function resolveBackdropAlpha(S, colors, api, ts, advanceFade = false) {
+    if (!hasActiveBackdrop(S, colors, api)) {
+      if (advanceFade && S?.car) {
+        S.car.extBackdropAlpha = 0;
+        S.car.extBackdropLastTs = null;
+      }
+      return 0;
+    }
+
+    // In Full-Screen Stage mode (SketchScene3D or #stageBackdropImg behind canvas),
+    // game.js keeps S.backdropAlpha at 0 to avoid double-painting a 2D backdrop.
+    // Advance our own smooth 0 -> 1 cross-fade so outer grass & props dissolve cleanly!
+    if (isExternalStageBackdrop(S)) {
+      const externalDirect =
+        typeof S?.backdropAlpha === "number" ? Math.max(0, Math.min(1, S.backdropAlpha)) : 0;
+      if (externalDirect >= 0.99 || !S?.car) return 1;
+      const car = S.car;
+      if (advanceFade) {
+        const now = typeof ts === "number" && Number.isFinite(ts) ? ts : performance.now();
+        const dtSec =
+          car.extBackdropLastTs !== null
+            ? Math.max(0.016, Math.min(0.08, (now - car.extBackdropLastTs) / 1000))
+            : 0.016;
+        car.extBackdropLastTs = now;
+        car.extBackdropAlpha = Math.min(1, (car.extBackdropAlpha || 0) + dtSec * 2.1);
+      }
+      return Math.max(externalDirect, Math.min(1, car.extBackdropAlpha || 0));
+    }
+
+    return typeof S?.backdropAlpha === "number" ? Math.max(0, Math.min(1, S.backdropAlpha)) : 1;
   }
 
   function isSafeHexAccent(val) {
@@ -978,12 +1031,14 @@
         cpHintCd: 0,
         smokeCd: 0,
         revSmokeCd: 0,
+        brakeSmokeCd: 0,
         revving: false,
         braking: false,
         reversing: false,
         lap: 1,
         lapsTotal,
         hitCheckpoint: false,
+        cpCrossedSec: null,
         checkpoint: cp,
         checkpointRadius,
         nitroHits: 0,
@@ -999,6 +1054,9 @@
         bestLap: savedGhost ? savedGhost.lapSec : null,
         lastLapFlash: 0,
         cpUnlockFlash: 0,
+        // External stage backdrop cross-fade (for SketchScene3D / stageBackdropImg)
+        extBackdropAlpha: 0,
+        extBackdropLastTs: null,
         // Session best-lap ghost recorder & playback
         trackKey,
         bestGhost: savedGhost,
@@ -1012,6 +1070,7 @@
         // Continuous drift tire tracking & Mario-Kart mini-turbo charge
         drifting: false,
         driftCharge: 0,
+        driftAudioTier: 0,
         driftVisualSlip: 0,
         prevTires: null,
         // Transient expanding shockwave rings
@@ -1081,16 +1140,18 @@
       if (car.cpHintCd > 0) car.cpHintCd = Math.max(0, car.cpHintCd - dt);
       if (car.smokeCd > 0) car.smokeCd = Math.max(0, car.smokeCd - dt);
       if (car.revSmokeCd > 0) car.revSmokeCd = Math.max(0, car.revSmokeCd - dt);
+      if (car.brakeSmokeCd > 0) car.brakeSmokeCd = Math.max(0, car.brakeSmokeCd - dt);
 
       const speedScale = Math.max(0.55, Math.min(1.85, Number(physics.speed) || 1));
       const driftScale = Math.max(0.4, Math.min(2.0, Number(physics.drift) || 1));
 
-      // 3-2-1 Countdown before green light
+      // 3-2-1 Countdown before green light (ascending musical countdown tones)
       if (car.countdown > 0) {
         const beat = Math.ceil(car.countdown / COUNTDOWN_BEAT_SEC);
         if (beat < car.lastBeat && beat >= 1 && beat <= 3) {
           car.lastBeat = beat;
-          playSfx("click");
+          const beatPitch = beat === 3 ? 0.85 : beat === 2 ? 1.0 : 1.18;
+          playSfx("click", { pitch: beatPitch });
         }
         car.countdown -= dt;
         // Keep race clock at 0:00 while waiting on the starting grid
@@ -1122,7 +1183,6 @@
           car.countdown = 0;
           car.revving = false;
           car.goTimer = GO_BANNER_SEC;
-          playSfx("boost");
 
           // Trigger a brief glowing racing-line pulse toward first objective (CP or F)
           if (car.trackMeta) {
@@ -1140,9 +1200,12 @@
             car.boostTimer = 0.65;
             car.vx = fx0 * (1.8 * speedScale);
             car.vy = fy0 * (1.8 * speedScale);
+            playSfx("boost", { pitch: 1.28 });
             spawnRing(car, car.x, car.y, "#5DF29B", 1.05, 0.42);
             api.burst(car.x - fx0 * 0.28, car.y - fy0 * 0.28, "#5DF29B");
             smartPopup(S, api, car.x, car.y, "ROCKET START!", "#059669");
+          } else {
+            playSfx("boost", { pitch: 1.15 });
           }
           api.emitHud();
         }
@@ -1194,6 +1257,7 @@
       if (car.spinTimer > 0) {
         car.spinTimer = Math.max(0, car.spinTimer - dt);
         car.driftCharge = 0;
+        car.driftAudioTier = 0;
         car.braking = false;
         car.reversing = false;
         car.angle += 14 * dt;
@@ -1229,6 +1293,22 @@
         car.braking = Boolean(held.down && !held.up);
         car.reversing = Boolean(car.braking && forwardVel < -0.25);
 
+        // Tactile hard-braking tire puff when slowing into hairpins
+        if (car.braking && !car.reversing && curSpd > 2.2 && car.brakeSmokeCd <= 0) {
+          car.brakeSmokeCd = 0.11;
+          const layout = api.getLayout();
+          const pScale = Math.max(0.65, layout.tile / 38);
+          const tires = getRearTirePositions(car);
+          S.particles.push({
+            x: layout.offX + ((tires.lx + tires.rx) * 0.5) * layout.tile,
+            y: layout.offY + ((tires.ly + tires.ry) * 0.5) * layout.tile,
+            vx: (-nfx * 0.45 + (Math.random() - 0.5) * 0.5) * pScale,
+            vy: (-nfy * 0.45 + (Math.random() - 0.5) * 0.5) * pScale,
+            life: 10,
+            color: "rgba(215, 220, 232, 0.56)"
+          });
+        }
+
         let nextFwd = forwardVel;
         if (Math.abs(sideVel) > 0.8 && curSpd > 1.65) {
           isDrifting = true;
@@ -1238,27 +1318,39 @@
           } else {
             car.driftCharge = Math.min(2, car.driftCharge + dt / SUPER_DRIFT_EXTRA_SEC);
           }
+          // Tactile audio chime when crossing Tier 1 / Tier 2 drift boost thresholds
+          if (car.driftCharge >= 2 && car.driftAudioTier < 2) {
+            car.driftAudioTier = 2;
+            playSfx("click", { pitch: 1.65 });
+          } else if (car.driftCharge >= 1 && car.driftAudioTier < 1) {
+            car.driftAudioTier = 1;
+            playSfx("click", { pitch: 1.35 });
+          }
         } else {
           // Release a charged Drift Mini-Turbo (Tier 1) or Super Drift (Tier 2) when straightening out!
           if (car.driftCharge >= 2 && forwardVel > 1.2 && !held.down) {
             car.boostTimer = Math.max(car.boostTimer, 0.88);
             nextFwd = Math.min(boostMax, forwardVel + 1.75);
-            playSfx("boost");
+            playSfx("boost", { pitch: 1.32 });
+            playSfx("coin", { pitch: 1.5 });
             spawnRing(car, car.x, car.y, "#E07BE0", 1.26, 0.46);
             spawnRing(car, car.x, car.y, "#FFE57F", 0.9, 0.34);
             api.burst(car.x - nfx * 0.25, car.y - nfy * 0.25, "#E07BE0");
             smartPopup(S, api, car.x, car.y, "SUPER DRIFT!", "#9333EA");
             car.driftCharge = 0;
+            car.driftAudioTier = 0;
           } else if (car.driftCharge >= 1 && forwardVel > 1.2 && !held.down) {
             car.boostTimer = Math.max(car.boostTimer, 0.58);
             nextFwd = Math.min(boostMax, forwardVel + 1.25);
-            playSfx("boost");
+            playSfx("boost", { pitch: 1.08 });
             spawnRing(car, car.x, car.y, "#6CE0FF", 1.0, 0.38);
             api.burst(car.x - nfx * 0.25, car.y - nfy * 0.25, "#6CE0FF");
             smartPopup(S, api, car.x, car.y, "DRIFT BOOST!", "#0284C7");
             car.driftCharge = 0;
+            car.driftAudioTier = 0;
           } else {
             car.driftCharge = Math.max(0, car.driftCharge - dt * 2.4);
+            if (car.driftCharge < 1) car.driftAudioTier = 0;
           }
         }
 
@@ -1427,6 +1519,7 @@
         car.bumpTimer = 0.14;
         car.crashSoundCd = 0.28;
         car.driftCharge = 0;
+        car.driftAudioTier = 0;
         spawnRing(car, car.x, car.y, "#F4A261", 0.78, 0.3);
         api.burst(car.x, car.y, "#F4A261");
         if (crashImpact > 2.3) {
@@ -1461,7 +1554,8 @@
           if (S.coinsGot < S.coinsTotal) S.coinsGot++;
         }
         car.boostTimer = 1.5;
-        playSfx("boost");
+        const nitroPitch = NITRO_CHAIN_PITCH[Math.min(NITRO_CHAIN_PITCH.length - 1, Math.max(0, car.nitroChain - 1))];
+        playSfx("boost", { pitch: nitroPitch });
         spawnRing(car, tx + 0.5, ty + 0.5, "#FFD166", 1.15, 0.42);
         if (car.nitroChain >= 2) {
           spawnRing(car, tx + 0.5, ty + 0.5, "#F4A261", 1.42, 0.5);
@@ -1491,6 +1585,7 @@
         car.boostTimer = 0;
         car.nitroChain = 0;
         car.driftCharge = 0;
+        car.driftAudioTier = 0;
         playSfx("hurt");
         api.shake?.(9);
         api.flash?.("#DE6B7D");
@@ -1499,13 +1594,15 @@
         api.triggerDeath(false);
       }
 
-      // Lap checkpoint check (BFS halfway tile)
+      // Lap checkpoint check (BFS halfway tile + F1 sector split vs best-lap ghost)
       if (
         !car.hitCheckpoint &&
         Math.hypot(car.x - (car.checkpoint.x + 0.5), car.y - (car.checkpoint.y + 0.5)) <
           car.checkpointRadius
       ) {
         car.hitCheckpoint = true;
+        const cpElapsed = Math.max(0.05, car.raceTime - car.lapStartTime);
+        car.cpCrossedSec = cpElapsed;
         if (car.lapsTotal > 1) {
           car.cpUnlockFlash = 1.6;
           if (car.trackMeta) {
@@ -1514,11 +1611,27 @@
             car.guideMaxTimer = 1.25;
             car.guideColor = "#5DF29B";
           }
-          playSfx("coin");
+          const refCp = car.bestGhost?.cpSec;
+          let cpText = "CHECKPOINT!";
+          let cpColor = "#059669";
+          let cpPitch = 1.12;
+          if (typeof refCp === "number" && refCp > 0) {
+            const delta = cpElapsed - refCp;
+            if (delta <= 0) {
+              cpText = `CP ★ -${Math.abs(delta).toFixed(1)}s`;
+              cpColor = "#059669";
+              cpPitch = 1.26;
+            } else {
+              cpText = `CP +${delta.toFixed(1)}s`;
+              cpColor = "#D97706";
+              cpPitch = 1.0;
+            }
+          }
+          playSfx("coin", { pitch: cpPitch });
           spawnRing(car, car.checkpoint.x + 0.5, car.checkpoint.y + 0.5, "#5DF29B", 1.3, 0.52);
           spawnRing(car, S.finishPos.x + 0.5, S.finishPos.y + 0.5, "#5DF29B", 1.1, 0.52);
           api.burst(car.checkpoint.x + 0.5, car.checkpoint.y + 0.5, "#4B9F78");
-          smartPopup(S, api, car.x, car.y, "CHECKPOINT!", "#059669");
+          smartPopup(S, api, car.x, car.y, cpText, cpColor);
           api.emitHud();
         }
       }
@@ -1553,11 +1666,14 @@
           // Finalize lap ghost recording & promote to session best ghost if fastest
           if (car.currentGhostSamples) {
             car.currentGhostSamples.push({ t: lapSec, x: car.x, y: car.y, a: car.angle });
-            car.bestGhost = saveSessionGhost(car.trackKey, lapSec, car.currentGhostSamples) || car.bestGhost;
+            car.bestGhost =
+              saveSessionGhost(car.trackKey, lapSec, car.currentGhostSamples, car.cpCrossedSec) ||
+              car.bestGhost;
           }
 
           if (car.lap < car.lapsTotal) {
             car.lapStartTime = car.raceTime;
+            car.cpCrossedSec = null;
             car.currentGhostSamples = [{ t: 0, x: car.x, y: car.y, a: car.angle }];
             car.ghostSampleAccum = 0;
             car.lap++;
@@ -1573,16 +1689,20 @@
                 }
               }
             }
-            playSfx("coin");
-            spawnRing(car, car.x, car.y, "#5DF29B", 1.35, 0.5);
-            api.burst(car.x, car.y, "#4B9F78");
+            const isFinalLap = car.lap === car.lapsTotal && car.lapsTotal > 1;
+            if (isFinalLap) {
+              playSfx("boost", { pitch: 1.22 });
+            } else {
+              playSfx("coin", { pitch: 1.26 });
+            }
+            spawnRing(car, car.x, car.y, isFinalLap ? "#FFD166" : "#5DF29B", 1.35, 0.5);
+            api.burst(car.x, car.y, isFinalLap ? "#F59E0B" : "#4B9F78");
             const deltaSuffix =
               prevBest !== null
                 ? isNewBest
                   ? ` ★ -${(prevBest - lapSec).toFixed(1)}s`
                   : ` +${(lapSec - prevBest).toFixed(1)}s`
                 : "";
-            const isFinalLap = car.lap === car.lapsTotal && car.lapsTotal > 1;
             const lapBanner = isFinalLap
               ? `FINAL LAP! · ${formatLapTime(lapSec)}${deltaSuffix}`
               : `LAP ${car.lap}/${car.lapsTotal} · ${formatLapTime(lapSec)}${deltaSuffix}`;
@@ -1591,6 +1711,9 @@
           } else {
             playSfx("win");
             spawnRing(car, car.x, car.y, "#5DF29B", 1.6, 0.6);
+            if (prevBest !== null && isNewBest) {
+              spawnRing(car, car.x, car.y, "#FFD166", 1.25, 0.48);
+            }
             api.burst(car.x, car.y, "#4B9F78");
             const finishMsg =
               prevBest !== null && isNewBest
@@ -1607,7 +1730,7 @@
       }
     },
 
-    drawBackground(S, api, ctx, layout, colors) {
+    drawBackground(S, api, ctx, layout, colors, ts = performance.now()) {
       if (!S.playGrid.length || !S.playGrid[0]) return;
       const { tile, offX, offY } = layout;
       const cw = S.canvas.width;
@@ -1616,14 +1739,9 @@
       const backdropActive = hasActiveBackdrop(S, colors, api);
 
       ctx.save();
-      // 1. Cross-fade outer stadium grass out smoothly as a painted Gemini backdrop fades in
-      // (zero pop when Chat 1's game.setBackdrop fades S.backdropAlpha 0 -> 1; alpha === 0 once loaded!)
-      const backdropAlpha =
-        backdropActive
-          ? typeof S.backdropAlpha === "number"
-            ? Math.max(0, Math.min(1, S.backdropAlpha))
-            : 1
-          : 0;
+      // 1. Cross-fade outer stadium grass out smoothly as a painted Gemini backdrop or 3D stage diorama fades in
+      // (handles both standalone 2D game.setBackdrop AND Full-Screen Stage SketchScene3D / stageBackdropImg!)
+      const backdropAlpha = resolveBackdropAlpha(S, colors, api, ts, true);
       const grassAlpha = 1 - backdropAlpha;
 
       if (grassAlpha > 0.01) {
@@ -2253,12 +2371,7 @@
       // 1. Grass terrain tiles (#) — NEVER draw square maze blocks!
       // Smoothly cross-fade off-track props out in lockstep with outer stadium grass as a painted backdrop fades in.
       if (ch === "#") {
-        const backdropActive = hasActiveBackdrop(S, colors, api);
-        const backdropAlpha = backdropActive
-          ? typeof S.backdropAlpha === "number"
-            ? Math.max(0, Math.min(1, S.backdropAlpha))
-            : 1
-          : 0;
+        const backdropAlpha = resolveBackdropAlpha(S, colors, api, ts, false);
         const propAlpha = 1 - backdropAlpha;
         if (propAlpha <= 0.02) return true;
         const prop = car?.trackMeta?.grassProps?.[`${x},${y}`];
@@ -2479,12 +2592,20 @@
         ctx.stroke();
         // 2.5D directional drop shadow + gentle bob for oil hazard sprite
         const oilBob = Math.sin(ts / 320 + x * 1.1 + y * 0.7) * Math.max(0.8, tile * 0.032);
+        const foeSprite = S.sprites?.foe || "🛢️";
         ctx.fillStyle = "rgba(8, 10, 16, 0.42)";
         ctx.beginPath();
         ctx.ellipse(px + tile * 0.54, py + tile * 0.62, tile * 0.21, tile * 0.11, 0, 0, Math.PI * 2);
         ctx.fill();
+        if (foeSprite !== "🛢️") {
+          // Soft pale sheen behind remixed dark emojis (e.g. 👾 / 👻) so hazards read crisply on dark asphalt
+          ctx.fillStyle = "rgba(226, 222, 248, 0.24)";
+          ctx.beginPath();
+          ctx.arc(px + tile / 2, py + tile / 2 + oilBob, tile * 0.27, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
-        api.drawEmoji(S.sprites.foe || "🛢️", px + tile / 2, py + tile / 2 + oilBob, tile * 0.46);
+        api.drawEmoji(foeSprite, px + tile / 2, py + tile / 2 + oilBob, tile * 0.46);
         return true;
       }
 
@@ -3065,9 +3186,17 @@
       spPillH = Math.max(20, botSpace - 8);
     }
 
-    const hudLeftX = offX > pad * 4 ? Math.max(pad, Math.round(offX - tile * 0.1)) : pad;
-    const hudRightEdge =
-      offX > pad * 4 ? Math.min(cw - pad, Math.round(offX + cols * tile + tile * 0.1)) : cw - pad;
+    const wideSideMargins = topSpace < pillH + pad && offX >= Math.max(115 * scale, pad * 6);
+    const hudLeftX = wideSideMargins
+      ? pad
+      : offX > pad * 4
+        ? Math.max(pad, Math.round(offX - tile * 0.1))
+        : pad;
+    const hudRightEdge = wideSideMargins
+      ? cw - pad
+      : offX > pad * 4
+        ? Math.min(cw - pad, Math.round(offX + cols * tile + tile * 0.1))
+        : cw - pad;
     const availW = Math.max(200, hudRightEdge - hudLeftX);
 
     const topY =
