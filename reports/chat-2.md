@@ -93,6 +93,19 @@
     - On Lap 2+ and on **Play Again** / **Restart** replays of the same track, replays the player's fastest session lap as a sleek translucent cyan-pearl holographic ghost chevron with a `★ BEST` badge, binary-search linear/angular interpolation, and gentle fade-out past the finish line.
     - *How to test:* Complete Lap 1 on **Drift Racer** (or finish a 1-lap track and tap **Play Again**); watch your translucent `★ BEST` pace ghost race alongside you from `GO!`. Also verified programmatically via `ghostRecordedAfterLap1` and `ghostPersistedOnReplay` in `test-results/verify-racer.mjs`.
 
+### Run 7 (2026-11-28, 03:35–04:05 IST) — Forward-Flow Circuit Alignment, High-Contrast Unlocked Finish Medal, Anti-Overlap Popups & Visual Polish
+25. **Forward-Flow Circuit Checkpoint Alignment (`findCheckpointTile`, `bfsDistances`, `init`)**
+    - Fixed a subtle multi-route circuit mismatch spotted in `Turbo Paper Speedway` screenshots where the car launched **East** down the nitro straightaway while the naive shortest-path `CP` sat on the southern shortcut, causing the `GO!` BFS racing-line chevrons and waypoint arrow to point straight down perpendicular to the car's nose.
+    - When `P` has `>= 2` open exits, probes up to 4 tiles along the natural launch straightaway (`naturalLaunchAngle`) and aligns `CP` along the forward circuit whenever the naive midpoint lies off the launch corridor — ensuring the car heading, nitro pads, glowing BFS guide chevrons, orbiting waypoint arrow, and `CP` (`(10, 3)` on `Turbo Paper Speedway`) all flow harmoniously in one intuitive racing direction while keeping single-path/dead-end and closed-loop tracks untouched.
+26. **High-Contrast Unlocked Finish Medal (`🏁`), Ghost Slipstream Trail & Proximity Oil Caution (`drawTile`, `drawActors`, `drawRacerHud`)**
+    - Added a crisp 2.5D emerald-rimmed dark circular medal backing behind unlocked `🏁` so the checkered flag pops unmistakably over the checkered finish strip on every circuit and Maze→Racer remix.
+    - Added a 3-dot fading cyan-pearl holographic slipstream trail behind the `★ BEST` pace ghost plus a live `👻` pace indicator in the top-left lap pill whenever the ghost is active.
+    - Added a subtle dashed coral proximity shimmer halo around oil slicks (`x`) when the car approaches within `2.35` tiles (while vulnerable), giving 9-year-olds early warning at turbo speed.
+27. **Smart Popup Anti-Overlap Stacking, Drift Slip Kick & Lockstep Backdrop Cross-Fade (`smartPopup`, `update`, `drawBackground`, `drawTile`)**
+    - Upgraded `smartPopup` to inspect live `S.popups` and vertically stack simultaneous popups (`NITRO x2!` + `TURBO!`) so they never collide horizontally on screen.
+    - Added smooth dynamic drift tail-kick (`driftVisualSlip`) when carving corners, a gentle top-left sunlit stadium wash across the mowed grass lawn, and lockstep `propAlpha = 1 - backdropAlpha` fading for off-track `#` props so trees, bushes, and barriers dissolve smoothly alongside the grass as Gemini's painted world fades in (zero pop).
+    - *How to test:* Run `node test-results/verify-racer.mjs` (31/31 assertions passing, including `turboForwardFlowAligned`, `driftVisualSlipActive`, `simultaneousPopupsStacked`, plus real painted-backdrop and live ghost-replay captures) and `npm run smoke -- --port 8082` (0 console/page errors across all 8 samples on desktop `1280×800` and phone `390×844`). Inspect `test-results/verify-racer-backdrop-stage.png`, `verify-racer-ghost-replay.png`, `verify-racer-drift-boost.png`, `verify-racer-remix-maze.png`, `desktop-turbo-drift-play.png`, and `phone-turbo-drift-play.png`.
+
 ## Decisions
 - **Keep left-facing vehicle flip strictly scoped to known vehicle emojis when `!S.heroImage`:** Guarantees kid doodle cutouts (`SketchDoodle.cutout`) and animal/rocket emojis are never unexpectedly mirrored, while making default `🏎️`/`🚗` racers look immediately polished and upright in every heading.
 - **Precompute `trackMeta` (rounded road geometry, tangent-matched kerbs, curved centerlines, grass props, pad flow angles, and BFS distance maps) in `init()`:** Keeps 60fps canvas rendering and BFS waypoint routing allocation-free on phones.
@@ -109,9 +122,11 @@
 - **Hide all off-track `#` props (trees, bushes, and foam barriers) when a painted backdrop is active:** Keeps Gemini's painted sky/world and Chat 9's 3D diorama 100% pristine behind the raised 2.5D asphalt speedway with zero barriers floating in mid-air.
 - **Use carving momentum transfer (`cornerCruise`) only when `forwardVel > 0.85` and `!held.down`:** Makes one-thumb phone D-pad cornering feel buttery smooth while preserving strict zero-motion from rest and strict no-throttle-on-Turbo rules.
 - **Keep session best-lap ghosts purely in memory (`Map` capped at 12 tracks, 120ms sampling):** Delivers instant time-trial ghost racing on Lap 2+ and replays with zero backend/localStorage footprint and negligible CPU/memory cost.
+- **Align multi-exit circuit checkpoints with the natural launch straightaway (`launchRun` probe up to 4 tiles):** Keeps single-path tracks and closed-loop tracks unchanged while ensuring wide-corner circuits like `Turbo Paper Speedway` flow cleanly forward through the launch nitro pads toward `CP` without conflicting waypoint arrows.
+- **Give unlocked `🏁` a dark-emerald circular medal backing and fade off-track `#` props with `1 - backdropAlpha`:** Prevents the black-and-white checkered flag emoji from camouflaging into the checkered strip and eliminates any visual pop when Gemini's painted world fades in behind the track.
 
 ## Requests for other chats
 - None needed. Everything integrates cleanly with the merged Chat 1 `game.js`/`sfx.js` (`api.hasBackdrop()`, `game.resize()`, `game.setBackdrop()`), Chat 7's merged Full-Screen Game Stage & 3D diorama mount, Chat 6's `palette`, and Chat 9's painted worlds.
 
 ## Problems
-- None. All 30 racer verification assertions and all desktop + phone smoke tests pass with 0 errors on the merged Full-Screen Game Stage.
+- None. All 31 racer verification assertions and all desktop + phone smoke tests pass with 0 errors on the merged Full-Screen Game Stage.

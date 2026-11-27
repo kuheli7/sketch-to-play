@@ -109,9 +109,24 @@
     return LEFT_FACING_VEHICLES.has(emoji) || LEFT_FACING_VEHICLES.has(emoji.replace(/\uFE0F/g, ""));
   }
 
-  function smartPopup(api, gx, gy, text, color) {
-    // Avoid floating into the top HUD pills when car is in top rows
-    const yOff = gy < 1.9 ? 0.58 : -0.38;
+  function smartPopup(S, api, gx, gy, text, color) {
+    // Avoid floating into top HUD pills AND vertically stack simultaneous popups (e.g. NITRO x2! + TURBO!)
+    const nearTop = gy < 1.9;
+    let yOff = nearTop ? 0.58 : -0.38;
+    const layout = typeof api.getLayout === "function" ? api.getLayout() : null;
+    if (layout && Array.isArray(S?.popups) && S.popups.length) {
+      const { tile, offX, offY } = layout;
+      const stepDir = nearTop ? 0.56 : -0.56;
+      const baseX = offX + gx * tile;
+      for (let tries = 0; tries < 4; tries++) {
+        const candY = offY + (gy + yOff) * tile;
+        const collides = S.popups.some(
+          p => p.life > 12 && Math.abs(p.x - baseX) < tile * 2.1 && Math.abs(p.y - candY) < tile * 0.52
+        );
+        if (!collides) break;
+        yOff += stepDir;
+      }
+    }
     if (typeof api.addPopup === "function") {
       api.addPopup(gx, gy + yOff, text, color);
     } else {
@@ -412,7 +427,7 @@
     return Math.atan2(dy, dx);
   }
 
-  function bfsDistances(grid, origin) {
+  function bfsDistances(grid, origin, blockedSet = null) {
     const rows = grid.length;
     const cols = grid[0].length;
     const dist = Array.from({ length: rows }, () => Array(cols).fill(-1));
@@ -437,6 +452,7 @@
         const ny = cy + dy;
         if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
         if (grid[ny][nx] === "#" || dist[ny][nx] !== -1) continue;
+        if (blockedSet && blockedSet.has(`${nx},${ny}`)) continue;
         dist[ny][nx] = nextD;
         q.push([nx, ny]);
       }
@@ -461,18 +477,22 @@
   /**
    * Place the lap checkpoint halfway along the actual BFS driving path
    * between start and goal (never in a dead end or behind walls).
+   * On multi-route circuits where the car naturally launches along a main
+   * straightaway (launchAngle), align the checkpoint with the forward circuit
+   * loop so the car nose, nitro pads, BFS racing line, and CP all flow together.
    * If start and goal are adjacent (a closed loop track), place the
    * checkpoint on the far side of the reachable loop instead.
    */
-  function findCheckpointTile(grid, start, goal, distStartIn, distGoalIn) {
+  function findCheckpointTile(grid, start, goal, distStartIn, distGoalIn, launchAngle = null) {
     const rows = grid.length;
     const cols = grid[0].length;
     const distStart = distStartIn || bfsDistances(grid, start);
     const distGoal = distGoalIn || bfsDistances(grid, goal);
     const shortestLen = distStart[goal.y]?.[goal.x] ?? -1;
 
-    // Case 1: Normal route between P and F — pick the midpoint on a true shortest path
-    if (shortestLen >= 4) {
+    // Helper: score a standard shortest-path midpoint candidate
+    function pickShortestMidpoint() {
+      if (shortestLen < 4) return null;
       const targetHalf = shortestLen / 2;
       let best = null;
       for (let y = 0; y < rows; y++) {
@@ -492,8 +512,77 @@
           }
         }
       }
-      if (best) return { x: best.x, y: best.y };
+      return best ? { x: best.x, y: best.y } : null;
     }
+
+    const shortMid = pickShortestMidpoint();
+
+    // Forward-circuit alignment for multi-exit circuits (e.g. Turbo Paper Speedway):
+    // If start has >=2 exits and the naive shortest midpoint lies down a side/reverse branch
+    // instead of ahead along the natural launch straightaway, place CP along the forward circuit
+    // so the true shortest BFS from P to CP also flows forward along launchAngle!
+    if (shortMid && launchAngle !== null && countOpenNeighbors(grid, start.x, start.y) >= 2) {
+      const ldx = Math.round(Math.cos(launchAngle));
+      const ldy = Math.round(Math.sin(launchAngle));
+      let launchRun = 0;
+      for (let step = 1; step <= 4; step++) {
+        const lx = start.x + ldx * step;
+        const ly = start.y + ldy * step;
+        if (ly < 0 || ly >= rows || lx < 0 || lx >= cols || grid[ly][lx] === "#") break;
+        launchRun = step;
+      }
+      if (launchRun >= 2) {
+        const probePos = { x: start.x + ldx * launchRun, y: start.y + ldy * launchRun };
+        const distFromProbe = bfsDistances(grid, probePos);
+        const shortDs = distStart[shortMid.y][shortMid.x];
+        const shortFromProbe = distFromProbe[shortMid.y]?.[shortMid.x] ?? 9999;
+
+        if (shortFromProbe >= shortDs) {
+          // Trace forward circuit from probePos (blocking P so wave flows forward around the track)
+          const startBlock = new Set([`${start.x},${start.y}`]);
+          const distFwd = bfsDistances(grid, probePos, startBlock);
+          const fwdLen = distFwd[goal.y]?.[goal.x] ?? -1;
+          if (fwdLen >= 5) {
+            const targetFwd = fwdLen * 0.52;
+            let bestFwd = null;
+            for (let y = 0; y < rows; y++) {
+              for (let x = 0; x < cols; x++) {
+                if (grid[y][x] === "#") continue;
+                if ((x === start.x && y === start.y) || (x === goal.x && y === goal.y)) continue;
+                const ds = distStart[y][x];
+                const df = distFwd[y][x];
+                const dg = distGoal[y][x];
+                const dProbe = distFromProbe[y][x];
+                if (ds <= launchRun || df <= 2 || dg <= 2) continue;
+                // Strictly closer from probePos down the launch straightaway -> real BFS from P goes forward!
+                if (dProbe < 0 || dProbe + launchRun > ds) continue;
+                const openNeighbors = countOpenNeighbors(grid, x, y);
+                if (openNeighbors < 2) continue;
+                const safeTile = grid[y][x] !== "x" ? 1 : 0;
+                const nonPadBonus = grid[y][x] !== "o" ? 8 : 0;
+                const onFwdRoute = df + dg <= fwdLen + 4 ? 45 : 0;
+                const balanceErr = Math.abs(df - targetFwd);
+                const farFromGoalBonus = Math.min(dg, 8) * 4;
+                const score =
+                  onFwdRoute -
+                  balanceErr * 14 +
+                  farFromGoalBonus +
+                  safeTile * 24 +
+                  nonPadBonus +
+                  openNeighbors * 3;
+                if (!bestFwd || score > bestFwd.score) {
+                  bestFwd = { x, y, score };
+                }
+              }
+            }
+            if (bestFwd) return { x: bestFwd.x, y: bestFwd.y };
+          }
+        }
+      }
+    }
+
+    // Case 1: Normal route between P and F — use midpoint on true shortest path
+    if (shortMid) return shortMid;
 
     // Case 2: Loop track where P and F are very close (< 4 steps) — pick farthest non-dead-end tile
     let bestLoop = null;
@@ -828,7 +917,15 @@
       const lapsTotal = Math.max(1, Math.min(3, Number(S.physics.laps) || 1));
       const distStart = bfsDistances(S.playGrid, S.startPos);
       const distGoal = bfsDistances(S.playGrid, S.finishPos);
-      const cp = findCheckpointTile(S.playGrid, S.startPos, S.finishPos, distStart, distGoal);
+      const naturalLaunchAngle = chooseInitialHeading(S, api, null);
+      const cp = findCheckpointTile(
+        S.playGrid,
+        S.startPos,
+        S.finishPos,
+        distStart,
+        distGoal,
+        lapsTotal > 1 ? naturalLaunchAngle : null
+      );
       const distCp = bfsDistances(S.playGrid, cp);
       const initField = lapsTotal > 1 ? distCp : distGoal;
       const initAngle = chooseInitialHeading(S, api, initField);
@@ -915,6 +1012,7 @@
         // Continuous drift tire tracking & Mario-Kart mini-turbo charge
         drifting: false,
         driftCharge: 0,
+        driftVisualSlip: 0,
         prevTires: null,
         // Transient expanding shockwave rings
         effects: [],
@@ -1044,7 +1142,7 @@
             car.vy = fy0 * (1.8 * speedScale);
             spawnRing(car, car.x, car.y, "#5DF29B", 1.05, 0.42);
             api.burst(car.x - fx0 * 0.28, car.y - fy0 * 0.28, "#5DF29B");
-            smartPopup(api, car.x, car.y, "ROCKET START!", "#059669");
+            smartPopup(S, api, car.x, car.y, "ROCKET START!", "#059669");
           }
           api.emitHud();
         }
@@ -1076,7 +1174,7 @@
         car.boostCooldown = 2.6;
         playSfx("boost");
         spawnRing(car, car.x, car.y, "#FFD166", 0.92, 0.36);
-        smartPopup(api, car.x, car.y, "TURBO!", "#D97706");
+        smartPopup(S, api, car.x, car.y, "TURBO!", "#D97706");
         api.burst(car.x - fx * 0.25, car.y - fy * 0.25, "#E5A93C");
         // Give a crisp speed surge only if already throttling/moving forward (never forces throttle on)
         const curFwd = car.vx * fx + car.vy * fy;
@@ -1091,6 +1189,7 @@
       S.actionQueued = false;
 
       let isDrifting = false;
+      let targetVisualSlip = 0;
 
       if (car.spinTimer > 0) {
         car.spinTimer = Math.max(0, car.spinTimer - dt);
@@ -1133,6 +1232,7 @@
         let nextFwd = forwardVel;
         if (Math.abs(sideVel) > 0.8 && curSpd > 1.65) {
           isDrifting = true;
+          targetVisualSlip = Math.max(-0.18, Math.min(0.18, -sideVel * 0.065));
           if (car.driftCharge < 1) {
             car.driftCharge = Math.min(1, car.driftCharge + dt / DRIFT_CHARGE_SEC);
           } else {
@@ -1147,7 +1247,7 @@
             spawnRing(car, car.x, car.y, "#E07BE0", 1.26, 0.46);
             spawnRing(car, car.x, car.y, "#FFE57F", 0.9, 0.34);
             api.burst(car.x - nfx * 0.25, car.y - nfy * 0.25, "#E07BE0");
-            smartPopup(api, car.x, car.y, "SUPER DRIFT!", "#9333EA");
+            smartPopup(S, api, car.x, car.y, "SUPER DRIFT!", "#9333EA");
             car.driftCharge = 0;
           } else if (car.driftCharge >= 1 && forwardVel > 1.2 && !held.down) {
             car.boostTimer = Math.max(car.boostTimer, 0.58);
@@ -1155,7 +1255,7 @@
             playSfx("boost");
             spawnRing(car, car.x, car.y, "#6CE0FF", 1.0, 0.38);
             api.burst(car.x - nfx * 0.25, car.y - nfy * 0.25, "#6CE0FF");
-            smartPopup(api, car.x, car.y, "DRIFT BOOST!", "#0284C7");
+            smartPopup(S, api, car.x, car.y, "DRIFT BOOST!", "#0284C7");
             car.driftCharge = 0;
           } else {
             car.driftCharge = Math.max(0, car.driftCharge - dt * 2.4);
@@ -1186,6 +1286,10 @@
         car.vx *= drag;
         car.vy *= drag;
       }
+
+      // Smoothly kick car tail out visually when drifting for tactile Mario-Kart feel
+      car.driftVisualSlip =
+        (car.driftVisualSlip || 0) + (targetVisualSlip - (car.driftVisualSlip || 0)) * Math.min(1, dt * 11);
 
       // Record dual rear-tire skid ribbons while drifting
       if (isDrifting) {
@@ -1330,7 +1434,7 @@
           api.flash?.("#DE6B7D");
         }
         if (crashImpact > 3.5) {
-          smartPopup(api, car.x, car.y, "BONK!", "#EA580C");
+          smartPopup(S, api, car.x, car.y, "BONK!", "#EA580C");
         }
       }
 
@@ -1364,6 +1468,7 @@
         }
         api.burst(car.x, car.y, car.nitroChain >= 2 ? "#F59E0B" : "#E5A93C");
         smartPopup(
+          S,
           api,
           car.x,
           car.y,
@@ -1390,7 +1495,7 @@
         api.shake?.(9);
         api.flash?.("#DE6B7D");
         spawnRing(car, tx + 0.5, ty + 0.5, "#DE6B7D", 1.0, 0.4);
-        smartPopup(api, car.x, car.y, "SPINOUT!", "#E11D48");
+        smartPopup(S, api, car.x, car.y, "SPINOUT!", "#E11D48");
         api.triggerDeath(false);
       }
 
@@ -1413,7 +1518,7 @@
           spawnRing(car, car.checkpoint.x + 0.5, car.checkpoint.y + 0.5, "#5DF29B", 1.3, 0.52);
           spawnRing(car, S.finishPos.x + 0.5, S.finishPos.y + 0.5, "#5DF29B", 1.1, 0.52);
           api.burst(car.checkpoint.x + 0.5, car.checkpoint.y + 0.5, "#4B9F78");
-          smartPopup(api, car.x, car.y, "CHECKPOINT!", "#059669");
+          smartPopup(S, api, car.x, car.y, "CHECKPOINT!", "#059669");
           api.emitHud();
         }
       }
@@ -1481,7 +1586,7 @@
             const lapBanner = isFinalLap
               ? `FINAL LAP! · ${formatLapTime(lapSec)}${deltaSuffix}`
               : `LAP ${car.lap}/${car.lapsTotal} · ${formatLapTime(lapSec)}${deltaSuffix}`;
-            smartPopup(api, car.x, car.y, lapBanner, isFinalLap ? "#D97706" : "#059669");
+            smartPopup(S, api, car.x, car.y, lapBanner, isFinalLap ? "#D97706" : "#059669");
             api.emitHud();
           } else {
             playSfx("win");
@@ -1491,13 +1596,13 @@
               prevBest !== null && isNewBest
                 ? `NEW BEST! ${formatLapTime(car.raceTime)}`
                 : `FINISH ${formatLapTime(car.raceTime)}`;
-            smartPopup(api, car.x, car.y, finishMsg, "#059669");
+            smartPopup(S, api, car.x, car.y, finishMsg, "#059669");
             const raceStars = S.deaths === 0 ? 3 : S.deaths <= 2 ? 2 : 1;
             api.triggerWin(raceStars);
           }
         } else if (car.cpHintCd <= 0) {
           car.cpHintCd = 1.6;
-          smartPopup(api, S.finishPos.x + 0.5, S.finishPos.y + 0.5, "HIT CHECKPOINT!", "#D97706");
+          smartPopup(S, api, S.finishPos.x + 0.5, S.finishPos.y + 0.5, "HIT CHECKPOINT!", "#D97706");
         }
       }
     },
@@ -1554,6 +1659,14 @@
             }
           }
         }
+
+        // Gentle 2.5D top-left sunlit stadium warmth + soft bottom-right vignette
+        const sunWash = ctx.createLinearGradient(0, 0, cw, ch);
+        sunWash.addColorStop(0, "rgba(255, 250, 232, 0.11)");
+        sunWash.addColorStop(0.5, "rgba(255, 255, 255, 0)");
+        sunWash.addColorStop(1, "rgba(14, 22, 18, 0.14)");
+        ctx.fillStyle = sunWash;
+        ctx.fillRect(0, 0, cw, ch);
         ctx.restore();
       }
 
@@ -2138,9 +2251,16 @@
       const pal = resolveCircuitPalette(S);
 
       // 1. Grass terrain tiles (#) — NEVER draw square maze blocks!
-      // When a painted backdrop is active, keep all off-track space 100% clear so the painted world shines cleanly behind the floating 2.5D track.
+      // Smoothly cross-fade off-track props out in lockstep with outer stadium grass as a painted backdrop fades in.
       if (ch === "#") {
-        if (hasActiveBackdrop(S, colors, api)) return true;
+        const backdropActive = hasActiveBackdrop(S, colors, api);
+        const backdropAlpha = backdropActive
+          ? typeof S.backdropAlpha === "number"
+            ? Math.max(0, Math.min(1, S.backdropAlpha))
+            : 1
+          : 0;
+        const propAlpha = 1 - backdropAlpha;
+        if (propAlpha <= 0.02) return true;
         const prop = car?.trackMeta?.grassProps?.[`${x},${y}`];
         if (!prop) return true;
 
@@ -2150,6 +2270,7 @@
         const swayY = Math.cos(ts / 1180 + x * 0.7 + y * 1.1) * Math.max(0.3, tile * 0.011);
 
         ctx.save();
+        if (propAlpha < 0.999) ctx.globalAlpha = propAlpha;
         if (prop.kind === "tree") {
           const rad = tile * 0.28 * prop.scale;
           // Soft 2.5D top-left-lit ground shadow (cast bottom-right)
@@ -2319,10 +2440,26 @@
         return true;
       }
 
-      // 3. Animated Iridescent Oil Slick Hazard (x)
+      // 3. Animated Iridescent Oil Slick Hazard (x) with proximity caution shimmer
       if (ch === "x") {
         const shimmer = 0.5 + 0.5 * Math.sin(ts / 380 + x * 1.3 + y * 0.9);
+        const nearCar =
+          car &&
+          car.countdown <= 0 &&
+          car.invuln <= 0 &&
+          !S.finished &&
+          Math.hypot(car.x - (x + 0.5), car.y - (y + 0.5)) < 2.35;
         ctx.save();
+        if (nearCar) {
+          const warnPulse = 0.5 + 0.5 * Math.sin(ts / 120);
+          ctx.strokeStyle = `rgba(244, 114, 134, ${(0.35 + warnPulse * 0.42).toFixed(3)})`;
+          ctx.lineWidth = Math.max(1.6, tile * 0.052);
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.arc(px + tile / 2, py + tile / 2, tile * (0.4 + warnPulse * 0.04), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
         ctx.fillStyle = "rgba(14, 15, 22, 0.9)";
         ctx.beginPath();
         ctx.ellipse(px + tile / 2, py + tile / 2, tile * 0.36, tile * 0.25, 0.25, 0, Math.PI * 2);
@@ -2482,14 +2619,22 @@
             ctx.fill();
           }
 
-          // Soft ground shadow beneath hovering goal flag
-          ctx.fillStyle = "rgba(10, 14, 22, 0.38)";
+          // High-contrast 2.5D emerald-rimmed medal disc so 🏁 pops unmistakably over the checkered strip
+          const bob = Math.sin(ts / 210) * Math.max(1.2, tile * 0.035);
+          ctx.fillStyle = "rgba(10, 14, 22, 0.42)";
           ctx.beginPath();
-          ctx.ellipse(cx + 2, cy + tile * 0.22, tile * 0.22, tile * 0.1, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx + 2, cy + tile * 0.2, tile * 0.27, tile * 0.16, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          const bob = Math.sin(ts / 210) * 1.8;
-          api.drawEmoji(S.sprites.goal || "🏁", cx, cy + bob, tile * 0.6);
+          ctx.fillStyle = "rgba(16, 48, 38, 0.9)";
+          ctx.strokeStyle = "rgba(122, 245, 180, 0.92)";
+          ctx.lineWidth = Math.max(1.8, tile * 0.055);
+          ctx.beginPath();
+          ctx.arc(cx, cy + bob, tile * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          api.drawEmoji(S.sprites.goal || "🏁", cx, cy + bob, tile * 0.48);
         }
         ctx.restore();
         return true;
@@ -2508,11 +2653,24 @@
         const curLapSec = Math.max(0, car.raceTime - car.lapStartTime);
         const pose = sampleGhostPose(car.bestGhost, curLapSec);
         if (pose && pose.fade > 0.02) {
+          // Subtle holographic slipstream trail behind the ghost
+          ctx.save();
+          for (let step = 3; step >= 1; step--) {
+            const tp = sampleGhostPose(car.bestGhost, Math.max(0, curLapSec - step * 0.11));
+            if (!tp) continue;
+            const tAlpha = (0.28 - step * 0.065) * pose.fade;
+            ctx.fillStyle = `rgba(148, 232, 255, ${tAlpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(offX + tp.x * tile, offY + tp.y * tile, tile * (0.19 - step * 0.032), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+
           const gx = offX + pose.x * tile;
           const gy = offY + pose.y * tile;
           const pulse = 0.88 + 0.12 * Math.sin(ts / 190);
           ctx.save();
-          ctx.globalAlpha = 0.62 * pose.fade;
+          ctx.globalAlpha = 0.68 * pose.fade;
           ctx.translate(gx, gy);
 
           // Soft cyan-pearl holographic aura
@@ -2769,25 +2927,26 @@
 
       ctx.restore();
 
-      // Draw Gemini's chosen sprite or kid's cutout doodle via api.drawHero rotated to heading.
+      // Draw Gemini's chosen sprite or kid's cutout doodle via api.drawHero rotated to heading (+ subtle drift slip kick).
       // Emoji scaled generously (0.78*tile) so 🏎️ pops cleanly on both desktop and phone;
       // custom heroImage stays at 0.68*tile since game.js multiplies heroImage by 1.2x.
       const blinkAlpha =
         car.invuln > 0 && Math.floor(car.invuln * 12) % 2 === 0 ? 0.58 : 1;
       const heroSize = S.heroImage ? tile * 0.68 : tile * 0.78;
       const heroY = cy + carBob;
+      const drawAngle = car.angle + (car.spinTimer > 0 ? 0 : car.driftVisualSlip || 0);
       ctx.save();
       ctx.globalAlpha = blinkAlpha;
       if (!S.heroImage && isLeftFacingVehicle(S.sprites?.hero)) {
-        if (Math.cos(car.angle) >= 0) {
+        if (Math.cos(drawAngle) >= 0) {
           ctx.translate(cx, heroY);
           ctx.scale(-1, 1);
-          api.drawHero(0, 0, heroSize, -car.angle);
+          api.drawHero(0, 0, heroSize, -drawAngle);
         } else {
-          api.drawHero(cx, heroY, heroSize, car.angle - Math.PI);
+          api.drawHero(cx, heroY, heroSize, drawAngle - Math.PI);
         }
       } else {
-        api.drawHero(cx, heroY, heroSize, car.angle);
+        api.drawHero(cx, heroY, heroSize, drawAngle);
       }
       ctx.restore();
     },
@@ -2870,7 +3029,8 @@
     } else {
       const lapLabel = isFinalLap ? "FINAL LAP" : `LAP ${car.lap}/${car.lapsTotal}`;
       const timeLabel = formatLapTime(curLapSec);
-      const bestLabel = car.bestLap !== null ? `  ★ ${formatLapTime(car.bestLap)}` : "";
+      const ghostPrefix = car.bestGhost ? "👻" : "★";
+      const bestLabel = car.bestLap !== null ? `  ${ghostPrefix} ${formatLapTime(car.bestLap)}` : "";
       leftText = `${lapLabel}  ·  ${timeLabel}${bestLabel}`;
     }
 
