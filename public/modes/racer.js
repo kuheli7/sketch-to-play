@@ -36,21 +36,40 @@
     return Array.isArray(sourceGrid) ? sourceGrid.join("\n") : "";
   }
 
-  function saveSessionGhost(trackKey, lapSec, samples, cpSec = null) {
+  function saveSessionGhost(trackKey, lapSec, samples, cpSec = null, originKind = "start") {
     if (!trackKey || !Array.isArray(samples) || samples.length < 2) return null;
-    const prev = sessionGhosts.get(trackKey);
-    if (prev && prev.lapSec <= lapSec) return prev;
-    const entry = {
-      lapSec,
-      cpSec: typeof cpSec === "number" && Number.isFinite(cpSec) && cpSec > 0 ? cpSec : null,
-      samples: samples.slice()
+    const existing = sessionGhosts.get(trackKey) || {
+      bestLapSec: null,
+      startGhost: null,
+      lapGhost: null
     };
+    const slotKey = originKind === "lap" ? "lapGhost" : "startGhost";
+    const prevSlot = existing[slotKey];
+    if (!prevSlot || lapSec < prevSlot.lapSec) {
+      existing[slotKey] = {
+        lapSec,
+        cpSec: typeof cpSec === "number" && Number.isFinite(cpSec) && cpSec > 0 ? cpSec : null,
+        samples: samples.slice()
+      };
+    }
+    if (existing.bestLapSec === null || lapSec < existing.bestLapSec) {
+      existing.bestLapSec = lapSec;
+    }
     if (sessionGhosts.size >= 12 && !sessionGhosts.has(trackKey)) {
       const oldestKey = sessionGhosts.keys().next().value;
       sessionGhosts.delete(oldestKey);
     }
-    sessionGhosts.set(trackKey, entry);
-    return entry;
+    sessionGhosts.set(trackKey, existing);
+    return existing;
+  }
+
+  function getActiveGhost(car) {
+    const store = car?.ghostStore;
+    if (!store) return car?.bestGhost || null;
+    if (car.lap > 1 && car.separateLapOrigin) {
+      return store.lapGhost || store.startGhost || null;
+    }
+    return store.startGhost || store.lapGhost || null;
   }
 
   function sampleGhostPose(ghost, lapTimeSec) {
@@ -880,19 +899,22 @@
           });
         }
 
-        // Painted road centerlines on straight corridors AND curved 90-degree bends
-        if (wTop && wBot && !wLeft && !wRight) {
-          centerlines.push({ x, y, horiz: true });
-        } else if (wLeft && wRight && !wTop && !wBot) {
-          centerlines.push({ x, y, horiz: false });
-        } else if (wTop && wLeft && !wBot && !wRight) {
-          curvedCenterlines.push({ x, y, corner: 2 }); // connects right & bottom
-        } else if (wTop && wRight && !wBot && !wLeft) {
-          curvedCenterlines.push({ x, y, corner: 3 }); // connects left & bottom
-        } else if (wBot && wRight && !wTop && !wLeft) {
-          curvedCenterlines.push({ x, y, corner: 0 }); // connects left & top
-        } else if (wBot && wLeft && !wTop && !wRight) {
-          curvedCenterlines.push({ x, y, corner: 1 }); // connects right & top
+        // Painted road centerlines on straight corridors AND curved 90-degree bends (skip P & F so grid/finish stay spotless)
+        const cellCh = grid[y][x];
+        if (cellCh !== "P" && cellCh !== "F") {
+          if (wTop && wBot && !wLeft && !wRight) {
+            centerlines.push({ x, y, horiz: true });
+          } else if (wLeft && wRight && !wTop && !wBot) {
+            centerlines.push({ x, y, horiz: false });
+          } else if (wTop && wLeft && !wBot && !wRight) {
+            curvedCenterlines.push({ x, y, corner: 2 }); // connects right & bottom
+          } else if (wTop && wRight && !wBot && !wLeft) {
+            curvedCenterlines.push({ x, y, corner: 3 }); // connects left & bottom
+          } else if (wBot && wRight && !wTop && !wLeft) {
+            curvedCenterlines.push({ x, y, corner: 0 }); // connects left & top
+          } else if (wBot && wLeft && !wTop && !wRight) {
+            curvedCenterlines.push({ x, y, corner: 1 }); // connects right & top
+          }
         }
 
         if (grid[y][x] === "o") {
@@ -1013,7 +1035,12 @@
       );
 
       const trackKey = getTrackKey(S.sourceGrid);
-      const savedGhost = sessionGhosts.get(trackKey) || null;
+      const savedStore = sessionGhosts.get(trackKey) || null;
+      const separateLapOrigin =
+        Math.hypot(S.startPos.x - S.finishPos.x, S.startPos.y - S.finishPos.y) > 1.8;
+      const initialGhost = savedStore
+        ? savedStore.startGhost || savedStore.lapGhost || null
+        : null;
 
       S.skids = [];
       S.car = {
@@ -1053,17 +1080,24 @@
         raceTime: 0,
         lapStartTime: 0,
         lapTimes: [],
-        bestLap: savedGhost ? savedGhost.lapSec : null,
+        bestLap: savedStore ? savedStore.bestLapSec : null,
         lastLapFlash: 0,
         cpUnlockFlash: 0,
         sectorDelta: null,
         sectorDeltaTimer: 0,
+        // Non-blocking top-center race milestone banner (CHECKPOINT / FINAL LAP / NEW BEST)
+        milestoneText: "",
+        milestoneAccent: "#5DF29B",
+        milestoneTimer: 0,
+        milestoneMaxTimer: 1.45,
         // External stage backdrop cross-fade (for SketchScene3D / stageBackdropImg)
         extBackdropAlpha: 0,
         extBackdropLastTs: null,
-        // Session best-lap ghost recorder & playback
+        // Session best-lap ghost recorder & origin-matched playback
         trackKey,
-        bestGhost: savedGhost,
+        separateLapOrigin,
+        ghostStore: savedStore,
+        bestGhost: initialGhost,
         currentGhostSamples: [],
         ghostSampleAccum: 0,
         // Brief racing-line guide pulse at start / checkpoint unlock
@@ -1139,6 +1173,7 @@
       if (car.lastLapFlash > 0) car.lastLapFlash = Math.max(0, car.lastLapFlash - dt);
       if (car.cpUnlockFlash > 0) car.cpUnlockFlash = Math.max(0, car.cpUnlockFlash - dt);
       if (car.sectorDeltaTimer > 0) car.sectorDeltaTimer = Math.max(0, car.sectorDeltaTimer - dt);
+      if (car.milestoneTimer > 0) car.milestoneTimer = Math.max(0, car.milestoneTimer - dt);
       if (car.guideTimer > 0) car.guideTimer = Math.max(0, car.guideTimer - dt);
       if (car.bumpTimer > 0) car.bumpTimer = Math.max(0, car.bumpTimer - dt);
       if (car.crashSoundCd > 0) car.crashSoundCd = Math.max(0, car.crashSoundCd - dt);
@@ -1619,7 +1654,7 @@
         api.triggerDeath(false);
       }
 
-      // Lap checkpoint check (BFS halfway tile + F1 sector split vs best-lap ghost)
+      // Lap checkpoint check (BFS halfway tile + F1 sector split vs best-lap ghost on multi-lap AND 1-lap replays)
       if (
         !car.hitCheckpoint &&
         Math.hypot(car.x - (car.checkpoint.x + 0.5), car.y - (car.checkpoint.y + 0.5)) <
@@ -1628,28 +1663,41 @@
         car.hitCheckpoint = true;
         const cpElapsed = Math.max(0.05, car.raceTime - car.lapStartTime);
         car.cpCrossedSec = cpElapsed;
+        const activeGhost = getActiveGhost(car);
+        const refCp = activeGhost?.cpSec;
+        let hasSplit = false;
+        let splitDelta = 0;
+        if (typeof refCp === "number" && refCp > 0) {
+          hasSplit = true;
+          splitDelta = cpElapsed - refCp;
+          car.sectorDelta = splitDelta;
+          car.sectorDeltaTimer = 2.6;
+        }
         if (car.lapsTotal > 1) {
           car.cpUnlockFlash = 1.6;
+          car.milestoneText =
+            hasSplit && splitDelta <= 0
+              ? `✓ CHECKPOINT · ★ -${Math.abs(splitDelta).toFixed(1)}s`
+              : "✓ CHECKPOINT · FINISH OPEN!";
+          car.milestoneAccent = "#5DF29B";
+          car.milestoneMaxTimer = 1.45;
+          car.milestoneTimer = 1.45;
           if (car.trackMeta) {
             car.guidePath = traceBfsPath(S.playGrid, car.trackMeta.distGoal, car.x, car.y, 18);
             car.guideTimer = 1.25;
             car.guideMaxTimer = 1.25;
             car.guideColor = "#5DF29B";
           }
-          const refCp = car.bestGhost?.cpSec;
           let cpText = "CHECKPOINT!";
           let cpColor = "#059669";
           let cpPitch = 1.12;
-          if (typeof refCp === "number" && refCp > 0) {
-            const delta = cpElapsed - refCp;
-            car.sectorDelta = delta;
-            car.sectorDeltaTimer = 2.6;
-            if (delta <= 0) {
-              cpText = `CP ★ -${Math.abs(delta).toFixed(1)}s`;
+          if (hasSplit) {
+            if (splitDelta <= 0) {
+              cpText = `CP ★ -${Math.abs(splitDelta).toFixed(1)}s`;
               cpColor = "#059669";
               cpPitch = 1.26;
             } else {
-              cpText = `CP +${delta.toFixed(1)}s`;
+              cpText = `CP +${splitDelta.toFixed(1)}s`;
               cpColor = "#D97706";
               cpPitch = 1.0;
             }
@@ -1660,6 +1708,17 @@
           api.burst(car.checkpoint.x + 0.5, car.checkpoint.y + 0.5, "#4B9F78");
           smartPopup(S, api, car.x, car.y, cpText, cpColor);
           api.emitHud();
+        } else if (hasSplit) {
+          // 1-lap track replay against session ghost: fire crisp F1 sector split telemetry!
+          playSfx("click", { pitch: splitDelta <= 0 ? 1.26 : 1.0 });
+          smartPopup(
+            S,
+            api,
+            car.x,
+            car.y,
+            splitDelta <= 0 ? `★ -${Math.abs(splitDelta).toFixed(1)}s` : `+${splitDelta.toFixed(1)}s`,
+            splitDelta <= 0 ? "#059669" : "#D97706"
+          );
         }
       }
 
@@ -1690,12 +1749,20 @@
           if (isNewBest) car.bestLap = lapSec;
           car.lastLapFlash = 2.0;
 
-          // Finalize lap ghost recording & promote to session best ghost if fastest
+          // Finalize origin-matched lap ghost recording (startGhost for Lap 1 from P, lapGhost for Lap 2+ from F)
+          const completedOrigin = car.lap > 1 && car.separateLapOrigin ? "lap" : "start";
           if (car.currentGhostSamples) {
             car.currentGhostSamples.push({ t: lapSec, x: car.x, y: car.y, a: car.angle });
-            car.bestGhost =
-              saveSessionGhost(car.trackKey, lapSec, car.currentGhostSamples, car.cpCrossedSec) ||
-              car.bestGhost;
+            const updatedStore = saveSessionGhost(
+              car.trackKey,
+              lapSec,
+              car.currentGhostSamples,
+              car.cpCrossedSec,
+              completedOrigin
+            );
+            if (updatedStore) {
+              car.ghostStore = updatedStore;
+            }
           }
 
           if (car.lap < car.lapsTotal) {
@@ -1705,6 +1772,7 @@
             car.ghostSampleAccum = 0;
             car.lap++;
             car.hitCheckpoint = false;
+            car.bestGhost = getActiveGhost(car);
             // Restore nitro pads for next lap with recharge sparkle rings
             for (let y = 0; y < S.sourceGrid.length; y++) {
               for (let x = 0; x < S.sourceGrid[0].length; x++) {
@@ -1733,9 +1801,16 @@
             const lapBanner = isFinalLap
               ? `FINAL LAP! · ${formatLapTime(lapSec)}${deltaSuffix}`
               : `LAP ${car.lap}/${car.lapsTotal} · ${formatLapTime(lapSec)}${deltaSuffix}`;
+            car.milestoneText = isFinalLap
+              ? `🔥 FINAL LAP! · ${formatLapTime(lapSec)}`
+              : `LAP ${car.lap}/${car.lapsTotal} · ${formatLapTime(lapSec)}`;
+            car.milestoneAccent = isFinalLap ? "#FFD166" : "#5DF29B";
+            car.milestoneMaxTimer = 1.65;
+            car.milestoneTimer = 1.65;
             smartPopup(S, api, car.x, car.y, lapBanner, isFinalLap ? "#D97706" : "#059669");
             api.emitHud();
           } else {
+            car.bestGhost = getActiveGhost(car);
             playSfx("win");
             spawnRing(car, car.x, car.y, "#5DF29B", 1.6, 0.6);
             if (prevBest !== null && isNewBest) {
@@ -1807,11 +1882,30 @@
 
         // Gentle 2.5D top-left sunlit stadium warmth + soft bottom-right vignette
         const sunWash = ctx.createLinearGradient(0, 0, cw, ch);
-        sunWash.addColorStop(0, "rgba(255, 250, 232, 0.11)");
+        sunWash.addColorStop(0, pal.isNight ? "rgba(182, 212, 255, 0.08)" : "rgba(255, 250, 232, 0.11)");
         sunWash.addColorStop(0.5, "rgba(255, 255, 255, 0)");
-        sunWash.addColorStop(1, "rgba(14, 22, 18, 0.14)");
+        sunWash.addColorStop(1, pal.isNight ? "rgba(8, 12, 22, 0.22)" : "rgba(14, 22, 18, 0.14)");
         ctx.fillStyle = sunWash;
         ctx.fillRect(0, 0, cw, ch);
+
+        // Warm F1 night-race stadium corner floodlight halos on twilight biomes (fades smoothly with grassAlpha)
+        if (pal.isNight) {
+          const floodR = Math.min(cw, ch) * 0.46;
+          const corners = [
+            [0, 0],
+            [cw, 0],
+            [0, ch],
+            [cw, ch]
+          ];
+          for (const [fx, fy] of corners) {
+            const fg = ctx.createRadialGradient(fx, fy, floodR * 0.04, fx, fy, floodR);
+            fg.addColorStop(0, "rgba(255, 240, 200, 0.14)");
+            fg.addColorStop(0.5, "rgba(170, 206, 244, 0.06)");
+            fg.addColorStop(1, "rgba(170, 206, 244, 0)");
+            ctx.fillStyle = fg;
+            ctx.fillRect(0, 0, cw, ch);
+          }
+        }
         ctx.restore();
       }
 
@@ -2253,7 +2347,7 @@
         ctx.lineTo(-half * 0.45, half);
         ctx.stroke();
 
-        // Subtle twin starting-box tarmac ticks behind nose line
+        // Subtle twin starting-box tarmac ticks + painted P1 pole-position stencil behind nose line
         ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
         ctx.lineWidth = Math.max(1.5, tile * 0.045);
         ctx.beginPath();
@@ -2262,6 +2356,12 @@
         ctx.moveTo(-half * 0.72, half * 0.48);
         ctx.lineTo(-half * 0.32, half * 0.48);
         ctx.stroke();
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+        ctx.font = `800 ${Math.max(7, Math.round(tile * 0.2))}px 'DM Sans', sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("P1", -half * 0.56, 0.5);
 
         // Subtle F1 start-box corner lights synced with countdown / GO!
         if (car && (car.countdown > 0 || car.goTimer > 0)) {
@@ -2321,12 +2421,18 @@
           ctx.save();
           ctx.translate(cx, cy);
           ctx.rotate(padAngle);
-          ctx.strokeStyle = "rgba(255, 209, 102, 0.28)";
+          ctx.strokeStyle = "rgba(255, 209, 102, 0.3)";
           ctx.setLineDash([3, 3]);
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.roundRect(-tile * 0.36, -tile * 0.28, tile * 0.72, tile * 0.56, 5);
           ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = "rgba(255, 214, 112, 0.34)";
+          ctx.font = `700 ${Math.max(8, Math.round(tile * 0.28))}px 'DM Sans', sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("⚡", 0, 0.5);
           ctx.restore();
         }
       }
@@ -2681,12 +2787,15 @@
         ctx.beginPath();
         ctx.ellipse(px + tile * 0.54, py + tile * 0.62, tile * 0.21, tile * 0.11, 0, 0, Math.PI * 2);
         ctx.fill();
-        if (foeSprite !== "🛢️") {
-          // Soft pale sheen behind remixed dark emojis (e.g. 👾 / 👻) so hazards read crisply on dark asphalt
-          ctx.fillStyle = "rgba(226, 222, 248, 0.24)";
+        if (foeSprite !== "🛢️" && foeSprite !== "🛢") {
+          // Crisp frosted lavender-white disc + coral caution rim so remixed dark foes (👾 / 👻) pop off dark asphalt!
+          ctx.fillStyle = "rgba(244, 240, 255, 0.78)";
+          ctx.strokeStyle = "rgba(232, 116, 146, 0.84)";
+          ctx.lineWidth = Math.max(1.5, tile * 0.048);
           ctx.beginPath();
-          ctx.arc(px + tile / 2, py + tile / 2 + oilBob, tile * 0.27, 0, Math.PI * 2);
+          ctx.arc(px + tile / 2, py + tile / 2 + oilBob, tile * 0.29, 0, Math.PI * 2);
           ctx.fill();
+          ctx.stroke();
         }
         ctx.restore();
         api.drawEmoji(foeSprite, px + tile / 2, py + tile / 2 + oilBob, tile * 0.46);
@@ -2853,15 +2962,16 @@
       if (!car) return;
       const { tile, offX, offY } = layout;
 
-      // Session Best-Lap Ghost Marker (replays player's fastest lap on Lap 2+ and replays!)
-      if (car.bestGhost && car.countdown <= 0 && !S.finished) {
+      // Session Best-Lap Ghost Marker (replays origin-matched fastest lap on Lap 2+ and replays!)
+      const activeGhost = getActiveGhost(car);
+      if (activeGhost && car.countdown <= 0 && !S.finished) {
         const curLapSec = Math.max(0, car.raceTime - car.lapStartTime);
-        const pose = sampleGhostPose(car.bestGhost, curLapSec);
+        const pose = sampleGhostPose(activeGhost, curLapSec);
         if (pose && pose.fade > 0.02) {
           // Subtle holographic slipstream trail behind the ghost
           ctx.save();
           for (let step = 3; step >= 1; step--) {
-            const tp = sampleGhostPose(car.bestGhost, Math.max(0, curLapSec - step * 0.11));
+            const tp = sampleGhostPose(activeGhost, Math.max(0, curLapSec - step * 0.11));
             if (!tp) continue;
             const tAlpha = (0.28 - step * 0.065) * pose.fade;
             ctx.fillStyle = `rgba(148, 232, 255, ${tAlpha.toFixed(3)})`;
@@ -2874,24 +2984,33 @@
           const gx = offX + pose.x * tile;
           const gy = offY + pose.y * tile;
           const pulse = 0.88 + 0.12 * Math.sin(ts / 190);
+          const neckAndNeck = Math.hypot(car.x - pose.x, car.y - pose.y) < 1.85;
           ctx.save();
-          ctx.globalAlpha = 0.68 * pose.fade;
+          ctx.globalAlpha = (neckAndNeck ? 0.8 : 0.68) * pose.fade;
           ctx.translate(gx, gy);
 
-          // Soft cyan-pearl holographic aura
+          // Soft cyan-pearl holographic aura (with warm rivalry shimmer when racing neck-and-neck!)
           const gGrad = ctx.createRadialGradient(0, 0, tile * 0.05, 0, 0, tile * 0.44);
-          gGrad.addColorStop(0, "rgba(186, 240, 255, 0.55)");
+          gGrad.addColorStop(0, neckAndNeck ? "rgba(255, 236, 168, 0.58)" : "rgba(186, 240, 255, 0.55)");
           gGrad.addColorStop(1, "rgba(126, 214, 255, 0)");
           ctx.fillStyle = gGrad;
           ctx.beginPath();
-          ctx.arc(0, 0, tile * 0.44 * pulse, 0, Math.PI * 2);
+          ctx.arc(0, 0, tile * (neckAndNeck ? 0.5 : 0.44) * pulse, 0, Math.PI * 2);
           ctx.fill();
+
+          if (neckAndNeck) {
+            ctx.strokeStyle = "rgba(255, 224, 128, 0.72)";
+            ctx.lineWidth = Math.max(1.4, tile * 0.044);
+            ctx.beginPath();
+            ctx.arc(0, 0, tile * (0.39 + 0.06 * Math.sin(ts / 110)), 0, Math.PI * 2);
+            ctx.stroke();
+          }
 
           // Rotated translucent ghost chassis & sleek nose chevron
           ctx.save();
           ctx.rotate(pose.a);
           ctx.fillStyle = "rgba(218, 246, 255, 0.34)";
-          ctx.strokeStyle = "rgba(154, 232, 255, 0.9)";
+          ctx.strokeStyle = neckAndNeck ? "rgba(255, 232, 152, 0.95)" : "rgba(154, 232, 255, 0.9)";
           ctx.lineWidth = Math.max(1.5, tile * 0.05);
           ctx.setLineDash([3, 2.5]);
           ctx.beginPath();
@@ -2910,18 +3029,20 @@
           ctx.fill();
           ctx.restore();
 
-          // Tiny crisp "BEST" micro-pill above ghost so kids instantly know it's their pace ghost
-          ctx.fillStyle = "rgba(16, 34, 52, 0.78)";
+          // Tiny crisp "BEST" micro-pill above ghost (clamped cleanly inside top edge)
+          ctx.fillStyle = "rgba(16, 34, 52, 0.8)";
           const tagW = Math.max(28, tile * 0.82);
           const tagH = Math.max(11, tile * 0.3);
+          const desiredTagY = -tile * 0.48;
+          const tagCenterY = gy + desiredTagY - tagH * 0.5 < 4 ? tile * 0.48 : desiredTagY;
           ctx.beginPath();
-          ctx.roundRect(-tagW / 2, -tile * 0.48 - tagH * 0.5, tagW, tagH, tagH / 2);
+          ctx.roundRect(-tagW / 2, tagCenterY - tagH * 0.5, tagW, tagH, tagH / 2);
           ctx.fill();
-          ctx.fillStyle = "#CCF4FF";
+          ctx.fillStyle = neckAndNeck ? "#FFE99E" : "#CCF4FF";
           ctx.font = `800 ${Math.max(8, Math.round(tile * 0.2))}px 'DM Sans', sans-serif`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText("★ BEST", 0, -tile * 0.48 + 0.5);
+          ctx.fillText("★ BEST", 0, tagCenterY + 0.5);
 
           ctx.restore();
         }
@@ -3198,6 +3319,8 @@
     drawOverlay(S, api, ctx, layout, colors, ts = performance.now()) {
       const car = S.car;
       if (!car) return;
+      // Never clutter Screen 2 live thumbnail previews with HUD pills or countdown gantries
+      if (S.canvas?.id === "lensCanvas") return;
 
       // Subtle arcade edge speed-streaks during high-speed Turbo/Nitro boost
       const curSpd = Math.hypot(car.vx, car.vy);
@@ -3206,7 +3329,12 @@
       }
 
       // On-canvas Race Telemetry HUD (drawn above particles & popups)
-      drawRacerHud(S, ctx, layout, ts);
+      const hudMetrics = drawRacerHud(S, ctx, layout, ts);
+
+      // Non-blocking top-center milestone broadcast pill (CHECKPOINT / FINAL LAP!)
+      if (!S.paused && !S.finished && car.countdown <= 0 && car.milestoneTimer > 0 && car.milestoneText) {
+        drawMilestoneBanner(car, ctx, S.canvas, hudMetrics);
+      }
 
       // 3-2-1-GO! Countdown overlay (hidden while S.paused so Full-Screen Stage shows one clean start screen)
       if (!S.paused && (car.countdown > 0 || car.goTimer > 0)) {
@@ -3214,6 +3342,56 @@
       }
     }
   };
+
+  function drawMilestoneBanner(car, ctx, canvas, hudMetrics) {
+    const cw = canvas.width;
+    const ch = canvas.height;
+    const narrow = cw < 460;
+    const scale = Math.max(0.82, Math.min(1.32, Math.min(cw / 640, ch / 420)));
+    const maxT = Math.max(0.3, car.milestoneMaxTimer || 1.45);
+    const elapsed = maxT - car.milestoneTimer;
+    const enterT = Math.min(1, elapsed / 0.16);
+    const exitT = Math.min(1, car.milestoneTimer / 0.28);
+    const alpha = Math.min(enterT, exitT);
+    if (alpha <= 0.02) return;
+
+    const popScale = 0.88 + 0.12 * (1 - Math.pow(1 - enterT, 3));
+    const fontPx = Math.round((narrow ? 11 : 13) * scale * 10) / 10;
+    const pillH = Math.round((narrow ? 23 : 28) * scale);
+
+    ctx.save();
+    ctx.font = `800 ${fontPx}px 'DM Sans', sans-serif`;
+    const textW = Math.ceil(ctx.measureText(car.milestoneText).width);
+    const pillW = Math.min(cw - 24, textW + Math.round(26 * scale));
+
+    const halfW = pillW / 2;
+    const gapPad = Math.round(10 * scale);
+    const fitsTopCenter =
+      hudMetrics &&
+      cw / 2 - halfW > hudMetrics.leftOccupiedEnd + gapPad &&
+      cw / 2 + halfW < hudMetrics.rightOccupiedStart - gapPad;
+    const bannerY = fitsTopCenter
+      ? hudMetrics.topY + hudMetrics.pillH / 2
+      : (hudMetrics ? hudMetrics.topY + hudMetrics.pillH : 36) + pillH / 2 + Math.round(6 * scale);
+
+    ctx.globalAlpha = alpha;
+    ctx.translate(cw / 2, bannerY);
+    ctx.scale(popScale, popScale);
+
+    ctx.fillStyle = "rgba(18, 22, 34, 0.9)";
+    ctx.strokeStyle = car.milestoneAccent || "#5DF29B";
+    ctx.lineWidth = Math.max(1.5, 1.8 * scale);
+    ctx.beginPath();
+    ctx.roundRect(-halfW, -pillH / 2, pillW, pillH, pillH / 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = car.milestoneAccent === "#FFD166" ? "#FFE99E" : "#C4FFE0";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(car.milestoneText, 0, 0.5);
+    ctx.restore();
+  }
 
   function drawSpeedLines(ctx, canvas, ts, intensity) {
     const cw = canvas.width;
@@ -3273,7 +3451,7 @@
     } else {
       const lapLabel = isFinalLap ? "FINAL LAP" : `LAP ${car.lap}/${car.lapsTotal}`;
       const timeLabel = formatLapTime(curLapSec);
-      const ghostPrefix = car.bestGhost ? "👻" : "★";
+      const ghostPrefix = getActiveGhost(car) ? "👻" : "★";
       const bestLabel = car.bestLap !== null ? `  ${ghostPrefix} ${formatLapTime(car.bestLap)}` : "";
       leftText = `${lapLabel}  ·  ${timeLabel}${bestLabel}`;
     }
@@ -3370,6 +3548,7 @@
     ctx.fillText(leftText, hudLeftX + padX * 0.5, topY + pillH / 2 + 0.5);
 
     // Transient F1 live sector split pill pinned beside top-left lap pill after crossing CP against ghost
+    let leftOccupiedEnd = hudLeftX + leftW;
     if (!S.finished && car.sectorDeltaTimer > 0 && typeof car.sectorDelta === "number") {
       const ahead = car.sectorDelta <= 0;
       const splitText = ahead
@@ -3381,6 +3560,7 @@
       const splitX = hudLeftX + leftW + Math.round(6 * scale);
       const rxCheck = hudRightEdge - rightW;
       if (splitX + splitW + Math.round(8 * scale) < rxCheck) {
+        leftOccupiedEnd = splitX + splitW;
         ctx.save();
         ctx.globalAlpha = Math.min(1, car.sectorDeltaTimer / 0.45);
         ctx.fillStyle = ahead ? "rgba(20, 96, 66, 0.92)" : "rgba(128, 72, 18, 0.92)";
@@ -3556,6 +3736,12 @@
     }
 
     ctx.restore();
+    return {
+      topY,
+      pillH,
+      leftOccupiedEnd,
+      rightOccupiedStart: rx
+    };
   }
 
   function drawCountdownOverlay(car, ctx, canvas) {
