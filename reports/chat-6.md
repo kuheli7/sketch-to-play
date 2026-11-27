@@ -1,10 +1,17 @@
 # Chat 6 Report (`s6-gemini` — Gemini Backend, Solver & Server Contracts)
 
-Last updated: Run 4 (2026-11-28 ~02:12 IST)
+Last updated: Run 4 (2026-11-28 ~02:19 IST)
 
 ## Done
 
-### Run 4 — Multimodal Audio Routing, Calibrated Coach Safety Gate, Solver & Resilience Polish
+### Run 4 — 02:10 Idea Routing Fix, Multimodal Audio Routing, Calibrated Coach Safety Gate, Solver & Resilience Polish
+
+0. **02:10 User Request — Idea Routing (`lib/gemini.js`)**
+   - Rewrote `best_engine` instructions & criteria in `routeSketchWithDecision` so maze modes (`quest`/`treasure`/`chase`/`rush`) are ONLY picked when the drawing clearly shows maze walls/corridors or the prompt explicitly mentions maze/labyrinth/corridor escape, while non-maze game genres (detective, hidden object, mystery, puzzle, memory, sports, music, rhythm, cooking, pong, snake, catch, flappy, etc.) route to `custom`.
+   - Removed the `treasure` bias on standard hand-drawn maze sketches (which previously saw `o` coins and picked `treasure` instead of `quest`), reserving `treasure` strictly for explicit locked-door/key-hunt maze requests.
+   - Updated `inferKeywordMode` to also route unambiguous non-maze genres (`detective`, `hidden object`, `hidden clues`, `puzzle`, `memory match`, `rhythm`, `music game`, `basketball`, `soccer`, `bowling`, `cooking game`, `tower defense`) to `custom` unless the prompt explicitly asks for a `maze`/`labyrinth`.
+   - **Verified 13/13 live on `gemini-decision-1`:** `detective`, `catch`, `pong`, `puzzle`, `sports`, `music`, `snake` → `custom` (`conf=1.00`); `escape-maze` → `quest` (`0.95`), `treasure-maze` → `treasure` (`0.99`), `chase-maze` → `chase` (`0.98`); `samples/1-grid-maze.png`, `2-kid-rough-doodle.png`, `3-simple-box-sketch.png` → `quest` (`0.95–0.98`, zero `treasure` bias).
+   - **How to test:** `node lib/chat6-unit.test.js` and `npm test` (`samples/2-kid-rough-doodle.png` now routes to `quest` at `conf=0.98` in `8.7s`).
 
 1. **Multimodal `gemini-decision-1` Audio Routing & Calibrated Kid-Safety (`lib/gemini.js`)**
    - Wired optional `audioBuffer` and `audioMimeType` directly into `routeSketchWithDecision` (both parallel and sequential branches) so voice-only and sketch+voice submissions are routed AND kid-safety-gated natively by `gemini-decision-1` in a single pass instead of bypassing Decision 1 when `userPrompt` is empty (verified live: 832ms on WAV clip → `best_engine: custom (0.95)`, `kidSafe: 0.94`).
