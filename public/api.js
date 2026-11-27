@@ -68,6 +68,7 @@
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext("2d");
+        if (!ctx) return reject(new Error("Could not process image"));
         ctx.fillStyle = "#FFFFFF";
         ctx.fillRect(0, 0, width, height);
         ctx.drawImage(img, 0, 0, width, height);
@@ -406,11 +407,17 @@
     const rawTheme = typeof obj.th === "string" ? obj.th.trim().toLowerCase() : "";
     const cleanTheme = /^[a-z0-9-]{1,24}$/.test(rawTheme) ? rawTheme : "pastel";
 
+    const cleanText = (v, fallback, maxLen) => {
+      const s = typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]+/g, " ").trim() : "";
+      return (s || fallback).slice(0, maxLen);
+    };
+    const cleanTwist = typeof obj.tw === "string" ? cleanText(obj.tw, "", 140) : "";
+
     return {
-      title: String(obj.t || "Shared Sketch Game").slice(0, 60),
-      story: String(obj.s || "A friend sent you this hand-drawn game!").slice(0, 360),
+      title: cleanText(obj.t, "Shared Sketch Game", 60),
+      story: cleanText(obj.s, "A friend sent you this hand-drawn game!", 360),
       theme: cleanTheme,
-      ...(typeof obj.tw === "string" && obj.tw ? { twist: obj.tw.slice(0, 140) } : {}),
+      ...(cleanTwist ? { twist: cleanTwist } : {}),
       ...(cleanPalette ? { palette: cleanPalette } : {}),
       gameMode: mode === "custom" && !customGame ? fallbackGenre : mode,
       fallbackGenre,
@@ -470,7 +477,7 @@
     const cleanBase = String(baseUrl || "").split("#")[0];
     const hash = await encodeShareHashAsync(level);
     const url = `${cleanBase}${hash}`;
-    const totalLen = url.length;
+    const totalLen = new TextEncoder().encode(url).length;
     const qrLevel = totalLen <= 2325 ? "M" : totalLen <= 2948 ? "L" : null;
     return {
       hash,

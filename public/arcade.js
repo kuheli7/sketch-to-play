@@ -951,11 +951,43 @@
 
   var lastFrameTs = performance.now();
 
+  function getElapsedPlaySec() {
+    if (inSmokeTest || waitingForStart) return 0;
+    var refNow = pausedAt || hiddenAt || Date.now();
+    return Math.max(0, Math.floor((refNow - startTs) / 1000));
+  }
+
+  function syncStartHint() {
+    if (!startHintEl) return;
+    if (ended || hideStartHint) {
+      startHintEl.style.display = "none";
+      return;
+    }
+    if (waitingForStart) {
+      startHintEl.textContent = "Press an arrow or tap to start";
+      startHintEl.style.display = "block";
+    } else if (paused) {
+      startHintEl.textContent = "Paused — tap or press a key to resume";
+      startHintEl.style.display = "block";
+    } else {
+      startHintEl.style.display = "none";
+    }
+  }
+
   function setWaitingForStart(waiting) {
     waitingForStart = Boolean(waiting);
-    if (startHintEl) {
-      startHintEl.style.display = (waitingForStart && !hideStartHint) ? "block" : "none";
-    }
+    syncStartHint();
+  }
+
+  function resumeFromDirectInput() {
+    if (!paused || ended || fatalReported || hideStartHint) return false;
+    paused = false;
+    if (pausedAt && !waitingForStart) startTs += Date.now() - pausedAt;
+    pausedAt = null;
+    lastFrameTs = performance.now();
+    syncStartHint();
+    post("arcade:resumed", {});
+    return true;
   }
 
   function beginPlayIfWaiting() {
@@ -970,7 +1002,8 @@
     if (!(name in rawHeld)) return;
     var next = Boolean(isDown);
     if (next) {
-      if (paused || ended) return;
+      if (ended) return;
+      if (paused && !resumeFromDirectInput()) return;
       beginPlayIfWaiting();
       if (!rawHeld[name]) {
         pendingPress[name] = true;
@@ -1019,7 +1052,8 @@
   canvas.addEventListener("pointerdown", function (e) {
     if (e.pointerType === "touch") e.preventDefault();
     notifyGesture();
-    if (paused || ended) return;
+    if (ended) return;
+    if (paused && !resumeFromDirectInput()) return;
     beginPlayIfWaiting();
     var p = toCanvasCoords(e);
     inputState.pointer.x = p.x;
@@ -1122,10 +1156,11 @@
         paused = false;
         pausedAt = null;
       }
+      syncStartHint();
       beginPlayIfWaiting();
     } else if (msg.type === "arcade:stage-mode") {
       hideStartHint = Boolean(msg.active);
-      setWaitingForStart(waitingForStart);
+      syncStartHint();
     } else if (msg.type === "arcade:backdrop") {
       loadBackdropImage(msg.dataUrl || null);
     } else if (msg.type === "arcade:clear-input") {
@@ -1140,12 +1175,15 @@
         pausedAt = Date.now();
         clearInputs();
       }
+      syncStartHint();
     } else if (msg.type === "arcade:resume") {
       if (paused) {
         paused = false;
         if (pausedAt && !waitingForStart) startTs += Date.now() - pausedAt;
         pausedAt = null;
+        lastFrameTs = performance.now();
       }
+      syncStartHint();
     } else if (msg.type === "arcade:restart") {
       bootUserGame();
     }
@@ -1262,6 +1300,9 @@
     clear: function (bg) {
       gameCallsClear = true;
       var fill = bg || (INIT.palette && INIT.palette.bg) || "#F6F3FB";
+      if (typeof fill === "string" && parseCssColor(fill)) {
+        paletteIsDark = isDarkColor(fill);
+      }
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!backdropImgReady && typeof fill === "string") {
@@ -1423,9 +1464,8 @@
         ctx.stroke();
       }
       ctx.restore();
-      // If a game clears the whole screen with sdk.rect(0, 0, W, H, bg), still reveal the painted backdrop
+      // If a game clears the whole screen with sdk.rect(0, 0, W, H, bg), adapt darkness & reveal painted backdrop
       if (
-        backdropImgReady &&
         fill &&
         fill !== "none" &&
         Number(x) <= 0 &&
@@ -1435,8 +1475,13 @@
         !cfg.stroke &&
         cfg.alpha == null
       ) {
-        gameCallsClear = true;
-        drawBackdropCover(typeof fill === "string" ? fill : null, backdropFade);
+        if (typeof fill === "string" && parseCssColor(fill)) {
+          paletteIsDark = isDarkColor(fill);
+        }
+        if (backdropImgReady) {
+          gameCallsClear = true;
+          drawBackdropCover(typeof fill === "string" ? fill : null, backdropFade);
+        }
       }
     },
     circle: function (x, y, r, fill, opts) {
@@ -1496,6 +1541,9 @@
         ctx.lineJoin = "round";
         if (cfg.maxWidth) ctx.strokeText(txt, x, y, cfg.maxWidth);
         else ctx.strokeText(txt, x, y);
+      } else if (backdropImgReady) {
+        ctx.shadowColor = paletteIsDark ? "rgba(10, 8, 18, 0.58)" : "rgba(255, 255, 255, 0.78)";
+        ctx.shadowBlur = 4;
       }
       ctx.fillStyle = cfg.color || (INIT.palette && INIT.palette.ink) || "#23222B";
       if (cfg.maxWidth) ctx.fillText(txt, x, y, cfg.maxWidth);
@@ -1619,18 +1667,25 @@
     },
     hud: function (h) {
       var nextTotal = Number(h && h.total);
-      if (isFinite(nextTotal) && nextTotal >= 0) lastHudTotal = nextTotal;
-      if (typeof (h && h.timeLeftSec) === "number" && isFinite(h.timeLeftSec)) {
-        lastHudTimeLeft = h.timeLeftSec;
+      if (isFinite(nextTotal) && nextTotal >= 0) lastHudTotal = Math.round(nextTotal);
+      if (h && h.timeLeftSec === null) {
+        lastHudTimeLeft = null;
+      } else if (typeof (h && h.timeLeftSec) === "number" && isFinite(h.timeLeftSec)) {
+        lastHudTimeLeft = Math.max(0, Math.ceil(h.timeLeftSec));
       }
       if (inSmokeTest) return;
-      var elapsed = Math.max(0, Math.floor((Date.now() - startTs) / 1000));
-      lastHudScore = Number(h && h.score) || 0;
+      var elapsed = getElapsedPlaySec();
+      var rawScore = Number(h && h.score);
+      lastHudScore = isFinite(rawScore) ? Math.max(0, Math.round(rawScore)) : 0;
       lastHudSec = elapsed;
+      var hudDeaths =
+        typeof (h && h.deaths) === "number" && isFinite(h.deaths)
+          ? Math.max(0, Math.round(h.deaths))
+          : deaths;
       postHudIfChanged({
         coinsGot: lastHudScore,
         coinsTotal: lastHudTotal,
-        deaths: typeof (h && h.deaths) === "number" ? h.deaths : deaths,
+        deaths: hudDeaths,
         timeSec: elapsed,
         timeLeftSec: lastHudTimeLeft
       });
@@ -1646,22 +1701,24 @@
     win: function (stars) {
       if (inSmokeTest || ended) return;
       ended = true;
+      syncStartHint();
       spawnWinConfetti();
       emitSfx("win");
       post("arcade:win", {
         stars: Math.max(1, Math.min(3, Math.round(Number(stars) || 3))),
         deaths: deaths,
-        timeSec: Math.max(0, Math.floor((Date.now() - startTs) / 1000))
+        timeSec: getElapsedPlaySec()
       });
     },
     lose: function (reason) {
       if (inSmokeTest || ended) return;
       ended = true;
+      syncStartHint();
       emitSfx("hurt");
       post("arcade:lose", {
         reason: String(reason || "Game Over!"),
         deaths: deaths,
-        timeSec: Math.max(0, Math.floor((Date.now() - startTs) / 1000))
+        timeSec: getElapsedPlaySec()
       });
     }
   };
@@ -1990,48 +2047,53 @@
       ctx.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr);
 
       var step = dt * 60;
-      particles = particles.filter(function (p) { return p.life > 0; });
-      for (var i = 0; i < particles.length; i++) {
-        var p = particles[i];
-        p.x += p.vx * step;
-        p.y += p.vy * step;
-        if (p.gravity) p.vy += p.gravity * step;
-        p.life -= step;
-        if (p.life <= 0) continue;
-        ctx.globalAlpha = Math.max(0, Math.min(1, p.life / (p.maxLife || 22)));
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size || 4, 0, Math.PI * 2);
-        ctx.fill();
+      if (particles.length > 0) {
+        particles = particles.filter(function (p) { return p.life > 0; });
+        for (var i = 0; i < particles.length; i++) {
+          var p = particles[i];
+          p.x += p.vx * step;
+          p.y += p.vy * step;
+          if (p.gravity) p.vy += p.gravity * step;
+          p.life -= step;
+          if (p.life <= 0) continue;
+          var pAlpha = Math.max(0, Math.min(1, p.life / (p.maxLife || 22)));
+          ctx.globalAlpha = pAlpha;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, (p.size || 4) * (0.45 + 0.55 * pAlpha), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
       }
-      ctx.globalAlpha = 1;
 
-      popups = popups.filter(function (p) { return p.life > 0; });
-      for (var j = 0; j < popups.length; j++) {
-        var q = popups[j];
-        q.y -= 0.7 * step;
-        q.life -= step;
-        if (q.life <= 0) continue;
-        var age = (q.maxLife || 36) - q.life;
-        var popScale = age < 6 ? 1 + (1 - age / 6) * 0.18 : 1;
-        var parsedPopupCol = parseCssColor(q.color);
-        var popupIsLight = parsedPopupCol ? !isDarkColor(q.color) : paletteIsDark;
-        ctx.save();
-        ctx.translate(q.x, q.y);
-        if (popScale !== 1) ctx.scale(popScale, popScale);
-        ctx.globalAlpha = Math.max(0, Math.min(1, q.life / 14));
-        ctx.font = "700 13.5px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.lineJoin = "round";
-        ctx.lineWidth = 3.6;
-        ctx.strokeStyle = popupIsLight ? "rgba(18, 16, 30, 0.88)" : "rgba(255, 255, 255, 0.92)";
-        ctx.strokeText(q.text, 0, 0);
-        ctx.fillStyle = q.color;
-        ctx.fillText(q.text, 0, 0);
-        ctx.restore();
+      if (popups.length > 0) {
+        popups = popups.filter(function (p) { return p.life > 0; });
+        for (var j = 0; j < popups.length; j++) {
+          var q = popups[j];
+          q.y -= 0.7 * step;
+          q.life -= step;
+          if (q.life <= 0) continue;
+          var age = (q.maxLife || 36) - q.life;
+          var popScale = age < 6 ? 1 + (1 - age / 6) * 0.18 : 1;
+          var parsedPopupCol = parseCssColor(q.color);
+          var popupIsLight = parsedPopupCol ? !isDarkColor(q.color) : paletteIsDark;
+          ctx.save();
+          ctx.translate(q.x, q.y);
+          if (popScale !== 1) ctx.scale(popScale, popScale);
+          ctx.globalAlpha = Math.max(0, Math.min(1, q.life / 14));
+          ctx.font = "700 13.5px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.lineJoin = "round";
+          ctx.lineWidth = 3.6;
+          ctx.strokeStyle = popupIsLight ? "rgba(18, 16, 30, 0.88)" : "rgba(255, 255, 255, 0.92)";
+          ctx.strokeText(q.text, 0, 0);
+          ctx.fillStyle = q.color;
+          ctx.fillText(q.text, 0, 0);
+          ctx.restore();
+        }
+        ctx.globalAlpha = 1;
       }
-      ctx.globalAlpha = 1;
 
       if (flashTimer > 0) {
         flashTimer = Math.max(0, flashTimer - dt);
@@ -2048,7 +2110,7 @@
 
       // 1-second HUD clock heartbeat so the top timer ticks smoothly in every custom game
       if (!ended) {
-        var elapsedNow = Math.max(0, Math.floor((Date.now() - startTs) / 1000));
+        var elapsedNow = getElapsedPlaySec();
         if (elapsedNow > lastHudSec) {
           lastHudSec = elapsedNow;
           postHudIfChanged({
@@ -2336,9 +2398,29 @@
     function postToFrame(msg) {
       if (!active || !iframe?.contentWindow) return;
       if (!iframeReady) {
-        const last = pendingQueue[pendingQueue.length - 1];
-        if (last && last.type === msg.type && last.name === msg.name && last.down === msg.down) {
-          return;
+        // State-replacement messages must keep the latest payload (never drop cached backdrop/hero/stage updates!)
+        if (
+          msg.type === "arcade:stage-mode" ||
+          msg.type === "arcade:backdrop" ||
+          msg.type === "arcade:hero-image"
+        ) {
+          const idx = pendingQueue.findIndex(item => item.type === msg.type);
+          if (idx !== -1) {
+            pendingQueue[idx] = msg;
+            return;
+          }
+        } else if (msg.type === "arcade:pause" || msg.type === "arcade:resume" || msg.type === "start") {
+          for (let i = pendingQueue.length - 1; i >= 0; i--) {
+            const t = pendingQueue[i].type;
+            if (t === "arcade:pause" || t === "arcade:resume" || (msg.type === "arcade:pause" && t === "start")) {
+              pendingQueue.splice(i, 1);
+            }
+          }
+        } else if (msg.type === "arcade:input") {
+          const last = pendingQueue[pendingQueue.length - 1];
+          if (last && last.type === "arcade:input" && last.name === msg.name && last.down === msg.down) {
+            return;
+          }
         }
         if (pendingQueue.length < 32) pendingQueue.push(msg);
         return;
@@ -2366,11 +2448,19 @@
     }
 
     function onParentKeyDown(e) {
-      if (!active || paused || lastStats.finished || !isFrameVisible()) return;
+      if (!active || lastStats.finished || !isFrameVisible()) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (isTypingElement(document.activeElement) || isOverlayBlockingKeys()) return;
       const mapped = mapParentKey(e);
       if (!mapped) return;
+      if (paused) {
+        // Stay paused inside Stage Mode; in normal Play view (e.g. after Exit Stage) let a game key resume cleanly
+        if (isStageActive()) return;
+        paused = false;
+        pausedWithStartOverlay = false;
+        global.SketchSFX?.unlock?.();
+        postToFrame({ type: "arcade:resume" });
+      }
       e.preventDefault();
       if (!e.repeat) {
         sendInputInternal(mapped, true, { bypassOverlayCheck: true });
@@ -2416,7 +2506,7 @@
         if (!isOverlayBlockingKeys() && !isTypingElement(document.activeElement)) {
           window.dispatchEvent(new KeyboardEvent("keydown", { key: "r", code: "KeyR", bubbles: true, cancelable: true }));
         }
-      } else if (msg.type === "arcade:started") {
+      } else if (msg.type === "arcade:started" || msg.type === "arcade:resumed") {
         paused = false;
         pausedWithStartOverlay = false;
         global.SketchSFX?.unlock?.();
