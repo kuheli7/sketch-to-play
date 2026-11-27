@@ -35,3 +35,7 @@ Symbols: `#` wall, `.` floor, `o` coin, `x` enemy, `P` start, `F` finish.
 - Two Antigravity chats may work on this repo simultaneously (UI polish in `ui-preview/` vs. core backend & game engine).
 - **Read [PARALLEL_BUILD.md](./PARALLEL_BUILD.md) and [GAME_SCOPE.md](./GAME_SCOPE.md) first** before editing `public/`, `ui-preview/`, or `/api/*` contracts so both chats stay synchronized.
 - Never modify `ui-preview/` from the core build chat, and never modify `server.js` or `lib/` from the UI chat without updating `PARALLEL_BUILD.md`.
+
+## Scheduled Plan: Continuous Deployment (After 11:00 AM on 2026-11-28)
+- Check `<ADDITIONAL_METADATA>` local time: **only if current local time is on or after `2026-11-28T11:00:00+05:30`** AND `Status` is still `PENDING` in [POST_HACKATHON_CD_SETUP.md](./POST_HACKATHON_CD_SETUP.md), proceed to set up GitHub → Cloud Run Continuous Deployment following [POST_HACKATHON_CD_SETUP.md](./POST_HACKATHON_CD_SETUP.md).
+- Before `2026-11-28T11:00:00+05:30`, leave the hackathon submission deployment untouched unless the user explicitly asks.
