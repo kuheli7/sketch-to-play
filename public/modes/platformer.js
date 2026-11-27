@@ -31,7 +31,7 @@
   const MAX_FALL_SPEED = 15.5;
   const CAM_EDGE_PAD = 10;
 
-  // Soft, muted low-saturation storybook palettes (harmonizes with full-screen stage & generated backdrops)
+  // Soft, muted low-saturation storybook palettes (harmonizes with full-screen stage, 2.5D lighting & generated backdrops)
   const SKY_PALETTES = {
     pastel: {
       top: "#DFDAF0",
@@ -46,12 +46,16 @@
       shrub: "rgba(154, 144, 194, 0.24)",
       soil: "#8D80B4",
       soilDark: "#6E6294",
+      soilSide: "#625688",
       soilSpeck: "rgba(255, 255, 255, 0.14)",
-      cap: "#DDD6EC",
-      capHighlight: "#F4F1FA",
-      capShade: "#B8AED2",
+      cap: "#D6CEE8",
+      capTop: "#EEEAF8",
+      capHighlight: "#FAF8FE",
+      capShade: "#B2A7CE",
+      capSide: "#A599C4",
       ledgeBody: "#9589BC",
       ledgeShade: "#75699A",
+      ledgeSide: "#695D8E",
       accentBloom: "#D9A6B8"
     },
     moss: {
@@ -67,12 +71,16 @@
       shrub: "rgba(112, 158, 128, 0.28)",
       soil: "#9B7B62",
       soilDark: "#7C5F49",
+      soilSide: "#6E523E",
       soilSpeck: "rgba(248, 236, 220, 0.18)",
-      cap: "#6B9E7C",
-      capHighlight: "#95C0A2",
-      capShade: "#507D60",
+      cap: "#699C7A",
+      capTop: "#92BF9E",
+      capHighlight: "#B7DAC0",
+      capShade: "#4E7A5E",
+      capSide: "#497357",
       ledgeBody: "#A3836A",
       ledgeShade: "#81654E",
+      ledgeSide: "#725742",
       accentBloom: "#EBDCA4"
     },
     jungle: {
@@ -88,12 +96,16 @@
       shrub: "rgba(102, 148, 120, 0.28)",
       soil: "#92745D",
       soilDark: "#735844",
+      soilSide: "#654B39",
       soilSpeck: "rgba(244, 232, 216, 0.18)",
-      cap: "#5F9472",
-      capHighlight: "#89B898",
-      capShade: "#467356",
+      cap: "#5E9270",
+      capTop: "#86B595",
+      capHighlight: "#ADD3B9",
+      capShade: "#447154",
+      capSide: "#3F694E",
       ledgeBody: "#9A7C64",
       ledgeShade: "#7A5F4A",
+      ledgeSide: "#6B523F",
       accentBloom: "#E8CF96"
     },
     terracotta: {
@@ -109,12 +121,16 @@
       shrub: "rgba(182, 132, 108, 0.25)",
       soil: "#AF755D",
       soilDark: "#8B5843",
+      soilSide: "#7C4D3A",
       soilSpeck: "rgba(248, 232, 216, 0.18)",
-      cap: "#D4A074",
-      capHighlight: "#E8C09B",
-      capShade: "#B07F56",
+      cap: "#D09B70",
+      capTop: "#E7BE99",
+      capHighlight: "#F5DAC0",
+      capShade: "#AB7A52",
+      capSide: "#9E6E47",
       ledgeBody: "#B67D65",
       ledgeShade: "#905D48",
+      ledgeSide: "#80513D",
       accentBloom: "#EDE0BE"
     },
     lava: {
@@ -130,12 +146,16 @@
       shrub: "rgba(164, 112, 98, 0.24)",
       soil: "#795A5A",
       soilDark: "#5B4142",
+      soilSide: "#4E3637",
       soilSpeck: "rgba(242, 206, 182, 0.2)",
-      cap: "#C77D64",
-      capHighlight: "#DF9E87",
-      capShade: "#9E5E48",
+      cap: "#C47A62",
+      capTop: "#DD9D86",
+      capHighlight: "#EFC0AE",
+      capShade: "#9B5B46",
+      capSide: "#8D503D",
       ledgeBody: "#846463",
       ledgeShade: "#634848",
+      ledgeSide: "#553D3D",
       accentBloom: "#E8C496"
     },
     coastal: {
@@ -151,12 +171,16 @@
       shrub: "rgba(112, 162, 174, 0.24)",
       soil: "#B89A7A",
       soilDark: "#967B5D",
+      soilSide: "#856B4E",
       soilSpeck: "rgba(250, 242, 228, 0.2)",
-      cap: "#6CAAB5",
-      capHighlight: "#98CCD5",
-      capShade: "#508791",
+      cap: "#69A6B1",
+      capTop: "#95C8D1",
+      capHighlight: "#BCE0E6",
+      capShade: "#4E838D",
+      capSide: "#467780",
       ledgeBody: "#C0A282",
       ledgeShade: "#9A7E60",
+      ledgeSide: "#8A6F52",
       accentBloom: "#EFE8CA"
     },
     ocean: {
@@ -172,12 +196,16 @@
       shrub: "rgba(112, 162, 174, 0.24)",
       soil: "#B89A7A",
       soilDark: "#967B5D",
+      soilSide: "#856B4E",
       soilSpeck: "rgba(250, 242, 228, 0.2)",
-      cap: "#6CAAB5",
-      capHighlight: "#98CCD5",
-      capShade: "#508791",
+      cap: "#69A6B1",
+      capTop: "#95C8D1",
+      capHighlight: "#BCE0E6",
+      capShade: "#4E838D",
+      capSide: "#467780",
       ledgeBody: "#C0A282",
       ledgeShade: "#9A7E60",
+      ledgeSide: "#8A6F52",
       accentBloom: "#EFE8CA"
     },
     candy: {
@@ -193,12 +221,16 @@
       shrub: "rgba(188, 142, 168, 0.24)",
       soil: "#BD8AA2",
       soilDark: "#9B6D83",
+      soilSide: "#8B5E74",
       soilSpeck: "rgba(252, 242, 248, 0.22)",
-      cap: "#F0E2EA",
-      capHighlight: "#FCF7FA",
-      capShade: "#D4B8C8",
+      cap: "#EBD9E3",
+      capTop: "#FAF2F7",
+      capHighlight: "#FFFFFF",
+      capShade: "#CBB0C0",
+      capSide: "#BEA0B1",
       ledgeBody: "#C492A9",
       ledgeShade: "#A07288",
+      ledgeSide: "#906378",
       accentBloom: "#DC9BB6"
     },
     lantern: {
@@ -214,12 +246,16 @@
       shrub: "rgba(124, 116, 168, 0.26)",
       soil: "#666088",
       soilDark: "#4E486C",
+      soilSide: "#423C5E",
       soilSpeck: "rgba(226, 222, 244, 0.16)",
-      cap: "#968EC0",
-      capHighlight: "#BBB5DC",
-      capShade: "#756DA0",
+      cap: "#9189BC",
+      capTop: "#B7B1DA",
+      capHighlight: "#D4D0EC",
+      capShade: "#70689B",
+      capSide: "#625A8B",
       ledgeBody: "#6F6892",
       ledgeShade: "#544E74",
+      ledgeSide: "#474164",
       accentBloom: "#ECE2B8"
     },
     space: {
@@ -235,12 +271,16 @@
       shrub: "rgba(116, 118, 164, 0.26)",
       soil: "#5F5E84",
       soilDark: "#474669",
+      soilSide: "#3C3B5C",
       soilSpeck: "rgba(220, 222, 244, 0.18)",
-      cap: "#8A8BC0",
-      capHighlight: "#B2B4DC",
-      capShade: "#6B6CA0",
+      cap: "#8788BD",
+      capTop: "#AEB0DA",
+      capHighlight: "#CED0EC",
+      capShade: "#67689C",
+      capSide: "#5A5B8C",
       ledgeBody: "#68678F",
       ledgeShade: "#4D4C70",
+      ledgeSide: "#414061",
       accentBloom: "#B8DCE8"
     },
     castle: {
@@ -256,18 +296,147 @@
       shrub: "rgba(130, 124, 164, 0.26)",
       soil: "#716B8C",
       soilDark: "#575170",
+      soilSide: "#4B4562",
       soilSpeck: "rgba(232, 228, 244, 0.16)",
-      cap: "#9E97BE",
-      capHighlight: "#C2BCD9",
-      capShade: "#7E779E",
+      cap: "#9A93BA",
+      capTop: "#BEB8D7",
+      capHighlight: "#DAD6EA",
+      capShade: "#797299",
+      capSide: "#6B6489",
       ledgeBody: "#7A7496",
       ledgeShade: "#5E5878",
+      ledgeSide: "#514B69",
       accentBloom: "#EAE0BA"
     }
   };
 
   function clamp(val, min, max) {
     return Math.min(max, Math.max(min, val));
+  }
+
+  function parseHexColor(hex) {
+    if (typeof hex !== "string") return null;
+    const clean = hex.trim().replace(/^#/, "");
+    if (/^[0-9a-f]{3}$/i.test(clean)) {
+      return {
+        r: parseInt(clean[0] + clean[0], 16),
+        g: parseInt(clean[1] + clean[1], 16),
+        b: parseInt(clean[2] + clean[2], 16)
+      };
+    }
+    if (/^[0-9a-f]{6}$/i.test(clean)) {
+      return {
+        r: parseInt(clean.slice(0, 2), 16),
+        g: parseInt(clean.slice(2, 4), 16),
+        b: parseInt(clean.slice(4, 6), 16)
+      };
+    }
+    return null;
+  }
+
+  function rgbToHex(r, g, b) {
+    const to2 = v => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0");
+    return `#${to2(r)}${to2(g)}${to2(b)}`;
+  }
+
+  function mixHex(hexA, hexB, t) {
+    const a = parseHexColor(hexA);
+    const b = parseHexColor(hexB);
+    if (!a) return hexB;
+    if (!b) return hexA;
+    const f = clamp(t, 0, 1);
+    return rgbToHex(a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f);
+  }
+
+  function rgbaFromHex(hex, alpha) {
+    const c = parseHexColor(hex);
+    if (!c) return `rgba(120, 112, 162, ${alpha})`;
+    return `rgba(${c.r}, ${c.g}, ${c.b}, ${alpha})`;
+  }
+
+  function colorLuminance(hex) {
+    const c = parseHexColor(hex);
+    if (!c) return 0.5;
+    return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255;
+  }
+
+  function muteHex(hex, keepSat = 0.65) {
+    const c = parseHexColor(hex);
+    if (!c) return hex;
+    const gray = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+    return rgbToHex(
+      gray + (c.r - gray) * keepSat,
+      gray + (c.g - gray) * keepSat,
+      gray + (c.b - gray) * keepSat
+    );
+  }
+
+  function resolvePlatformPalette(S) {
+    const swatch = getActiveSwatch(S);
+    const base = SKY_PALETTES[swatch] || SKY_PALETTES.moss;
+    const custom = S?.currentLevelObj?.palette;
+    if (!custom || typeof custom !== "object") return base;
+
+    const bgHex = parseHexColor(custom.bg) ? custom.bg.trim() : null;
+    const surfHex = parseHexColor(custom.surface) ? custom.surface.trim() : null;
+    const accHex = parseHexColor(custom.accent) ? custom.accent.trim() : null;
+    const inkHex = parseHexColor(custom.ink) ? custom.ink.trim() : null;
+    if (!bgHex && !surfHex && !accHex) return base;
+
+    const cacheKey = `${swatch}|${bgHex || ""}|${surfHex || ""}|${accHex || ""}|${inkHex || ""}`;
+    if (S._platPalCache && S._platPalCache.key === cacheKey) {
+      return S._platPalCache.pal;
+    }
+
+    const mutedBg = bgHex ? muteHex(bgHex, 0.62) : base.top;
+    const mutedSurf = surfHex ? muteHex(surfHex, 0.58) : base.soil;
+    const mutedAcc = accHex ? muteHex(accHex, 0.68) : base.cap;
+    const darkAnchor = inkHex ? mixHex(muteHex(inkHex, 0.4), "#231E34", 0.55) : "#2A243D";
+
+    const isDarkWorld = colorLuminance(mutedBg) < 0.42;
+    const topSky = isDarkWorld ? mixHex(mutedBg, "#C7C2DC", 0.46) : mixHex(mutedBg, "#FFFFFF", 0.14);
+    const horizonSky = isDarkWorld ? mixHex(mutedBg, "#ECEBF5", 0.68) : mixHex(mutedBg, "#FAF8FC", 0.62);
+
+    // Ensure soil/ledges stay comfortably mid-dark and distinct from the sky
+    const rawSoil = mixHex(mutedSurf, darkAnchor, colorLuminance(mutedSurf) > 0.68 ? 0.36 : 0.18);
+    const soil = colorLuminance(rawSoil) < 0.22 ? mixHex(rawSoil, "#8C84A6", 0.3) : rawSoil;
+    const soilDark = mixHex(soil, darkAnchor, 0.24);
+    const soilSide = mixHex(soil, darkAnchor, 0.36);
+    const ledgeBody = mixHex(soil, "#FFFFFF", 0.08);
+    const ledgeShade = mixHex(ledgeBody, darkAnchor, 0.24);
+    const ledgeSide = mixHex(ledgeBody, darkAnchor, 0.36);
+
+    const cap = mixHex(mutedAcc, base.cap, 0.22);
+    const capTop = mixHex(cap, "#FFFFFF", 0.3);
+    const capHighlight = mixHex(cap, "#FFFFFF", 0.56);
+    const capShade = mixHex(cap, darkAnchor, 0.24);
+    const capSide = mixHex(cap, darkAnchor, 0.34);
+
+    const pal = {
+      ...base,
+      top: topSky,
+      horizon: horizonSky,
+      stars: isDarkWorld || base.stars,
+      cloud: isDarkWorld ? "rgba(255, 255, 255, 0.5)" : "rgba(255, 255, 255, 0.78)",
+      grid: rgbaFromHex(soilSide, 0.03),
+      hillBack: rgbaFromHex(mixHex(soil, topSky, 0.45), 0.26),
+      hillFront: rgbaFromHex(mixHex(cap, horizonSky, 0.48), 0.32),
+      shrub: rgbaFromHex(mixHex(cap, soil, 0.5), 0.26),
+      soil,
+      soilDark,
+      soilSide,
+      cap,
+      capTop,
+      capHighlight,
+      capShade,
+      capSide,
+      ledgeBody,
+      ledgeShade,
+      ledgeSide,
+      accentBloom: mixHex(capHighlight, "#F4E7BC", 0.45)
+    };
+    S._platPalCache = { key: cacheKey, pal };
+    return pal;
   }
 
   function playSfx(name) {
@@ -656,7 +825,14 @@
     return true;
   }
 
-  function drawPlatformTile(S, ctx, x, y, px, py, tile, pal) {
+  function get25DDepths(tile) {
+    return {
+      sideDepth: Math.max(5, Math.round(tile * 0.16)),
+      topDepth: Math.max(4, Math.round(tile * 0.14))
+    };
+  }
+
+  function drawPlatformTile(S, ctx, x, y, px, py, tile, pal, hasBackdrop = false) {
     const grid = S.playGrid;
     const rows = grid.length;
     const cols = (grid[0] && grid[0].length) || 0;
@@ -680,19 +856,23 @@
     const hasBottom = isBottomGround || isVisiblePlatformTile(grid, x, y + 1);
     const hasLeft = x === 0 ? true : isVisiblePlatformTile(grid, x - 1, y);
     const hasRight = x === cols - 1 ? true : isVisiblePlatformTile(grid, x + 1, y);
+    const hasUpperLeft = x > 0 && y > 0 && isVisiblePlatformTile(grid, x - 1, y - 1);
+    const hasUpperRight = x + 1 < cols && y > 0 && isVisiblePlatformTile(grid, x + 1, y - 1);
     const isThinFloating = !hasTop && !hasBottom;
     const isIslandBottom = hasTop && !hasBottom;
     const isFloatingUnderside = isThinFloating || isIslandBottom;
+
+    const { sideDepth, topDepth } = get25DDepths(tile);
 
     // Seamless full-bleed ground & edge-connected ledges (scales generously for full-screen stages!)
     const bleedEdge = Math.max(240, tile * 8);
     const bleedLeft = x === 0 ? bleedEdge : 0;
     const bleedRight = x === cols - 1 ? bleedEdge : 0;
     const bleedBottom = isBottomGround ? Math.max(200, tile * 6) : 0;
-    const overlapL = hasLeft && x > 0 ? 0.6 : 0;
-    const overlapR = hasRight && x < cols - 1 ? 0.6 : 0;
-    const overlapT = hasTop ? 0.6 : 0;
-    const overlapB = hasBottom && !isBottomGround ? 0.6 : 0;
+    const overlapL = hasLeft && x > 0 ? 0.8 : 0;
+    const overlapR = hasRight && x < cols - 1 ? 0.8 : 0;
+    const overlapT = hasTop ? 0.8 : 0;
+    const overlapB = hasBottom && !isBottomGround ? 0.8 : 0;
 
     const rx = px - bleedLeft - overlapL;
     const ry = py - bumpLift - overlapT;
@@ -703,45 +883,112 @@
         ? tile * 0.86 + overlapT
         : tile + bleedBottom + overlapT + overlapB;
 
-    const rOuter = Math.max(6, Math.round(tile * 0.24));
-    const rBottom = isFloatingUnderside ? Math.max(7, Math.round(tile * 0.28)) : rOuter;
+    const rOuter = Math.max(5, Math.round(tile * 0.2));
+    const rBottom = isFloatingUnderside ? Math.max(6, Math.round(tile * 0.24)) : rOuter;
     const radii = [
       !hasTop && !hasLeft ? rOuter : 0,
-      !hasTop && !hasRight ? rOuter : 0,
-      !hasBottom && !hasRight ? rBottom : 0,
+      !hasTop && !hasRight ? Math.max(3, Math.round(rOuter * 0.5)) : 0,
+      !hasBottom && !hasRight ? Math.max(4, Math.round(rBottom * 0.65)) : 0,
       !hasBottom && !hasLeft ? rBottom : 0
     ];
 
+    const capH = Math.max(7, Math.round(tile * 0.25));
+    const capY = py - bumpLift;
+    const bodySideColor = isThinFloating ? (pal.ledgeSide || pal.ledgeShade) : (pal.soilSide || pal.soilDark);
+    const capSideColor = pal.capSide || pal.capShade;
+    const capTopColor = pal.capTop || pal.capHighlight;
+
     ctx.save();
 
-    // Soft floating drop shadow beneath mid-air ledges & islands
+    // 1. Soft 2.5D directional drop shadow (lit from top-left -> cast slightly down-right)
     if (isFloatingUnderside) {
-      ctx.fillStyle = "rgba(42, 36, 72, 0.13)";
-      ctx.beginPath();
-      ctx.roundRect(rx + (hasLeft ? 0 : 3), ry + rh - 2, rw - (hasLeft ? 0 : 3) - (hasRight ? 0 : 3), Math.max(6, tile * 0.18), [
+      const shDx = Math.round(sideDepth * 0.72);
+      const shDy = Math.max(5, Math.round(topDepth * 1.15));
+      const shLeft = rx + (hasLeft ? 0 : shDx);
+      const shRight = rx + rw + (hasRight ? 0 : Math.round(sideDepth * 0.85));
+      const shW = Math.max(4, shRight - shLeft);
+      const shH = Math.max(7, Math.round(tile * 0.22));
+      const shRadii = [
         0,
         0,
         hasRight ? 0 : rBottom,
         hasLeft ? 0 : rBottom
-      ]);
+      ];
+
+      ctx.fillStyle = hasBackdrop ? "rgba(28, 22, 46, 0.22)" : "rgba(38, 32, 64, 0.12)";
+      ctx.beginPath();
+      ctx.roundRect(shLeft, ry + rh - 2 + Math.round(shDy * 0.38), shW, shH + 2, shRadii);
+      ctx.fill();
+
+      ctx.fillStyle = hasBackdrop ? "rgba(28, 22, 46, 0.16)" : "rgba(38, 32, 64, 0.1)";
+      ctx.beginPath();
+      ctx.roundRect(
+        shLeft + (hasLeft ? 0 : 1),
+        ry + rh - 3,
+        shW - (hasLeft ? 0 : 1) - (hasRight ? 0 : 2),
+        Math.max(5, Math.round(shH * 0.65)),
+        shRadii
+      );
       ctx.fill();
     }
 
-    // Main earth / platform body (multi-row islands use uniform soil to avoid color seams)
-    ctx.fillStyle = isThinFloating ? pal.ledgeBody : pal.soil;
+    // 2. Darker 2.5D right-side extruded depth face (lit from top-left -> right face is in shade!)
+    if (!hasRight) {
+      const sideFrontX = rx + rw;
+      const sideBackX = sideFrontX + sideDepth;
+      const sideTopFrontY = hasTop ? ry : capY;
+      const sideTopBackY = sideTopFrontY - topDepth;
+      const sideBotFrontY = ry + rh;
+      const sideBotBackY = sideBotFrontY - topDepth;
+
+      // Lower earth / platform body right-side face
+      const sideGrad = ctx.createLinearGradient(sideFrontX, sideTopFrontY, sideBackX, sideBotFrontY);
+      sideGrad.addColorStop(0, bodySideColor);
+      sideGrad.addColorStop(1, mixHex(bodySideColor, "#1F1A30", 0.22));
+      ctx.fillStyle = sideGrad;
+      ctx.beginPath();
+      ctx.moveTo(sideFrontX - (hasTop ? 0 : 1), sideTopFrontY + (hasTop ? 0 : 1));
+      ctx.lineTo(sideBackX, sideTopBackY);
+      ctx.lineTo(sideBackX, sideBotBackY);
+      ctx.lineTo(sideFrontX - (hasBottom ? 0 : 2), sideBotFrontY - (hasBottom ? 0 : 1));
+      ctx.closePath();
+      ctx.fill();
+
+      // Upper turf / frosting cap right-side face (when top is exposed)
+      if (!hasTop) {
+        const capBotFrontY = Math.min(sideBotFrontY, capY + capH - 1.5);
+        const capBotBackY = capBotFrontY - topDepth;
+        ctx.fillStyle = capSideColor;
+        ctx.beginPath();
+        ctx.moveTo(sideFrontX - 1, capY);
+        ctx.lineTo(sideBackX, capY - topDepth);
+        ctx.lineTo(sideBackX, capBotBackY);
+        ctx.lineTo(sideFrontX - 1, capBotFrontY);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // 3. Main front earth / platform body face (subtle top-left to bottom-right directional light)
+    const frontBase = isThinFloating ? pal.ledgeBody : pal.soil;
+    const frontLight = mixHex(frontBase, "#FFFFFF", 0.06);
+    const frontGrad = ctx.createLinearGradient(rx, ry, rx, ry + Math.min(rh, tile * 1.4));
+    frontGrad.addColorStop(0, frontLight);
+    frontGrad.addColorStop(1, frontBase);
+    ctx.fillStyle = frontGrad;
     ctx.beginPath();
     ctx.roundRect(rx, ry, rw, rh, radii);
     ctx.fill();
 
     // Bottom depth shade on floating ledges, island undersides, or deep earth
     if (isFloatingUnderside) {
-      const shadeH = Math.max(5, tile * 0.18);
+      const shadeH = Math.max(5, tile * 0.17);
       ctx.fillStyle = isThinFloating ? pal.ledgeShade : pal.soilDark;
       ctx.beginPath();
       ctx.roundRect(rx, ry + rh - shadeH, rw, shadeH, [
         0,
         0,
-        !hasRight ? rBottom : 0,
+        !hasRight ? Math.max(4, Math.round(rBottom * 0.65)) : 0,
         !hasLeft ? rBottom : 0
       ]);
       ctx.fill();
@@ -758,6 +1005,18 @@
       ctx.globalAlpha = 1;
     }
 
+    // Subtle sunlit rim highlight on exposed left cliff/ledge edge (facing top-left light!)
+    if (!hasLeft) {
+      ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+      ctx.fillRect(rx + 0.8, ry + (!hasTop ? capH : 0), 2, Math.max(2, rh - (!hasTop ? capH : 0) - rBottom * 0.5));
+    }
+
+    // Crisp subtle crease line separating front face from darker right-side face
+    if (!hasRight) {
+      ctx.fillStyle = "rgba(32, 26, 54, 0.18)";
+      ctx.fillRect(rx + rw - 1.2, ry + (!hasTop ? 2 : 0), 1.4, Math.max(2, rh - (!hasBottom ? rBottom * 0.4 : 0)));
+    }
+
     // Subtle organic pebble / stone specks inside soil/platform body (deterministic per tile)
     const hash = (x * 37 + y * 73) % 11;
     ctx.fillStyle = pal.soilSpeck;
@@ -772,77 +1031,129 @@
       ctx.fill();
     }
 
-    // Exposed walkable top turf / grass / pastel frosting cap!
+    // 4. Exposed walkable 2.5D lighter top deck + front turf/frosting overhang!
     if (!hasTop) {
-      const capH = Math.max(7, Math.round(tile * 0.27));
-      const capOverL = hasLeft ? 0 : 1.5;
-      const capOverR = hasRight ? 0 : 1.5;
+      const capOverL = hasLeft ? 0 : 1.2;
+      const capOverR = hasRight ? 0 : 0.6;
       const capX = rx - capOverL;
       const capW = rw + capOverL + capOverR;
-      const capY = py - bumpLift;
       const capRadii = [
-        !hasLeft ? rOuter : 0,
-        !hasRight ? rOuter : 0,
-        !hasRight ? Math.max(4, Math.round(capH * 0.45)) : 0,
+        !hasLeft ? Math.max(3, Math.round(rOuter * 0.65)) : 0,
+        !hasRight ? Math.max(2, Math.round(rOuter * 0.35)) : 0,
+        !hasRight ? Math.max(3, Math.round(capH * 0.4)) : 0,
         !hasLeft ? Math.max(4, Math.round(capH * 0.45)) : 0
       ];
 
-      // Subtle underside shadow right below turf lip
+      // Subtle underside shadow right below front turf lip
       ctx.fillStyle = pal.capShade;
       ctx.beginPath();
       ctx.roundRect(capX, capY + 2, capW, capH, capRadii);
       ctx.fill();
 
-      // Main vibrant turf / frosting cap
+      // Front turf / frosting overhang face
       ctx.fillStyle = pal.cap;
       ctx.beginPath();
       ctx.roundRect(capX, capY, capW, capH - 1.5, capRadii);
       ctx.fill();
 
-      // Crisp sunny top sheen highlight
-      ctx.fillStyle = pal.capHighlight;
-      ctx.globalAlpha = 0.65;
-      ctx.beginPath();
-      ctx.roundRect(
-        capX + (hasLeft ? 0 : 4),
-        capY + 1.5,
-        Math.max(4, capW - (hasLeft ? 0 : 4) - (hasRight ? 0 : 4)),
-        Math.max(2.2, capH * 0.28),
-        3
-      );
-      ctx.fill();
-      ctx.globalAlpha = 1;
-
-      // Cute scalloped grass/icing dips along the bottom of the top cap
+      // Cute scalloped grass/icing dips along the bottom of the front cap
       ctx.fillStyle = pal.cap;
-      const dipR = Math.max(3, tile * 0.095);
+      const dipR = Math.max(2.6, tile * 0.085);
       ctx.beginPath();
       ctx.arc(px + tile * 0.28, capY + capH - 2, dipR, 0, Math.PI);
       ctx.arc(px + tile * 0.72, capY + capH - 2, dipR * 0.85, 0, Math.PI);
       ctx.fill();
 
-      // Occasional tiny decorative grass blade / storybook wildflower on open ledges
+      // Lighter 2.5D sunlit top deck face receding up-and-right (vertical gradient avoids per-tile seams!)
+      const deckFrontL = capX;
+      const deckFrontR = capX + capW;
+      const deckBackL = deckFrontL + sideDepth - (hasLeft && !hasUpperLeft ? 1.1 : 0);
+      const deckBackR = hasUpperRight ? rx + rw : deckFrontR + sideDepth + (hasRight ? 1.1 : 0);
+      const deckBackY = capY - topDepth;
+
+      const topGrad = ctx.createLinearGradient(0, deckBackY, 0, capY + 1);
+      topGrad.addColorStop(0, pal.capHighlight || capTopColor);
+      topGrad.addColorStop(0.65, capTopColor);
+      topGrad.addColorStop(1, mixHex(capTopColor, pal.cap, 0.2));
+
+      ctx.fillStyle = topGrad;
+      ctx.beginPath();
+      ctx.moveTo(deckFrontL, capY + 1);
+      ctx.lineTo(deckBackL, deckBackY);
+      ctx.lineTo(deckBackR, deckBackY);
+      ctx.lineTo(deckFrontR, capY + 1);
+      ctx.closePath();
+      ctx.fill();
+
+      // Warm top-left sunlit rim on exposed left edge of the 2.5D deck
+      if (!hasLeft) {
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.52)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(deckFrontL + 0.5, capY);
+        ctx.lineTo(deckBackL + 0.5, deckBackY + 0.5);
+        ctx.stroke();
+      }
+
+      // Crisp sunlit front-top edge sheen where top deck meets front face
+      ctx.fillStyle = pal.capHighlight || capTopColor;
+      ctx.globalAlpha = 0.68;
+      ctx.fillRect(
+        deckFrontL + (hasLeft ? 0 : 2),
+        capY - 0.5,
+        Math.max(2, capW - (hasLeft ? 0 : 2) - (hasRight ? 0 : 1)),
+        Math.max(1.5, tile * 0.045)
+      );
+      ctx.globalAlpha = 1;
+
+      // Soft directional shadow cast onto this deck when a higher cliff stands immediately to the upper-left
+      if (hasUpperLeft) {
+        const shGrad = ctx.createLinearGradient(deckFrontL, capY, deckFrontL + tile * 0.62, deckBackY);
+        shGrad.addColorStop(0, "rgba(34, 28, 58, 0.22)");
+        shGrad.addColorStop(1, "rgba(34, 28, 58, 0)");
+        ctx.fillStyle = shGrad;
+        ctx.beginPath();
+        ctx.moveTo(deckFrontL, capY + 1);
+        ctx.lineTo(deckBackL, deckBackY);
+        ctx.lineTo(Math.min(deckBackR, deckBackL + tile * 0.55), deckBackY);
+        ctx.lineTo(Math.min(deckFrontR, deckFrontL + tile * 0.48), capY + 1);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Occasional tiny decorative grass blade / storybook wildflower planted on the 2.5D top deck
       const aboveCh = y > 0 ? grid[y - 1]?.[x] : ".";
+      const deckMidY = capY - topDepth * 0.42;
       if (aboveCh === "." || aboveCh === "P") {
         if ((x + y) % 3 === 1) {
           ctx.fillStyle = pal.cap;
           ctx.beginPath();
-          ctx.moveTo(px + tile * 0.34, capY + 1);
-          ctx.lineTo(px + tile * 0.39, capY - Math.max(3, tile * 0.1));
-          ctx.lineTo(px + tile * 0.44, capY + 1);
+          ctx.moveTo(px + tile * 0.38, deckMidY + 1);
+          ctx.lineTo(px + tile * 0.43, deckMidY - Math.max(3, tile * 0.095));
+          ctx.lineTo(px + tile * 0.48, deckMidY + 1);
           ctx.closePath();
           ctx.fill();
         }
         if (hash === 2 || hash === 7) {
-          const fx = px + tile * (hash === 2 ? 0.68 : 0.22);
+          const fx = px + tile * (hash === 2 ? 0.7 : 0.28);
           ctx.fillStyle = pal.capShade;
-          ctx.fillRect(fx - 0.8, capY - Math.max(3, tile * 0.09), 1.6, Math.max(3, tile * 0.09));
+          ctx.fillRect(fx - 0.8, deckMidY - Math.max(3, tile * 0.085), 1.6, Math.max(3, tile * 0.085));
           ctx.fillStyle = pal.accentBloom || "#FFF099";
           ctx.beginPath();
-          ctx.arc(fx, capY - Math.max(3.5, tile * 0.11), Math.max(2, tile * 0.055), 0, Math.PI * 2);
+          ctx.arc(fx, deckMidY - Math.max(3.5, tile * 0.105), Math.max(2, tile * 0.052), 0, Math.PI * 2);
           ctx.fill();
         }
       }
+    }
+
+    // Subtle crisp contour around floating ledges when a painted AI backdrop is active for instant readability
+    if (hasBackdrop && isThinFloating && !hasLeft) {
+      ctx.strokeStyle = "rgba(38, 32, 64, 0.14)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(rx, capY);
+      ctx.lineTo(rx + sideDepth, capY - topDepth);
+      ctx.stroke();
     }
 
     ctx.restore();
@@ -861,27 +1172,50 @@
     ctx.closePath();
   }
 
-  function drawPlatformCoin(S, api, ctx, x, px, py, tile, ts) {
+  function drawPlatformCoin(S, api, ctx, x, y, px, py, tile, ts) {
     const spin = Math.max(0.36, Math.abs(Math.cos((ts || 0) / 310 + x * 0.85)));
-    const bob = Math.sin((ts || 0) / 240 + x * 0.9) * Math.max(2, tile * 0.065);
+    const bobPhase = Math.sin((ts || 0) / 240 + x * 0.9);
+    const bob = bobPhase * Math.max(2, tile * 0.065);
     const cx = px + tile / 2;
     const cy = py + tile / 2 + bob;
     const r = tile * 0.27;
     const coinSprite = S.sprites?.coin;
     const useCustomEmoji = Boolean(coinSprite && coinSprite !== "⭐" && coinSprite !== "🪙");
+    const { topDepth } = get25DDepths(tile);
+    const floorDirectlyBelow = y + 1 < S.playGrid.length && S.playGrid[y + 1]?.[x] === "#";
 
     ctx.save();
+    // Small soft shadow beneath the floating coin (shifted slightly right for top-left light, pulsing with bob)
+    const shScale = 1 - bobPhase * 0.14;
+    const shY = floorDirectlyBelow ? py + tile - topDepth * 0.32 : py + tile * 0.92;
+    ctx.fillStyle = floorDirectlyBelow ? "rgba(35, 30, 56, 0.18)" : "rgba(35, 30, 56, 0.11)";
+    ctx.beginPath();
+    ctx.ellipse(
+      cx + 2,
+      shY,
+      r * 0.72 * shScale * (useCustomEmoji ? 1 : 0.7 + spin * 0.3),
+      Math.max(2.2, tile * 0.052) * shScale,
+      0,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+
     ctx.translate(cx, cy);
 
-      // Soft warm muted gold glow halo
+    // Soft warm muted gold glow halo
     ctx.fillStyle = "rgba(222, 182, 84, 0.24)";
     ctx.beginPath();
     ctx.arc(0, 0, r * 1.44, 0, Math.PI * 2);
     ctx.fill();
 
     if (useCustomEmoji) {
-      // Crisp glowing medallion framing custom Gemini collectible emoji (e.g. 🍓, 💎, 🫧)
-      ctx.fillStyle = "rgba(252, 249, 240, 0.92)";
+      // Crisp 2.5D glowing medallion framing custom Gemini collectible emoji (e.g. 🍓, 💎, 🫧)
+      ctx.fillStyle = "rgba(148, 106, 40, 0.32)";
+      ctx.beginPath();
+      ctx.arc(1.5, 2, r * 1.04, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(252, 249, 240, 0.94)";
       ctx.strokeStyle = "#B88636";
       ctx.lineWidth = Math.max(1.8, tile * 0.05);
       ctx.beginPath();
@@ -890,20 +1224,20 @@
       ctx.stroke();
       api.drawEmoji(coinSprite, 0, 1, tile * 0.44);
     } else {
-      // Muted warm-gold spinning platformer coin with crisp bronze-amber rim
+      // Muted warm-gold spinning platformer coin with 2.5D top-left-lit rim edge
       ctx.scale(spin, 1);
 
-      // Subtle 3D rim edge
-      ctx.fillStyle = "#A37228";
+      // Subtle 2.5D extruded rim edge shifted down-right (lit from top-left)
+      ctx.fillStyle = "#9C6C24";
       ctx.beginPath();
-      ctx.arc(0, 1.8, r, 0, Math.PI * 2);
+      ctx.arc(1.4, 2.0, r, 0, Math.PI * 2);
       ctx.fill();
 
-      // Warm storybook gold face gradient (muted, not neon yellow)
+      // Warm storybook gold face gradient (muted, lit from top-left)
       const coinGrad = ctx.createLinearGradient(-r, -r, r, r);
-      coinGrad.addColorStop(0, "#F6E3A1");
-      coinGrad.addColorStop(0.5, "#E4BE5E");
-      coinGrad.addColorStop(1, "#C9963A");
+      coinGrad.addColorStop(0, "#FAF0C2");
+      coinGrad.addColorStop(0.48, "#E4BE5E");
+      coinGrad.addColorStop(1, "#C39034");
       ctx.fillStyle = coinGrad;
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
@@ -915,7 +1249,7 @@
       ctx.stroke();
 
       // Soft inner bevel ring
-      ctx.strokeStyle = "rgba(255, 250, 232, 0.82)";
+      ctx.strokeStyle = "rgba(255, 250, 232, 0.84)";
       ctx.lineWidth = Math.max(1.4, tile * 0.042);
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
@@ -957,20 +1291,39 @@
   }
 
   function drawGoalFlagpole(S, api, ctx, x, y, px, py, tile, ts) {
+    const { topDepth } = get25DDepths(tile);
     const poleX = px + tile * 0.34;
-    const baseY = py + tile;
+    const hasFloorBelow = y + 1 < S.playGrid.length && S.playGrid[y + 1]?.[x] === "#";
+    const baseY = hasFloorBelow ? py + tile - topDepth * 0.22 : py + tile;
     const topY = py + tile * 0.12;
     const wave = Math.sin((ts || 0) / 220) * tile * 0.06;
-    const hasFloorBelow = y + 1 < S.playGrid.length && S.playGrid[y + 1]?.[x] === "#";
 
     ctx.save();
     if (hasFloorBelow) {
-      // Ground pedestal cap planted cleanly on the ledge
-      ctx.fillStyle = "#5D547E";
+      // Soft cast shadow rightward from the flagpole pedestal (lit from top-left)
+      ctx.fillStyle = "rgba(35, 30, 56, 0.2)";
       ctx.beginPath();
-      ctx.roundRect(poleX - tile * 0.17, baseY - tile * 0.1, tile * 0.34, tile * 0.11, 3);
+      ctx.ellipse(poleX + tile * 0.11, baseY + 1, tile * 0.24, Math.max(2.5, tile * 0.055), 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2.5D ground pedestal (darker right/front base + lighter top bevel)
+      const pedW = tile * 0.34;
+      const pedH = tile * 0.11;
+      ctx.fillStyle = "#484068";
+      ctx.beginPath();
+      ctx.roundRect(poleX - pedW / 2 + 2, baseY - pedH + 1, pedW, pedH, 3);
+      ctx.fill();
+      ctx.fillStyle = "#6C6390";
+      ctx.beginPath();
+      ctx.roundRect(poleX - pedW / 2, baseY - pedH, pedW, pedH * 0.72, 3);
       ctx.fill();
     } else {
+      // Soft shadow beneath floating cloud podium
+      ctx.fillStyle = "rgba(38, 32, 64, 0.13)";
+      ctx.beginPath();
+      ctx.ellipse(poleX + 3, baseY + 2, tile * 0.26, tile * 0.065, 0, 0, Math.PI * 2);
+      ctx.fill();
+
       // Cute floating cloud podium if an edited/custom level places Goal in mid-air
       ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
       ctx.strokeStyle = "rgba(124, 116, 189, 0.25)";
@@ -1028,10 +1381,16 @@
     ctx.fill();
     ctx.stroke();
 
-    // If a custom non-flag goal emoji was specified by Gemini (e.g. 🏰, 🥚), display it gently beside the pole
+    // If a custom non-flag goal emoji was specified by Gemini (e.g. 🏰, 🥚), give it a soft shadow + gentle bob
     const gEmoji = S.sprites?.goal;
     if (gEmoji && gEmoji !== "🚩" && gEmoji !== "🏁") {
-      api.drawEmoji(gEmoji, px + tile * 0.64, py + tile * 0.62, tile * 0.44);
+      const gBob = Math.sin((ts || 0) / 380) * tile * 0.03;
+      const gx = px + tile * 0.7;
+      ctx.fillStyle = "rgba(35, 30, 56, 0.14)";
+      ctx.beginPath();
+      ctx.ellipse(gx + 1.5, baseY - tile * 0.04, tile * 0.16, Math.max(2, tile * 0.042), 0, 0, Math.PI * 2);
+      ctx.fill();
+      api.drawEmoji(gEmoji, gx, py + tile * 0.68 + gBob, tile * 0.42);
     }
 
     ctx.restore();
@@ -1566,8 +1925,7 @@
       }
 
       const { cw, ch } = getLogicalCanvasDims(S, layout);
-      const swatch = getActiveSwatch(S);
-      const pal = SKY_PALETTES[swatch] || SKY_PALETTES.moss;
+      const pal = resolvePlatformPalette(S);
 
       // Open storybook sky gradient (overdrawn 24px so screen shake never shows white canvas edges)
       const grad = ctx.createLinearGradient(0, -24, 0, ch + 24);
@@ -1731,15 +2089,15 @@
     },
 
     drawTile(S, api, ctx, ch, x, y, px, py, tile, ts) {
-      const swatch = getActiveSwatch(S);
-      const pal = SKY_PALETTES[swatch] || SKY_PALETTES.moss;
+      const pal = resolvePlatformPalette(S);
+      const hasBackdrop = hasActiveBackdrop(S, api);
 
       if (ch === "#") {
-        drawPlatformTile(S, ctx, x, y, px, py, tile, pal);
+        drawPlatformTile(S, ctx, x, y, px, py, tile, pal, hasBackdrop);
         return true;
       }
       if (ch === "o") {
-        drawPlatformCoin(S, api, ctx, x, px, py, tile, ts);
+        drawPlatformCoin(S, api, ctx, x, y, px, py, tile, ts);
         return true;
       }
       if (ch === "F") {
@@ -1753,15 +2111,16 @@
       const { tile, offX, offY } = layout;
       const plat = S.plat;
       const rows = S.playGrid.length;
+      const { topDepth } = get25DDepths(tile);
 
-      // Subtle grounded Start pad decal at spawn point
+      // Subtle grounded Start pad decal on the 2.5D top deck at spawn point
       if (S.platSpawn) {
         const spx = offX + S.platSpawn.x * tile;
-        const spy = offY + (S.platSpawn.y + HERO_HH) * tile;
+        const spy = offY + (S.platSpawn.y + HERO_HH) * tile - topDepth * 0.25;
         ctx.save();
         ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
         ctx.beginPath();
-        ctx.roundRect(spx - tile * 0.28, spy - 2, tile * 0.56, 4, 2);
+        ctx.roundRect(spx - tile * 0.26, spy - 2, tile * 0.52, 4, 2);
         ctx.fill();
         ctx.restore();
       }
@@ -1806,7 +2165,7 @@
         ctx.restore();
       });
 
-      // Grounded shadow beneath hero (helps judge landings on ledges)
+      // Grounded shadow beneath hero on the 2.5D top deck (shifted slightly right for top-left light)
       if (plat) {
         let shadowY = null;
         const col = Math.floor(plat.x);
@@ -1819,12 +2178,21 @@
         }
         if (shadowY !== null) {
           const dist = Math.max(0, shadowY - (plat.y + HERO_HH));
-          const alpha = clamp(0.24 - dist * 0.04, 0.04, 0.24);
-          const rx = tile * clamp(0.3 - dist * 0.025, 0.14, 0.3);
+          const idleSwell = plat.onGround && Math.abs(plat.vx) <= 0.6 ? Math.sin((ts || 0) / 340) * 0.02 : 0;
+          const alpha = clamp(0.25 - dist * 0.04, 0.05, 0.25);
+          const rx = tile * clamp(0.3 - dist * 0.025 - idleSwell, 0.14, 0.31);
           ctx.save();
-          ctx.fillStyle = `rgba(35, 34, 43, ${alpha.toFixed(3)})`;
+          ctx.fillStyle = `rgba(35, 30, 56, ${alpha.toFixed(3)})`;
           ctx.beginPath();
-          ctx.ellipse(offX + plat.x * tile, offY + shadowY * tile + 1, rx, tile * 0.07, 0, 0, Math.PI * 2);
+          ctx.ellipse(
+            offX + plat.x * tile + 2,
+            offY + shadowY * tile - topDepth * 0.28,
+            rx,
+            tile * 0.068,
+            0,
+            0,
+            Math.PI * 2
+          );
           ctx.fill();
           ctx.restore();
         }
@@ -1873,15 +2241,25 @@
           ctx.stroke();
           api.drawEmoji(S.sprites.foe || "👾", 0, 1, tile * 0.5);
         } else {
-          // Subtle foe ground shadow
-          ctx.fillStyle = "rgba(35, 34, 43, 0.16)";
+          const hopNorm = Math.abs(Math.sin(f.bobPhase));
+          const hop = hopNorm * tile * 0.068;
+          const waddle = Math.sin(f.bobPhase * 1.4) * tile * 0.06;
+
+          // Subtle foe ground shadow on the 2.5D top deck (shifted slightly right, scales with hop)
+          ctx.fillStyle = "rgba(35, 30, 56, 0.2)";
           ctx.beginPath();
-          ctx.ellipse(fx, fy + tile * (FOE_HH + 0.01), tile * 0.25, tile * 0.055, 0, 0, Math.PI * 2);
+          ctx.ellipse(
+            fx + 2,
+            fy + tile * (FOE_HH + 0.01) - topDepth * 0.26,
+            tile * (0.26 - hopNorm * 0.03),
+            tile * 0.058,
+            0,
+            0,
+            Math.PI * 2
+          );
           ctx.fill();
 
-          const hop = Math.abs(Math.sin(f.bobPhase)) * tile * 0.06;
-          const waddle = Math.sin(f.bobPhase * 1.4) * tile * 0.06;
-          ctx.translate(fx, fy - hop);
+          ctx.translate(fx, fy - hop - topDepth * 0.28);
           ctx.scale(f.dir < 0 ? -1 : 1, 1);
 
           // Tiny animated feet for playful side-view platformer character
@@ -1891,13 +2269,24 @@
           ctx.ellipse(tile * 0.11 - waddle, tile * 0.28, tile * 0.08, tile * 0.045, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          // Crisp muted-rose sticker badge so dark foe emojis (like 👾) pop on every theme & backdrop
-          ctx.fillStyle = "rgba(250, 242, 244, 0.92)";
+          // Crisp 2.5D muted-rose sticker badge (lit from top-left) so dark foe emojis pop on every theme & backdrop
+          const foeR = tile * 0.31;
+          ctx.fillStyle = "rgba(156, 72, 88, 0.3)";
+          ctx.beginPath();
+          ctx.arc(1.5, 2, foeR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "rgba(250, 242, 244, 0.94)";
           ctx.strokeStyle = "#C66374";
           ctx.lineWidth = Math.max(2, tile * 0.06);
           ctx.beginPath();
-          ctx.arc(0, 0, tile * 0.31, 0, Math.PI * 2);
+          ctx.arc(0, 0, foeR, 0, Math.PI * 2);
           ctx.fill();
+          ctx.stroke();
+          // Subtle top-left specular arc
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, foeR * 0.78, Math.PI * 1.05, Math.PI * 1.55);
           ctx.stroke();
           api.drawEmoji(S.sprites.foe || "👾", 0, 1, tile * 0.5);
         }
@@ -1928,15 +2317,19 @@
         ctx.restore();
       });
 
-      // Hero (drawn via api.drawHero so custom kid doodle sprites work seamlessly)
+      // Hero (drawn via api.drawHero with gentle idle/walk bob & 2.5D top-left lighting)
       if (plat) {
         const px = offX + plat.x * tile;
-        const py = offY + plat.y * tile;
+        const py = offY + plat.y * tile - (plat.onGround ? topDepth * 0.24 : 0);
         const blinkDim = plat.invuln > 0 && Math.floor(plat.invuln * 12) % 2 === 1;
-        const walkBob = plat.onGround && Math.abs(plat.vx) > 0.6 ? Math.abs(Math.sin(plat.walkPhase)) * tile * 0.06 : 0;
+        const isRunning = plat.onGround && Math.abs(plat.vx) > 0.6;
+        const walkBob = isRunning ? Math.abs(Math.sin(plat.walkPhase)) * tile * 0.065 : 0;
+        const idleWave = plat.onGround && !isRunning ? Math.sin((ts || 0) / 340) : 0;
+        const idleBob = idleWave > 0 ? idleWave * tile * 0.036 : idleWave * tile * 0.012;
+        const idleSquash = plat.onGround && !isRunning ? idleWave * 0.022 : 0;
         const airStretchY = !plat.onGround ? clamp(-plat.vy * 0.012, -0.07, 0.09) : 0;
-        const sx = plat.squashX * (1 - airStretchY * 0.65);
-        const sy = plat.squashY * (1 + airStretchY);
+        const sx = plat.squashX * (1 - airStretchY * 0.65 - idleSquash);
+        const sy = plat.squashY * (1 + airStretchY + idleSquash);
         const tilt = clamp(plat.vx * 0.025, -0.14, 0.14);
 
         // Subtle twin sparkle wings when airborne with double-jump still available
@@ -1958,20 +2351,28 @@
 
         ctx.save();
         if (blinkDim) ctx.globalAlpha = 0.42;
-        ctx.translate(px, py - walkBob);
+        ctx.translate(px, py - walkBob - idleBob);
         ctx.scale(plat.face * sx, sy);
         if (!S.heroImage) {
-          // Clean cream-white sticker badge + theme accent ring so hero emojis (🐸, 🦊, 🦕) stay vivid on every swatch
-          ctx.shadowColor = "rgba(35, 34, 43, 0.18)";
-          ctx.shadowBlur = 6;
-          ctx.shadowOffsetY = 2;
-          ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
+          // Clean 2.5D cream-white sticker token + theme accent ring (lit from top-left)
+          const heroR = tile * 0.34;
+          ctx.shadowColor = "rgba(35, 30, 56, 0.22)";
+          ctx.shadowBlur = 7;
+          ctx.shadowOffsetX = plat.face * 1.5;
+          ctx.shadowOffsetY = 2.5;
+          ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
           ctx.beginPath();
-          ctx.arc(0, 0, tile * 0.34, 0, Math.PI * 2);
+          ctx.arc(0, 0, heroR, 0, Math.PI * 2);
           ctx.fill();
           ctx.shadowColor = "transparent";
           ctx.strokeStyle = colors.heroCol;
           ctx.lineWidth = Math.max(2.2, tile * 0.065);
+          ctx.stroke();
+          // Subtle top-left specular highlight arc on the badge
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, heroR * 0.78, Math.PI * 1.05, Math.PI * 1.55);
           ctx.stroke();
         }
         if (typeof api.drawHero === "function") {
