@@ -452,14 +452,19 @@
       const touchesRight = c.maxX === w - 1;
       const touchesBorder = touchesTop || touchesBottom || touchesLeft || touchesRight;
 
-      // Case A: Thin wall sliver hugging an outer border of the crop
+      // Case A: Thin wall/grid sliver hugging an outer border of the crop
+      // Require elongation along the border or razor-thin profile so detached compact shapes
+      // (like a floating crown, halo, or hat touching the crop edge) are preserved.
+      const compW = c.maxX - c.minX + 1;
+      const compH = c.maxY - c.minY + 1;
+      const thinTop = touchesTop && c.maxY < edgeBandY && (compH <= Math.max(5, h * 0.08) || compW >= compH * 2.2 || c.count <= 16);
+      const thinBottom = touchesBottom && c.minY > h - 1 - edgeBandY && (compH <= Math.max(5, h * 0.08) || compW >= compH * 2.2 || c.count <= 16);
+      const thinLeft = touchesLeft && c.maxX < edgeBandX && (compW <= Math.max(5, w * 0.08) || compH >= compW * 2.2 || c.count <= 16);
+      const thinRight = touchesRight && c.minX > w - 1 - edgeBandX && (compW <= Math.max(5, w * 0.08) || compH >= compW * 2.2 || c.count <= 16);
       const isThinBorderSliver =
         touchesBorder &&
         c.count < mainComp.count * 0.45 &&
-        ((touchesTop && c.maxY < edgeBandY) ||
-          (touchesBottom && c.minY > h - 1 - edgeBandY) ||
-          (touchesLeft && c.maxX < edgeBandX) ||
-          (touchesRight && c.minX > w - 1 - edgeBandX));
+        (thinTop || thinBottom || thinLeft || thinRight);
 
       // Case B: Tiny isolated stray speckle far outside the main doodle's bounding box
       const farFromMain =

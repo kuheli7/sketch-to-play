@@ -398,8 +398,9 @@
     return d;
   }
 
-  function findAimAssistAngle(S, api, baseAngle) {
+  function findAimAssistTarget(S, api, baseAngle) {
     let bestAngle = baseAngle;
+    let bestTarget = null;
     let bestScore = Infinity;
     for (const f of S.blasterFoes || []) {
       if (!f.alive || f.warpTimer > 0) continue;
@@ -409,15 +410,40 @@
       if (dist < 0.3 || dist > 9.5) continue;
       const targetAng = Math.atan2(dy, dx);
       const diff = Math.abs(angleDiff(baseAngle, targetAng));
-      if (diff <= 0.24 && hasClearLineOfSight(api, S.ship.x, S.ship.y, f.x, f.y)) {
+      if (diff <= 0.28 && hasClearLineOfSight(api, S.ship.x, S.ship.y, f.x, f.y)) {
         const score = diff * 4 + dist * 0.15;
         if (score < bestScore) {
           bestScore = score;
           bestAngle = targetAng;
+          bestTarget = f;
         }
       }
     }
-    return bestAngle;
+    return { angle: bestAngle, target: bestTarget };
+  }
+
+  function findAimAssistAngle(S, api, baseAngle) {
+    return findAimAssistTarget(S, api, baseAngle).angle;
+  }
+
+  function spawnSpaceSparks(S, x, y, count, colors, speedRange = [1.4, 4.2]) {
+    S.blasterSparks = S.blasterSparks || [];
+    for (let i = 0; i < count; i++) {
+      if (S.blasterSparks.length >= 90) S.blasterSparks.shift();
+      const ang = Math.random() * Math.PI * 2;
+      const spd = speedRange[0] + Math.random() * (speedRange[1] - speedRange[0]);
+      const maxLife = 0.24 + Math.random() * 0.22;
+      S.blasterSparks.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life: maxLife,
+        maxLife,
+        size: 1.8 + Math.random() * 2.4,
+        color: colors[i % colors.length]
+      });
+    }
   }
 
   function makeFoe(pos, { isCommander = false, warp = 0 } = {}) {
@@ -551,6 +577,8 @@
       S.blasterPowerups = [];
       S.blasterHitRings = [];
       S.blasterTrails = [];
+      S.blasterSparks = [];
+      S.blasterAimPings = [];
       S.blasterKillCount = 0;
       S.blasterStreak = 0;
       S.blasterStreakTimer = 0;
@@ -615,10 +643,27 @@
         S.ship.y = S.startPos.y + 0.5;
         S.ship.invuln = 1.6;
         S.ship.hitFlash = 0.28;
-        // Clear foe shots near spawn so player cannot get spawn-trapped
+        // Clear foe shots near spawn and steer nearby UFOs away so player cannot get spawn-trapped
         S.foeBullets = S.foeBullets.filter(
           b => Math.hypot(b.x - S.ship.x, b.y - S.ship.y) > 2.5
         );
+        for (const f of S.blasterFoes || []) {
+          if (!f.alive) continue;
+          const dx = f.x - S.ship.x;
+          const dy = f.y - S.ship.y;
+          if (Math.hypot(dx, dy) < 1.9) {
+            f.chargeTimer = 0;
+            f.fireTimer = Math.max(f.fireTimer, 1.4);
+            const awayDir =
+              Math.abs(dx) >= Math.abs(dy)
+                ? [dx >= 0 ? 1 : -1, 0]
+                : [0, dy >= 0 ? 1 : -1];
+            if (!api.rectHitsWall(f.x + awayDir[0] * 0.36, f.y + awayDir[1] * 0.36, 0.28, 0.28)) {
+              f.dirX = awayDir[0];
+              f.dirY = awayDir[1];
+            }
+          }
+        }
       }
     },
 
@@ -635,6 +680,9 @@
       const d = Math.hypot(dx, dy) || 1;
       S.ship.faceX = dx / d;
       S.ship.faceY = dy / d;
+      S.blasterAimPings = S.blasterAimPings || [];
+      S.blasterAimPings.push({ x: gx, y: gy, life: 0.22, maxLife: 0.22 });
+      if (S.blasterAimPings.length > 4) S.blasterAimPings.shift();
       if (S.ship.fireCd <= 0) {
         spawnPlayerLaser(S, api, dx, dy, false);
       } else if (S.ship.fireCd <= 0.14) {
@@ -750,10 +798,22 @@
         return true;
       });
 
-      // Update hit rings
+      // Update hit rings, aim pings & space debris sparks
       S.blasterHitRings = (S.blasterHitRings || []).filter(r => {
         r.life -= dt;
         return r.life > 0;
+      });
+      S.blasterAimPings = (S.blasterAimPings || []).filter(p => {
+        p.life -= dt;
+        return p.life > 0;
+      });
+      S.blasterSparks = (S.blasterSparks || []).filter(sp => {
+        sp.life -= dt;
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+        sp.vx *= Math.pow(0.18, dt);
+        sp.vy *= Math.pow(0.18, dt);
+        return sp.life > 0;
       });
 
       // Player lasers
@@ -762,8 +822,16 @@
         b.x += b.vx * dt;
         b.y += b.vy * dt;
         if (b.life <= 0 || api.isWallAt(b.x, b.y)) {
-          api.burst(b.x, b.y, b.powered ? "#F4B63D" : "#3BA3C7");
+          api.burst(b.x, b.y, b.powered ? "#EAB95C" : "#76D4E6");
           if (b.life > 0) {
+            spawnSpaceSparks(
+              S,
+              b.x,
+              b.y,
+              4,
+              b.powered ? ["#F2D188", "#C8C2DC", "#EAB95C"] : ["#9EE4F2", "#B8B2D4", "#76D4E6"],
+              [1.2, 3.0]
+            );
             S.blasterHitRings.push({
               x: b.x,
               y: b.y,
@@ -771,7 +839,7 @@
               maxR: 0.34,
               life: 0.14,
               maxLife: 0.14,
-              color: b.powered ? "#FFD56B" : "#5CEEFF"
+              color: b.powered ? "#EED084" : "#8ADCEB"
             });
           }
           return false;
@@ -792,11 +860,19 @@
               maxR: f.hp <= 0 ? 0.98 : 0.58,
               life: 0.22,
               maxLife: 0.22,
-              color: f.hp <= 0 ? "#F4B63D" : "#FFFFFF"
+              color: f.hp <= 0 ? "#EAB95C" : "#FFFFFF"
             });
-            api.burst(b.x, b.y, f.hp <= 0 ? "#F4B63D" : "#DE6B7D");
+            api.burst(b.x, b.y, f.hp <= 0 ? "#EAB95C" : "#DF6B7F");
             if (f.hp <= 0) {
               f.alive = false;
+              spawnSpaceSparks(
+                S,
+                f.x,
+                f.y,
+                f.isCommander ? 14 : 9,
+                f.isCommander ? ["#EED084", "#B898E8", "#76D4E6", "#FFFFFF"] : ["#EED084", "#E58A9C", "#8ADCEB"],
+                [1.8, 4.8]
+              );
               S.blasterKillCount = (S.blasterKillCount || 0) + 1;
               S.blasterStreak = (S.blasterStreak || 0) + 1;
               S.blasterStreakTimer = 3.2;
@@ -924,7 +1000,10 @@
         b.x += b.vx * dt;
         b.y += b.vy * dt;
         if (b.life <= 0 || api.isWallAt(b.x, b.y)) {
-          api.burst(b.x, b.y, "#DE6B7D");
+          api.burst(b.x, b.y, "#DF6B7F");
+          if (b.life > 0) {
+            spawnSpaceSparks(S, b.x, b.y, 4, ["#E58A9C", "#B8B2D4", "#F2D188"], [1.0, 2.8]);
+          }
           return false;
         }
         if (ship.invuln <= 0 && Math.hypot(b.x - ship.x, b.y - ship.y) < 0.33) {
@@ -1398,23 +1477,26 @@
           ctx.restore();
         }
 
-        // Telegraph ring + subtle aiming sightline before UFO shoots
+        // Telegraph ring + accurate aiming sightline(s) before UFO shoots
         if (f.chargeTimer > 0) {
           const pct = f.chargeTimer / 0.42;
           const aimToShip = Math.atan2(S.ship.y - f.y, S.ship.x - f.x);
+          const lineAngles = f.isCommander ? [aimToShip - 0.26, aimToShip + 0.26] : [aimToShip];
           ctx.save();
-          ctx.strokeStyle = "rgba(255, 116, 86, 0.42)";
+          ctx.strokeStyle = "rgba(232, 128, 108, 0.48)";
           ctx.lineWidth = 1.6;
           ctx.setLineDash([4, 4]);
-          ctx.beginPath();
-          ctx.moveTo(fx + Math.cos(aimToShip) * baseRad, fy + Math.sin(aimToShip) * baseRad);
-          ctx.lineTo(fx + Math.cos(aimToShip) * tile * 1.45, fy + Math.sin(aimToShip) * tile * 1.45);
-          ctx.stroke();
+          for (const la of lineAngles) {
+            ctx.beginPath();
+            ctx.moveTo(fx + Math.cos(la) * baseRad, fy + Math.sin(la) * baseRad);
+            ctx.lineTo(fx + Math.cos(la) * tile * 1.55, fy + Math.sin(la) * tile * 1.55);
+            ctx.stroke();
+          }
           ctx.setLineDash([]);
 
-          ctx.strokeStyle = "#FF6B4A";
-          ctx.lineWidth = 2.8;
-          ctx.globalAlpha = 0.92;
+          ctx.strokeStyle = "#E27C6B";
+          ctx.lineWidth = 2.6;
+          ctx.globalAlpha = 0.9;
           ctx.beginPath();
           ctx.arc(fx, fy, baseRad + tile * 0.28 * pct, 0, Math.PI * 2);
           ctx.stroke();
@@ -1453,13 +1535,45 @@
           const startX = fx - totalW / 2;
           const barY = fy - baseRad - 9;
           for (let i = 0; i < f.maxHp; i++) {
-            ctx.fillStyle = i < f.hp ? (f.isCommander ? "#FFD56B" : "#52F29D") : "rgba(255, 255, 255, 0.24)";
+            ctx.fillStyle = i < f.hp ? (f.isCommander ? "#EED084" : "#74CF9E") : "rgba(255, 255, 255, 0.24)";
             ctx.fillRect(startX + i * (pipW + gap), barY, pipW, 3.8);
           }
         }
       });
 
-      // Player lasers (luminous neon energy bolts glowing against deep space)
+      // Subtle aim-assist lock-on corner reticle around the UFO inside the player's aim cone
+      if (!S.paused && !S.finished && S.foesRemaining > 0 && S.ship) {
+        const aimAngNow = Math.atan2(S.ship.faceY, S.ship.faceX);
+        const locked = findAimAssistTarget(S, api, aimAngNow).target;
+        if (locked) {
+          const lIdx = S.blasterFoes.indexOf(locked);
+          const lBob = Math.sin(ts / 250 + Math.max(0, lIdx) * 1.7) * 2.2;
+          const lx = offX + (locked.x + (locked.recoilX || 0)) * tile;
+          const ly = offY + (locked.y + (locked.recoilY || 0)) * tile + lBob;
+          const pad = tile * (locked.isCommander ? 0.54 : 0.46) + Math.sin(ts / 160) * 1.5;
+          const arm = Math.max(5, tile * 0.16);
+          ctx.save();
+          ctx.strokeStyle = S.ship.spreadTimer > 0 ? "rgba(234, 185, 92, 0.72)" : "rgba(118, 212, 230, 0.72)";
+          ctx.lineWidth = 2;
+          ctx.lineCap = "round";
+          const corners = [
+            [-1, -1],
+            [1, -1],
+            [-1, 1],
+            [1, 1]
+          ];
+          for (const [cx, cy] of corners) {
+            ctx.beginPath();
+            ctx.moveTo(lx + cx * pad, ly + cy * (pad - arm));
+            ctx.lineTo(lx + cx * pad, ly + cy * pad);
+            ctx.lineTo(lx + cx * (pad - arm), ly + cy * pad);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
+      // Player lasers (luminous muted-pastel energy bolts)
       S.bullets.forEach(b => {
         const bx = offX + b.x * tile;
         const by = offY + b.y * tile;
@@ -1467,11 +1581,11 @@
         ctx.save();
         ctx.translate(bx, by);
         ctx.rotate(ang);
-        ctx.fillStyle = b.powered ? "rgba(255, 184, 48, 0.42)" : "rgba(76, 232, 255, 0.40)";
+        ctx.fillStyle = b.powered ? "rgba(234, 185, 92, 0.38)" : "rgba(118, 212, 230, 0.36)";
         ctx.beginPath();
         ctx.roundRect(-11, -5.5, 22, 11, 5.5);
         ctx.fill();
-        ctx.fillStyle = b.powered ? "#FFB830" : "#4CE8FF";
+        ctx.fillStyle = b.powered ? "#EAB95C" : "#76D4E6";
         ctx.beginPath();
         ctx.roundRect(-8, -3, 16, 6, 3);
         ctx.fill();
@@ -1488,11 +1602,11 @@
         const by = offY + b.y * tile;
         const pulse = 1 + Math.sin(ts / 90 + b.x) * 0.14;
         ctx.save();
-        ctx.fillStyle = "rgba(232, 74, 95, 0.32)";
+        ctx.fillStyle = "rgba(223, 107, 127, 0.30)";
         ctx.beginPath();
         ctx.arc(bx, by, 8.6 * pulse, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = b.isCommander ? "#D63384" : "#E84A5F";
+        ctx.fillStyle = b.isCommander ? "#C55C96" : "#DF6B7F";
         ctx.beginPath();
         ctx.arc(bx, by, 5.3, 0, Math.PI * 2);
         ctx.fill();
@@ -1500,6 +1614,34 @@
         ctx.beginPath();
         ctx.arc(bx, by, 2.3, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+      });
+
+      // Space impact sparks & UFO defeat debris shards
+      (S.blasterSparks || []).forEach(sp => {
+        const t = Math.max(0, sp.life / sp.maxLife);
+        ctx.save();
+        ctx.globalAlpha = t * 0.9;
+        ctx.fillStyle = sp.color;
+        ctx.beginPath();
+        ctx.arc(offX + sp.x * tile, offY + sp.y * tile, sp.size * (0.4 + t * 0.6), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      // Tactile tap-to-aim reticle pings
+      (S.blasterAimPings || []).forEach(p => {
+        const t = 1 - p.life / p.maxLife;
+        const px = offX + p.x * tile;
+        const py = offY + p.y * tile;
+        const rad = tile * (0.14 + t * 0.3);
+        ctx.save();
+        ctx.strokeStyle = "#8ADCEB";
+        ctx.lineWidth = 1.8 * (1 - t * 0.5);
+        ctx.globalAlpha = (1 - t) * 0.72;
+        ctx.beginPath();
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.restore();
       });
 
@@ -1533,7 +1675,7 @@
       ctx.fill();
       ctx.restore();
 
-      // Emerald Warp-Gate guide chevron once all foes are defeated
+      // Mint Warp-Gate guide chevron once all foes are defeated
       if (S.foesRemaining === 0 && S.finishPos) {
         const gdx = S.finishPos.x + 0.5 - ship.x;
         const gdy = S.finishPos.y + 0.5 - ship.y;
@@ -1543,7 +1685,7 @@
           ctx.save();
           ctx.translate(sx, sy);
           ctx.rotate(gAng);
-          ctx.fillStyle = "#38E8A5";
+          ctx.fillStyle = "#6CCBA2";
           ctx.beginPath();
           ctx.moveTo(tile * 0.68 + bob, 0);
           ctx.lineTo(tile * 0.52 + bob, -tile * 0.13);
@@ -1561,7 +1703,7 @@
           ctx.save();
           ctx.translate(sx, sy);
           ctx.rotate(aimAng + Math.PI);
-          ctx.fillStyle = ship.spreadTimer > 0 ? "rgba(76, 232, 255, 0.8)" : "rgba(255, 196, 72, 0.85)";
+          ctx.fillStyle = ship.spreadTimer > 0 ? "rgba(118, 212, 230, 0.78)" : "rgba(234, 185, 92, 0.82)";
           ctx.beginPath();
           ctx.moveTo(tile * 0.3, -tile * 0.12);
           ctx.lineTo(tile * (0.58 * flicker), 0);
@@ -1581,7 +1723,7 @@
         // Active power-up duration ring + orbiting energy sparks
         if (ship.spreadTimer > 0 || ship.rapidTimer > 0) {
           const pct = ship.spreadTimer > 0 ? ship.spreadTimer / 8.0 : ship.rapidTimer / 6.0;
-          const ringCol = ship.spreadTimer > 0 ? "#4CE8FF" : "#FFD56B";
+          const ringCol = ship.spreadTimer > 0 ? "#76D4E6" : "#EAB95C";
           ctx.save();
           ctx.strokeStyle = ringCol;
           ctx.lineWidth = 3.2;
@@ -1603,7 +1745,7 @@
         // Ship backing ring (game.js api.drawHero already renders a die-cut white sticker backing for S.heroImage,
         // so draw a crisp glowing accent halo here without double-stacking white discs)
         const accentCol =
-          ship.spreadTimer > 0 ? "#68CBE0" : ship.rapidTimer > 0 ? "#E8BA5A" : "#78CFE0";
+          ship.spreadTimer > 0 ? "#76D4E6" : ship.rapidTimer > 0 ? "#EAB95C" : "#78CFE0";
         ctx.save();
         if (S.heroImage) {
           ctx.strokeStyle = accentCol;
@@ -1612,7 +1754,7 @@
           ctx.arc(sx, sy, tile * 0.39, 0, Math.PI * 2);
           ctx.stroke();
         } else {
-          ctx.fillStyle = ship.hitFlash > 0 ? "#FFFFFF" : "rgba(104, 203, 224, 0.20)";
+          ctx.fillStyle = ship.hitFlash > 0 ? "#FFFFFF" : "rgba(118, 212, 230, 0.20)";
           ctx.strokeStyle = accentCol;
           ctx.lineWidth = 2.2;
           ctx.beginPath();
@@ -1622,11 +1764,11 @@
         }
         ctx.restore();
 
-        // Neon aim direction chevron (high visibility against deep space)
+        // Aim direction chevron
         ctx.save();
         ctx.translate(sx, sy);
         ctx.rotate(aimAng);
-        ctx.fillStyle = ship.spreadTimer > 0 ? "#FFD56B" : "#5CEEFF";
+        ctx.fillStyle = ship.spreadTimer > 0 ? "#EED084" : "#8ADCEB";
         ctx.beginPath();
         ctx.moveTo(tile * 0.52, 0);
         ctx.lineTo(tile * 0.37, -tile * 0.11);
@@ -1720,19 +1862,20 @@
       ctx.textBaseline = "middle";
       ctx.fillText(label, px + 22, py + pillH / 2 + 0.5);
 
-      if (hasPower && fitsBoth) {
+      if (hasPower) {
         const both = ship.spreadTimer > 0 && ship.rapidTimer > 0;
-        const ppx = px + pillW + gap;
+        const ppx = fitsBoth ? px + pillW + gap : Math.max(10, Math.round(arenaCenterX - pw / 2));
+        const ppy = fitsBoth ? py : py + pillH + 5;
         ctx.fillStyle = both
           ? "rgba(110, 74, 178, 0.94)"
           : ship.spreadTimer > 0
             ? "rgba(62, 142, 180, 0.94)"
             : "rgba(204, 148, 48, 0.94)";
         ctx.beginPath();
-        ctx.roundRect(ppx, py, pw, pillH, 12);
+        ctx.roundRect(ppx, ppy, pw, pillH, 12);
         ctx.fill();
         ctx.fillStyle = "#FFFFFF";
-        ctx.fillText(pText, ppx + 10, py + pillH / 2 + 0.5);
+        ctx.fillText(pText, ppx + 10, ppy + pillH / 2 + 0.5);
       }
       ctx.restore();
 
