@@ -13,9 +13,11 @@
   // Soft muted Screen 5 default palette (gentle wisteria-purple blocks on warm lavender paper)
   const DEFAULT_SCREEN5_COLORS = {
     isDefaultTheme: true,
+    isDarkFloor: false,
     wallTop: "#967BBF",
     wallTopLight: "#A78FCE",
     wallTopDark: "#8368AE",
+    wallSideRight: "#7B62A4",
     wallFront: "#6B5494",
     floorA: "#F7F4FB",
     floorB: "#F1ECF8",
@@ -24,7 +26,8 @@
     foeCol: "#CF6D7E",
     goldCol: "#DFAA44",
     sageCol: "#5B9B7E",
-    inkCol: "#342852"
+    inkCol: "#342852",
+    accentInk: "#FFFFFF"
   };
 
   function parseHexRgb(str) {
@@ -80,6 +83,26 @@
       if (m) return `rgba(${m[1]}, ${m[2]}, ${m[3]}, ${a.toFixed(3)})`;
     }
     return `rgba(247, 244, 251, ${a.toFixed(3)})`;
+  }
+
+  function relativeLuminance(color) {
+    const rgb = parseHexRgb(color);
+    if (!rgb) return 0.85;
+    const toLin = v => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * toLin(rgb[0]) + 0.7152 * toLin(rgb[1]) + 0.0722 * toLin(rgb[2]);
+  }
+
+  function isDarkColor(color) {
+    return relativeLuminance(color) < 0.24;
+  }
+
+  function isCustomCoinSprite(sprite) {
+    if (typeof sprite !== "string") return false;
+    const s = sprite.trim();
+    return Boolean(s && s !== "🪙" && s !== "o");
   }
 
   function bfsShortestLen(grid, start, goal) {
@@ -160,9 +183,12 @@
       finished: false,
       paused: false,
       silentPause: false,
+      hasActivePlay: false,
+      activePlayTime: 0,
       heroImage: null,
       backdrop: null,
       backdropAlpha: 0,
+      backdropExternal: false,
       hasBackdrop: false,
       particles: [],
       confetti: [],
@@ -203,9 +229,28 @@
     let pauseStartTs = null;
     let hiddenStartTs = null;
     let arcadeHost = null;
+    let stageActiveOverride = null;
+
+    let wallStampCache = null;
+
+    function hasExternalStageBackdrop() {
+      if (S.backdropExternal) return true;
+      if (canvas.id === "lensCanvas") return false;
+      if (!document.body?.classList?.contains("is-stage-mode")) return false;
+      const stageBg = document.getElementById("stageBackdrop");
+      if (!stageBg) return false;
+      if (stageBg.classList.contains("has-3d")) return true;
+      const bgImg = document.getElementById("stageBackdropImg");
+      return Boolean(bgImg && !bgImg.hidden && bgImg.classList.contains("loaded"));
+    }
 
     function isCanvasHidden() {
-      return Boolean(document.hidden) || canvas.offsetParent === null;
+      if (document.hidden) return true;
+      if (!canvas.isConnected) return true;
+      if (canvas.offsetParent !== null) return false;
+      // position: fixed elements have offsetParent === null even while visible in a full-screen stage
+      const rect = canvas.getBoundingClientRect();
+      return rect.width < 1 || rect.height < 1;
     }
 
     function onVisibilityChange() {
@@ -252,12 +297,16 @@
       const rows = S.playGrid.length || 7;
       const cols = (S.playGrid[0] && S.playGrid[0].length) || 12;
       const pad = Math.min(18, Math.max(10, Math.round(Math.min(viewW, viewH) * 0.032)));
-      const tile = Math.max(
-        8,
-        Math.floor(Math.min((viewW - pad * 2) / cols, (viewH - pad * 2) / rows))
-      );
+      const reserveMazeHud = isMazeMode() && canvas.id !== "lensCanvas" && viewH >= 190;
+      const hasTopModeBadge =
+        reserveMazeHud && (S.mode === "rush" || S.mode === "treasure" || S.mode === "chase");
+      const topPad = hasTopModeBadge ? Math.max(pad, 34) : pad;
+      const botPad = reserveMazeHud ? Math.max(pad, 32) : pad;
+      const availW = Math.max(40, viewW - pad * 2);
+      const availH = Math.max(40, viewH - topPad - botPad);
+      const tile = Math.max(8, Math.floor(Math.min(availW / cols, availH / rows)));
       const offX = (viewW - cols * tile) / 2;
-      const offY = (viewH - rows * tile) / 2;
+      const offY = topPad + (availH - rows * tile) / 2;
       return { tile, offX, offY };
     }
 
@@ -295,15 +344,27 @@
       }
     }
 
-    function addPopup(gx, gy, text, color = "#DFAA44") {
+    function addPopup(gx, gy, text, color = "#DFAA44", scale = 1) {
       const { tile, offX, offY } = getLayout();
       const rawX = offX + gx * tile;
       const rawY = offY + gy * tile;
+      const safeScale = Math.max(0.85, Math.min(1.4, Number(scale) || 1));
+      const px = Math.max(48, Math.min(viewW - 48, rawX));
+      let py = Math.max(22, Math.min(viewH - 16, rawY));
+      // Prevent simultaneous popups on the same tile (e.g. Dash + 3x! Combo) from colliding
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const collides = S.popups.some(
+          p => p.life > 18 && Math.abs(p.x - px) < 88 && Math.abs(p.y - py) < 19
+        );
+        if (!collides) break;
+        py = py >= 42 ? py - 21 : py + 21;
+      }
       S.popups.push({
-        x: Math.max(42, Math.min(viewW - 42, rawX)),
-        y: Math.max(22, Math.min(viewH - 16, rawY)),
+        x: px,
+        y: Math.max(18, Math.min(viewH - 14, py)),
         text: String(text ?? ""),
         color: color || "#DFAA44",
+        scale: safeScale,
         life: 38,
         maxLife: 38
       });
@@ -324,12 +385,12 @@
       S.flashTime = S.flashDuration;
     }
 
-    function pop(gx, gy, text, color) {
-      addPopup(gx, gy, text, color || "#DFAA44");
+    function pop(gx, gy, text, color, scale) {
+      addPopup(gx, gy, text, color || "#DFAA44", scale);
     }
 
     function hasBackdrop() {
-      return isDrawableImage(S.backdrop);
+      return Boolean(S.backdropExternal) || isDrawableImage(S.backdrop);
     }
 
     function getViewSize() {
@@ -379,6 +440,7 @@
 
     function drawEmoji(emoji, x, y, pxSize) {
       ctx.save();
+      ctx.fillStyle = "#000000";
       ctx.font = `${Math.round(pxSize)}px "Apple Color Emoji","Segoe UI Emoji",sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -491,6 +553,7 @@
 
     function triggerDeath(respawn = true) {
       S.deaths++;
+      global.SketchSFX?.resetCoinStreak?.();
       const handler = getModeHandler();
       const pos = handler?.getHeroPos?.(S) || { x: S.startPos.x + 0.5, y: S.startPos.y + 0.5 };
       burst(pos.x, pos.y, "#CF6D7E");
@@ -502,10 +565,20 @@
       emitHud();
     }
 
+    function drawGroundShadow(cx, cy, rx, ry, alpha = 0.2) {
+      ctx.save();
+      ctx.fillStyle = `rgba(26, 20, 42, ${Math.max(0, Math.min(0.5, alpha)).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, Math.max(2, rx), Math.max(1.5, ry), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     const api = {
       getLayout,
       getViewSize,
       hasBackdrop,
+      drawGroundShadow,
       isWallAt,
       rectHitsWall,
       bfsShortestLen,
@@ -525,8 +598,12 @@
 
     function buildPlayState() {
       stopFoeTicker();
+      global.SketchSFX?.resetCoinStreak?.();
       S.finished = false;
       S.paused = false;
+      S.silentPause = false;
+      S.hasActivePlay = false;
+      S.activePlayTime = 0;
       pauseStartTs = null;
       hiddenStartTs = isCanvasHidden() ? Date.now() : null;
 
@@ -552,6 +629,9 @@
               buildPlayState();
             }
           });
+        }
+        if (stageActiveOverride !== null) {
+          arcadeHost.setStageActive?.(stageActiveOverride);
         }
         if (S.heroImage) {
           arcadeHost.setHeroImage?.(S.heroImage);
@@ -621,6 +701,7 @@
         backdropToken++;
         S.backdrop = null;
         S.backdropAlpha = 0;
+        S.backdropExternal = false;
         S.hasBackdrop = false;
         arcadeHost?.setBackdrop?.(null);
       }
@@ -695,20 +776,50 @@
       }
     }
 
+    function start() {
+      S.silentPause = false;
+      if (S.mode === "custom") {
+        S.paused = false;
+        pauseStartTs = null;
+        arcadeHost?.start?.();
+        return;
+      }
+      resume();
+    }
+
+    function setStageActive(on) {
+      stageActiveOverride = on == null ? null : Boolean(on);
+      arcadeHost?.setStageActive?.(stageActiveOverride);
+    }
+
     function setHeroImage(img) {
       S.heroImage = img || null;
       arcadeHost?.setHeroImage?.(S.heroImage);
     }
 
-    function setBackdrop(imageOrNull) {
+    function setBackdrop(imageOrNull, opts = null) {
       const token = ++backdropToken;
       if (!imageOrNull) {
         S.backdrop = null;
         S.backdropAlpha = 0;
+        S.backdropExternal = false;
         S.hasBackdrop = false;
         arcadeHost?.setBackdrop?.(null);
         return;
       }
+
+      // External backdrop mode (e.g. Chat 9's SketchScene3D mounted behind the canvas):
+      // signals transparent canvas background & frosted maze corridors without double-painting a 2D image.
+      if (imageOrNull === "external" || (opts && opts.external)) {
+        S.backdrop = imageOrNull === "external" ? null : imageOrNull;
+        S.backdropAlpha = 1;
+        S.backdropExternal = true;
+        S.hasBackdrop = true;
+        arcadeHost?.setBackdrop?.(S.backdrop);
+        return;
+      }
+
+      S.backdropExternal = false;
 
       if (typeof imageOrNull === "string") {
         const src = imageOrNull.trim();
@@ -811,6 +922,7 @@
 
     function setInput(name, down) {
       if (S.paused) return;
+      if (down) S.hasActivePlay = true;
       if (S.mode === "custom" && arcadeHost) {
         arcadeHost.sendInput(name, down);
         return;
@@ -826,6 +938,7 @@
 
     function triggerAction() {
       if (S.paused || S.finished) return;
+      S.hasActivePlay = true;
       if (S.mode === "custom" && arcadeHost) {
         arcadeHost.triggerAction();
         return;
@@ -837,6 +950,7 @@
 
     function step(dx, dy) {
       if (S.paused) return;
+      S.hasActivePlay = true;
       if (S.mode === "custom") {
         if (dx < 0) arcadeHost?.sendInput("left", true);
         if (dx > 0) arcadeHost?.sendInput("right", true);
@@ -911,33 +1025,44 @@
         (parseHexRgb(pal.accent) || parseHexRgb(pal.surface) || parseHexRgb(pal.bg))
       ) {
         const accent = parseHexRgb(pal.accent) ? pal.accent.trim() : DEFAULT_SCREEN5_COLORS.wallTop;
-        const surface = parseHexRgb(pal.surface)
+        const rawBg = parseHexRgb(pal.bg) ? pal.bg.trim() : DEFAULT_SCREEN5_COLORS.floorA;
+        const rawSurface = parseHexRgb(pal.surface)
           ? pal.surface.trim()
           : parseHexRgb(pal.bg)
-            ? mixHex(pal.bg.trim(), "#FFFFFF", 0.35)
+            ? mixHex(rawBg, "#FFFFFF", 0.35)
             : DEFAULT_SCREEN5_COLORS.floorA;
-        const bg = parseHexRgb(pal.bg) ? pal.bg.trim() : surface;
+        // Gently tint pure-white palette surfaces toward pal.bg so the 2.5D diorama board reads cleanly on white cards
+        const surface =
+          relativeLuminance(rawSurface) > 0.96 && relativeLuminance(rawBg) < 0.96
+            ? mixHex(rawSurface, rawBg, 0.55)
+            : rawSurface;
+        const bg = rawBg;
         const ink = parseHexRgb(pal.ink) ? pal.ink.trim() : DEFAULT_SCREEN5_COLORS.inkCol;
-        const wallTopLight = mixHex(accent, "#FFFFFF", 0.14);
+        const darkFloor = isDarkColor(surface);
+        const wallTopLight = mixHex(accent, "#FFFFFF", darkFloor ? 0.18 : 0.14);
         const wallTopDark = mixHex(accent, "#1D1829", 0.12);
-        const wallFront = mixHex(accent, "#181324", 0.28);
+        const wallSideRight = mixHex(accent, "#191326", 0.22);
+        const wallFront = mixHex(accent, "#181324", 0.3);
         const floorB = mixHex(surface, bg, 0.35);
 
         return {
           isDefaultTheme: false,
           isCustomPalette: true,
+          isDarkFloor: darkFloor,
           wallTop: accent,
           wallTopLight,
           wallTopDark,
+          wallSideRight,
           wallFront,
           floorA: surface,
           floorB,
-          gridLine: colorToRgba(accent, 0.16),
+          gridLine: darkFloor ? colorToRgba(accent, 0.22) : colorToRgba(accent, 0.16),
           heroCol: DEFAULT_SCREEN5_COLORS.heroCol,
           foeCol: DEFAULT_SCREEN5_COLORS.foeCol,
           goldCol: DEFAULT_SCREEN5_COLORS.goldCol,
           sageCol: DEFAULT_SCREEN5_COLORS.sageCol,
-          inkCol: ink
+          inkCol: ink,
+          accentInk: relativeLuminance(accent) > 0.5 ? "#2C2246" : "#FFFFFF"
         };
       }
 
@@ -948,29 +1073,148 @@
 
       const st = getComputedStyle(document.body);
       const wallTop = st.getPropertyValue("--wall-top").trim() || "#847BB8";
+      const wallFront = st.getPropertyValue("--wall-front").trim() || "#625A94";
+      const floorA = st.getPropertyValue("--floor-a").trim() || "#F7F5FB";
+      const darkFloor = isDarkColor(floorA);
       return {
         isDefaultTheme: false,
         isCustomPalette: false,
+        isDarkFloor: darkFloor,
         wallTop,
-        wallTopLight: null,
-        wallTopDark: null,
-        wallFront: st.getPropertyValue("--wall-front").trim() || "#625A94",
-        floorA: st.getPropertyValue("--floor-a").trim() || "#F7F5FB",
+        wallTopLight: parseHexRgb(wallTop) ? mixHex(wallTop, "#FFFFFF", 0.14) : null,
+        wallTopDark: parseHexRgb(wallTop) ? mixHex(wallTop, "#1D1829", 0.1) : null,
+        wallFront,
+        wallSideRight: parseHexRgb(wallTop) ? mixHex(wallTop, "#191326", 0.2) : wallFront,
+        floorA,
         floorB: st.getPropertyValue("--floor-b").trim() || "#EEEBF6",
-        gridLine: "rgba(35, 34, 43, 0.06)",
+        gridLine: darkFloor ? "rgba(220, 228, 250, 0.12)" : "rgba(35, 34, 43, 0.06)",
         heroCol: st.getPropertyValue("--hero").trim() || "#539EB8",
         foeCol: st.getPropertyValue("--foe").trim() || "#CF6D7E",
         goldCol: st.getPropertyValue("--gold").trim() || "#DFAA44",
         sageCol: st.getPropertyValue("--sage").trim() || "#5B9B7E",
-        inkCol: st.getPropertyValue("--ink").trim() || "#342852"
+        inkCol: st.getPropertyValue("--ink").trim() || "#342852",
+        accentInk: relativeLuminance(wallTop) > 0.5 ? "#2C2246" : "#FFFFFF"
       };
     }
 
+    function drawWallBlockDirect(targetCtx, px, py, tile, colors, backdropVisible) {
+      const bevel = Math.max(4, Math.round(tile * 0.14));
+      const wallRadius = Math.max(5, Math.round(tile * 0.2));
+      const inset = colors.isDefaultTheme || colors.isCustomPalette ? 1.5 : 2;
+      const w = tile - inset * 2;
+      const h = tile - inset * 2;
+      const sideDepthX = Math.max(2, Math.round(tile * 0.065));
+      const shadowOffX = Math.max(2, Math.round(tile * 0.06));
+      const shadowOffY = Math.max(3, Math.round(tile * 0.095));
+
+      // 1. Soft 2.5D drop shadow cast down-right (lit from top-left)
+      targetCtx.fillStyle = backdropVisible
+        ? "rgba(20, 14, 34, 0.30)"
+        : colors.isDarkFloor
+          ? "rgba(6, 8, 18, 0.44)"
+          : colors.isDefaultTheme
+            ? "rgba(70, 52, 108, 0.17)"
+            : "rgba(30, 24, 42, 0.16)";
+      targetCtx.beginPath();
+      targetCtx.roundRect(px + inset + shadowOffX, py + inset + shadowOffY, w, h, wallRadius);
+      targetCtx.fill();
+
+      // 2. Darker extruded bottom + right side body
+      targetCtx.fillStyle = colors.wallFront;
+      targetCtx.beginPath();
+      targetCtx.roundRect(px + inset, py + inset, w, h, wallRadius);
+      targetCtx.fill();
+
+      // Subtle right-side vertical bevel shading (lighter than bottom face, darker than top)
+      const rightShade = colors.wallSideRight || colors.wallFront;
+      targetCtx.fillStyle = rightShade;
+      targetCtx.beginPath();
+      targetCtx.roundRect(
+        px + inset + Math.max(2, w - sideDepthX - wallRadius * 0.6),
+        py + inset,
+        Math.min(w, sideDepthX + wallRadius * 0.6),
+        Math.max(4, h - Math.max(2, bevel * 0.55)),
+        wallRadius
+      );
+      targetCtx.fill();
+
+      // 3. Lighter top face shifted slightly up-left, lit diagonally from top-left to bottom-right
+      const topW = Math.max(4, w - sideDepthX * 0.65);
+      const topH = Math.max(4, h - bevel + 1);
+      if (colors.wallTopLight && colors.wallTopDark) {
+        const grad = targetCtx.createLinearGradient(
+          px + inset,
+          py + inset,
+          px + inset + topW,
+          py + inset + topH
+        );
+        grad.addColorStop(0, colors.wallTopLight);
+        grad.addColorStop(0.55, colors.wallTop);
+        grad.addColorStop(1, colors.wallTopDark);
+        targetCtx.fillStyle = grad;
+      } else {
+        targetCtx.fillStyle = colors.wallTop;
+      }
+      targetCtx.beginPath();
+      targetCtx.roundRect(px + inset - 0.3, py + inset - 0.6, topW, topH, wallRadius);
+      targetCtx.fill();
+
+      // 4. Crisp top-left sunlit highlight rim + subtle bottom-right bevel crease
+      targetCtx.save();
+      const rimGrad = targetCtx.createLinearGradient(
+        px + inset,
+        py + inset,
+        px + inset + topW,
+        py + inset + topH
+      );
+      rimGrad.addColorStop(0, "rgba(255, 255, 255, 0.44)");
+      rimGrad.addColorStop(0.52, "rgba(255, 255, 255, 0.12)");
+      rimGrad.addColorStop(1, "rgba(24, 16, 40, 0.12)");
+      targetCtx.strokeStyle = rimGrad;
+      targetCtx.lineWidth = colors.isDefaultTheme ? 1.3 : 1.1;
+      targetCtx.beginPath();
+      targetCtx.roundRect(
+        px + inset + 0.6,
+        py + inset + 0.3,
+        Math.max(3, topW - 1.8),
+        Math.max(3, topH - 1.8),
+        Math.max(3, wallRadius - 1)
+      );
+      targetCtx.stroke();
+      targetCtx.restore();
+    }
+
+    function getWallBlockStamp(tile, colors, backdropVisible) {
+      const stampScale = Math.min(3, Math.max(dpr, 2));
+      const key = `${tile}|${stampScale}|${colors.wallTop}|${colors.wallFront}|${colors.wallTopLight || ""}|${colors.wallTopDark || ""}|${colors.wallSideRight || ""}|${colors.isDefaultTheme ? 1 : 0}|${colors.isCustomPalette ? 1 : 0}|${colors.isDarkFloor ? 1 : 0}|${backdropVisible ? 1 : 0}`;
+      if (wallStampCache && wallStampCache.key === key) {
+        return wallStampCache;
+      }
+      try {
+        const pad = Math.max(4, Math.ceil(tile * 0.14));
+        const logicalW = tile + pad * 2;
+        const logicalH = tile + pad * 2;
+        const off = document.createElement("canvas");
+        off.width = Math.max(1, Math.round(logicalW * stampScale));
+        off.height = Math.max(1, Math.round(logicalH * stampScale));
+        const octx = off.getContext("2d");
+        if (!octx) return null;
+        octx.setTransform(stampScale, 0, 0, stampScale, 0, 0);
+        drawWallBlockDirect(octx, pad, pad, tile, colors, backdropVisible);
+        wallStampCache = { key, canvas: off, pad, logicalW, logicalH };
+        return wallStampCache;
+      } catch {
+        return null;
+      }
+    }
+
     function drawBackdropImage() {
+      if (hasExternalStageBackdrop()) return false;
       const img = S.backdrop;
       if (!isDrawableImage(img)) return false;
-      const alpha = Math.max(0, Math.min(1, S.backdropAlpha));
-      if (alpha <= 0.005) return false;
+      const rawAlpha = Math.max(0, Math.min(1, S.backdropAlpha));
+      if (rawAlpha <= 0.005) return false;
+      const alpha = 1 - Math.pow(1 - rawAlpha, 3);
       try {
         const iw = img.naturalWidth || img.width;
         const ih = img.naturalHeight || img.height;
@@ -1088,10 +1332,11 @@
       // Stats pills (time, deaths, coins)
       const mins = Math.floor(w.timeSec / 60);
       const secs = String(w.timeSec % 60).padStart(2, "0");
+      const coinIcon = (S.sprites?.coin && S.sprites.coin.trim()) || "🪙";
       const pills = [
         `⏱️ ${mins}:${secs}`,
         `💀 ${w.deaths}`,
-        `🪙 ${w.coinsGot}/${w.coinsTotal}`
+        `${coinIcon} ${w.coinsGot}/${w.coinsTotal}`
       ];
       ctx.font = "700 13px 'DM Sans', sans-serif";
       const gap = Math.min(10, Math.max(6, Math.floor((cardW - 32) * 0.03)));
@@ -1145,7 +1390,8 @@
       ctx.textBaseline = "middle";
       ctx.fillText(l.reason || "Time's Up!", 0, -20);
 
-      const pills = [`🪙 ${l.coinsGot}/${l.coinsTotal}`, `💀 ${l.deaths}`];
+      const coinIcon = (S.sprites?.coin && S.sprites.coin.trim()) || "🪙";
+      const pills = [`${coinIcon} ${l.coinsGot}/${l.coinsTotal}`, `💀 ${l.deaths}`];
       ctx.font = "700 13px 'DM Sans', sans-serif";
       const pillW = 94;
       const gap = 12;
@@ -1205,21 +1451,24 @@
         const colors = resolveThemeColors();
 
         // Advance backdrop fade-in even while paused (so painted worlds fade in smoothly behind start screens)
-        const backdropReady = isDrawableImage(S.backdrop);
+        const hasDrawableBackdrop = isDrawableImage(S.backdrop);
+        const externalBackdrop = Boolean(S.backdropExternal) || (hasDrawableBackdrop && hasExternalStageBackdrop());
+        const backdropReady = Boolean(S.backdropExternal) || hasDrawableBackdrop;
         S.hasBackdrop = backdropReady;
-        if (backdropReady && S.backdropAlpha < 1) {
-          S.backdropAlpha = Math.min(1, S.backdropAlpha + Math.max(0.016, dt) * 2.2);
+        if (!externalBackdrop && hasDrawableBackdrop && S.backdropAlpha < 1) {
+          S.backdropAlpha = Math.min(1, S.backdropAlpha + Math.max(0.016, dt) * 2.1);
         }
 
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, viewW, viewH);
 
-        // Draw generated world backdrop (if set) behind everything, outside screen-shake so edges never gap
-        const backdropVisible = drawBackdropImage();
+        // Draw generated world backdrop (if set & not already painted behind canvas by SketchScene3D/stage)
+        const painted2dBackdrop = externalBackdrop ? false : drawBackdropImage();
+        const backdropVisible = externalBackdrop || painted2dBackdrop;
 
-        // Apply screen shake transform
+        // Apply screen shake transform (never jitter in place during a mid-run pause)
         ctx.save();
-        if (S.shakeTime > 0 && S.shakeDuration > 0) {
+        if (S.shakeTime > 0 && S.shakeDuration > 0 && (!S.paused || S.finished)) {
           const ratio = S.shakeTime / S.shakeDuration;
           const mag = S.shakeMag * ratio;
           const sx = (Math.random() * 2 - 1) * mag;
@@ -1227,70 +1476,104 @@
           ctx.translate(sx, sy);
         }
 
-        // Background / floor by genre
+        // Background / floor by genre (with subtle 2.5D tabletop diorama elevation on maze/default boards)
+        const boardW = cols * tile;
+        const boardH = rows * tile;
+        const boardR = Math.max(8, Math.min(14, Math.round(tile * 0.24)));
         if (handler?.drawBackground) {
           handler.drawBackground(S, api, ctx, layout, colors, ts);
-        } else if (backdropVisible) {
-          // Translucent frosted board veil so the painted world shines gently through the corridors
-          const boardAlpha = colors.isDefaultTheme ? 0.42 : 0.36;
-          ctx.fillStyle = colorToRgba(colors.floorA, boardAlpha);
-          ctx.beginPath();
-          ctx.roundRect(offX, offY, cols * tile, rows * tile, 12);
-          ctx.fill();
-
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          for (let x = 1; x < cols; x++) {
-            const lx = Math.round(offX + x * tile) + 0.5;
-            ctx.moveTo(lx, offY);
-            ctx.lineTo(lx, offY + rows * tile);
-          }
-          for (let y = 1; y < rows; y++) {
-            const ly = Math.round(offY + y * tile) + 0.5;
-            ctx.moveTo(offX, ly);
-            ctx.lineTo(offX + cols * tile, ly);
-          }
-          ctx.stroke();
-
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.34)";
-          ctx.lineWidth = 1.4;
-          ctx.beginPath();
-          ctx.roundRect(offX + 0.5, offY + 0.5, cols * tile - 1, rows * tile - 1, 12);
-          ctx.stroke();
-        } else if (colors.isDefaultTheme || colors.isCustomPalette) {
-          // Soft muted lavender-paper floor with whisper-fine grid lines
-          ctx.fillStyle = colors.floorA;
-          ctx.beginPath();
-          ctx.roundRect(offX, offY, cols * tile, rows * tile, 10);
-          ctx.fill();
-
-          ctx.strokeStyle = colors.gridLine;
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          for (let x = 1; x < cols; x++) {
-            const lx = Math.round(offX + x * tile) + 0.5;
-            ctx.moveTo(lx, offY);
-            ctx.lineTo(lx, offY + rows * tile);
-          }
-          for (let y = 1; y < rows; y++) {
-            const ly = Math.round(offY + y * tile) + 0.5;
-            ctx.moveTo(offX, ly);
-            ctx.lineTo(offX + cols * tile, ly);
-          }
-          ctx.stroke();
-
-          ctx.strokeStyle = colors.gridLine;
-          ctx.lineWidth = 1.25;
-          ctx.beginPath();
-          ctx.roundRect(offX + 0.5, offY + 0.5, cols * tile - 1, rows * tile - 1, 10);
-          ctx.stroke();
         } else {
-          for (let y = 0; y < rows; y++) {
-            for (let x = 0; x < cols; x++) {
-              ctx.fillStyle = (x + y) % 2 === 0 ? colors.floorA : colors.floorB;
-              ctx.fillRect(offX + x * tile, offY + y * tile, tile, tile);
+          // Soft 2.5D board shadow + subtle bottom thickness lip so the maze reads as a tactile tabletop diorama
+          const lipH = Math.max(3, Math.min(5, Math.round(tile * 0.1)));
+          ctx.save();
+          ctx.shadowColor = backdropVisible
+            ? "rgba(18, 12, 34, 0.34)"
+            : "rgba(48, 34, 82, 0.12)";
+          ctx.shadowBlur = backdropVisible ? 18 : 12;
+          ctx.shadowOffsetX = 2;
+          ctx.shadowOffsetY = 6;
+          ctx.fillStyle = backdropVisible
+            ? "rgba(28, 22, 46, 0.32)"
+            : colorToRgba(colors.wallFront || "#6B5494", colors.isDefaultTheme ? 0.18 : 0.2);
+          ctx.beginPath();
+          ctx.roundRect(offX, offY + lipH, boardW, boardH, boardR);
+          ctx.fill();
+          ctx.restore();
+
+          if (backdropVisible) {
+            // Translucent frosted board veil so the painted world shines gently through the corridors
+            const boardAlpha = colors.isDefaultTheme ? 0.44 : 0.38;
+            ctx.fillStyle = colorToRgba(colors.floorA, boardAlpha);
+            ctx.beginPath();
+            ctx.roundRect(offX, offY, boardW, boardH, boardR);
+            ctx.fill();
+
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let x = 1; x < cols; x++) {
+              const lx = Math.round(offX + x * tile) + 0.5;
+              ctx.moveTo(lx, offY);
+              ctx.lineTo(lx, offY + boardH);
             }
+            for (let y = 1; y < rows; y++) {
+              const ly = Math.round(offY + y * tile) + 0.5;
+              ctx.moveTo(offX, ly);
+              ctx.lineTo(offX + boardW, ly);
+            }
+            ctx.stroke();
+
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.34)";
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.roundRect(offX + 0.5, offY + 0.5, boardW - 1, boardH - 1, boardR);
+            ctx.stroke();
+          } else if (colors.isDefaultTheme || colors.isCustomPalette) {
+            // Soft muted lavender-paper floor with whisper-fine grid lines
+            ctx.fillStyle = colors.floorA;
+            ctx.beginPath();
+            ctx.roundRect(offX, offY, boardW, boardH, boardR);
+            ctx.fill();
+
+            ctx.strokeStyle = colors.gridLine;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let x = 1; x < cols; x++) {
+              const lx = Math.round(offX + x * tile) + 0.5;
+              ctx.moveTo(lx, offY);
+              ctx.lineTo(lx, offY + boardH);
+            }
+            for (let y = 1; y < rows; y++) {
+              const ly = Math.round(offY + y * tile) + 0.5;
+              ctx.moveTo(offX, ly);
+              ctx.lineTo(offX + boardW, ly);
+            }
+            ctx.stroke();
+
+            ctx.strokeStyle = colors.gridLine;
+            ctx.lineWidth = 1.25;
+            ctx.beginPath();
+            ctx.roundRect(offX + 0.5, offY + 0.5, boardW - 1, boardH - 1, boardR);
+            ctx.stroke();
+          } else {
+            // Themed checkerboard floor cleanly clipped to the rounded 2.5D board frame
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(offX, offY, boardW, boardH, boardR);
+            ctx.clip();
+            for (let y = 0; y < rows; y++) {
+              for (let x = 0; x < cols; x++) {
+                ctx.fillStyle = (x + y) % 2 === 0 ? colors.floorA : colors.floorB;
+                ctx.fillRect(offX + x * tile, offY + y * tile, tile, tile);
+              }
+            }
+            ctx.restore();
+
+            ctx.strokeStyle = colorToRgba(colors.wallFront || "#6B5494", 0.16);
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.roundRect(offX + 0.5, offY + 0.5, boardW - 1, boardH - 1, boardR);
+            ctx.stroke();
           }
         }
 
@@ -1298,8 +1581,8 @@
         handler?.drawUnderTiles?.(S, api, ctx, layout, colors, ts);
 
         // 2.5D Walls, Pickups, Custom Tile Overlays, Goal
-        const bevel = Math.max(4, Math.round(tile * 0.14));
         const wallRadius = Math.max(5, Math.round(tile * 0.2));
+        const wallStamp = getWallBlockStamp(tile, colors, backdropVisible);
         for (let y = 0; y < rows; y++) {
           for (let x = 0; x < cols; x++) {
             const px = offX + x * tile;
@@ -1312,100 +1595,113 @@
             }
 
             if (ch === "#") {
-              const inset = colors.isDefaultTheme || colors.isCustomPalette ? 1.5 : 2;
-              const w = tile - inset * 2;
-              const h = tile - inset * 2;
-
-              ctx.fillStyle = backdropVisible
-                ? "rgba(22, 16, 36, 0.26)"
-                : colors.isDefaultTheme
-                  ? "rgba(78, 60, 114, 0.14)"
-                  : "rgba(35, 34, 43, 0.12)";
-              ctx.beginPath();
-              ctx.roundRect(px + inset, py + inset + 2, w, h, wallRadius);
-              ctx.fill();
-
-              ctx.fillStyle = colors.wallFront;
-              ctx.beginPath();
-              ctx.roundRect(px + inset, py + inset, w, h, wallRadius);
-              ctx.fill();
-
-              if (colors.wallTopLight && colors.wallTopDark) {
-                const grad = ctx.createLinearGradient(px, py + inset, px, py + tile - bevel);
-                grad.addColorStop(0, colors.wallTopLight);
-                grad.addColorStop(1, colors.wallTopDark);
-                ctx.fillStyle = grad;
+              if (wallStamp) {
+                ctx.drawImage(
+                  wallStamp.canvas,
+                  px - wallStamp.pad,
+                  py - wallStamp.pad,
+                  wallStamp.logicalW,
+                  wallStamp.logicalH
+                );
               } else {
-                ctx.fillStyle = colors.wallTop;
+                drawWallBlockDirect(ctx, px, py, tile, colors, backdropVisible);
               }
-              ctx.beginPath();
-              ctx.roundRect(px + inset, py + inset - 0.5, w, Math.max(4, h - bevel + 1), wallRadius);
-              ctx.fill();
-
-              ctx.strokeStyle =
-                colors.isDefaultTheme || colors.isCustomPalette
-                  ? "rgba(255, 255, 255, 0.24)"
-                  : "rgba(255, 255, 255, 0.15)";
-              ctx.lineWidth = colors.isDefaultTheme ? 1.2 : 1;
-              ctx.beginPath();
-              ctx.roundRect(
-                px + inset + 1,
-                py + inset + 0.5,
-                w - 2,
-                Math.max(4, h - bevel - 1),
-                Math.max(3, wallRadius - 1)
-              );
-              ctx.stroke();
             } else if (ch === "o") {
-              const spin = Math.max(0.32, Math.abs(Math.cos(ts / 340 + x * 0.7)));
-              const bob = Math.sin(ts / 240 + x) * 2.4;
-              ctx.save();
-              ctx.translate(px + tile / 2, py + tile / 2 + bob);
-              ctx.scale(spin, 1);
-              ctx.fillStyle = "rgba(223, 170, 68, 0.22)";
-              ctx.beginPath();
-              ctx.arc(0, 0, tile * 0.29, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.strokeStyle = colors.goldCol;
-              ctx.lineWidth = Math.max(3.2, tile * 0.11);
-              ctx.beginPath();
-              ctx.arc(0, 0, tile * 0.2, 0, Math.PI * 2);
-              ctx.stroke();
-              // Subtle specular glint on warm gold ring
-              ctx.fillStyle = "rgba(255, 255, 255, 0.84)";
-              ctx.beginPath();
-              ctx.arc(-tile * 0.07, -tile * 0.11, Math.max(1.4, tile * 0.04), 0, Math.PI * 2);
-              ctx.fill();
-              ctx.restore();
+              const bobPhase = Math.sin(ts / 240 + x + y * 0.4);
+              const bob = bobPhase * 2.4;
+              const shadowScale = 1 - bobPhase * 0.12;
+              const shadowAlpha = backdropVisible ? 0.28 : colors.isDarkFloor ? 0.34 : 0.17;
+              drawGroundShadow(
+                px + tile / 2 + 1,
+                py + tile * 0.79,
+                tile * 0.21 * shadowScale,
+                tile * 0.08 * shadowScale,
+                shadowAlpha
+              );
+              if (isCustomCoinSprite(S.sprites.coin)) {
+                const cx = px + tile / 2;
+                const cy = py + tile / 2 + bob - 1.5;
+                ctx.save();
+                ctx.fillStyle = colors.isDarkFloor
+                  ? "rgba(223, 170, 68, 0.24)"
+                  : "rgba(223, 170, 68, 0.2)";
+                ctx.beginPath();
+                ctx.arc(cx, cy, tile * 0.31, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = colors.isDarkFloor
+                  ? "rgba(244, 212, 130, 0.55)"
+                  : "rgba(223, 170, 68, 0.48)";
+                ctx.lineWidth = 1.4;
+                ctx.stroke();
+                drawEmoji(S.sprites.coin, cx, cy + 0.5, tile * 0.45);
+                // Tiny twinkling specular sparkle
+                const glint = 0.45 + 0.45 * Math.sin(ts / 280 + x * 1.3 + y);
+                ctx.globalAlpha = glint;
+                ctx.fillStyle = "#FFFFFF";
+                ctx.beginPath();
+                ctx.arc(cx - tile * 0.16, cy - tile * 0.16, Math.max(1.4, tile * 0.042), 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              } else {
+                const spin = Math.max(0.32, Math.abs(Math.cos(ts / 340 + x * 0.7)));
+                ctx.save();
+                ctx.translate(px + tile / 2, py + tile / 2 + bob - 1.5);
+                ctx.scale(spin, 1);
+                ctx.fillStyle = "rgba(223, 170, 68, 0.22)";
+                ctx.beginPath();
+                ctx.arc(0, 0, tile * 0.29, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = colors.goldCol;
+                ctx.lineWidth = Math.max(3.2, tile * 0.11);
+                ctx.beginPath();
+                ctx.arc(0, 0, tile * 0.2, 0, Math.PI * 2);
+                ctx.stroke();
+                // Subtle specular glint on warm gold ring
+                ctx.fillStyle = "rgba(255, 255, 255, 0.84)";
+                ctx.beginPath();
+                ctx.arc(-tile * 0.07, -tile * 0.11, Math.max(1.4, tile * 0.04), 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
             } else if (ch === "F") {
               const cx = px + tile / 2;
               const cy = py + tile / 2;
               const locked = isGoalLocked();
               const pulse = 1 + Math.sin(ts / 260) * 0.08;
-              ctx.strokeStyle = locked ? "rgba(206, 107, 88, 0.52)" : "rgba(91, 155, 126, 0.48)";
+              ctx.strokeStyle = locked ? "rgba(206, 107, 88, 0.52)" : "rgba(91, 155, 126, 0.52)";
               ctx.lineWidth = 2.5;
               ctx.beginPath();
               ctx.arc(cx, cy, tile * 0.34 * pulse, 0, Math.PI * 2);
               ctx.stroke();
 
               if (locked) {
+                drawGroundShadow(cx + 1, py + tile * 0.79, tile * 0.22, tile * 0.08, colors.isDarkFloor ? 0.34 : 0.2);
                 ctx.fillStyle = "#CE6B58";
                 ctx.beginPath();
                 ctx.roundRect(cx - tile * 0.16, cy - tile * 0.04, tile * 0.32, tile * 0.25, 4);
                 ctx.fill();
-                ctx.strokeStyle = "#342852";
+                ctx.strokeStyle = colors.isDarkFloor ? "#EAEFF7" : "#342852";
                 ctx.lineWidth = 2.2;
                 ctx.beginPath();
                 ctx.arc(cx, cy - tile * 0.06, tile * 0.11, Math.PI, 0);
                 ctx.stroke();
               } else {
-                if (colors.isDefaultTheme || backdropVisible) {
-                  ctx.fillStyle = "rgba(218, 240, 231, 0.88)";
-                  ctx.beginPath();
-                  ctx.roundRect(px + 3, py + 3, tile - 6, tile - 6, Math.max(5, wallRadius - 1));
-                  ctx.fill();
+                ctx.fillStyle = colors.isDarkFloor
+                  ? "rgba(91, 155, 126, 0.28)"
+                  : colors.isDefaultTheme || backdropVisible
+                    ? "rgba(218, 240, 231, 0.88)"
+                    : "rgba(218, 240, 231, 0.66)";
+                ctx.beginPath();
+                ctx.roundRect(px + 3, py + 3, tile - 6, tile - 6, Math.max(5, wallRadius - 1));
+                ctx.fill();
+                if (colors.isDarkFloor) {
+                  ctx.strokeStyle = "rgba(130, 204, 170, 0.45)";
+                  ctx.lineWidth = 1.4;
+                  ctx.stroke();
                 }
-                drawEmoji(S.sprites.goal || "🏁", cx, cy, tile * 0.56);
+                const goalBob = S.paused ? 0 : Math.sin(ts / 340) * 1.6;
+                drawGroundShadow(cx + 1, py + tile * 0.78, tile * 0.22, tile * 0.075, colors.isDarkFloor ? 0.32 : 0.16);
+                drawEmoji(S.sprites.goal || "🏁", cx, cy - 1 + goalBob, tile * 0.56);
               }
             }
           }
@@ -1414,18 +1710,19 @@
         // Genre Entities
         handler?.drawActors?.(S, api, ctx, layout, colors, ts);
 
-        // Particles & Popups
-        if (!S.paused && dt > 0) {
+        // Particles & Popups (dt-normalized so 120Hz matches 60Hz; finish bursts complete even when paused on win/loss)
+        if ((!S.paused || S.finished) && dt > 0) {
+          const stepScale = Math.max(0.25, Math.min(2.5, dt * 60));
           S.particles = S.particles.filter(p => p.life > 0);
           S.particles.forEach(p => {
-            p.x += p.vx;
-            p.y += p.vy;
-            p.life--;
+            p.x += p.vx * stepScale;
+            p.y += p.vy * stepScale;
+            p.life -= stepScale;
           });
           S.popups = S.popups.filter(p => p.life > 0);
           S.popups.forEach(p => {
-            p.y -= 0.72;
-            p.life--;
+            p.y -= 0.72 * stepScale;
+            p.life -= stepScale;
           });
         }
 
@@ -1439,17 +1736,25 @@
         });
 
         S.popups.forEach(p => {
+          const age = Math.max(0, (p.maxLife || 38) - p.life);
+          const popT = Math.min(1, age / 7);
+          const popBounce = popT < 1 ? 0.68 + 0.44 * Math.sin(popT * Math.PI * 0.72) : 1;
+          const totalScale = (p.scale || 1) * popBounce;
           ctx.save();
           ctx.globalAlpha = Math.min(1, p.life / 14);
+          ctx.translate(p.x, p.y);
+          if (Math.abs(totalScale - 1) > 0.01) {
+            ctx.scale(totalScale, totalScale);
+          }
           ctx.font = "700 13px 'DM Sans', sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.lineJoin = "round";
           ctx.lineWidth = 4.2;
           ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
-          ctx.strokeText(p.text, p.x, p.y);
+          ctx.strokeText(p.text, 0, 0);
           ctx.fillStyle = p.color;
-          ctx.fillText(p.text, p.x, p.y);
+          ctx.fillText(p.text, 0, 0);
           ctx.restore();
         });
 
@@ -1474,7 +1779,13 @@
           drawWinOverlay(dt);
         } else if (S.finished && S.lossData) {
           drawLossOverlay(dt);
-        } else if (S.paused && !S.silentPause && !S.awaitingFirstMove && canvas.id !== "lensCanvas") {
+        } else if (
+          S.paused &&
+          !S.silentPause &&
+          !S.awaitingFirstMove &&
+          S.hasActivePlay &&
+          canvas.id !== "lensCanvas"
+        ) {
           drawPausedOverlay();
         }
       } finally {
@@ -1506,10 +1817,15 @@
 
       const handler = getModeHandler();
       if (!S.finished && !S.paused) {
+        if (!S.awaitingFirstMove) {
+          S.activePlayTime += dt;
+          if (S.activePlayTime >= 0.25) S.hasActivePlay = true;
+        }
         handler?.update?.(S, api, dt);
       }
 
-      if (!S.paused) {
+      // Decay shake/flash during active play AND after win/loss (so pausing inside onWin/onLoss never traps flash/shake)
+      if (!S.paused || S.finished) {
         if (S.shakeTime > 0) S.shakeTime = Math.max(0, S.shakeTime - dt);
         if (S.flashTime > 0) S.flashTime = Math.max(0, S.flashTime - dt);
       }
@@ -1579,6 +1895,68 @@
     function onPointerCancel() {
       touchOrigin = null;
     }
+    function restart() {
+      global.SketchSFX?.resetCoinStreak?.();
+      if (S.mode === "custom" && arcadeHost) {
+        S.paused = false;
+        S.silentPause = false;
+        S.finished = false;
+        pauseStartTs = null;
+        arcadeHost.restart();
+      } else {
+        buildPlayState();
+      }
+    }
+
+    function isInstantRetryContextReady() {
+      if (canvas.id === "lensCanvas") return false;
+      if (!S.currentLevelObj) return false;
+      if (S.mode !== "custom" && !S.playGrid.length) return false;
+      const screen3 = document.getElementById("screen3");
+      if (screen3 && !screen3.classList.contains("active")) return false;
+      if (screen3 && screen3.classList.contains("coach-open")) return false;
+      const qrModal = document.getElementById("qrModal");
+      if (qrModal && qrModal.classList.contains("open")) return false;
+      const stageStart = document.getElementById("stageStartOverlay");
+      if (stageStart && !stageStart.hidden) {
+        const sr = stageStart.getBoundingClientRect();
+        if (sr.width >= 1 && sr.height >= 1) return false;
+      }
+      if (S.mode === "custom") {
+        const hostBox = canvas.parentElement;
+        if (!hostBox) return false;
+        const rect = hostBox.getBoundingClientRect();
+        return rect.width >= 1 && rect.height >= 1;
+      }
+      return !isCanvasHidden();
+    }
+
+    // Instant R-key retry (outside text inputs & blocking modals)
+    function onKeyDown(e) {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key !== "r" && e.key !== "R") return;
+      const active = document.activeElement;
+      const tag = active?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || active?.isContentEditable) return;
+      if (!isInstantRetryContextReady()) return;
+
+      e.preventDefault();
+      const winSheet = document.getElementById("winSheet");
+      const winReplayBtn = document.getElementById("winReplayBtn");
+      if (winSheet && winSheet.classList.contains("show") && winReplayBtn) {
+        winReplayBtn.click();
+        return;
+      }
+      global.SketchSFX?.play("click");
+      restart();
+      if (S.mode === "custom") {
+        arcadeHost?.start?.();
+      } else {
+        pop(S.startPos.x + 0.5, S.startPos.y + 0.12, "↻ Retry!", "#7A5FA8");
+      }
+      callbacks.onRestart?.({ mode: S.mode });
+    }
+
     function onWindowResize() {
       resize();
     }
@@ -1596,6 +1974,10 @@
     }
 
     global.addEventListener("resize", onWindowResize);
+    document.addEventListener("fullscreenchange", onWindowResize);
+    if (canvas.id !== "lensCanvas") {
+      global.addEventListener("keydown", onKeyDown);
+    }
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", onPointerUp);
@@ -1610,23 +1992,15 @@
       setInput,
       triggerAction,
       setMode,
+      start,
+      setStageActive,
       pause,
       resume,
       isPaused: () => S.paused,
       setHeroImage,
       setBackdrop,
       resize,
-      restart: () => {
-        if (S.mode === "custom" && arcadeHost) {
-          S.paused = false;
-          S.silentPause = false;
-          S.finished = false;
-          pauseStartTs = null;
-          arcadeHost.restart();
-        } else {
-          buildPlayState();
-        }
-      },
+      restart,
       getStats: () => {
         if (S.mode === "custom" && arcadeHost) return arcadeHost.getStats();
         return {
@@ -1641,9 +2015,14 @@
       destroy: () => {
         if (rafId) cancelAnimationFrame(rafId);
         stopFoeTicker();
+        wallStampCache = null;
         arcadeHost?.destroy();
         resizeObserver?.disconnect();
         global.removeEventListener("resize", onWindowResize);
+        document.removeEventListener("fullscreenchange", onWindowResize);
+        if (canvas.id !== "lensCanvas") {
+          global.removeEventListener("keydown", onKeyDown);
+        }
         canvas.removeEventListener("pointerdown", onPointerDown);
         canvas.removeEventListener("pointermove", onPointerMove);
         canvas.removeEventListener("pointerup", onPointerUp);
