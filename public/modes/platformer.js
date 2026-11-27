@@ -31,7 +31,7 @@
   const MAX_FALL_SPEED = 15.5;
   const CAM_EDGE_PAD = 10;
 
-  // Soft, muted low-saturation storybook palettes (harmonizes with full-screen stage & generated backdrops)
+  // Soft, muted low-saturation storybook palettes (harmonizes with full-screen stage, 2.5D lighting & generated backdrops)
   const SKY_PALETTES = {
     pastel: {
       top: "#DFDAF0",
@@ -46,12 +46,16 @@
       shrub: "rgba(154, 144, 194, 0.24)",
       soil: "#8D80B4",
       soilDark: "#6E6294",
+      soilSide: "#625688",
       soilSpeck: "rgba(255, 255, 255, 0.14)",
-      cap: "#DDD6EC",
-      capHighlight: "#F4F1FA",
-      capShade: "#B8AED2",
+      cap: "#D6CEE8",
+      capTop: "#EEEAF8",
+      capHighlight: "#FAF8FE",
+      capShade: "#B2A7CE",
+      capSide: "#A599C4",
       ledgeBody: "#9589BC",
       ledgeShade: "#75699A",
+      ledgeSide: "#695D8E",
       accentBloom: "#D9A6B8"
     },
     moss: {
@@ -67,12 +71,16 @@
       shrub: "rgba(112, 158, 128, 0.28)",
       soil: "#9B7B62",
       soilDark: "#7C5F49",
+      soilSide: "#6E523E",
       soilSpeck: "rgba(248, 236, 220, 0.18)",
-      cap: "#6B9E7C",
-      capHighlight: "#95C0A2",
-      capShade: "#507D60",
+      cap: "#699C7A",
+      capTop: "#92BF9E",
+      capHighlight: "#B7DAC0",
+      capShade: "#4E7A5E",
+      capSide: "#497357",
       ledgeBody: "#A3836A",
       ledgeShade: "#81654E",
+      ledgeSide: "#725742",
       accentBloom: "#EBDCA4"
     },
     jungle: {
@@ -88,12 +96,16 @@
       shrub: "rgba(102, 148, 120, 0.28)",
       soil: "#92745D",
       soilDark: "#735844",
+      soilSide: "#654B39",
       soilSpeck: "rgba(244, 232, 216, 0.18)",
-      cap: "#5F9472",
-      capHighlight: "#89B898",
-      capShade: "#467356",
+      cap: "#5E9270",
+      capTop: "#86B595",
+      capHighlight: "#ADD3B9",
+      capShade: "#447154",
+      capSide: "#3F694E",
       ledgeBody: "#9A7C64",
       ledgeShade: "#7A5F4A",
+      ledgeSide: "#6B523F",
       accentBloom: "#E8CF96"
     },
     terracotta: {
@@ -109,12 +121,16 @@
       shrub: "rgba(182, 132, 108, 0.25)",
       soil: "#AF755D",
       soilDark: "#8B5843",
+      soilSide: "#7C4D3A",
       soilSpeck: "rgba(248, 232, 216, 0.18)",
-      cap: "#D4A074",
-      capHighlight: "#E8C09B",
-      capShade: "#B07F56",
+      cap: "#D09B70",
+      capTop: "#E7BE99",
+      capHighlight: "#F5DAC0",
+      capShade: "#AB7A52",
+      capSide: "#9E6E47",
       ledgeBody: "#B67D65",
       ledgeShade: "#905D48",
+      ledgeSide: "#80513D",
       accentBloom: "#EDE0BE"
     },
     lava: {
@@ -130,12 +146,16 @@
       shrub: "rgba(164, 112, 98, 0.24)",
       soil: "#795A5A",
       soilDark: "#5B4142",
+      soilSide: "#4E3637",
       soilSpeck: "rgba(242, 206, 182, 0.2)",
-      cap: "#C77D64",
-      capHighlight: "#DF9E87",
-      capShade: "#9E5E48",
+      cap: "#C47A62",
+      capTop: "#DD9D86",
+      capHighlight: "#EFC0AE",
+      capShade: "#9B5B46",
+      capSide: "#8D503D",
       ledgeBody: "#846463",
       ledgeShade: "#634848",
+      ledgeSide: "#553D3D",
       accentBloom: "#E8C496"
     },
     coastal: {
@@ -151,12 +171,16 @@
       shrub: "rgba(112, 162, 174, 0.24)",
       soil: "#B89A7A",
       soilDark: "#967B5D",
+      soilSide: "#856B4E",
       soilSpeck: "rgba(250, 242, 228, 0.2)",
-      cap: "#6CAAB5",
-      capHighlight: "#98CCD5",
-      capShade: "#508791",
+      cap: "#69A6B1",
+      capTop: "#95C8D1",
+      capHighlight: "#BCE0E6",
+      capShade: "#4E838D",
+      capSide: "#467780",
       ledgeBody: "#C0A282",
       ledgeShade: "#9A7E60",
+      ledgeSide: "#8A6F52",
       accentBloom: "#EFE8CA"
     },
     ocean: {
@@ -172,12 +196,16 @@
       shrub: "rgba(112, 162, 174, 0.24)",
       soil: "#B89A7A",
       soilDark: "#967B5D",
+      soilSide: "#856B4E",
       soilSpeck: "rgba(250, 242, 228, 0.2)",
-      cap: "#6CAAB5",
-      capHighlight: "#98CCD5",
-      capShade: "#508791",
+      cap: "#69A6B1",
+      capTop: "#95C8D1",
+      capHighlight: "#BCE0E6",
+      capShade: "#4E838D",
+      capSide: "#467780",
       ledgeBody: "#C0A282",
       ledgeShade: "#9A7E60",
+      ledgeSide: "#8A6F52",
       accentBloom: "#EFE8CA"
     },
     candy: {
@@ -193,12 +221,16 @@
       shrub: "rgba(188, 142, 168, 0.24)",
       soil: "#BD8AA2",
       soilDark: "#9B6D83",
+      soilSide: "#8B5E74",
       soilSpeck: "rgba(252, 242, 248, 0.22)",
-      cap: "#F0E2EA",
-      capHighlight: "#FCF7FA",
-      capShade: "#D4B8C8",
+      cap: "#EBD9E3",
+      capTop: "#FAF2F7",
+      capHighlight: "#FFFFFF",
+      capShade: "#CBB0C0",
+      capSide: "#BEA0B1",
       ledgeBody: "#C492A9",
       ledgeShade: "#A07288",
+      ledgeSide: "#906378",
       accentBloom: "#DC9BB6"
     },
     lantern: {
@@ -214,12 +246,16 @@
       shrub: "rgba(124, 116, 168, 0.26)",
       soil: "#666088",
       soilDark: "#4E486C",
+      soilSide: "#423C5E",
       soilSpeck: "rgba(226, 222, 244, 0.16)",
-      cap: "#968EC0",
-      capHighlight: "#BBB5DC",
-      capShade: "#756DA0",
+      cap: "#9189BC",
+      capTop: "#B7B1DA",
+      capHighlight: "#D4D0EC",
+      capShade: "#70689B",
+      capSide: "#625A8B",
       ledgeBody: "#6F6892",
       ledgeShade: "#544E74",
+      ledgeSide: "#474164",
       accentBloom: "#ECE2B8"
     },
     space: {
@@ -235,12 +271,16 @@
       shrub: "rgba(116, 118, 164, 0.26)",
       soil: "#5F5E84",
       soilDark: "#474669",
+      soilSide: "#3C3B5C",
       soilSpeck: "rgba(220, 222, 244, 0.18)",
-      cap: "#8A8BC0",
-      capHighlight: "#B2B4DC",
-      capShade: "#6B6CA0",
+      cap: "#8788BD",
+      capTop: "#AEB0DA",
+      capHighlight: "#CED0EC",
+      capShade: "#67689C",
+      capSide: "#5A5B8C",
       ledgeBody: "#68678F",
       ledgeShade: "#4D4C70",
+      ledgeSide: "#414061",
       accentBloom: "#B8DCE8"
     },
     castle: {
@@ -256,12 +296,16 @@
       shrub: "rgba(130, 124, 164, 0.26)",
       soil: "#716B8C",
       soilDark: "#575170",
+      soilSide: "#4B4562",
       soilSpeck: "rgba(232, 228, 244, 0.16)",
-      cap: "#9E97BE",
-      capHighlight: "#C2BCD9",
-      capShade: "#7E779E",
+      cap: "#9A93BA",
+      capTop: "#BEB8D7",
+      capHighlight: "#DAD6EA",
+      capShade: "#797299",
+      capSide: "#6B6489",
       ledgeBody: "#7A7496",
       ledgeShade: "#5E5878",
+      ledgeSide: "#514B69",
       accentBloom: "#EAE0BA"
     }
   };
@@ -270,9 +314,159 @@
     return Math.min(max, Math.max(min, val));
   }
 
-  function playSfx(name) {
+  function parseHexColor(hex) {
+    if (typeof hex !== "string") return null;
+    const clean = hex.trim().replace(/^#/, "");
+    if (/^[0-9a-f]{3}$/i.test(clean)) {
+      return {
+        r: parseInt(clean[0] + clean[0], 16),
+        g: parseInt(clean[1] + clean[1], 16),
+        b: parseInt(clean[2] + clean[2], 16)
+      };
+    }
+    if (/^[0-9a-f]{6}$/i.test(clean)) {
+      return {
+        r: parseInt(clean.slice(0, 2), 16),
+        g: parseInt(clean.slice(2, 4), 16),
+        b: parseInt(clean.slice(4, 6), 16)
+      };
+    }
+    return null;
+  }
+
+  function rgbToHex(r, g, b) {
+    const to2 = v => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0");
+    return `#${to2(r)}${to2(g)}${to2(b)}`;
+  }
+
+  function mixHex(hexA, hexB, t) {
+    const a = parseHexColor(hexA);
+    const b = parseHexColor(hexB);
+    if (!a) return hexB;
+    if (!b) return hexA;
+    const f = clamp(t, 0, 1);
+    return rgbToHex(a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f);
+  }
+
+  function rgbaFromHex(hex, alpha) {
+    const c = parseHexColor(hex);
+    if (!c) return `rgba(120, 112, 162, ${alpha})`;
+    return `rgba(${c.r}, ${c.g}, ${c.b}, ${alpha})`;
+  }
+
+  function colorLuminance(hex) {
+    const c = parseHexColor(hex);
+    if (!c) return 0.5;
+    return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255;
+  }
+
+  function muteHex(hex, keepSat = 0.65) {
+    const c = parseHexColor(hex);
+    if (!c) return hex;
+    const gray = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+    return rgbToHex(
+      gray + (c.r - gray) * keepSat,
+      gray + (c.g - gray) * keepSat,
+      gray + (c.b - gray) * keepSat
+    );
+  }
+
+  function resolvePlatformPalette(S) {
+    const bodySwatch =
+      typeof document !== "undefined" && document.body
+        ? (document.body.getAttribute("data-swatch") || "").toLowerCase()
+        : "";
+    const levelSwatch = (S.currentLevelObj?.theme || "moss").toLowerCase();
+    const swatch = bodySwatch || levelSwatch || "moss";
+    const base = SKY_PALETTES[swatch] || SKY_PALETTES.moss;
+    const custom = S?.currentLevelObj?.palette;
+    // Honor manual swatch switching just like game.js: only apply level.palette when active swatch matches level.theme
+    if (!custom || typeof custom !== "object" || (bodySwatch && bodySwatch !== levelSwatch)) {
+      return base;
+    }
+
+    const bgHex = parseHexColor(custom.bg) ? custom.bg.trim() : null;
+    const surfHex = parseHexColor(custom.surface) ? custom.surface.trim() : null;
+    const accHex = parseHexColor(custom.accent) ? custom.accent.trim() : null;
+    const inkHex = parseHexColor(custom.ink) ? custom.ink.trim() : null;
+    if (!bgHex && !surfHex && !accHex) return base;
+
+    const cacheKey = `${swatch}|${bgHex || ""}|${surfHex || ""}|${accHex || ""}|${inkHex || ""}`;
+    if (S._platPalCache && S._platPalCache.key === cacheKey) {
+      return S._platPalCache.pal;
+    }
+
+    const mutedBg = bgHex ? muteHex(bgHex, 0.62) : base.top;
+    const mutedSurf = surfHex ? muteHex(surfHex, 0.58) : base.soil;
+    const mutedAcc = accHex ? muteHex(accHex, 0.68) : base.cap;
+    const darkAnchor = inkHex ? mixHex(muteHex(inkHex, 0.4), "#231E34", 0.55) : "#2A243D";
+
+    const bgLum = colorLuminance(mutedBg);
+    const surfLum = colorLuminance(mutedSurf);
+    const isDarkWorld = bgLum < 0.42;
+    const isPaleBg = bgLum > 0.82;
+
+    // Keep bright paper/card bg palettes gently tinted against base sky so white clouds & coins retain crisp contrast
+    const topSky = isDarkWorld
+      ? mixHex(mutedBg, "#C7C2DC", 0.46)
+      : isPaleBg
+        ? mixHex(base.top, mutedBg, 0.42)
+        : mixHex(mutedBg, "#FFFFFF", 0.14);
+    const horizonSky = isDarkWorld
+      ? mixHex(mutedBg, "#ECEBF5", 0.68)
+      : isPaleBg
+        ? mixHex(base.horizon, mutedBg, 0.5)
+        : mixHex(mutedBg, "#FAF8FC", 0.62);
+
+    // Keep UI-card-white surface palettes from washing out earthy 2.5D platforms into flat light grey
+    const rawSoil =
+      surfLum > 0.72
+        ? mixHex(base.soil, mixHex(mutedAcc, darkAnchor, 0.42), 0.35)
+        : mixHex(mutedSurf, darkAnchor, surfLum > 0.58 ? 0.3 : 0.16);
+    const soil = colorLuminance(rawSoil) < 0.22 ? mixHex(rawSoil, "#8C84A6", 0.3) : rawSoil;
+    const soilDark = mixHex(soil, darkAnchor, 0.24);
+    const soilSide = mixHex(soil, darkAnchor, 0.36);
+    const ledgeBody = mixHex(soil, "#FFFFFF", 0.08);
+    const ledgeShade = mixHex(ledgeBody, darkAnchor, 0.24);
+    const ledgeSide = mixHex(ledgeBody, darkAnchor, 0.36);
+
+    const cap = mixHex(mutedAcc, base.cap, 0.22);
+    const capTop = mixHex(cap, "#FFFFFF", 0.3);
+    const capHighlight = mixHex(cap, "#FFFFFF", 0.56);
+    const capShade = mixHex(cap, darkAnchor, 0.24);
+    const capSide = mixHex(cap, darkAnchor, 0.34);
+
+    const pal = {
+      ...base,
+      top: topSky,
+      horizon: horizonSky,
+      stars: isDarkWorld || base.stars,
+      cloud: isDarkWorld ? "rgba(255, 255, 255, 0.5)" : "rgba(255, 255, 255, 0.8)",
+      grid: rgbaFromHex(soilSide, 0.03),
+      hillBack: rgbaFromHex(mixHex(soil, topSky, 0.45), 0.25),
+      hillFront: rgbaFromHex(mixHex(cap, horizonSky, 0.48), 0.32),
+      shrub: rgbaFromHex(mixHex(cap, soil, 0.5), 0.26),
+      soil,
+      soilDark,
+      soilSide,
+      cap,
+      capTop,
+      capHighlight,
+      capShade,
+      capSide,
+      ledgeBody,
+      ledgeShade,
+      ledgeSide,
+      accentBloom: mixHex(capHighlight, "#F4E7BC", 0.45)
+    };
+    S._platPalCache = { key: cacheKey, pal };
+    return pal;
+  }
+
+  function playSfx(name, opts) {
     if (global.SketchSFX && typeof global.SketchSFX.play === "function") {
-      global.SketchSFX.play(name);
+      if (opts !== undefined) global.SketchSFX.play(name, opts);
+      else global.SketchSFX.play(name);
     }
   }
 
@@ -424,6 +618,122 @@
     return { x: best.x, y: best.y };
   }
 
+  function bfsDistances(grid, startCol, startRow) {
+    const rows = grid.length;
+    const cols = (grid[0] && grid[0].length) || 0;
+    const dist = Array.from({ length: rows }, () => Array(cols).fill(-1));
+    if (startRow < 0 || startRow >= rows || startCol < 0 || startCol >= cols) return dist;
+    if (grid[startRow]?.[startCol] === "#") return dist;
+    const q = [[startCol, startRow]];
+    dist[startRow][startCol] = 0;
+    let head = 0;
+    const dirs = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1]
+    ];
+    while (head < q.length) {
+      const [cx, cy] = q[head++];
+      const nd = dist[cy][cx] + 1;
+      for (const [dx, dy] of dirs) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
+        if (grid[ny]?.[nx] === "#" || dist[ny][nx] !== -1) continue;
+        dist[ny][nx] = nd;
+        q.push([nx, ny]);
+      }
+    }
+    return dist;
+  }
+
+  function sharesWalkableLedge(grid, colA, rowA, colB, rowB) {
+    if (rowA !== rowB) return false;
+    const rows = grid.length;
+    if (rowA < 0 || rowA + 1 >= rows) return false;
+    const cMin = Math.min(colA, colB);
+    const cMax = Math.max(colA, colB);
+    for (let c = cMin; c <= cMax; c++) {
+      if (grid[rowA]?.[c] === "#") return false;
+      if (grid[rowA + 1]?.[c] !== "#") return false;
+    }
+    return true;
+  }
+
+  function findCheckpointTile(grid, spawnCol, spawnRow, finishPos, foes) {
+    const rows = grid.length;
+    const cols = (grid[0] && grid[0].length) || 0;
+    // Place automatic mid-level obby checkpoint on larger grids (width >= 14 or height >= 11)
+    if (!finishPos || (cols < 14 && rows < 11)) return null;
+
+    const dStart = bfsDistances(grid, spawnCol, spawnRow);
+    const totalPath = dStart[finishPos.y]?.[finishPos.x] ?? -1;
+    if (totalPath < 8) return null;
+
+    const dGoal = bfsDistances(grid, finishPos.x, finishPos.y);
+    let best = null;
+
+    for (let y = 1; y < rows - 1; y++) {
+      for (let x = 1; x < cols - 1; x++) {
+        // Must be an empty walkable cell standing firmly on a solid platform tile
+        if (grid[y]?.[x] !== ".") continue;
+        if (grid[y + 1]?.[x] !== "#") continue;
+        const ds = dStart[y][x];
+        const dg = dGoal[y][x];
+        if (ds < 3 || dg < 3) continue;
+
+        const distStartEuclid = Math.hypot(x - spawnCol, y - spawnRow);
+        const distGoalEuclid = Math.hypot(x - finishPos.x, y - finishPos.y);
+        if (distStartEuclid < 2.8 || distGoalEuclid < 2.8) continue;
+
+        // Score how closely this tile sits halfway along the reachable course
+        const progress = ds / Math.max(1, ds + dg);
+        let score = Math.abs(progress - 0.5) * 2.4;
+        // Prefer tiles near the main shortest corridor rather than far-off corners
+        score += Math.max(0, ds + dg - totalPath) * 0.045;
+        // Prefer open headroom above the flag
+        if (y > 0 && grid[y - 1]?.[x] === "#") score += 0.35;
+        // Prefer elevated mid-course ledges over the bottom ground floor when climbing levels offer them
+        if (y === rows - 2) score += 0.32;
+        // Strongly prefer peaceful foe-free ledges so patrol foes neither cover the flag nor camp checkpoint respawns
+        if (Array.isArray(foes)) {
+          let sharesLedge = false;
+          let closeFoe = false;
+          for (const f of foes) {
+            const fCol = Math.floor(f.x);
+            const fRow = Math.floor(f.y + FOE_HH - 0.05);
+            if (sharesWalkableLedge(grid, x, y, fCol, fRow)) {
+              sharesLedge = true;
+            }
+            if (Math.hypot(f.x - (x + 0.5), f.y - (y + 0.5)) < 1.15) {
+              closeFoe = true;
+            }
+          }
+          if (sharesLedge) score += 0.72;
+          else if (closeFoe) score += 0.4;
+        }
+
+        if (!best || score < best.score) {
+          best = {
+            col: x,
+            row: y,
+            x: x + 0.5,
+            y: y + 0.5,
+            spawnY: y + 1 - HERO_HH - 0.002,
+            activated: false,
+            popAnim: 0,
+            score
+          };
+        }
+      }
+    }
+
+    if (!best) return null;
+    delete best.score;
+    return best;
+  }
+
   function computeCameraMetrics(S, layout) {
     const rows = S.playGrid.length || 7;
     const cols = (S.playGrid[0] && S.playGrid[0].length) || 12;
@@ -562,7 +872,7 @@
     });
   }
 
-  function spawnDust(S, gx, gy, count = 4, spread = 1.6, dirBias = 0) {
+  function spawnDust(S, gx, gy, count = 4, spread = 1.6, dirBias = 0, color = null) {
     for (let i = 0; i < count; i++) {
       const side = dirBias !== 0 ? dirBias : (i % 2 === 0 ? -1 : 1);
       S.platDust.push({
@@ -572,7 +882,8 @@
         vy: -(0.45 + Math.random() * 1.05),
         r: 0.08 + Math.random() * 0.06,
         life: 0.28 + Math.random() * 0.12,
-        maxLife: 0.4
+        maxLife: 0.4,
+        color
       });
     }
   }
@@ -615,12 +926,26 @@
     if (S.playGrid[ty]?.[tx] !== "o") return false;
     S.playGrid[ty][tx] = ".";
     S.coinsGot++;
+    let streak = 1;
+    if (S.plat) {
+      S.plat.coinStreak = (S.plat.coinStreakTimer > 0 ? S.plat.coinStreak || 0 : 0) + 1;
+      S.plat.coinStreakTimer = 2.4;
+      streak = S.plat.coinStreak;
+    }
     const cx = tx + 0.5;
     const cy = ty + 0.5;
     spawnCoinBounce(S, cx, cy, fromBump ? 0 : null);
     emitBurst(S, api, cx, cy, "#E5A93C");
-    emitPop(S, api, cx, cy - 0.4, fromBump ? "BUMP +1!" : "+1", "#E5A93C");
-    playSfx("coin");
+    const popLabel = fromBump
+      ? "BUMP +1!"
+      : streak >= 4
+        ? `${streak}x ⭐`
+        : streak >= 2
+          ? `${streak}x ✨`
+          : "+1";
+    emitPop(S, api, cx, cy - 0.4, popLabel, "#E5A93C");
+    const pitch = 1 + Math.min(streak - 1, 6) * 0.075;
+    playSfx("coin", streak > 1 ? { pitch } : undefined);
     api.emitHud();
     return true;
   }
@@ -656,7 +981,22 @@
     return true;
   }
 
-  function drawPlatformTile(S, ctx, x, y, px, py, tile, pal) {
+  function getFloatingUndersideType(grid, x, y) {
+    if (!isVisiblePlatformTile(grid, x, y)) return null;
+    const rows = grid.length;
+    if (y === rows - 1) return null;
+    if (isVisiblePlatformTile(grid, x, y + 1)) return null;
+    return isVisiblePlatformTile(grid, x, y - 1) ? "island" : "thin";
+  }
+
+  function get25DDepths(tile) {
+    return {
+      sideDepth: Math.max(5, Math.round(tile * 0.16)),
+      topDepth: Math.max(4, Math.round(tile * 0.14))
+    };
+  }
+
+  function drawPlatformTile(S, ctx, x, y, px, py, tile, pal, hasBackdrop = false) {
     const grid = S.playGrid;
     const rows = grid.length;
     const cols = (grid[0] && grid[0].length) || 0;
@@ -680,19 +1020,24 @@
     const hasBottom = isBottomGround || isVisiblePlatformTile(grid, x, y + 1);
     const hasLeft = x === 0 ? true : isVisiblePlatformTile(grid, x - 1, y);
     const hasRight = x === cols - 1 ? true : isVisiblePlatformTile(grid, x + 1, y);
+    const hasUpperLeft = x > 0 && y > 0 && isVisiblePlatformTile(grid, x - 1, y - 1);
+    const hasUpperRight = x + 1 < cols && y > 0 && isVisiblePlatformTile(grid, x + 1, y - 1);
     const isThinFloating = !hasTop && !hasBottom;
     const isIslandBottom = hasTop && !hasBottom;
     const isFloatingUnderside = isThinFloating || isIslandBottom;
+    const undersideType = isThinFloating ? "thin" : isIslandBottom ? "island" : null;
+
+    const { sideDepth, topDepth } = get25DDepths(tile);
 
     // Seamless full-bleed ground & edge-connected ledges (scales generously for full-screen stages!)
     const bleedEdge = Math.max(240, tile * 8);
     const bleedLeft = x === 0 ? bleedEdge : 0;
     const bleedRight = x === cols - 1 ? bleedEdge : 0;
     const bleedBottom = isBottomGround ? Math.max(200, tile * 6) : 0;
-    const overlapL = hasLeft && x > 0 ? 0.6 : 0;
-    const overlapR = hasRight && x < cols - 1 ? 0.6 : 0;
-    const overlapT = hasTop ? 0.6 : 0;
-    const overlapB = hasBottom && !isBottomGround ? 0.6 : 0;
+    const overlapL = hasLeft && x > 0 ? 0.8 : 0;
+    const overlapR = hasRight && x < cols - 1 ? 0.8 : 0;
+    const overlapT = hasTop ? 0.8 : 0;
+    const overlapB = hasBottom && !isBottomGround ? 0.8 : 0;
 
     const rx = px - bleedLeft - overlapL;
     const ry = py - bumpLift - overlapT;
@@ -703,45 +1048,126 @@
         ? tile * 0.86 + overlapT
         : tile + bleedBottom + overlapT + overlapB;
 
-    const rOuter = Math.max(6, Math.round(tile * 0.24));
-    const rBottom = isFloatingUnderside ? Math.max(7, Math.round(tile * 0.28)) : rOuter;
+    const rOuter = Math.max(5, Math.round(tile * 0.2));
+    const rBottom = isFloatingUnderside ? Math.max(6, Math.round(tile * 0.24)) : rOuter;
     const radii = [
       !hasTop && !hasLeft ? rOuter : 0,
-      !hasTop && !hasRight ? rOuter : 0,
-      !hasBottom && !hasRight ? rBottom : 0,
+      !hasTop && !hasRight ? Math.max(3, Math.round(rOuter * 0.5)) : 0,
+      !hasBottom && !hasRight ? Math.max(4, Math.round(rBottom * 0.65)) : 0,
       !hasBottom && !hasLeft ? rBottom : 0
     ];
 
+    const capH = Math.max(7, Math.round(tile * 0.25));
+    const capY = py - bumpLift;
+    const bodySideColor = isThinFloating ? (pal.ledgeSide || pal.ledgeShade) : (pal.soilSide || pal.soilDark);
+    const capSideColor = pal.capSide || pal.capShade;
+    const capTopColor = pal.capTop || pal.capHighlight;
+
     ctx.save();
 
-    // Soft floating drop shadow beneath mid-air ledges & islands
-    if (isFloatingUnderside) {
-      ctx.fillStyle = "rgba(42, 36, 72, 0.13)";
+    // 1. Seamless single-pass 2.5D directional drop shadow across the entire contiguous floating ledge/island (zero internal vertical tile seams!)
+    const startsShadowRun =
+      isFloatingUnderside &&
+      (x === 0 || getFloatingUndersideType(grid, x - 1, y) !== undersideType);
+    if (startsShadowRun) {
+      let runEnd = x;
+      while (runEnd + 1 < cols && getFloatingUndersideType(grid, runEnd + 1, y) === undersideType) {
+        runEnd++;
+      }
+      const runHasLeftBlock = x === 0 || isVisiblePlatformTile(grid, x - 1, y);
+      const runHasRightBlock = runEnd === cols - 1 || isVisiblePlatformTile(grid, runEnd + 1, y);
+      const runBleedL = x === 0 ? bleedEdge : 0;
+      const runBleedR = runEnd === cols - 1 ? bleedEdge : 0;
+      const shDx = Math.round(sideDepth * 0.72);
+      const shDy = Math.max(5, Math.round(topDepth * 1.15));
+      const runLeftX = px - runBleedL;
+      const runRightX = px + (runEnd - x + 1) * tile + runBleedR;
+      const shLeft = runLeftX + (runHasLeftBlock ? 0 : shDx);
+      const shRight = runRightX + (runHasRightBlock ? 0 : Math.round(sideDepth * 0.85));
+      const shW = Math.max(4, shRight - shLeft);
+      const shH = Math.max(7, Math.round(tile * 0.22));
+      const baseBottomY = py + (isThinFloating ? tile * 0.74 : tile * 0.86);
+      const shRadii = [
+        0,
+        0,
+        runHasRightBlock ? 0 : rBottom,
+        runHasLeftBlock ? 0 : rBottom
+      ];
+
+      ctx.fillStyle = hasBackdrop ? "rgba(28, 22, 46, 0.22)" : "rgba(38, 32, 64, 0.11)";
       ctx.beginPath();
-      ctx.roundRect(rx + (hasLeft ? 0 : 3), ry + rh - 2, rw - (hasLeft ? 0 : 3) - (hasRight ? 0 : 3), Math.max(6, tile * 0.18), [
-        0,
-        0,
-        hasRight ? 0 : rBottom,
-        hasLeft ? 0 : rBottom
-      ]);
+      ctx.roundRect(shLeft, baseBottomY - 2 + Math.round(shDy * 0.38), shW, shH + 2, shRadii);
+      ctx.fill();
+
+      ctx.fillStyle = hasBackdrop ? "rgba(28, 22, 46, 0.16)" : "rgba(38, 32, 64, 0.09)";
+      ctx.beginPath();
+      ctx.roundRect(
+        shLeft + (runHasLeftBlock ? 0 : 1),
+        baseBottomY - 3,
+        shW - (runHasLeftBlock ? 0 : 1) - (runHasRightBlock ? 0 : 2),
+        Math.max(5, Math.round(shH * 0.65)),
+        shRadii
+      );
       ctx.fill();
     }
 
-    // Main earth / platform body (multi-row islands use uniform soil to avoid color seams)
-    ctx.fillStyle = isThinFloating ? pal.ledgeBody : pal.soil;
+    // 2. Darker 2.5D right-side extruded depth face (lit from top-left -> right face is in shade!)
+    if (!hasRight) {
+      const sideFrontX = rx + rw;
+      const sideBackX = sideFrontX + sideDepth;
+      const sideTopFrontY = hasTop ? ry : capY;
+      const sideTopBackY = sideTopFrontY - topDepth;
+      const sideBotFrontY = ry + rh;
+      const sideBotBackY = sideBotFrontY - topDepth;
+
+      // Lower earth / platform body right-side face
+      const sideGrad = ctx.createLinearGradient(sideFrontX, sideTopFrontY, sideBackX, sideBotFrontY);
+      sideGrad.addColorStop(0, bodySideColor);
+      sideGrad.addColorStop(1, mixHex(bodySideColor, "#1F1A30", 0.22));
+      ctx.fillStyle = sideGrad;
+      ctx.beginPath();
+      ctx.moveTo(sideFrontX - (hasTop ? 0 : 1), sideTopFrontY + (hasTop ? 0 : 1));
+      ctx.lineTo(sideBackX, sideTopBackY);
+      ctx.lineTo(sideBackX, sideBotBackY);
+      ctx.lineTo(sideFrontX - (hasBottom ? 0 : 2), sideBotFrontY - (hasBottom ? 0 : 1));
+      ctx.closePath();
+      ctx.fill();
+
+      // Upper turf / frosting cap right-side face (when top is exposed)
+      if (!hasTop) {
+        const capBotFrontY = Math.min(sideBotFrontY, capY + capH - 1.5);
+        const capBotBackY = capBotFrontY - topDepth;
+        ctx.fillStyle = capSideColor;
+        ctx.beginPath();
+        ctx.moveTo(sideFrontX - 1, capY);
+        ctx.lineTo(sideBackX, capY - topDepth);
+        ctx.lineTo(sideBackX, capBotBackY);
+        ctx.lineTo(sideFrontX - 1, capBotFrontY);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // 3. Main front earth / platform body face (subtle top-left to bottom-right directional light)
+    const frontBase = isThinFloating ? pal.ledgeBody : pal.soil;
+    const frontLight = mixHex(frontBase, "#FFFFFF", 0.06);
+    const frontGrad = ctx.createLinearGradient(rx, ry, rx, ry + Math.min(rh, tile * 1.4));
+    frontGrad.addColorStop(0, frontLight);
+    frontGrad.addColorStop(1, frontBase);
+    ctx.fillStyle = frontGrad;
     ctx.beginPath();
     ctx.roundRect(rx, ry, rw, rh, radii);
     ctx.fill();
 
     // Bottom depth shade on floating ledges, island undersides, or deep earth
     if (isFloatingUnderside) {
-      const shadeH = Math.max(5, tile * 0.18);
+      const shadeH = Math.max(5, tile * 0.17);
       ctx.fillStyle = isThinFloating ? pal.ledgeShade : pal.soilDark;
       ctx.beginPath();
       ctx.roundRect(rx, ry + rh - shadeH, rw, shadeH, [
         0,
         0,
-        !hasRight ? rBottom : 0,
+        !hasRight ? Math.max(4, Math.round(rBottom * 0.65)) : 0,
         !hasLeft ? rBottom : 0
       ]);
       ctx.fill();
@@ -758,6 +1184,18 @@
       ctx.globalAlpha = 1;
     }
 
+    // Subtle sunlit rim highlight on exposed left cliff/ledge edge (facing top-left light!)
+    if (!hasLeft) {
+      ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+      ctx.fillRect(rx + 0.8, ry + (!hasTop ? capH : 0), 2, Math.max(2, rh - (!hasTop ? capH : 0) - rBottom * 0.5));
+    }
+
+    // Crisp subtle crease line separating front face from darker right-side face
+    if (!hasRight) {
+      ctx.fillStyle = "rgba(32, 26, 54, 0.18)";
+      ctx.fillRect(rx + rw - 1.2, ry + (!hasTop ? 2 : 0), 1.4, Math.max(2, rh - (!hasBottom ? rBottom * 0.4 : 0)));
+    }
+
     // Subtle organic pebble / stone specks inside soil/platform body (deterministic per tile)
     const hash = (x * 37 + y * 73) % 11;
     ctx.fillStyle = pal.soilSpeck;
@@ -772,77 +1210,129 @@
       ctx.fill();
     }
 
-    // Exposed walkable top turf / grass / pastel frosting cap!
+    // 4. Exposed walkable 2.5D lighter top deck + front turf/frosting overhang!
     if (!hasTop) {
-      const capH = Math.max(7, Math.round(tile * 0.27));
-      const capOverL = hasLeft ? 0 : 1.5;
-      const capOverR = hasRight ? 0 : 1.5;
+      const capOverL = hasLeft ? 0 : 1.2;
+      const capOverR = hasRight ? 0 : 0.6;
       const capX = rx - capOverL;
       const capW = rw + capOverL + capOverR;
-      const capY = py - bumpLift;
       const capRadii = [
-        !hasLeft ? rOuter : 0,
-        !hasRight ? rOuter : 0,
-        !hasRight ? Math.max(4, Math.round(capH * 0.45)) : 0,
+        !hasLeft ? Math.max(3, Math.round(rOuter * 0.65)) : 0,
+        !hasRight ? Math.max(2, Math.round(rOuter * 0.35)) : 0,
+        !hasRight ? Math.max(3, Math.round(capH * 0.4)) : 0,
         !hasLeft ? Math.max(4, Math.round(capH * 0.45)) : 0
       ];
 
-      // Subtle underside shadow right below turf lip
+      // Subtle underside shadow right below front turf lip
       ctx.fillStyle = pal.capShade;
       ctx.beginPath();
       ctx.roundRect(capX, capY + 2, capW, capH, capRadii);
       ctx.fill();
 
-      // Main vibrant turf / frosting cap
+      // Front turf / frosting overhang face
       ctx.fillStyle = pal.cap;
       ctx.beginPath();
       ctx.roundRect(capX, capY, capW, capH - 1.5, capRadii);
       ctx.fill();
 
-      // Crisp sunny top sheen highlight
-      ctx.fillStyle = pal.capHighlight;
-      ctx.globalAlpha = 0.65;
-      ctx.beginPath();
-      ctx.roundRect(
-        capX + (hasLeft ? 0 : 4),
-        capY + 1.5,
-        Math.max(4, capW - (hasLeft ? 0 : 4) - (hasRight ? 0 : 4)),
-        Math.max(2.2, capH * 0.28),
-        3
-      );
-      ctx.fill();
-      ctx.globalAlpha = 1;
-
-      // Cute scalloped grass/icing dips along the bottom of the top cap
+      // Cute scalloped grass/icing dips along the bottom of the front cap
       ctx.fillStyle = pal.cap;
-      const dipR = Math.max(3, tile * 0.095);
+      const dipR = Math.max(2.6, tile * 0.085);
       ctx.beginPath();
       ctx.arc(px + tile * 0.28, capY + capH - 2, dipR, 0, Math.PI);
       ctx.arc(px + tile * 0.72, capY + capH - 2, dipR * 0.85, 0, Math.PI);
       ctx.fill();
 
-      // Occasional tiny decorative grass blade / storybook wildflower on open ledges
+      // Lighter 2.5D sunlit top deck face receding up-and-right (vertical gradient avoids per-tile seams!)
+      const deckFrontL = capX;
+      const deckFrontR = capX + capW;
+      const deckBackL = deckFrontL + sideDepth - (hasLeft && !hasUpperLeft ? 1.1 : 0);
+      const deckBackR = hasUpperRight ? rx + rw : deckFrontR + sideDepth + (hasRight ? 1.1 : 0);
+      const deckBackY = capY - topDepth;
+
+      const topGrad = ctx.createLinearGradient(0, deckBackY, 0, capY + 1);
+      topGrad.addColorStop(0, pal.capHighlight || capTopColor);
+      topGrad.addColorStop(0.65, capTopColor);
+      topGrad.addColorStop(1, mixHex(capTopColor, pal.cap, 0.2));
+
+      ctx.fillStyle = topGrad;
+      ctx.beginPath();
+      ctx.moveTo(deckFrontL, capY + 1);
+      ctx.lineTo(deckBackL, deckBackY);
+      ctx.lineTo(deckBackR, deckBackY);
+      ctx.lineTo(deckFrontR, capY + 1);
+      ctx.closePath();
+      ctx.fill();
+
+      // Warm top-left sunlit rim on exposed left edge of the 2.5D deck
+      if (!hasLeft) {
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.52)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(deckFrontL + 0.5, capY);
+        ctx.lineTo(deckBackL + 0.5, deckBackY + 0.5);
+        ctx.stroke();
+      }
+
+      // Crisp sunlit front-top edge sheen where top deck meets front face
+      ctx.fillStyle = pal.capHighlight || capTopColor;
+      ctx.globalAlpha = 0.68;
+      ctx.fillRect(
+        deckFrontL + (hasLeft ? 0 : 2),
+        capY - 0.5,
+        Math.max(2, capW - (hasLeft ? 0 : 2) - (hasRight ? 0 : 1)),
+        Math.max(1.5, tile * 0.045)
+      );
+      ctx.globalAlpha = 1;
+
+      // Soft directional shadow cast onto this deck when a higher cliff stands immediately to the upper-left
+      if (hasUpperLeft) {
+        const shGrad = ctx.createLinearGradient(deckFrontL, capY, deckFrontL + tile * 0.62, deckBackY);
+        shGrad.addColorStop(0, "rgba(34, 28, 58, 0.22)");
+        shGrad.addColorStop(1, "rgba(34, 28, 58, 0)");
+        ctx.fillStyle = shGrad;
+        ctx.beginPath();
+        ctx.moveTo(deckFrontL, capY + 1);
+        ctx.lineTo(deckBackL, deckBackY);
+        ctx.lineTo(Math.min(deckBackR, deckBackL + tile * 0.55), deckBackY);
+        ctx.lineTo(Math.min(deckFrontR, deckFrontL + tile * 0.48), capY + 1);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Occasional tiny decorative grass blade / storybook wildflower planted on the 2.5D top deck
       const aboveCh = y > 0 ? grid[y - 1]?.[x] : ".";
+      const deckMidY = capY - topDepth * 0.42;
       if (aboveCh === "." || aboveCh === "P") {
         if ((x + y) % 3 === 1) {
           ctx.fillStyle = pal.cap;
           ctx.beginPath();
-          ctx.moveTo(px + tile * 0.34, capY + 1);
-          ctx.lineTo(px + tile * 0.39, capY - Math.max(3, tile * 0.1));
-          ctx.lineTo(px + tile * 0.44, capY + 1);
+          ctx.moveTo(px + tile * 0.38, deckMidY + 1);
+          ctx.lineTo(px + tile * 0.43, deckMidY - Math.max(3, tile * 0.095));
+          ctx.lineTo(px + tile * 0.48, deckMidY + 1);
           ctx.closePath();
           ctx.fill();
         }
         if (hash === 2 || hash === 7) {
-          const fx = px + tile * (hash === 2 ? 0.68 : 0.22);
+          const fx = px + tile * (hash === 2 ? 0.7 : 0.28);
           ctx.fillStyle = pal.capShade;
-          ctx.fillRect(fx - 0.8, capY - Math.max(3, tile * 0.09), 1.6, Math.max(3, tile * 0.09));
+          ctx.fillRect(fx - 0.8, deckMidY - Math.max(3, tile * 0.085), 1.6, Math.max(3, tile * 0.085));
           ctx.fillStyle = pal.accentBloom || "#FFF099";
           ctx.beginPath();
-          ctx.arc(fx, capY - Math.max(3.5, tile * 0.11), Math.max(2, tile * 0.055), 0, Math.PI * 2);
+          ctx.arc(fx, deckMidY - Math.max(3.5, tile * 0.105), Math.max(2, tile * 0.052), 0, Math.PI * 2);
           ctx.fill();
         }
       }
+    }
+
+    // Subtle crisp contour around floating ledges when a painted AI backdrop is active for instant readability
+    if (hasBackdrop && isThinFloating && !hasLeft) {
+      ctx.strokeStyle = "rgba(38, 32, 64, 0.14)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(rx, capY);
+      ctx.lineTo(rx + sideDepth, capY - topDepth);
+      ctx.stroke();
     }
 
     ctx.restore();
@@ -861,27 +1351,50 @@
     ctx.closePath();
   }
 
-  function drawPlatformCoin(S, api, ctx, x, px, py, tile, ts) {
+  function drawPlatformCoin(S, api, ctx, x, y, px, py, tile, ts) {
     const spin = Math.max(0.36, Math.abs(Math.cos((ts || 0) / 310 + x * 0.85)));
-    const bob = Math.sin((ts || 0) / 240 + x * 0.9) * Math.max(2, tile * 0.065);
+    const bobPhase = Math.sin((ts || 0) / 240 + x * 0.9);
+    const bob = bobPhase * Math.max(2, tile * 0.065);
     const cx = px + tile / 2;
     const cy = py + tile / 2 + bob;
     const r = tile * 0.27;
     const coinSprite = S.sprites?.coin;
     const useCustomEmoji = Boolean(coinSprite && coinSprite !== "⭐" && coinSprite !== "🪙");
+    const { topDepth } = get25DDepths(tile);
+    const floorDirectlyBelow = y + 1 < S.playGrid.length && S.playGrid[y + 1]?.[x] === "#";
 
     ctx.save();
+    // Small soft shadow beneath the floating coin (shifted slightly right for top-left light, pulsing with bob)
+    const shScale = 1 - bobPhase * 0.14;
+    const shY = floorDirectlyBelow ? py + tile - topDepth * 0.32 : py + tile * 0.92;
+    ctx.fillStyle = floorDirectlyBelow ? "rgba(35, 30, 56, 0.18)" : "rgba(35, 30, 56, 0.11)";
+    ctx.beginPath();
+    ctx.ellipse(
+      cx + 2,
+      shY,
+      r * 0.72 * shScale * (useCustomEmoji ? 1 : 0.7 + spin * 0.3),
+      Math.max(2.2, tile * 0.052) * shScale,
+      0,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+
     ctx.translate(cx, cy);
 
-      // Soft warm muted gold glow halo
+    // Soft warm muted gold glow halo
     ctx.fillStyle = "rgba(222, 182, 84, 0.24)";
     ctx.beginPath();
     ctx.arc(0, 0, r * 1.44, 0, Math.PI * 2);
     ctx.fill();
 
     if (useCustomEmoji) {
-      // Crisp glowing medallion framing custom Gemini collectible emoji (e.g. 🍓, 💎, 🫧)
-      ctx.fillStyle = "rgba(252, 249, 240, 0.92)";
+      // Crisp 2.5D glowing medallion framing custom Gemini collectible emoji (e.g. 🍓, 💎, 🫧)
+      ctx.fillStyle = "rgba(148, 106, 40, 0.32)";
+      ctx.beginPath();
+      ctx.arc(1.5, 2, r * 1.04, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(252, 249, 240, 0.94)";
       ctx.strokeStyle = "#B88636";
       ctx.lineWidth = Math.max(1.8, tile * 0.05);
       ctx.beginPath();
@@ -890,20 +1403,20 @@
       ctx.stroke();
       api.drawEmoji(coinSprite, 0, 1, tile * 0.44);
     } else {
-      // Muted warm-gold spinning platformer coin with crisp bronze-amber rim
+      // Muted warm-gold spinning platformer coin with 2.5D top-left-lit rim edge
       ctx.scale(spin, 1);
 
-      // Subtle 3D rim edge
-      ctx.fillStyle = "#A37228";
+      // Subtle 2.5D extruded rim edge shifted down-right (lit from top-left)
+      ctx.fillStyle = "#9C6C24";
       ctx.beginPath();
-      ctx.arc(0, 1.8, r, 0, Math.PI * 2);
+      ctx.arc(1.4, 2.0, r, 0, Math.PI * 2);
       ctx.fill();
 
-      // Warm storybook gold face gradient (muted, not neon yellow)
+      // Warm storybook gold face gradient (muted, lit from top-left)
       const coinGrad = ctx.createLinearGradient(-r, -r, r, r);
-      coinGrad.addColorStop(0, "#F6E3A1");
-      coinGrad.addColorStop(0.5, "#E4BE5E");
-      coinGrad.addColorStop(1, "#C9963A");
+      coinGrad.addColorStop(0, "#FAF0C2");
+      coinGrad.addColorStop(0.48, "#E4BE5E");
+      coinGrad.addColorStop(1, "#C39034");
       ctx.fillStyle = coinGrad;
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
@@ -915,7 +1428,7 @@
       ctx.stroke();
 
       // Soft inner bevel ring
-      ctx.strokeStyle = "rgba(255, 250, 232, 0.82)";
+      ctx.strokeStyle = "rgba(255, 250, 232, 0.84)";
       ctx.lineWidth = Math.max(1.4, tile * 0.042);
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
@@ -957,28 +1470,55 @@
   }
 
   function drawGoalFlagpole(S, api, ctx, x, y, px, py, tile, ts) {
+    const { topDepth } = get25DDepths(tile);
     const poleX = px + tile * 0.34;
-    const baseY = py + tile;
+    const hasFloorBelow = y + 1 < S.playGrid.length && S.playGrid[y + 1]?.[x] === "#";
+    const gEmoji = S.sprites?.goal;
+    const hasCustomGoalEmoji = Boolean(gEmoji && gEmoji !== "🚩" && gEmoji !== "🏁");
+    const baseY = hasFloorBelow ? py + tile - topDepth * 0.22 : py + tile;
     const topY = py + tile * 0.12;
     const wave = Math.sin((ts || 0) / 220) * tile * 0.06;
-    const hasFloorBelow = y + 1 < S.playGrid.length && S.playGrid[y + 1]?.[x] === "#";
 
     ctx.save();
     if (hasFloorBelow) {
-      // Ground pedestal cap planted cleanly on the ledge
-      ctx.fillStyle = "#5D547E";
+      // Soft cast shadow rightward from the flagpole pedestal (lit from top-left)
+      ctx.fillStyle = "rgba(35, 30, 56, 0.2)";
       ctx.beginPath();
-      ctx.roundRect(poleX - tile * 0.17, baseY - tile * 0.1, tile * 0.34, tile * 0.11, 3);
+      ctx.ellipse(poleX + tile * 0.11, baseY + 1, tile * 0.24, Math.max(2.5, tile * 0.055), 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2.5D ground pedestal (darker right/front base + lighter top bevel)
+      const pedW = tile * 0.34;
+      const pedH = tile * 0.11;
+      ctx.fillStyle = "#484068";
+      ctx.beginPath();
+      ctx.roundRect(poleX - pedW / 2 + 2, baseY - pedH + 1, pedW, pedH, 3);
+      ctx.fill();
+      ctx.fillStyle = "#6C6390";
+      ctx.beginPath();
+      ctx.roundRect(poleX - pedW / 2, baseY - pedH, pedW, pedH * 0.72, 3);
       ctx.fill();
     } else {
+      // Soft shadow beneath floating cloud podium (wider when cradling a custom goal emoji too!)
+      const cloudCenterX = hasCustomGoalEmoji ? poleX + tile * 0.16 : poleX;
+      const cloudShadowRx = hasCustomGoalEmoji ? tile * 0.42 : tile * 0.26;
+      ctx.fillStyle = "rgba(38, 32, 64, 0.13)";
+      ctx.beginPath();
+      ctx.ellipse(cloudCenterX + 3, baseY + 2, cloudShadowRx, tile * 0.068, 0, 0, Math.PI * 2);
+      ctx.fill();
+
       // Cute floating cloud podium if an edited/custom level places Goal in mid-air
-      ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
+      ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
       ctx.strokeStyle = "rgba(124, 116, 189, 0.25)";
       ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.arc(poleX - tile * 0.14, baseY - tile * 0.08, tile * 0.11, 0, Math.PI * 2);
       ctx.arc(poleX, baseY - tile * 0.11, tile * 0.13, 0, Math.PI * 2);
-      ctx.arc(poleX + tile * 0.15, baseY - tile * 0.08, tile * 0.11, 0, Math.PI * 2);
+      ctx.arc(poleX + tile * 0.16, baseY - tile * 0.09, tile * 0.12, 0, Math.PI * 2);
+      if (hasCustomGoalEmoji) {
+        ctx.arc(poleX + tile * 0.34, baseY - tile * 0.1, tile * 0.125, 0, Math.PI * 2);
+        ctx.arc(poleX + tile * 0.48, baseY - tile * 0.07, tile * 0.1, 0, Math.PI * 2);
+      }
       ctx.fill();
       ctx.stroke();
     }
@@ -1028,10 +1568,133 @@
     ctx.fill();
     ctx.stroke();
 
-    // If a custom non-flag goal emoji was specified by Gemini (e.g. 🏰, 🥚), display it gently beside the pole
-    const gEmoji = S.sprites?.goal;
-    if (gEmoji && gEmoji !== "🚩" && gEmoji !== "🏁") {
-      api.drawEmoji(gEmoji, px + tile * 0.64, py + tile * 0.62, tile * 0.44);
+    // If a custom non-flag goal emoji was specified by Gemini (e.g. 🏰, 🥚), give it a luminous soft halo + shadow + gentle bob
+    if (hasCustomGoalEmoji) {
+      const gBob = Math.sin((ts || 0) / 380) * tile * 0.032;
+      const gx = px + tile * 0.73;
+      const gy = py + tile * 0.64 + gBob;
+      ctx.fillStyle = "rgba(35, 30, 56, 0.16)";
+      ctx.beginPath();
+      ctx.ellipse(gx + 1.5, baseY - tile * 0.04, tile * 0.18, Math.max(2, tile * 0.044), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255, 252, 245, 0.76)";
+      ctx.beginPath();
+      ctx.arc(gx, gy, tile * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+      api.drawEmoji(gEmoji, gx, gy + 1, tile * 0.46);
+    }
+
+    ctx.restore();
+  }
+
+  function drawCheckpointFlag(ctx, cp, tile, offX, offY, ts) {
+    if (!cp) return;
+    const { topDepth } = get25DDepths(tile);
+    const px = offX + cp.col * tile;
+    const py = offY + cp.row * tile;
+    const poleX = px + tile * 0.44;
+    const baseY = py + tile - topDepth * 0.24;
+    const popBounce = cp.popAnim > 0 ? 1 + Math.sin((1 - cp.popAnim) * Math.PI) * 0.24 : 1;
+    const poleH = tile * (cp.activated ? 0.66 : 0.56);
+    const wave = cp.activated ? Math.sin((ts || 0) / 210) * tile * 0.045 : 0;
+
+    ctx.save();
+    // Soft cast shadow rightward on the 2.5D top deck
+    ctx.fillStyle = "rgba(35, 30, 56, 0.18)";
+    ctx.beginPath();
+    ctx.ellipse(poleX + tile * 0.09, baseY + 1, tile * 0.18, Math.max(2, tile * 0.045), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Anchor spring pop at base of post
+    ctx.translate(poleX, baseY);
+    ctx.scale(popBounce, popBounce);
+
+    // Compact 2.5D marker pedestal
+    const pedW = tile * 0.26;
+    const pedH = tile * 0.09;
+    ctx.fillStyle = cp.activated ? "#3C6E58" : "#565074";
+    ctx.beginPath();
+    ctx.roundRect(-pedW / 2 + 1.5, -pedH + 1, pedW, pedH, 2.5);
+    ctx.fill();
+    ctx.fillStyle = cp.activated ? "#5C9C80" : "#7D769E";
+    ctx.beginPath();
+    ctx.roundRect(-pedW / 2, -pedH, pedW, pedH * 0.7, 2.5);
+    ctx.fill();
+
+    // Sleek checkpoint post
+    ctx.strokeStyle = "rgba(58, 52, 88, 0.26)";
+    ctx.lineWidth = Math.max(3.6, tile * 0.1);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(0, -tile * 0.06);
+    ctx.lineTo(0, -poleH);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#F6F4FA";
+    ctx.lineWidth = Math.max(2.2, tile * 0.068);
+    ctx.beginPath();
+    ctx.moveTo(0, -tile * 0.06);
+    ctx.lineTo(0, -poleH);
+    ctx.stroke();
+
+    // Distinct compact checkpoint pennant (muted lavender before touch -> waving sage-teal once activated!)
+    const flagW = tile * (cp.activated ? 0.44 : 0.34);
+    const flagH = tile * (cp.activated ? 0.28 : 0.23);
+    const flagTopY = -poleH + tile * 0.02;
+    ctx.fillStyle = cp.activated ? "#58A686" : "#9E96BE";
+    ctx.strokeStyle = cp.activated ? "#3D7C62" : "#776E99";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(1, flagTopY);
+    if (cp.activated) {
+      ctx.quadraticCurveTo(flagW * 0.5, flagTopY + wave, flagW, flagTopY + flagH * 0.5 + wave * 0.7);
+      ctx.quadraticCurveTo(flagW * 0.5, flagTopY + flagH + wave * 0.5, 1, flagTopY + flagH);
+    } else {
+      ctx.lineTo(flagW, flagTopY + flagH * 0.65);
+      ctx.lineTo(1, flagTopY + flagH);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Small crisp emblem on the pennant (checkmark dot when active, subtle diamond when resting)
+    ctx.fillStyle = cp.activated ? "#FBF6E2" : "rgba(255, 255, 255, 0.75)";
+    const ex = flagW * 0.34;
+    const ey = flagTopY + flagH * 0.52 + wave * 0.3;
+    const er = Math.max(1.8, tile * 0.048);
+    ctx.beginPath();
+    if (cp.activated) {
+      ctx.arc(ex, ey, er, 0, Math.PI * 2);
+    } else {
+      ctx.moveTo(ex, ey - er);
+      ctx.lineTo(ex + er, ey);
+      ctx.lineTo(ex, ey + er);
+      ctx.lineTo(ex - er, ey);
+      ctx.closePath();
+    }
+    ctx.fill();
+
+    // Top finial bead
+    ctx.fillStyle = cp.activated ? "#E4BE5E" : "#D6D0E8";
+    ctx.strokeStyle = cp.activated ? "#A8772A" : "#7C74A0";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, -poleH, Math.max(2.8, tile * 0.08), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Gentle sage/gold shimmer sparkles once checkpoint is active
+    if (cp.activated) {
+      for (let i = 0; i < 2; i++) {
+        const ang = (ts || 0) / 620 + i * Math.PI;
+        const sx = Math.cos(ang) * tile * 0.28 + tile * 0.1;
+        const sy = -poleH * 0.6 + Math.sin(ang) * tile * 0.2;
+        const alpha = 0.38 + 0.3 * Math.sin((ts || 0) / 240 + i * 2.1);
+        ctx.fillStyle = i === 0 ? `rgba(88, 166, 134, ${alpha.toFixed(3)})` : `rgba(228, 190, 94, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, Math.max(1.6, tile * 0.045), 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     ctx.restore();
@@ -1061,9 +1724,10 @@
     else if (offTop) arrow = "↑";
     else if (offBottom) arrow = "↓";
 
-    const ix = offRight ? cw - 34 : offLeft ? 34 : clamp(goalScreenX, 38, cw - 38);
-    const iy = offBottom ? ch - 24 : offTop ? 24 : clamp(goalScreenY, 28, ch - 28);
-    const pulse = 1 + Math.sin((ts || 0) / 220) * 0.05;
+    const uiScale = clamp(ch / 420, 0.86, 1.18);
+    const ix = offRight ? cw - 34 * uiScale : offLeft ? 34 * uiScale : clamp(goalScreenX, 38 * uiScale, cw - 38 * uiScale);
+    const iy = offBottom ? ch - 24 * uiScale : offTop ? 24 * uiScale : clamp(goalScreenY, 28 * uiScale, ch - 28 * uiScale);
+    const pulse = (1 + Math.sin((ts || 0) / 220) * 0.05) * uiScale;
     const goalGlyph = S.sprites.goal || "🚩";
     const label = offLeft ? `${arrow} ${goalGlyph}` : `${goalGlyph} ${arrow}`;
 
@@ -1123,6 +1787,14 @@
       S.platRings = [];
       S.platBumps = [];
       S.platTrail = [];
+      S.platTumbles = [];
+      S.platCheckpoint = findCheckpointTile(
+        S.playGrid,
+        spawnTile.col,
+        spawnTile.row,
+        S.finishPos,
+        S.platFoes
+      );
       S.plat = {
         x: spawnX,
         y: spawnY,
@@ -1138,7 +1810,11 @@
         face: 1,
         invuln: 0,
         spawnGrace: 0.55,
+        respawnAnim: 0,
         stompCombo: 0,
+        stompBoostTimer: 0,
+        coinStreak: 0,
+        coinStreakTimer: 0,
         squashX: 1,
         squashY: 1,
         walkPhase: 0,
@@ -1171,6 +1847,22 @@
     onDeath(S, api, respawn) {
       // game.js triggerDeath() already triggers shake(8), flash("#DE6B7D"), and SketchSFX.play("hurt")
       if (respawn && S.plat) {
+        // Spawn a playful cartoon tumble-and-poof ghost at the spot where the hero bonked
+        if (!S.platTumbles) S.platTumbles = [];
+        const deathFace = S.plat.face || 1;
+        S.platTumbles.push({
+          x: S.plat.x,
+          y: Math.min(S.plat.y, S.playGrid.length - 0.5),
+          vx: -deathFace * 1.9,
+          vy: -5.6,
+          rot: 0,
+          vrot: -deathFace * 13.5,
+          face: deathFace,
+          life: 0.48,
+          maxLife: 0.48
+        });
+        spawnDust(S, S.plat.x, Math.min(S.plat.y + 0.1, S.playGrid.length - 0.5), 6, 2.2);
+
         const sp = S.platSpawn || { x: S.startPos.x + 0.5, y: S.startPos.y + 0.5 };
         S.plat.x = sp.x;
         S.plat.y = sp.y;
@@ -1182,12 +1874,53 @@
         S.plat.bufferedFromTap = false;
         S.plat.jumpsLeft = 2;
         S.plat.stompCombo = 0;
+        S.plat.stompBoostTimer = 0;
+        S.plat.coinStreak = 0;
+        S.plat.coinStreakTimer = 0;
         S.plat.invuln = 1.15;
         S.plat.spawnGrace = 0;
-        S.plat.squashX = 1;
-        S.plat.squashY = 1;
+        S.plat.respawnAnim = 0.34;
+        S.plat.squashX = 1.32;
+        S.plat.squashY = 0.72;
         S.plat.trailTimer = 0;
         S.platTrail = [];
+
+        // Keep checkpoint respawns 100% spawn-camp-proof: gently nudge/reverse any foe patrolling right beside the checkpoint
+        if (sp.isCheckpoint && Array.isArray(S.platFoes)) {
+          const cols = (S.playGrid[0] && S.playGrid[0].length) || 0;
+          for (const f of S.platFoes) {
+            if (!f.alive) continue;
+            const dx = f.x - sp.x;
+            const dy = f.y - sp.y;
+            if (Math.hypot(dx, dy) < 2.0) {
+              const pushDir = dx >= 0 ? 1 : -1;
+              f.dir = pushDir;
+              const fRow = Math.floor(f.y + FOE_HH - 0.05);
+              for (let step = 0.5; step <= 2.2; step += 0.35) {
+                const candX = clamp(sp.x + pushDir * (1.85 + step * 0.3), 1.4, Math.max(1.4, cols - 1.4));
+                const candCol = Math.floor(candX);
+                if (
+                  S.playGrid[fRow]?.[candCol] !== "#" &&
+                  S.playGrid[fRow + 1]?.[candCol] === "#"
+                ) {
+                  f.x = candX;
+                  break;
+                }
+              }
+            }
+          }
+        }
+        // Playful cartoon cloud poof + ring right at the respawn spot (Start or Checkpoint!)
+        spawnDust(S, sp.x, sp.y + HERO_HH, 7, 2.1);
+        spawnRing(
+          S,
+          sp.x,
+          sp.y + HERO_HH * 0.85,
+          sp.isCheckpoint ? "#58A686" : "#539EB8",
+          0.62,
+          0.24,
+          0.32
+        );
         updateCamera(S, api, 0, true);
       }
     },
@@ -1208,6 +1941,15 @@
 
       if (plat.invuln > 0) plat.invuln = Math.max(0, plat.invuln - dt);
       if (plat.spawnGrace > 0) plat.spawnGrace = Math.max(0, plat.spawnGrace - dt);
+      if (plat.respawnAnim > 0) plat.respawnAnim = Math.max(0, plat.respawnAnim - dt);
+      if (plat.stompBoostTimer > 0) plat.stompBoostTimer = Math.max(0, plat.stompBoostTimer - dt);
+      if (plat.coinStreakTimer > 0) {
+        plat.coinStreakTimer = Math.max(0, plat.coinStreakTimer - dt);
+        if (plat.coinStreakTimer === 0) plat.coinStreak = 0;
+      }
+      if (S.platCheckpoint && S.platCheckpoint.popAnim > 0) {
+        S.platCheckpoint.popAnim = Math.max(0, S.platCheckpoint.popAnim - dt * 2.4);
+      }
 
       // Squash-and-stretch spring recovery
       plat.squashX += (1 - plat.squashX) * Math.min(1, 14 * dt);
@@ -1281,6 +2023,21 @@
           spawnDust(S, plat.x, plat.y + HERO_HH, 5, 1.8);
           emitBurst(S, api, plat.x, plat.y + 0.35, "#3BA3C7");
           playSfx("jump");
+        } else if (freshJumpPress && plat.stompBoostTimer > 0 && plat.vy < 0) {
+          // Forgiving post-stomp Jump tap upgrades a recent stomp bounce into a soaring SUPER BOUNCE without spending double-jump!
+          plat.vy = Math.min(plat.vy, -jumpVel * 1.16);
+          plat.stompBoostTimer = 0;
+          plat.jumpBuffer = 0;
+          plat.bufferedFromTap = false;
+          plat.jumpHoldTracked = !isTapJump;
+          plat.jumpCutApplied = false;
+          plat.minJumpTimer = MIN_JUMP_TIME;
+          plat.squashX = 0.76;
+          plat.squashY = 1.28;
+          spawnRing(S, plat.x, plat.y + HERO_HH * 0.8, "#E4BE5E", 0.68, 0.24, 0.32);
+          emitBurst(S, api, plat.x, plat.y + 0.2, "#E4BE5E");
+          emitPop(S, api, plat.x, plat.y - 0.5, "SUPER BOUNCE!", "#4B9F78");
+          playSfx("boost");
         } else if (freshJumpPress && plat.jumpsLeft > 0) {
           plat.vy = -jumpVel * DOUBLE_JUMP_FACTOR;
           plat.onGround = false;
@@ -1398,7 +2155,9 @@
           if (!wasOnGround && prevVy > 4.2) {
             plat.squashX = 1.24;
             plat.squashY = 0.78;
+            const landPal = resolvePlatformPalette(S);
             spawnDust(S, plat.x, plat.y + HERO_HH, 4, 1.5);
+            spawnDust(S, plat.x, plat.y + HERO_HH, 2, 1.8, 0, landPal.capTop || landPal.cap);
           }
         } else {
           // Corner forgiveness when barely clipping a ledge edge while ascending (strictly wall-safe)
@@ -1501,6 +2260,35 @@
           return t.life > 0;
         });
       }
+      if (S.platTumbles && S.platTumbles.length) {
+        S.platTumbles = S.platTumbles.filter(tb => {
+          tb.life -= dt;
+          tb.vy += 19 * dt;
+          tb.x += tb.vx * dt;
+          tb.y += tb.vy * dt;
+          tb.rot += tb.vrot * dt;
+          return tb.life > 0;
+        });
+      }
+
+      // Mid-level obby checkpoint activation
+      const cp = S.platCheckpoint;
+      if (cp && !cp.activated && Math.hypot(plat.x - cp.x, plat.y - cp.y) < 0.78) {
+        cp.activated = true;
+        cp.popAnim = 1.0;
+        S.platSpawn = {
+          x: cp.x,
+          y: cp.spawnY,
+          col: cp.col,
+          row: cp.row,
+          isCheckpoint: true
+        };
+        spawnRing(S, cp.x, cp.row + 0.88, "#58A686", 0.72, 0.28, 0.38);
+        spawnDust(S, cp.x, cp.row + 0.96, 6, 1.9);
+        emitBurst(S, api, cp.x, cp.row + 0.45, "#58A686");
+        emitPop(S, api, cp.x, cp.row + 0.08, "CHECKPOINT!", "#4B9F78");
+        playSfx("boost");
+      }
 
       // Patrol foes & anti-tunneling Mario-style head-stomp
       for (const f of S.platFoes) {
@@ -1530,17 +2318,28 @@
           if (fallingOntoHead) {
             plat.y = Math.min(plat.y, f.y - 0.26);
             const highBounce = jumpHeld || plat.jumpBuffer > 0;
-            plat.vy = -(highBounce ? jumpVel * 1.02 : jumpVel * 0.78);
+            plat.vy = -(highBounce ? jumpVel * 1.16 : jumpVel * 0.9);
             plat.onGround = false;
             plat.jumpBuffer = 0;
+            plat.bufferedFromTap = false;
+            plat.stompBoostTimer = highBounce ? 0 : 0.11;
             plat.jumpHoldTracked = highBounce;
             plat.jumpCutApplied = false;
+            plat.minJumpTimer = highBounce ? MIN_JUMP_TIME : 0;
             plat.jumpsLeft = 1;
             plat.invuln = Math.max(plat.invuln, 0.16);
             plat.stompCombo = (plat.stompCombo || 0) + 1;
-            plat.squashX = 1.28;
-            plat.squashY = 0.74;
-            const label = plat.stompCombo > 1 ? `${plat.stompCombo}x STOMP!` : "STOMP!";
+            plat.squashX = highBounce ? 1.32 : 1.26;
+            plat.squashY = highBounce ? 0.7 : 0.75;
+            if (highBounce) {
+              spawnRing(S, f.x, f.y + 0.12, "#E4BE5E", 0.72, 0.28, 0.34);
+            }
+            const label =
+              plat.stompCombo > 1
+                ? `${plat.stompCombo}x STOMP!`
+                : highBounce
+                  ? "SUPER BOUNCE!"
+                  : "STOMP!";
             defeatFoe(S, api, f, label, false);
           } else if (plat.invuln <= 0 && plat.spawnGrace <= 0) {
             api.triggerDeath(true);
@@ -1560,14 +2359,19 @@
     },
 
     drawBackground(S, api, ctx, layout, colors, ts) {
-      // Leave background transparent when a generated painted backdrop is active so the world art shows behind ledges!
+      // Leave background transparent when a generated painted backdrop is active (smoothly cross-fading with Chat 1's backdropAlpha!)
+      let skyFadeAlpha = 1;
       if (hasActiveBackdrop(S, api)) {
-        return;
+        const bdAlpha = typeof S.backdropAlpha === "number" ? clamp(S.backdropAlpha, 0, 1) : 1;
+        if (bdAlpha >= 0.98) return;
+        skyFadeAlpha = 1 - bdAlpha;
       }
 
       const { cw, ch } = getLogicalCanvasDims(S, layout);
-      const swatch = getActiveSwatch(S);
-      const pal = SKY_PALETTES[swatch] || SKY_PALETTES.moss;
+      const pal = resolvePlatformPalette(S);
+
+      ctx.save();
+      if (skyFadeAlpha < 1) ctx.globalAlpha = skyFadeAlpha;
 
       // Open storybook sky gradient (overdrawn 24px so screen shake never shows white canvas edges)
       const grad = ctx.createLinearGradient(0, -24, 0, ch + 24);
@@ -1581,37 +2385,38 @@
       const camY = S.platCam ? S.platCam.y : 0;
       const cols = (S.playGrid[0] && S.playGrid[0].length) || 16;
       const goalOnRight = !S.finishPos || S.finishPos.x >= cols * 0.5;
+      const bgScale = clamp(ch / 420, 0.52, 1.35);
 
       ctx.save();
 
       // Glowing pastel sun (or crescent moon on twilight/space/lantern themes) placed opposite the Goal for clean contrast
       const orbBaseX = goalOnRight ? cw * 0.14 : cw * 0.85;
       const orbX = orbBaseX - clamp(camX * 0.04, -24, 24);
-      const orbY = 56 - clamp(camY * 0.04, -14, 14);
+      const orbY = 54 * bgScale - clamp(camY * 0.04, -14 * bgScale, 14 * bgScale);
       ctx.fillStyle = pal.sunGlow || "rgba(255, 232, 140, 0.36)";
       ctx.beginPath();
-      ctx.arc(orbX, orbY, 38, 0, Math.PI * 2);
+      ctx.arc(orbX, orbY, 36 * bgScale, 0, Math.PI * 2);
       ctx.fill();
 
       if (!pal.stars) {
         // Gentle sunny outer corona ring
         ctx.fillStyle = pal.sunGlow || "rgba(255, 232, 140, 0.24)";
-        ctx.globalAlpha = 0.5;
+        ctx.globalAlpha = skyFadeAlpha * 0.5;
         ctx.beginPath();
-        ctx.arc(orbX, orbY, 50 + Math.sin((ts || 0) / 900) * 3, 0, Math.PI * 2);
+        ctx.arc(orbX, orbY, (48 + Math.sin((ts || 0) / 900) * 3) * bgScale, 0, Math.PI * 2);
         ctx.fill();
-        ctx.globalAlpha = 1;
+        ctx.globalAlpha = skyFadeAlpha;
       }
 
       ctx.fillStyle = pal.sun || "#FFE680";
       ctx.beginPath();
-      ctx.arc(orbX, orbY, 21, 0, Math.PI * 2);
+      ctx.arc(orbX, orbY, 20 * bgScale, 0, Math.PI * 2);
       ctx.fill();
       if (pal.stars) {
         // Carve a charming crescent moon
         ctx.fillStyle = pal.top;
         ctx.beginPath();
-        ctx.arc(orbX + 8, orbY - 5, 16.5, 0, Math.PI * 2);
+        ctx.arc(orbX + 7.5 * bgScale, orbY - 4.8 * bgScale, 15.8 * bgScale, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -1619,11 +2424,11 @@
       if (pal.stars) {
         for (let i = 0; i < 20; i++) {
           const sx = (((i * 97 + 41 - camX * 0.08) % cw) + cw) % cw;
-          const sy = 18 + ((i * 53) % Math.max(96, Math.floor(ch * 0.54)));
+          const sy = 16 * bgScale + ((i * 53) % Math.max(64, Math.floor(ch * 0.54)));
           const twinkle = 0.35 + 0.6 * Math.abs(Math.sin((ts || 0) / 520 + i * 1.3));
           ctx.fillStyle = `rgba(255, 252, 230, ${twinkle.toFixed(3)})`;
           if (i % 5 === 0) {
-            const sr = 3.8 * twinkle;
+            const sr = 3.8 * bgScale * twinkle;
             ctx.beginPath();
             ctx.moveTo(sx, sy - sr);
             ctx.lineTo(sx + sr * 0.3, sy - sr * 0.3);
@@ -1637,45 +2442,48 @@
             ctx.fill();
           } else {
             ctx.beginPath();
-            ctx.arc(sx, sy, i % 3 === 0 ? 2.2 : 1.4, 0, Math.PI * 2);
+            ctx.arc(sx, sy, (i % 3 === 0 ? 2.2 : 1.4) * bgScale, 0, Math.PI * 2);
             ctx.fill();
           }
         }
       }
 
-      // Fluffy parallax clouds
+      // Fluffy parallax clouds (proportionally scaled for both phones and wide stages)
       ctx.fillStyle = pal.cloud;
-      const drift = (ts || 0) * 0.008;
+      const drift = (ts || 0) * 0.008 * bgScale;
+      const cloudPad = 110 * bgScale;
       for (let i = 0; i < 5; i++) {
-        const span = cw + 220;
-        const cx = (((i * 195 + 80 + drift - camX * 0.2) % span) + span) % span - 110;
-        const cy = 40 + (i % 3) * 30 - clamp(camY * 0.07, -16, 16);
-        const r = 16 + (i % 3) * 5;
+        const span = cw + cloudPad * 2;
+        const cx = (((i * 195 * bgScale + 80 * bgScale + drift - camX * 0.2) % span) + span) % span - cloudPad;
+        const cy = (38 + (i % 3) * 28) * bgScale - clamp(camY * 0.07, -14 * bgScale, 14 * bgScale);
+        const r = (15 + (i % 3) * 4.5) * bgScale;
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.arc(cx + r * 0.9, cy - 5, r * 0.88, 0, Math.PI * 2);
-        ctx.arc(cx + r * 1.75, cy + 1, r * 0.74, 0, Math.PI * 2);
+        ctx.arc(cx + r * 0.9, cy - 5 * bgScale, r * 0.88, 0, Math.PI * 2);
+        ctx.arc(cx + r * 1.75, cy + 1 * bgScale, r * 0.74, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Distant soft mountain / hill silhouettes (raised so they frame the horizon cleanly above the ground!)
+      // Distant soft mountain / hill silhouettes (raised so rolling storybook hills peek warmly above the bottom ground on wide & stage canvases!)
       ctx.fillStyle = pal.hillBack || "rgba(124, 116, 189, 0.18)";
-      const backShift = -(camX * 0.22) % 300;
+      const backStep = Math.max(150, Math.round(300 * bgScale));
+      const backShift = -(camX * 0.22) % backStep;
       ctx.beginPath();
       ctx.moveTo(-24, ch + 24);
-      for (let hx = backShift - 300; hx <= cw + 324; hx += 300) {
-        ctx.quadraticCurveTo(hx + 150, ch - 168, hx + 300, ch - 68);
+      for (let hx = backShift - backStep; hx <= cw + backStep + 24; hx += backStep) {
+        ctx.quadraticCurveTo(hx + backStep * 0.5, ch - 196 * bgScale, hx + backStep, ch - 86 * bgScale);
       }
       ctx.lineTo(cw + 24, ch + 24);
       ctx.closePath();
       ctx.fill();
 
       ctx.fillStyle = pal.hillFront || "rgba(248, 212, 228, 0.26)";
-      const hillShift = -(camX * 0.36) % 240;
+      const hillStep = Math.max(120, Math.round(240 * bgScale));
+      const hillShift = -(camX * 0.36) % hillStep;
       ctx.beginPath();
       ctx.moveTo(-24, ch + 24);
-      for (let hx = hillShift - 240; hx <= cw + 264; hx += 240) {
-        ctx.quadraticCurveTo(hx + 120, ch - 122, hx + 240, ch - 52);
+      for (let hx = hillShift - hillStep; hx <= cw + hillStep + 24; hx += hillStep) {
+        ctx.quadraticCurveTo(hx + hillStep * 0.5, ch - 144 * bgScale, hx + hillStep, ch - 68 * bgScale);
       }
       ctx.lineTo(cw + 24, ch + 24);
       ctx.closePath();
@@ -1683,13 +2491,14 @@
 
       // Subtle distant horizon bush / ridge puffs along the front hills
       ctx.fillStyle = pal.shrub || pal.hillBack || "rgba(116, 204, 156, 0.24)";
-      const bushShift = -(camX * 0.44) % 190;
-      for (let bx = bushShift - 190; bx <= cw + 210; bx += 190) {
-        const by = ch - 76;
+      const bushStep = Math.max(96, Math.round(190 * bgScale));
+      const bushShift = -(camX * 0.44) % bushStep;
+      for (let bx = bushShift - bushStep; bx <= cw + bushStep + 20; bx += bushStep) {
+        const by = ch - 94 * bgScale;
         ctx.beginPath();
-        ctx.arc(bx + 42, by, 14, 0, Math.PI * 2);
-        ctx.arc(bx + 56, by - 5, 17, 0, Math.PI * 2);
-        ctx.arc(bx + 72, by + 1, 13, 0, Math.PI * 2);
+        ctx.arc(bx + 42 * bgScale, by, 13 * bgScale, 0, Math.PI * 2);
+        ctx.arc(bx + 56 * bgScale, by - 5 * bgScale, 16 * bgScale, 0, Math.PI * 2);
+        ctx.arc(bx + 72 * bgScale, by + 1 * bgScale, 12 * bgScale, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -1712,6 +2521,7 @@
         ctx.stroke();
       }
       ctx.restore();
+      ctx.restore();
     },
 
     drawUnderTiles(S, api, ctx, layout) {
@@ -1731,15 +2541,15 @@
     },
 
     drawTile(S, api, ctx, ch, x, y, px, py, tile, ts) {
-      const swatch = getActiveSwatch(S);
-      const pal = SKY_PALETTES[swatch] || SKY_PALETTES.moss;
+      const pal = resolvePlatformPalette(S);
+      const hasBackdrop = hasActiveBackdrop(S, api);
 
       if (ch === "#") {
-        drawPlatformTile(S, ctx, x, y, px, py, tile, pal);
+        drawPlatformTile(S, ctx, x, y, px, py, tile, pal, hasBackdrop);
         return true;
       }
       if (ch === "o") {
-        drawPlatformCoin(S, api, ctx, x, px, py, tile, ts);
+        drawPlatformCoin(S, api, ctx, x, y, px, py, tile, ts);
         return true;
       }
       if (ch === "F") {
@@ -1753,17 +2563,23 @@
       const { tile, offX, offY } = layout;
       const plat = S.plat;
       const rows = S.playGrid.length;
+      const { topDepth } = get25DDepths(tile);
 
-      // Subtle grounded Start pad decal at spawn point
+      // Subtle grounded Start pad decal on the 2.5D top deck at spawn point
       if (S.platSpawn) {
         const spx = offX + S.platSpawn.x * tile;
-        const spy = offY + (S.platSpawn.y + HERO_HH) * tile;
+        const spy = offY + (S.platSpawn.y + HERO_HH) * tile - topDepth * 0.25;
         ctx.save();
-        ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+        ctx.fillStyle = S.platSpawn.isCheckpoint ? "rgba(88, 166, 134, 0.45)" : "rgba(255, 255, 255, 0.45)";
         ctx.beginPath();
-        ctx.roundRect(spx - tile * 0.28, spy - 2, tile * 0.56, 4, 2);
+        ctx.roundRect(spx - tile * 0.26, spy - 2, tile * 0.52, 4, 2);
         ctx.fill();
         ctx.restore();
+      }
+
+      // Automatic mid-level obby checkpoint flag (drawn behind hero & foes)
+      if (S.platCheckpoint) {
+        drawCheckpointFlag(ctx, S.platCheckpoint, tile, offX, offY, ts);
       }
 
       // Subtle celebration sparkles around the Goal flag
@@ -1806,7 +2622,7 @@
         ctx.restore();
       });
 
-      // Grounded shadow beneath hero (helps judge landings on ledges)
+      // Grounded shadow beneath hero on the 2.5D top deck (shifted slightly right for top-left light)
       if (plat) {
         let shadowY = null;
         const col = Math.floor(plat.x);
@@ -1819,12 +2635,21 @@
         }
         if (shadowY !== null) {
           const dist = Math.max(0, shadowY - (plat.y + HERO_HH));
-          const alpha = clamp(0.24 - dist * 0.04, 0.04, 0.24);
-          const rx = tile * clamp(0.3 - dist * 0.025, 0.14, 0.3);
+          const idleSwell = plat.onGround && Math.abs(plat.vx) <= 0.6 ? Math.sin((ts || 0) / 340) * 0.02 : 0;
+          const alpha = clamp(0.25 - dist * 0.04, 0.05, 0.25);
+          const rx = tile * clamp(0.3 - dist * 0.025 - idleSwell, 0.14, 0.31);
           ctx.save();
-          ctx.fillStyle = `rgba(35, 34, 43, ${alpha.toFixed(3)})`;
+          ctx.fillStyle = `rgba(35, 30, 56, ${alpha.toFixed(3)})`;
           ctx.beginPath();
-          ctx.ellipse(offX + plat.x * tile, offY + shadowY * tile + 1, rx, tile * 0.07, 0, 0, Math.PI * 2);
+          ctx.ellipse(
+            offX + plat.x * tile + 2,
+            offY + shadowY * tile - topDepth * 0.28,
+            rx,
+            tile * 0.068,
+            0,
+            0,
+            Math.PI * 2
+          );
           ctx.fill();
           ctx.restore();
         }
@@ -1844,13 +2669,16 @@
         ctx.restore();
       }
 
-      // Dust puffs
+      // Dust puffs & landing turf flecks
       S.platDust.forEach(d => {
-        const alpha = clamp(d.life / d.maxLife, 0, 1) * 0.55;
-        ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
+        const alpha = clamp(d.life / d.maxLife, 0, 1) * (d.color ? 0.78 : 0.55);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = d.color || "#FFFFFF";
         ctx.beginPath();
-        ctx.arc(offX + d.x * tile, offY + d.y * tile, d.r * tile, 0, Math.PI * 2);
+        ctx.arc(offX + d.x * tile, offY + d.y * tile, d.r * tile * (d.color ? 0.72 : 1), 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
       });
 
       // Patrol foes (grounded shadow + high-contrast coral danger badge + animated waddle feet + squashed stomp)
@@ -1873,15 +2701,25 @@
           ctx.stroke();
           api.drawEmoji(S.sprites.foe || "👾", 0, 1, tile * 0.5);
         } else {
-          // Subtle foe ground shadow
-          ctx.fillStyle = "rgba(35, 34, 43, 0.16)";
+          const hopNorm = Math.abs(Math.sin(f.bobPhase));
+          const hop = hopNorm * tile * 0.068;
+          const waddle = Math.sin(f.bobPhase * 1.4) * tile * 0.06;
+
+          // Subtle foe ground shadow on the 2.5D top deck (shifted slightly right, scales with hop)
+          ctx.fillStyle = "rgba(35, 30, 56, 0.2)";
           ctx.beginPath();
-          ctx.ellipse(fx, fy + tile * (FOE_HH + 0.01), tile * 0.25, tile * 0.055, 0, 0, Math.PI * 2);
+          ctx.ellipse(
+            fx + 2,
+            fy + tile * (FOE_HH + 0.01) - topDepth * 0.26,
+            tile * (0.26 - hopNorm * 0.03),
+            tile * 0.058,
+            0,
+            0,
+            Math.PI * 2
+          );
           ctx.fill();
 
-          const hop = Math.abs(Math.sin(f.bobPhase)) * tile * 0.06;
-          const waddle = Math.sin(f.bobPhase * 1.4) * tile * 0.06;
-          ctx.translate(fx, fy - hop);
+          ctx.translate(fx, fy - hop - topDepth * 0.28);
           ctx.scale(f.dir < 0 ? -1 : 1, 1);
 
           // Tiny animated feet for playful side-view platformer character
@@ -1891,13 +2729,24 @@
           ctx.ellipse(tile * 0.11 - waddle, tile * 0.28, tile * 0.08, tile * 0.045, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          // Crisp muted-rose sticker badge so dark foe emojis (like 👾) pop on every theme & backdrop
-          ctx.fillStyle = "rgba(250, 242, 244, 0.92)";
+          // Crisp 2.5D muted-rose sticker badge (lit from top-left) so dark foe emojis pop on every theme & backdrop
+          const foeR = tile * 0.31;
+          ctx.fillStyle = "rgba(156, 72, 88, 0.3)";
+          ctx.beginPath();
+          ctx.arc(1.5, 2, foeR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "rgba(250, 242, 244, 0.94)";
           ctx.strokeStyle = "#C66374";
           ctx.lineWidth = Math.max(2, tile * 0.06);
           ctx.beginPath();
-          ctx.arc(0, 0, tile * 0.31, 0, Math.PI * 2);
+          ctx.arc(0, 0, foeR, 0, Math.PI * 2);
           ctx.fill();
+          ctx.stroke();
+          // Subtle top-left specular arc
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, foeR * 0.78, Math.PI * 1.05, Math.PI * 1.55);
           ctx.stroke();
           api.drawEmoji(S.sprites.foe || "👾", 0, 1, tile * 0.5);
         }
@@ -1928,16 +2777,64 @@
         ctx.restore();
       });
 
-      // Hero (drawn via api.drawHero so custom kid doodle sprites work seamlessly)
+      // Playful cartoon tumble ghost when the hero bonks & respawns
+      if (S.platTumbles && S.platTumbles.length) {
+        S.platTumbles.forEach(tb => {
+          const frac = clamp(tb.life / tb.maxLife, 0, 1);
+          const tx = offX + tb.x * tile;
+          const ty = offY + tb.y * tile;
+          ctx.save();
+          ctx.globalAlpha = frac * 0.85;
+          ctx.translate(tx, ty);
+          ctx.rotate(tb.rot);
+          ctx.scale(tb.face * (0.72 + frac * 0.28), 0.72 + frac * 0.28);
+          if (!S.heroImage) {
+            ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+            ctx.strokeStyle = "#C66374";
+            ctx.lineWidth = Math.max(1.8, tile * 0.055);
+            ctx.beginPath();
+            ctx.arc(0, 0, tile * 0.3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          if (typeof api.drawHero === "function") {
+            api.drawHero(0, 1, S.heroImage ? tile * 0.72 : tile * 0.54, 0);
+          } else {
+            api.drawEmoji(S.sprites.hero || "🐸", 0, 1, tile * 0.5);
+          }
+          // Tiny spinning dizzy stars
+          ctx.fillStyle = "#E4BE5E";
+          for (let i = 0; i < 2; i++) {
+            const sa = tb.rot * 1.4 + i * Math.PI;
+            ctx.beginPath();
+            ctx.arc(Math.cos(sa) * tile * 0.38, Math.sin(sa) * tile * 0.24 - tile * 0.22, Math.max(2, tile * 0.06), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        });
+      }
+
+      // Hero (drawn via api.drawHero with gentle idle/walk bob, playful respawn pop-in & 2.5D top-left lighting)
       if (plat) {
         const px = offX + plat.x * tile;
-        const py = offY + plat.y * tile;
+        const py = offY + plat.y * tile - (plat.onGround ? topDepth * 0.24 : 0);
         const blinkDim = plat.invuln > 0 && Math.floor(plat.invuln * 12) % 2 === 1;
-        const walkBob = plat.onGround && Math.abs(plat.vx) > 0.6 ? Math.abs(Math.sin(plat.walkPhase)) * tile * 0.06 : 0;
+        const isRunning = plat.onGround && Math.abs(plat.vx) > 0.6;
+        const walkBob = isRunning ? Math.abs(Math.sin(plat.walkPhase)) * tile * 0.065 : 0;
+        const idleWave = plat.onGround && !isRunning ? Math.sin((ts || 0) / 340) : 0;
+        const idleBob = idleWave > 0 ? idleWave * tile * 0.036 : idleWave * tile * 0.012;
+        const idleSquash = plat.onGround && !isRunning ? idleWave * 0.022 : 0;
         const airStretchY = !plat.onGround ? clamp(-plat.vy * 0.012, -0.07, 0.09) : 0;
-        const sx = plat.squashX * (1 - airStretchY * 0.65);
-        const sy = plat.squashY * (1 + airStretchY);
-        const tilt = clamp(plat.vx * 0.025, -0.14, 0.14);
+        const respawnProg = plat.respawnAnim > 0 ? 1 - clamp(plat.respawnAnim / 0.34, 0, 1) : 1;
+        // Snappy elastic pop-in on respawn (0.45 -> 1.12 -> 1.0)
+        const respawnScale =
+          respawnProg < 1
+            ? 0.45 + 0.55 * (1 - Math.pow(1 - respawnProg, 3)) + Math.sin(respawnProg * Math.PI) * 0.14
+            : 1;
+        const respawnWobble = respawnProg < 1 ? Math.sin(respawnProg * Math.PI * 3) * (1 - respawnProg) * 0.22 : 0;
+        const sx = plat.squashX * (1 - airStretchY * 0.65 - idleSquash) * respawnScale;
+        const sy = plat.squashY * (1 + airStretchY + idleSquash) * respawnScale;
+        const tilt = clamp(plat.vx * 0.025, -0.14, 0.14) + respawnWobble;
 
         // Subtle twin sparkle wings when airborne with double-jump still available
         if (!plat.onGround && plat.jumpsLeft > 0) {
@@ -1958,20 +2855,28 @@
 
         ctx.save();
         if (blinkDim) ctx.globalAlpha = 0.42;
-        ctx.translate(px, py - walkBob);
+        ctx.translate(px, py - walkBob - idleBob);
         ctx.scale(plat.face * sx, sy);
         if (!S.heroImage) {
-          // Clean cream-white sticker badge + theme accent ring so hero emojis (🐸, 🦊, 🦕) stay vivid on every swatch
-          ctx.shadowColor = "rgba(35, 34, 43, 0.18)";
-          ctx.shadowBlur = 6;
-          ctx.shadowOffsetY = 2;
-          ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
+          // Clean 2.5D cream-white sticker token + theme accent ring (lit from top-left)
+          const heroR = tile * 0.34;
+          ctx.shadowColor = "rgba(35, 30, 56, 0.22)";
+          ctx.shadowBlur = 7;
+          ctx.shadowOffsetX = plat.face * 1.5;
+          ctx.shadowOffsetY = 2.5;
+          ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
           ctx.beginPath();
-          ctx.arc(0, 0, tile * 0.34, 0, Math.PI * 2);
+          ctx.arc(0, 0, heroR, 0, Math.PI * 2);
           ctx.fill();
           ctx.shadowColor = "transparent";
           ctx.strokeStyle = colors.heroCol;
           ctx.lineWidth = Math.max(2.2, tile * 0.065);
+          ctx.stroke();
+          // Subtle top-left specular highlight arc on the badge
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, heroR * 0.78, Math.PI * 1.05, Math.PI * 1.55);
           ctx.stroke();
         }
         if (typeof api.drawHero === "function") {

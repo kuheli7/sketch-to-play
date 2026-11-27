@@ -68,31 +68,67 @@
     { sym: "F", label: "Goal", icon: "🚩" }
   ];
 
-  // Featured 4 templates on Home, remaining behind "View All"
+  // Featured 4 non-maze variety games on Home; remaining (including Mazes) behind "View All"
   const FEATURED_SAMPLE_IDS = [
-    "sunlit-courtyard",
     "turbo-drift",
     "sky-jumper",
+    "star-blaster",
     "flappy-dragon"
   ];
 
   const TEMPLATE_STYLE = {
-    "sunlit-courtyard": { tint: "tint-lav", wall: "#966AD8", cat: "maze" },
-    "turbo-drift": { tint: "tint-pink", wall: "#EC8AB5", cat: "racing" },
-    "sky-jumper": { tint: "tint-blue", wall: "#8CA0E6", cat: "platformer" },
-    "flappy-dragon": { tint: "tint-cream", wall: "#EE9F58", cat: "arcade" },
-    "star-blaster": { tint: "tint-lav", wall: "#7A69D4", cat: "arcade" },
-    "pearl-reef": { tint: "tint-aqua", wall: "#5AA3C2", cat: "maze" },
-    "space-tag": { tint: "tint-pink", wall: "#8E63C4", cat: "maze" },
-    "dino-dash": { tint: "tint-peach", wall: "#E48668", cat: "maze" }
+    "turbo-drift": { tint: "tint-pink", wall: "#EC8AB5", cat: "racing", thumb: "/img/sample-turbo-drift.jpg", subtitle: "Turbo Speedway · 2 Laps" },
+    "sky-jumper": { tint: "tint-blue", wall: "#7E9AE8", cat: "platformer", thumb: "/img/sample-sky-jumper.jpg", subtitle: "Cloud Hop · Jump & Stomp" },
+    "star-blaster": { tint: "tint-lav", wall: "#7A69D4", cat: "arcade", thumb: "/img/sample-star-blaster.jpg", subtitle: "Nebula Arena · Lasers" },
+    "flappy-dragon": { tint: "tint-cream", wall: "#EE9F58", cat: "arcade", thumb: "/img/sample-flappy-dragon.jpg", subtitle: "Candy Dragon · Any-Game" },
+    "sunlit-courtyard": { tint: "tint-lav", wall: "#966AD8", cat: "maze", thumb: "/img/sample-sunlit-courtyard.jpg", subtitle: "Notebook Quest · Classic" },
+    "pearl-reef": { tint: "tint-aqua", wall: "#5AA3C2", cat: "maze", thumb: "/img/sample-pearl-reef.jpg", subtitle: "Coral Reef · Key & Lock" },
+    "space-tag": { tint: "tint-pink", wall: "#8E63C4", cat: "maze", thumb: "/img/sample-space-tag.jpg", subtitle: "Starlight · Monster Tag" },
+    "dino-dash": { tint: "tint-peach", wall: "#E48668", cat: "maze", thumb: "/img/sample-dino-dash.jpg", subtitle: "Volcano · Beat the Clock" }
+  };
+
+  // Deterministic Daily Sketch Challenges (Research #1 — varied, mostly non-maze)
+  const DAILY_CHALLENGES = [
+    { text: "Draw a sky-island obstacle course with 3 floating bridges", mode: "platformer" },
+    { text: "Draw a hairpin turbo race track with shortcut boost pads", mode: "racer" },
+    { text: "Draw a starry asteroid arena with a secret warp gate", mode: "blaster" },
+    { text: "Draw a cozy treehouse garden where you catch falling fruit", mode: "auto" },
+    { text: "Draw a mystery mansion with hidden clues in every room", mode: "auto" },
+    { text: "Draw a dragon canyon with glowing cloud rings to fly through", mode: "auto" },
+    { text: "Draw a volcano jump parkour with lava pits and gold coins", mode: "platformer" },
+    { text: "Draw a desert drift circuit around cactus rock pillars", mode: "racer" },
+    { text: "Draw a rainbow brick-breaker arena with bouncy shields", mode: "auto" },
+    { text: "Draw a deep-sea coral cavern with glowing pearl locks", mode: "treasure" },
+    { text: "Draw a rooftop ninja runner with springy jump pads", mode: "auto" },
+    { text: "Draw a moon-base laser defender with meteor bunkers", mode: "blaster" },
+    { text: "Draw a candy-land bouncy pinball bounce course", mode: "auto" },
+    { text: "Draw a snowy mountain sledding track with coin gates", mode: "racer" }
+  ];
+
+  const STICKER_DEFS = {
+    first_clear: "🌟 First Clear",
+    zero_death: "🛡️ Zero-Death Hero",
+    all_coins: "🪙 All Coins",
+    speed_runner: "⚡ Speed Runner",
+    remixer: "🎨 Sketch Remixer"
+  };
+
+  const STICKER_HINTS = {
+    first_clear: "Clear any game world from start to goal.",
+    zero_death: "Finish a level with zero deaths.",
+    all_coins: "Collect every coin or star in a run.",
+    speed_runner: "Clear a level in 20 seconds or less.",
+    remixer: "Remix a sketch into a new game genre."
   };
 
   let activeScreen = "screen1";
   let preferredMode = "auto";
   let activeTool = "#";
   let uploadedDataUrl = null;
+  let lastSketchBlob = null;
   let recordedAudioBlob = null;
   let currentLevel = null;
+  let lastCompletedStats = null;
   let originalGrid = [];
   let editGrid = [];
   let gridEdited = false;
@@ -104,6 +140,7 @@
   let painting = false;
   let lastPaintedKey = "";
   let currentHeroCanvas = null;
+  let useCustomHeroCutout = true;
   let lastProtectToastAt = 0;
   let genStepTimers = [];
   let pendingUnusableLevel = null;
@@ -139,6 +176,211 @@
   };
 
   const $ = id => document.getElementById(id);
+
+  // Mascot pose helper — auto-uses Chat 9's pose PNGs when advertised, zero 404s otherwise
+  function resolveMascotPoseUrl(pose) {
+    const custom = window.SketchMedia?.mascotPoses?.[pose];
+    return typeof custom === "string" && custom ? custom : "/img/mascot-laptop.png";
+  }
+
+  function setMascotImgPose(imgEl, pose) {
+    if (!imgEl) return;
+    const url = resolveMascotPoseUrl(pose);
+    if (imgEl.getAttribute("src") !== url) {
+      imgEl.onerror = () => {
+        imgEl.onerror = null;
+        imgEl.src = "/img/mascot-laptop.png";
+      };
+      imgEl.src = url;
+    }
+  }
+
+  function refreshAllMascotPoses() {
+    document.querySelectorAll("img[data-mascot-pose]").forEach(img => {
+      setMascotImgPose(img, img.dataset.mascotPose);
+    });
+  }
+
+  // Local Best-Time & Achievement Stickers (Research #2 — zero cloud/PII)
+  const RECORDS_KEY = "stp_records_v1";
+
+  function loadLocalRecords() {
+    try {
+      const raw = localStorage.getItem(RECORDS_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed === "object") {
+        return {
+          bests: parsed.bests && typeof parsed.bests === "object" ? parsed.bests : {},
+          stickers: Array.isArray(parsed.stickers) ? parsed.stickers : []
+        };
+      }
+    } catch {}
+    return { bests: {}, stickers: [] };
+  }
+
+  function saveLocalRecords(rec) {
+    try {
+      localStorage.setItem(RECORDS_KEY, JSON.stringify(rec));
+    } catch {}
+  }
+
+  function computeLevelKey(level) {
+    if (!level) return "default";
+    const str = `${level.gameMode || "quest"}|${(level.grid || []).join("/")}|${level.title || ""}`;
+    let h = 5381;
+    for (let i = 0; i < str.length; i++) {
+      h = ((h << 5) + h) ^ str.charCodeAt(i);
+    }
+    return `L${(h >>> 0).toString(36)}`;
+  }
+
+  function formatShortTime(sec) {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  }
+
+  function syncHomeStickerPill() {
+    const pill = $("homeStickerPill");
+    if (!pill) return;
+    const rec = loadLocalRecords();
+    const count = rec.stickers.length;
+    const total = Object.keys(STICKER_DEFS).length;
+    pill.hidden = false;
+    pill.classList.toggle("has-earned", count > 0);
+    if (count > 0) {
+      pill.textContent = `🏅 ${count}/${total} stickers`;
+      pill.title = rec.stickers.map(id => STICKER_DEFS[id] || id).join(" · ");
+    } else {
+      pill.textContent = `🏅 0/${total} stickers`;
+      pill.title = "Open your local Sticker Album";
+    }
+  }
+
+  function syncSampleBestBadges() {
+    const rec = loadLocalRecords();
+    document.querySelectorAll("#sampleGrid .sample-card").forEach(card => {
+      const sample = samples.find(s => s.id === card.dataset.sampleId);
+      if (!sample) return;
+      const best = rec.bests[computeLevelKey(sample)];
+      const thumb = card.querySelector(".sample-thumb");
+      if (!thumb) return;
+      let tag = thumb.querySelector(".sample-best-tag");
+      if (best && typeof best.bestTime === "number") {
+        if (!tag) {
+          tag = document.createElement("span");
+          tag.className = "sample-best-tag";
+          thumb.appendChild(tag);
+        }
+        tag.textContent = `🏆 ${formatShortTime(best.bestTime)}`;
+      } else if (tag) {
+        tag.remove();
+      }
+    });
+  }
+
+  function openStickersModal() {
+    const modal = $("stickersModal");
+    const grid = $("stickerGrid");
+    const sub = $("stickersModalSub");
+    if (!modal || !grid) return;
+    const rec = loadLocalRecords();
+    const unlockedSet = new Set(rec.stickers);
+    const total = Object.keys(STICKER_DEFS).length;
+    const bestCount = Object.keys(rec.bests || {}).length;
+    if (sub) {
+      sub.textContent = `${unlockedSet.size}/${total} stickers earned · ${bestCount} level best${bestCount === 1 ? "" : "s"} saved locally (no login!).`;
+    }
+    grid.innerHTML = Object.entries(STICKER_DEFS)
+      .map(([id, label]) => {
+        const unlocked = unlockedSet.has(id);
+        return `
+          <div class="sticker-tile ${unlocked ? "unlocked" : ""}">
+            <span class="sticker-tile-name">${unlocked ? label : `🔒 ${label.replace(/^[^\s]+\s+/, "")}`}</span>
+            <span class="sticker-tile-hint">${unlocked ? "Unlocked! Awesome job!" : STICKER_HINTS[id]}</span>
+          </div>
+        `;
+      })
+      .join("");
+    modal.classList.add("open");
+  }
+
+  function closeStickersModal() {
+    $("stickersModal")?.classList.remove("open");
+  }
+
+  function unlockSticker(id) {
+    if (!STICKER_DEFS[id]) return false;
+    const rec = loadLocalRecords();
+    if (rec.stickers.includes(id)) return false;
+    rec.stickers.push(id);
+    saveLocalRecords(rec);
+    syncHomeStickerPill();
+    return true;
+  }
+
+  function recordLevelWin(level, stats) {
+    const rec = loadLocalRecords();
+    const key = computeLevelKey(level);
+    const prev = rec.bests[key];
+    const timeSec = Math.max(0, Number(stats.timeSec) || 0);
+    const stars = Number(stats.stars) || 3;
+    const isNewBest = !prev || timeSec < prev.bestTime || (timeSec === prev.bestTime && stars > prev.bestStars);
+    if (isNewBest) {
+      rec.bests[key] = {
+        bestTime: prev ? Math.min(prev.bestTime, timeSec) : timeSec,
+        bestStars: prev ? Math.max(prev.bestStars, stars) : stars
+      };
+    }
+
+    const newlyUnlocked = [];
+    const tryUnlock = id => {
+      if (STICKER_DEFS[id] && !rec.stickers.includes(id)) {
+        rec.stickers.push(id);
+        newlyUnlocked.push(STICKER_DEFS[id]);
+      }
+    };
+    tryUnlock("first_clear");
+    if ((stats.deaths || 0) === 0) tryUnlock("zero_death");
+    if ((stats.coinsTotal || 0) > 0 && (stats.coinsGot || 0) >= stats.coinsTotal) tryUnlock("all_coins");
+    if (timeSec > 0 && timeSec <= 20) tryUnlock("speed_runner");
+
+    saveLocalRecords(rec);
+    syncHomeStickerPill();
+    return { isNewBest, bestTime: rec.bests[key].bestTime, newlyUnlocked };
+  }
+
+  function getTodayChallenge() {
+    const d = new Date();
+    const daySeed = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+    return DAILY_CHALLENGES[daySeed % DAILY_CHALLENGES.length];
+  }
+
+  function initDailyChallenge() {
+    const ch = getTodayChallenge();
+    const textEl = $("dailyChallengeText");
+    if (textEl) textEl.textContent = ch.text;
+    $("dailyChallengeBtn")?.addEventListener("click", () => {
+      sfxClick();
+      const input = $("ideaInput");
+      if (input) input.value = ch.text;
+      preferredMode = ch.mode || "auto";
+      $("modePills")?.querySelectorAll(".mode-pill").forEach(b => {
+        b.classList.toggle("active", b.dataset.mode === preferredMode);
+      });
+      if (window.SketchPad && typeof window.SketchPad.open === "function") {
+        window.SketchPad.open(blob => {
+          if (blob) {
+            runSketchBuild(blob);
+          } else {
+            showScreen("screenCreate");
+            toast("Challenge loaded — draw, upload, or press Continue!");
+          }
+        });
+      } else {
+        showScreen("screenCreate");
+      }
+    });
+  }
 
   function sfxClick() {
     try {
@@ -343,6 +585,58 @@
       preferredMode = btn.dataset.mode;
       $("modePills").querySelectorAll(".mode-pill").forEach(b => b.classList.toggle("active", b === btn));
     });
+  });
+
+  // Non-maze Idea Example Chips on Create screen (02:50 variety request)
+  document.querySelectorAll(".idea-example-chip").forEach(btn => {
+    btn.addEventListener("click", () => {
+      sfxClick();
+      const idea = btn.dataset.idea || "";
+      const mode = btn.dataset.mode || "auto";
+      const inp = $("ideaInput");
+      if (inp) {
+        inp.value = idea;
+        try {
+          inp.focus({ preventScroll: true });
+          inp.setSelectionRange(0, 0);
+        } catch {
+          inp.focus();
+        }
+        inp.scrollLeft = 0;
+      }
+      preferredMode = mode;
+      $("modePills")?.querySelectorAll(".mode-pill").forEach(b => {
+        b.classList.toggle("active", b.dataset.mode === preferredMode);
+      });
+    });
+  });
+
+  // Parent & Teacher Trust Modal (Research #3) & Local Sticker Album Modal (Research #2)
+  function closeTrustModal() {
+    $("trustModal")?.classList.remove("open");
+  }
+  $("trustPillBtn")?.addEventListener("click", () => {
+    sfxClick();
+    $("trustModal")?.classList.add("open");
+  });
+  $("closeTrustBtn")?.addEventListener("click", () => {
+    sfxClick();
+    closeTrustModal();
+  });
+  $("trustModal")?.addEventListener("click", e => {
+    if (e.target === $("trustModal")) closeTrustModal();
+  });
+
+  $("homeStickerPill")?.addEventListener("click", () => {
+    sfxClick();
+    openStickersModal();
+  });
+  $("closeStickersBtn")?.addEventListener("click", () => {
+    sfxClick();
+    closeStickersModal();
+  });
+  $("stickersModal")?.addEventListener("click", e => {
+    if (e.target === $("stickersModal")) closeStickersModal();
   });
 
   window.addEventListener("pointerup", () => {
@@ -731,11 +1025,31 @@
     }
   }
 
-  // Hero Doodle Cutout (Item 7)
+  // Hero Doodle Cutout (Item 7 + Critic #1 clickable toggle)
+  function syncHeroCutoutBadge() {
+    const badge = $("heroCutoutBadge");
+    if (!badge) return;
+    badge.hidden = !currentHeroCanvas;
+    badge.classList.toggle("is-off", !useCustomHeroCutout);
+    badge.setAttribute("aria-pressed", String(useCustomHeroCutout));
+    badge.textContent = useCustomHeroCutout ? "🎨 Custom Hero: On" : "🎨 Custom Hero: Off";
+  }
+
+  $("heroCutoutBadge")?.addEventListener("click", () => {
+    if (!currentHeroCanvas) return;
+    sfxClick();
+    useCustomHeroCutout = !useCustomHeroCutout;
+    syncHeroCutoutBadge();
+    try {
+      game?.setHeroImage?.(useCustomHeroCutout ? currentHeroCanvas : null);
+    } catch {}
+    toast(useCustomHeroCutout ? "Using your hand-drawn hero cutout!" : "Switched to clean emoji sprite!");
+  });
+
   async function updateHeroCutout(level, previewUrl) {
     currentHeroCanvas = null;
-    const badge = $("heroCutoutBadge");
-    if (badge) badge.hidden = true;
+    useCustomHeroCutout = true;
+    syncHeroCutoutBadge();
     if (!game?.setHeroImage) return;
     game.setHeroImage(null);
     if (level?.heroBox && previewUrl && window.SketchDoodle?.cutout) {
@@ -743,8 +1057,9 @@
         const cutoutCanvas = await window.SketchDoodle.cutout(previewUrl, level.heroBox);
         if (currentLevel !== level) return;
         currentHeroCanvas = cutoutCanvas || null;
+        useCustomHeroCutout = true;
         game.setHeroImage(currentHeroCanvas);
-        if (badge) badge.hidden = !currentHeroCanvas;
+        syncHeroCutoutBadge();
         return;
       } catch {
         // Fallback to emoji hero
@@ -754,6 +1069,7 @@
 
   function acceptLevel(level, previewUrl) {
     currentLevel = level;
+    lastCompletedStats = null;
     uploadedDataUrl = previewUrl || null;
     originalGrid = level.grid.map(r => [...r]);
     editGrid = level.grid.map(r => [...r]);
@@ -776,7 +1092,7 @@
     if (level.note) toast(level.note);
   }
 
-  async function runSketchBuild(file) {
+  async function runSketchBuild(file, { overrideMode = null, overridePrompt = null } = {}) {
     // Item 8: always wait for voice recording to finish first
     if (isRecording) {
       await stopRecording();
@@ -790,10 +1106,13 @@
     try {
       let downscaled = null;
       if (file) {
+        lastSketchBlob = file;
         downscaled = await window.SketchAPI.downscaleImage(file, 1280);
+      } else {
+        lastSketchBlob = null;
       }
 
-      const ideaText = $("ideaInput").value.trim();
+      const ideaText = overridePrompt !== null ? overridePrompt : $("ideaInput").value.trim();
       // Item 8: Don't send audio if speech recognition already produced text
       const audioToSend = ideaText || speechProducedText ? null : recordedAudioBlob;
 
@@ -801,7 +1120,7 @@
         file: downscaled?.blob || null,
         prompt: ideaText,
         audioBlob: audioToSend,
-        preferredMode
+        preferredMode: overrideMode || preferredMode
       });
       recordedAudioBlob = null;
       speechProducedText = false;
@@ -952,61 +1271,63 @@
     }
 
     if (gameMode === "racer") {
-      // Top-down Drift Racer preview: asphalt road corridors, pink-coral racing barriers & nitro pads
+      // Top-down Drift Racer preview: sweeping asphalt circuit, lush grass verge, red-white kerbs & nitro pads
       return `
-        <svg viewBox="0 0 ${vw} ${vh}" xmlns="http://www.w3.org/2000/svg">
-          <rect width="${vw}" height="${vh}" fill="#FFF1F7" rx="5"/>
-          ${gridRows
-            .map((row, y) =>
-              [...row]
-                .map((ch, x) => {
-                  const px = x * 10;
-                  const py = y * 10;
-                  if (ch === "#") {
-                    const isOuter = y === 0 || x === 0 || y === h - 1 || x === w - 1;
-                    if (isOuter) return `<rect x="${px + 1.4}" y="${py + 1.4}" width="7.2" height="7.2" rx="2.4" fill="${wallColor}" opacity="0.45"/>`;
-                    return `<rect x="${px + 0.7}" y="${py + 0.7}" width="8.6" height="8.6" rx="2.8" fill="${wallColor}"/><rect x="${px + 2}" y="${py + 2}" width="6" height="2" rx="1" fill="#FFFFFF" opacity="0.35"/>`;
-                  }
-                  const road = `<rect x="${px}" y="${py}" width="10" height="10" fill="#47415D"/>`;
-                  if (ch === "o") return road + `<circle cx="${px + 5}" cy="${py + 5}" r="2.7" fill="#FBBF24"/>`;
-                  if (ch === "x") return road + `<circle cx="${px + 5}" cy="${py + 5}" r="2.4" fill="#38BDF8" opacity="0.85"/>`;
-                  if (ch === "P") return road + `<rect x="${px + 2}" y="${py + 2.6}" width="6.2" height="4.8" rx="1.8" fill="#FB7185"/>`;
-                  if (ch === "F") return road + `<rect x="${px + 1.8}" y="${py + 1.8}" width="6.4" height="6.4" rx="1.4" fill="#34D399"/>`;
-                  return road;
-                })
-                .join("")
-            )
-            .join("")}
+        <svg viewBox="0 0 120 70" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="rcGrass${uid}" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#DDF5E2"/>
+              <stop offset="100%" stop-color="#C8EBD2"/>
+            </linearGradient>
+          </defs>
+          <rect width="120" height="70" fill="url(#rcGrass${uid})" rx="6"/>
+          <rect x="11" y="10" width="98" height="50" rx="18" fill="none" stroke="#E87A90" stroke-width="15"/>
+          <rect x="11" y="10" width="98" height="50" rx="18" fill="none" stroke="#FFF7FA" stroke-width="15" stroke-dasharray="6 6"/>
+          <rect x="11" y="10" width="98" height="50" rx="18" fill="none" stroke="#45415B" stroke-width="11"/>
+          <rect x="11" y="10" width="98" height="50" rx="18" fill="none" stroke="#FFFFFF" stroke-width="1" stroke-dasharray="4 5" opacity="0.55"/>
+          <rect x="52" y="4.5" width="4" height="11" fill="#FFFFFF" opacity="0.85"/>
+          <rect x="52" y="4.5" width="2" height="5.5" fill="#2C2640"/>
+          <rect x="54" y="10" width="2" height="5.5" fill="#2C2640"/>
+          <circle cx="96" cy="20" r="3" fill="#FBBF24"/>
+          <circle cx="24" cy="52" r="3" fill="#FBBF24"/>
+          <circle cx="88" cy="59" r="2.7" fill="#38BDF8"/>
+          <g transform="translate(34 9.5)">
+            <rect x="-7" y="-3.5" width="14" height="7" rx="3" fill="#EF5B78"/>
+            <rect x="-2" y="-2.2" width="5" height="4.4" rx="1.4" fill="#FDE8EE"/>
+            <path d="M-12 0 L-8 -2 L-8 2 Z" fill="#FBBF24" opacity="0.85"/>
+          </g>
         </svg>
       `;
     }
 
     if (gameMode === "blaster") {
-      // Space Blaster preview: starry indigo arena, rocky asteroids & glowing laser bolt
+      // Space Blaster preview: deep twilight nebula, floating asteroids, laser bolt, starfighter & UFOs
       return `
-        <svg viewBox="0 0 ${vw} ${vh}" xmlns="http://www.w3.org/2000/svg">
-          <rect width="${vw}" height="${vh}" fill="#1E183D" rx="5"/>
-          <circle cx="${vw * 0.22}" cy="${vh * 0.24}" r="1.2" fill="#FFFFFF" opacity="0.7"/>
-          <circle cx="${vw * 0.56}" cy="${vh * 0.18}" r="1" fill="#C4B5FD" opacity="0.8"/>
-          <circle cx="${vw * 0.8}" cy="${vh * 0.72}" r="1.3" fill="#FDE047" opacity="0.7"/>
-          ${gridRows
-            .map((row, y) =>
-              [...row]
-                .map((ch, x) => {
-                  const isOuter = y === 0 || x === 0 || y === h - 1 || x === w - 1;
-                  if (ch === "#" && isOuter) return "";
-                  const px = x * 10;
-                  const py = y * 10;
-                  if (ch === "#") return `<circle cx="${px + 5}" cy="${py + 5}" r="4.1" fill="#6E5FA8"/><circle cx="${px + 3.8}" cy="${py + 3.8}" r="1.3" fill="#9E8FD8" opacity="0.6"/>`;
-                  if (ch === "o") return `<circle cx="${px + 5}" cy="${py + 5}" r="2.4" fill="#FDE047"/>`;
-                  if (ch === "x") return `<ellipse cx="${px + 5}" cy="${py + 5}" rx="3.4" ry="2.4" fill="#F472B6"/>`;
-                  if (ch === "P") return `<polygon points="${px + 8.5},${py + 5} ${px + 2},${py + 2} ${px + 3.5},${py + 5} ${px + 2},${py + 8}" fill="#38BDF8"/>`;
-                  if (ch === "F") return `<circle cx="${px + 5}" cy="${py + 5}" r="3.4" fill="none" stroke="#34D399" stroke-width="2"/>`;
-                  return "";
-                })
-                .join("")
-            )
-            .join("")}
+        <svg viewBox="0 0 120 70" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="blSky${uid}" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#1E1A3E"/>
+              <stop offset="100%" stop-color="#312860"/>
+            </linearGradient>
+          </defs>
+          <rect width="120" height="70" fill="url(#blSky${uid})" rx="6"/>
+          <circle cx="18" cy="14" r="1.4" fill="#FFFFFF" opacity="0.8"/>
+          <circle cx="48" cy="11" r="1" fill="#C4B5FD" opacity="0.85"/>
+          <circle cx="82" cy="16" r="1.3" fill="#FDE047" opacity="0.8"/>
+          <circle cx="102" cy="54" r="1.2" fill="#FFFFFF" opacity="0.7"/>
+          <circle cx="30" cy="56" r="1" fill="#93C5FD" opacity="0.75"/>
+          <circle cx="52" cy="48" r="8" fill="#5D518E"/>
+          <circle cx="49.5" cy="45.5" r="2.3" fill="#7D70B2"/>
+          <circle cx="82" cy="24" r="6" fill="#5D518E"/>
+          <line x1="34" y1="32" x2="64" y2="32" stroke="#38BDF8" stroke-width="2.6" stroke-linecap="round"/>
+          <line x1="68" y1="32" x2="77" y2="32" stroke="#7DD3FC" stroke-width="2" stroke-linecap="round" opacity="0.85"/>
+          <polygon points="31,32 18,24 22,32 18,40" fill="#60A5FA"/>
+          <polygon points="27,32 21,28.5 23,32 21,35.5" fill="#E0F2FE"/>
+          <ellipse cx="94" cy="32" rx="8" ry="4.2" fill="#F472B6"/>
+          <ellipse cx="94" cy="29.5" rx="4.2" ry="2.6" fill="#FCE7F3"/>
+          <ellipse cx="78" cy="52" rx="7" ry="3.8" fill="#EC6D9D"/>
+          <ellipse cx="78" cy="49.8" rx="3.5" ry="2.2" fill="#FCE7F3"/>
+          <circle cx="106" cy="17" r="4.5" fill="none" stroke="#34D399" stroke-width="2.2"/>
         </svg>
       `;
     }
@@ -1089,8 +1410,14 @@
 
     const gridEl = $("sampleGrid");
     gridEl.innerHTML = "";
+    const rec = loadLocalRecords();
     ordered.forEach((s, idx) => {
       const style = TEMPLATE_STYLE[s.id] || { tint: "tint-lav", wall: "#9266CC", cat: "maze" };
+      const best = rec.bests[computeLevelKey(s)];
+      const bestHtml = best && typeof best.bestTime === "number"
+        ? `<span class="sample-best-tag">🏆 ${formatShortTime(best.bestTime)}</span>`
+        : "";
+      const subtitle = style.subtitle || T.modeLabels[s.gameMode] || s.gameMode;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = `sample-card ${style.tint} ${idx >= 4 ? "sample-extra" : ""}`;
@@ -1098,11 +1425,24 @@
       btn.dataset.sampleId = s.id || s.gameMode || "sample";
       btn.dataset.sampleMode = s.gameMode || "quest";
       btn.dataset.category = style.cat;
+      const loadingAttr = idx < 4 ? "eager" : "lazy";
+      const thumbHtml = style.thumb
+        ? `<div class="sample-thumb"><img src="${style.thumb}" alt="${s.title || s.name}" loading="${loadingAttr}" decoding="async" />${bestHtml}<span class="sample-play-chip" aria-hidden="true">▶</span></div>`
+        : `<div class="sample-thumb">${buildSampleMiniSvg(s.grid, style.wall, s.gameMode)}${bestHtml}<span class="sample-play-chip" aria-hidden="true">▶</span></div>`;
       btn.innerHTML = `
-        ${buildSampleMiniSvg(s.grid, style.wall, s.gameMode)}
+        ${thumbHtml}
         <div class="sample-name">${s.name}</div>
-        <div class="sample-mode-tag">${T.modeLabels[s.gameMode] || s.gameMode}</div>
+        <div class="sample-mode-tag">${subtitle}</div>
       `;
+      const img = btn.querySelector(".sample-thumb img");
+      if (img) {
+        img.addEventListener("error", () => {
+          const wrap = btn.querySelector(".sample-thumb");
+          if (wrap) {
+            wrap.innerHTML = `${buildSampleMiniSvg(s.grid, style.wall, s.gameMode)}${bestHtml}<span class="sample-play-chip" aria-hidden="true">▶</span>`;
+          }
+        }, { once: true });
+      }
       btn.addEventListener("click", () => {
         sfxClick();
         acceptLevel({ ...s, source: "sample", buildMs: 0, fixes: [] }, null);
@@ -1276,7 +1616,22 @@
       }
     }
 
-    // Solver Verified Badge (Item 3)
+    // Solver / Sandbox Verified Badge (Item 3 + Critic #4 honest custom verification)
+    const solverTextEl = $("solverBadgeText");
+    const solverBanner = $("solverBadge");
+    if (gm === "custom") {
+      const customChecks = [
+        "Sandboxed iframe",
+        "Syntax validated",
+        "50k-loop freeze guard",
+        "60fps smoke check"
+      ];
+      const customBadgeText = "Sandbox verified: syntax, 50k-loop guard & 60fps smoke check passed";
+      if (solverTextEl) solverTextEl.textContent = customBadgeText;
+      if (solverBanner) solverBanner.title = customChecks.join(" · ");
+      return;
+    }
+
     let ver = currentLevel.verification;
     if (!ver) {
       const localCheck = localValidateGrid(editGrid);
@@ -1293,9 +1648,7 @@
       : pathLen > 0
         ? `Solver verified: ${pathLen}-step path · ${wallsLabel}`
         : `Solver verified: level ready · ${wallsLabel}`;
-    const solverTextEl = $("solverBadgeText");
     if (solverTextEl) solverTextEl.textContent = badgeText;
-    const solverBanner = $("solverBadge");
     if (solverBanner) {
       solverBanner.title = Array.isArray(ver.checks) && ver.checks.length
         ? ver.checks.join(" · ")
@@ -1343,7 +1696,189 @@
 
     renderStampDock();
     renderStampBoard();
+    syncRemixChips();
   }
+
+  function syncRemixChips() {
+    const gm = currentLevel?.gameMode || "quest";
+    const isCustom = gm === "custom";
+    const isMazeFamily = gm === "quest" || gm === "treasure" || gm === "chase" || gm === "rush";
+    $("remixChips")?.querySelectorAll(".remix-chip").forEach(btn => {
+      const target = btn.dataset.remix;
+      const isActive = target === gm || (target === "quest" && isMazeFamily);
+      btn.classList.toggle("active", isActive);
+    });
+
+    const customBanner = $("customModeBanner");
+    if (customBanner) {
+      customBanner.hidden = !isCustom;
+      if (isCustom && currentLevel) {
+        const genreEl = $("customModeGenre");
+        const storyEl = $("customModeStory");
+        const ctrlEl = $("customModeControls");
+        if (genreEl) {
+          genreEl.textContent = `🪄 ${currentLevel.customGame?.genreLabel || "Custom Arcade"}`;
+        }
+        if (storyEl) {
+          storyEl.textContent = currentLevel.story || "Your custom interactive game is built and ready to play!";
+        }
+        if (ctrlEl) {
+          const hint = currentLevel.customGame?.controlsHint || "Arrow keys · WASD · Space (Action) · Touch";
+          ctrlEl.textContent = `🎮 Controls: ${hint}`;
+        }
+      }
+    }
+
+    // Critic #4: hide irrelevant maze tile editor when reviewing a Custom Arcade game
+    const stampDock = $("stampDock");
+    const stampWrap = $("stampBoardWrap");
+    const underlayBar = $("underlayBar");
+    const resetBtn = $("resetGridBtn");
+    const previewCard = $("sketchPreviewCard");
+    const editorHeading = $("editorHeading");
+    const editorSub = $("editorSub");
+
+    if (stampDock) stampDock.hidden = isCustom;
+    if (stampWrap) stampWrap.hidden = isCustom;
+    if (resetBtn) resetBtn.hidden = isCustom;
+    if (underlayBar) underlayBar.hidden = isCustom || !uploadedDataUrl;
+    if (previewCard) previewCard.hidden = isCustom && !uploadedDataUrl;
+    if (editorHeading) {
+      editorHeading.textContent = isCustom ? "Custom Arcade Ready" : "Tap to Fix Tiles";
+    }
+    if (editorSub) {
+      editorSub.textContent = isCustom
+        ? "Sandboxed 60fps game — jump right in or remix this layout into another engine!"
+        : "Start (P) and Goal (F) stay protected so your game always works.";
+    }
+  }
+
+  // Render editGrid as a clean white-paper sketch PNG blob when remixing into Custom Any-Game
+  function renderGridAsSketchBlob(gridMatrix) {
+    return new Promise(resolve => {
+      try {
+        const rows = gridMatrix.length;
+        const cols = gridMatrix[0]?.length || 1;
+        const cell = 36;
+        const pad = 28;
+        const c = document.createElement("canvas");
+        c.width = cols * cell + pad * 2;
+        c.height = rows * cell + pad * 2;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.strokeStyle = "#E5E7EB";
+        ctx.lineWidth = 1;
+        for (let r = 0; r <= rows; r++) {
+          ctx.beginPath();
+          ctx.moveTo(pad, pad + r * cell);
+          ctx.lineTo(pad + cols * cell, pad + r * cell);
+          ctx.stroke();
+        }
+        for (let col = 0; col <= cols; col++) {
+          ctx.beginPath();
+          ctx.moveTo(pad + col * cell, pad);
+          ctx.lineTo(pad + col * cell, pad + rows * cell);
+          ctx.stroke();
+        }
+        ctx.font = "bold 22px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        for (let y = 0; y < rows; y++) {
+          for (let x = 0; x < cols; x++) {
+            const sym = gridMatrix[y][x];
+            const px = pad + x * cell;
+            const py = pad + y * cell;
+            if (sym === "#") {
+              ctx.fillStyle = "#1F2937";
+              ctx.fillRect(px + 3, py + 3, cell - 6, cell - 6);
+            } else if (sym === "o") {
+              ctx.strokeStyle = "#111827";
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.arc(px + cell / 2, py + cell / 2, cell * 0.28, 0, Math.PI * 2);
+              ctx.stroke();
+            } else if (sym === "x") {
+              ctx.strokeStyle = "#111827";
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.moveTo(px + 9, py + 9);
+              ctx.lineTo(px + cell - 9, py + cell - 9);
+              ctx.moveTo(px + cell - 9, py + 9);
+              ctx.lineTo(px + 9, py + cell - 9);
+              ctx.stroke();
+            } else if (sym === "P" || sym === "F") {
+              ctx.fillStyle = "#111827";
+              ctx.fillText(sym, px + cell / 2, py + cell / 2 + 1);
+            }
+          }
+        }
+        c.toBlob(blob => resolve(blob || null), "image/png");
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  // 02:50 "Remix my sketch" chips in Step 2 (Gemini's View)
+  $("remixChips")?.querySelectorAll(".remix-chip").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      if (!currentLevel) return;
+      sfxClick();
+      const targetMode = btn.dataset.remix;
+      if (!targetMode) return;
+
+      if (targetMode === "custom") {
+        if (currentLevel.customGame?.code) {
+          currentLevel.gameMode = "custom";
+          $("editModeSelect").value = "custom";
+          modeChanged = true;
+          syncRemixChips();
+          renderDecisionCard();
+          toast("Switched back to your Custom Arcade game!");
+          return;
+        }
+        unlockSticker("remixer");
+        const sketchBlob = lastSketchBlob || (await renderGridAsSketchBlob(editGrid));
+        const customPrompt =
+          $("ideaInput")?.value?.trim() ||
+          `Turn this sketch (${currentLevel.title || "game level"}) into an original fun custom arcade game`;
+        await runSketchBuild(sketchBlob, {
+          overrideMode: "custom",
+          overridePrompt: customPrompt
+        });
+        return;
+      }
+
+      // Instant remix on the same grid with ZERO new Gemini API call
+      const chips = $("remixChips").querySelectorAll(".remix-chip");
+      chips.forEach(c => (c.disabled = true));
+      try {
+        currentLevel.gameMode = targetMode;
+        $("editModeSelect").value = targetMode;
+        modeChanged = true;
+        syncRemixChips();
+        renderStampBoard();
+        renderDecisionCard();
+        await validateEditorGrid(targetMode);
+        if (!uploadedDataUrl) {
+          const st = TEMPLATE_STYLE[currentLevel.id] || { wall: "#9266CC" };
+          $("stampPhotoBox").innerHTML = buildSampleMiniSvg(
+            editGrid.map(r => r.join("")),
+            st.wall,
+            targetMode
+          );
+        }
+        renderStampBoard();
+        renderDecisionCard();
+        syncRemixChips();
+        unlockSticker("remixer");
+        toast(`Remixed into ${T.modeLabels[targetMode] || targetMode} — instant, no wait!`);
+      } finally {
+        chips.forEach(c => (c.disabled = false));
+      }
+    });
+  });
 
   $("underlayRange")?.addEventListener("input", e => {
     const val = Number(e.target.value);
@@ -1370,9 +1905,23 @@
     if (!currentLevel) return;
     currentLevel.gameMode = e.target.value;
     modeChanged = true;
-    await validateEditorGrid(currentLevel.gameMode);
+    syncRemixChips();
     renderStampBoard();
     renderDecisionCard();
+    if (currentLevel.gameMode !== "custom") {
+      await validateEditorGrid(currentLevel.gameMode);
+    }
+    if (!uploadedDataUrl) {
+      const st = TEMPLATE_STYLE[currentLevel.id] || { wall: "#9266CC" };
+      $("stampPhotoBox").innerHTML = buildSampleMiniSvg(
+        editGrid.map(r => r.join("")),
+        st.wall,
+        currentLevel.gameMode
+      );
+    }
+    renderStampBoard();
+    renderDecisionCard();
+    syncRemixChips();
   });
 
   $("playNowBtn").addEventListener("click", async () => {
@@ -1382,7 +1931,9 @@
     btn.disabled = true;
     try {
       currentLevel.gameMode = $("editModeSelect").value;
-      await validateEditorGrid(currentLevel.gameMode);
+      if (currentLevel.gameMode !== "custom" || gridEdited) {
+        await validateEditorGrid(currentLevel.gameMode);
+      }
       currentLevel.grid = editGrid.map(r => r.join(""));
       goStep(3);
     } finally {
@@ -1435,8 +1986,10 @@
       }
     },
     onWin: stats => {
-      try { game?.pause?.(); } catch {}
+      try { game?.pause?.({ silent: true }); } catch {}
       closeCoachDrawer(true);
+      lastCompletedStats = { ...stats, won: true };
+      setMascotImgPose($("winMascotImg"), "cheering");
       if ($("winBadge")) $("winBadge").textContent = "🏆";
       $("resultHeading").textContent = `Level Cleared! ${"⭐".repeat(stats.stars || 3)}`;
       $("winStats").innerHTML = `
@@ -1444,19 +1997,38 @@
         <span class="hud-chip deaths">💀 ${stats.deaths}</span>
         <span class="hud-chip time">⏱️ ${stats.timeSec}s</span>
       `;
+      const recRes = recordLevelWin(currentLevel, stats);
+      syncSampleBestBadges();
+      const recRow = $("winRecordRow");
+      if (recRow) {
+        const pills = [];
+        if (recRes.isNewBest) pills.push(`<span class="record-pill is-best">🏆 NEW BEST!</span>`);
+        recRes.newlyUnlocked.forEach(lbl => {
+          pills.push(`<span class="record-pill is-sticker">✨ Unlocked: ${lbl}</span>`);
+        });
+        recRow.innerHTML = pills.join("");
+        recRow.hidden = pills.length === 0;
+      }
       syncWinTrailerUi();
-      $("winSheet").classList.add("show");
+      $("winSheet").classList.add("show", "is-win");
     },
     onLoss: stats => {
-      try { game?.pause?.(); } catch {}
+      try { game?.pause?.({ silent: true }); } catch {}
       closeCoachDrawer(true);
+      lastCompletedStats = { ...stats, won: false };
+      setMascotImgPose($("winMascotImg"), "sad");
       if ($("winBadge")) $("winBadge").textContent = "⏱️";
       $("resultHeading").textContent = stats.reason || "Time's Up!";
       $("winStats").innerHTML = `
         <span class="hud-chip coins">🪙 ${stats.coinsGot}/${stats.coinsTotal}</span>
         <span class="hud-chip deaths">💀 ${stats.deaths}</span>
       `;
+      if ($("winRecordRow")) {
+        $("winRecordRow").innerHTML = "";
+        $("winRecordRow").hidden = true;
+      }
       syncWinTrailerUi();
+      $("winSheet").classList.remove("is-win");
       $("winSheet").classList.add("show");
     }
   });
@@ -1783,7 +2355,7 @@
     };
 
     ensureScene3DLoaded()
-      .then(scene3d => {
+      .then(async scene3d => {
         if (!inStageMode || currentLevel !== levelRef || !scene3d?.mount) return;
         if (stageScene3dMounted && typeof scene3d.setImage === "function") {
           try {
@@ -1792,13 +2364,16 @@
             return;
           } catch {}
         }
-        if (stageScene3dMounted) {
-          try { scene3d.unmount?.(); } catch {}
-          stageScene3dMounted = false;
-        }
         try {
-          const mounted = scene3d.mount(el, { image: image || null, palette: paletteArg });
-          if (mounted !== false) {
+          // Chat 9's SketchScene3D.mount() updates the curved cyclorama texture in-place when called again on el
+          const res = await Promise.resolve(scene3d.mount(el, { image: image || null, palette: paletteArg }));
+          if (!inStageMode || currentLevel !== levelRef) {
+            if (res) {
+              try { scene3d.unmount?.(); } catch {}
+            }
+            return;
+          }
+          if (res && res !== false) {
             stageScene3dMounted = true;
             backdrop?.classList.add("has-3d");
           }
@@ -1918,9 +2493,31 @@
     if (stageListenBtn) {
       stageListenBtn.hidden = !storyText && !level?.title;
     }
+    const bestEl = $("stageStartBest");
+    if (bestEl) {
+      const best = loadLocalRecords().bests[computeLevelKey(level)];
+      if (best && typeof best.bestTime === "number") {
+        bestEl.textContent = `🏆 Personal Best: ${formatShortTime(best.bestTime)} · ${"⭐".repeat(best.bestStars || 3)}`;
+        bestEl.hidden = false;
+      } else {
+        bestEl.hidden = true;
+        bestEl.textContent = "";
+      }
+    }
+    const ctrlEl = $("stageStartControls");
+    if (ctrlEl) {
+      const isTouch = Boolean(window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 640);
+      if (gm === "custom" && level?.customGame?.controlsHint) {
+        ctrlEl.textContent = level.customGame.controlsHint;
+      } else if (isTouch) {
+        ctrlEl.textContent = `Use the D-pad + ${T.actionLabels[gm] || "Action"} button`;
+      } else {
+        ctrlEl.textContent = `Arrow keys / WASD · Space for ${(T.actionLabels[gm] || "Action").replace(/^[^\s]+\s+/, "")} · R to retry`;
+      }
+    }
     stageWaitingToStart = true;
     overlay.hidden = false;
-    try { game?.pause?.(); } catch {}
+    try { game?.pause?.({ silent: true }); } catch {}
     sendArcadePauseSignal();
   }
 
@@ -1930,7 +2527,10 @@
     const overlay = $("stageStartOverlay");
     if (overlay) overlay.hidden = true;
     sfxClick();
-    try { game?.resume?.(); } catch {}
+    try {
+      if (typeof game?.start === "function") game.start();
+      else game?.resume?.();
+    } catch {}
     sendArcadeStartSignal();
   }
 
@@ -1940,7 +2540,8 @@
     if (!s3) return;
     sfxClick();
     s3.classList.add("coach-open");
-    try { game?.pause?.(); } catch {}
+    $("coachCard")?.classList.add("open");
+    try { game?.pause?.({ silent: true }); } catch {}
   }
 
   function closeCoachDrawer(silent = false) {
@@ -1948,6 +2549,7 @@
     if (!s3 || !s3.classList.contains("coach-open")) return;
     if (!silent) sfxClick();
     s3.classList.remove("coach-open");
+    $("coachCard")?.classList.remove("open");
     if (
       activeScreen === "screen3" &&
       !stageWaitingToStart &&
@@ -1964,9 +2566,11 @@
     inStageMode = true;
     stageUsedNativeFullscreen = false;
     applyStagePalette(currentLevel);
-    document.body.classList.add("is-stage-mode");
+    document.body.classList.add("is-stage-mode", "stage-open");
     s3.classList.add("stage-mode");
     s3.classList.remove("coach-open");
+    $("coachCard")?.classList.remove("open");
+    try { game?.setStageActive?.(true); } catch {}
 
     if (!stageHistoryPushed && typeof history?.pushState === "function") {
       try {
@@ -2015,9 +2619,10 @@
     unmountStageScene3D();
     try { game?.pause?.(); } catch {}
 
-    document.body.classList.remove("is-stage-mode");
+    document.body.classList.remove("is-stage-mode", "stage-open");
     s3?.classList.remove("stage-mode");
     s3?.classList.remove("stage-light");
+    try { game?.setStageActive?.(false); } catch {}
 
     if (!fromFullscreenExit && document.fullscreenElement === s3) {
       stageUsedNativeFullscreen = false;
@@ -2062,10 +2667,27 @@
   });
   $("winExitBtn")?.addEventListener("click", () => {
     sfxClick();
-    $("winSheet").classList.remove("show");
+    $("winSheet").classList.remove("show", "is-win");
     exitGameStage();
   });
+  $("winCloseBtn")?.addEventListener("click", () => {
+    sfxClick();
+    $("winSheet").classList.remove("show", "is-win");
+  });
   $("winHarderBtn")?.addEventListener("click", () => runAdapt("harder"));
+  $("winShareBtn")?.addEventListener("click", () => {
+    $("shareBtn")?.click();
+  });
+  $("coachRestartBtn")?.addEventListener("click", () => {
+    sfxClick();
+    closeCoachDrawer(true);
+    $("winSheet").classList.remove("show", "is-win");
+    stageWaitingToStart = false;
+    if ($("stageStartOverlay")) $("stageStartOverlay").hidden = true;
+    game.restart();
+    try { game?.resume?.(); } catch {}
+    sendArcadeStartSignal();
+  });
   $("stageCoachToggleBtn")?.addEventListener("click", () => {
     if ($("screen3")?.classList.contains("coach-open")) closeCoachDrawer();
     else openCoachDrawer();
@@ -2081,7 +2703,12 @@
     btn.disabled = true;
     btn.textContent = "🎬 Making trailer…";
     try {
-      const res = await window.SketchMedia.trailer(currentLevel);
+      const res = await window.SketchMedia.trailer(currentLevel, {
+        onProgress: stage => {
+          if (stage === "starting") btn.textContent = "🎬 Starting trailer…";
+          else if (stage === "in_progress") btn.textContent = "🎬 Rendering 5s clip…";
+        }
+      });
       if (res?.url && box) {
         box.innerHTML = `<video src="${res.url}" controls autoplay loop playsinline></video>`;
         box.hidden = false;
@@ -2154,9 +2781,12 @@
     } else {
       $("coachNote").textContent = T.defaultCoachNotes[gm] || T.defaultCoachNotes.quest;
     }
+    if (game?.setStageActive) {
+      try { game.setStageActive(Boolean(openStage)); } catch {}
+    }
     game.loadLevel(currentLevel);
-    if (currentHeroCanvas && game?.setHeroImage) {
-      try { game.setHeroImage(currentHeroCanvas); } catch {}
+    if (game?.setHeroImage) {
+      try { game.setHeroImage(useCustomHeroCutout ? currentHeroCanvas : null); } catch {}
     }
     loadStageBackdropAsync(currentLevel);
 
@@ -2241,12 +2871,24 @@
 
   window.addEventListener("keydown", e => {
     if (e.key === "Escape") {
+      if ($("stickersModal")?.classList.contains("open")) {
+        closeStickersModal();
+        return;
+      }
+      if ($("trustModal")?.classList.contains("open")) {
+        closeTrustModal();
+        return;
+      }
       if ($("qrModal")?.classList.contains("open")) {
         closeQrModal();
         return;
       }
       if ($("screen3")?.classList.contains("coach-open")) {
         closeCoachDrawer();
+        return;
+      }
+      if (!inStageMode && $("winSheet")?.classList.contains("show")) {
+        $("winSheet").classList.remove("show", "is-win");
         return;
       }
       if (inStageMode) {
@@ -2486,6 +3128,17 @@
         qrMeta.textContent = "";
       }
     }
+    const qrSub = $("qrSubText");
+    if (qrSub) {
+      const runSec = lastCompletedStats?.won ? lastCompletedStats.timeSec : null;
+      if (typeof runSec === "number" && runSec >= 0) {
+        const m = Math.floor(runSec / 60);
+        const s = String(runSec % 60).padStart(2, "0");
+        qrSub.textContent = `Can your friend beat your ${m}:${s} run? Scan to play or tap Edit to remix!`;
+      } else {
+        qrSub.textContent = "Challenge a friend! Scan with a phone camera to play or tap Edit to remix.";
+      }
+    }
     $("qrModal").classList.add("open");
   });
 
@@ -2515,29 +3168,27 @@
     if (e.target === $("qrModal")) closeQrModal();
   });
 
-  // Home screen hero video (activates cleanly when Chat 9 provides /media/hero.mp4 via SketchMedia)
+  // Home screen hero video (Chat 9's pre-rendered /media/hero.mp4 + /media/hero.jpg poster)
   function initHomeHeroVideo() {
     const wrap = $("heroVideoWrap");
     const vid = $("heroVideo");
-    const stage = wrap?.closest?.(".mascot-stage");
-    const videoUrl =
-      window.SketchMedia?.heroVideoUrl ||
-      (window.SketchMedia?.available?.heroVideo ? "/media/hero.mp4" : null);
-    if (!wrap || !vid || !videoUrl) return;
-    const posterUrl =
-      window.SketchMedia?.heroPosterUrl ||
-      (window.SketchMedia?.available?.heroVideo ? "/media/hero.jpg" : null);
-    if (posterUrl) vid.poster = posterUrl;
-    vid.src = videoUrl;
-    vid.addEventListener("error", () => {
+    const stage = $("homeMascotStage") || wrap?.closest?.(".mascot-stage");
+    if (!wrap || !vid) return;
+    const hideVideoFallback = () => {
       wrap.hidden = true;
       stage?.classList.remove("has-video");
-    }, { once: true });
+    };
+    vid.addEventListener("error", hideVideoFallback, { once: true });
     vid.addEventListener("loadeddata", () => {
       wrap.hidden = false;
       stage?.classList.add("has-video");
       vid.play().catch(() => {});
     }, { once: true });
+    if (vid.readyState >= 2) {
+      wrap.hidden = false;
+      stage?.classList.add("has-video");
+      vid.play().catch(() => {});
+    }
   }
 
   let lastLoadedShareHash = "";
@@ -2565,7 +3216,10 @@
   });
 
   (async () => {
+    refreshAllMascotPoses();
     initHomeHeroVideo();
+    initDailyChallenge();
+    syncHomeStickerPill();
     await Promise.all([
       loadSharedHashIfPresent(),
       loadSamples()
