@@ -1,0 +1,33 @@
+export const CONFIG = {
+  PORT: Number(process.env.PORT) || 8080,
+  PRIMARY_MODEL: "gemini-4-hydrogen",
+  FALLBACK_MODELS: ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
+  TRANSCRIBE_MODEL: "gemini-3.5-transcribe",
+  GEMINI_TIMEOUT_MS: 25000,
+  TRANSCRIBE_TIMEOUT_MS: 15000,
+  MIN_ROWS: 5,
+  MAX_ROWS: 25,
+  MIN_COLS: 5,
+  MAX_COLS: 25,
+  MAX_IMAGE_BYTES: 10 * 1024 * 1024,
+  MAX_AUDIO_BYTES: 3 * 1024 * 1024,
+  MAX_PROMPT_CHARS: 500,
+  RATE_LIMIT_WINDOW_MS: 60 * 1000,
+  RATE_LIMIT_MAX_REQUESTS: 30,
+  DEFAULT_LANG: "en",
+  ALLOWED_SYMBOLS: new Set(["#", ".", "o", "x", "P", "F"]),
+  ALLOWED_THEMES: [
+    "pastel",
+    "terracotta",
+    "moss",
+    "coastal",
+    "lantern",
+    "space",
+    "jungle",
+    "ocean",
+    "castle",
+    "candy",
+    "lava"
+  ],
+  ALLOWED_MODES: ["quest", "treasure", "chase", "rush"]
+};

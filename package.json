@@ -1,0 +1,20 @@
+{
+  "name": "sketch-to-play",
+  "version": "1.0.0",
+  "description": "Draw a game level on paper, snap a photo (and optional text or voice idea), and play it in seconds with Gemini 4 Hydrogen.",
+  "type": "module",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node scripts/verify-core.js"
+  },
+  "dependencies": {
+    "@google/genai": "^3.2.0",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "multer": "^1.4.5-lts.2"
+  }
+}

@@ -1,0 +1,36 @@
+# Sketch-to-Play – project rules
+
+Gemini 4 Sprints hackathon. Submission due **11:59 PM today**: public Cloud Run URL, source repo, architecture overview (README). Working software only, no mockups.
+
+## What we're building
+The player draws a maze on grid paper, uploads a photo, Gemini turns it into a level, and they play it in the browser.
+Symbols: `#` wall, `.` floor, `o` coin, `x` enemy, `P` start, `F` finish.
+
+## Stack (keep it simple)
+- One Node.js + Express server that serves a plain HTML/JS frontend (HTML canvas, no framework, no build step).
+- Gemini via `@google/genai` with the **AI Studio API key** in env var `GEMINI_API_KEY`. Never use Vertex AI / `GOOGLE_GENAI_USE_ENTERPRISE`.
+- The API key stays **server-side only**. The browser calls our own `/api/*` routes, never Gemini directly. Never commit the key; keep `.env` in `.gitignore`.
+- Use the `gemini-api-dev` skill. Read its Structured Output and Image Understanding docs pages before writing Gemini code. Model: `gemini-4-hydrogen`.
+
+## API
+- `POST /api/level`: takes the image and returns `{ title, story, grid: string[] }` using structured JSON output.
+- `POST /api/adapt`: takes `{ grid, deaths, timeSec, coins }` and returns `{ grid, hint }`, making the level easier or harder.
+- Validate every grid on the server: make it rectangular and only the allowed symbols, with exactly one `P` and one `F`. If Gemini fails, fall back to a built-in sample level so the demo never breaks.
+
+## Frontend
+- Upload control: `<input type="file" accept="image/*" capture="environment">`, so it works with a phone camera.
+- Arrow keys/WASD plus on-screen buttons for touch. Show title, story, coins, deaths and the coach hint.
+
+## Cloud Run
+- Listen on `process.env.PORT` (default 8080).
+- Deploy: `gcloud run deploy sketch-to-play --source . --region asia-south1 --allow-unauthenticated --set-env-vars GEMINI_API_KEY=...` (or use Secret Manager).
+- Deploy early and redeploy often.
+
+## Working style
+- Get the full end-to-end flow working first (upload → level → play → adapt), then polish.
+- Small commits. No AI co-author or "generated with" lines in commit messages.
+
+## Parallel Chat Coordination
+- Two Antigravity chats may work on this repo simultaneously (UI polish in `ui-preview/` vs. core backend & game engine).
+- **Read [PARALLEL_BUILD.md](./PARALLEL_BUILD.md) and [GAME_SCOPE.md](./GAME_SCOPE.md) first** before editing `public/`, `ui-preview/`, or `/api/*` contracts so both chats stay synchronized.
+- Never modify `ui-preview/` from the core build chat, and never modify `server.js` or `lib/` from the UI chat without updating `PARALLEL_BUILD.md`.

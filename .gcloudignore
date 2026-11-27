@@ -1,0 +1,13 @@
+.git/
+.gitignore
+node_modules/
+.env
+.env.*
+env.yaml
+HANDOVER.md
+Form_Answers.md
+ui-preview/
+*.pptx
+*.pdf
+docs/
+scripts/
