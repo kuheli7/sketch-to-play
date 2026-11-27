@@ -9,6 +9,7 @@ import {
   generateLevelFromSketch,
   adaptLevelWithCoach,
   transcribeIdeaAudio,
+  synthesizeSpeech,
   sanitizeBoundingBox,
   safeErrorMessage
 } from "./lib/gemini.js";
@@ -481,7 +482,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       fixes: validated.fixes,
       verification: validated.verification,
       stats: validated.stats,
-      decision: { keySlot: keySlot || "primary", model },
+      decision: { keySlot: keySlot || "primary", model, modelUsed: model },
       source: "gemini",
       model,
       buildMs: Date.now() - tStart
@@ -567,6 +568,38 @@ app.post(
     }
   }
 );
+
+app.post("/api/tts", apiRateLimit, async (req, res) => {
+  const text = String(req.body?.text || "").trim().slice(0, CONFIG.MAX_TTS_CHARS);
+  if (!text) {
+    return res.status(400).json({ error: "Please provide text to read aloud." });
+  }
+  const style = typeof req.body?.style === "string" ? req.body.style : undefined;
+  const voice = typeof req.body?.voice === "string" ? req.body.voice : undefined;
+  const wantsJson = req.body?.format === "json";
+
+  try {
+    const result = await synthesizeSpeech({ text, style, voice });
+    if (wantsJson) {
+      return res.json({
+        audioBase64: result.audioBuffer.toString("base64"),
+        mimeType: result.mimeType,
+        model: result.model,
+        keySlot: result.keySlot,
+        source: "gemini"
+      });
+    }
+    res.set("X-TTS-Model", result.model);
+    res.set("X-Key-Slot", result.keySlot);
+    return res.status(200).type(result.mimeType).send(result.audioBuffer);
+  } catch (err) {
+    console.warn(`[api/tts] failed: ${safeErrorMessage(err)}`);
+    return res.status(503).json({
+      error: "Voice narration is busy right now — try again in a moment!",
+      source: "fallback"
+    });
+  }
+});
 
 app.get("/print.html", (_req, res) => {
   res.sendFile(path.join(__dirname, "public", "print.html"));
