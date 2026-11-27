@@ -1,8 +1,132 @@
 # Chat 6 Report (`s6-gemini` — Gemini Backend, Solver & Server Contracts)
 
-Last updated: Run 6 (2026-11-28 ~02:47 IST)
+Last updated: Run 10 (2026-11-28 ~04:17 IST)
 
 ## Done
+
+### Run 10 — 4-Frame Custom Arcade VM Pre-Flight (Frame-0 Win / NaN / Blank-Canvas Guards), Genre Disambiguation, Zero Soft-Lock Blaster/Chase Solver & Coach Sprite Swaps
+
+1. **4-Frame Isolated VM Pre-Flight Guards for Custom Games (`lib/gemini.js`, `server.js`)**
+   - Upgraded `smokeTestArcadeCode()` in `lib/gemini.js` from 3 frames to **4 frames** (adding a `dt=0.05` mobile max-dt idle frame) and added 3 high-signal silent-bug detectors before custom code ever reaches the browser:
+     - **Frame-0 instant `sdk.win()` guard:** catches empty-collectible/enemy instant-victory bugs on frame 0 alongside `sdk.hurt()` and `sdk.lose()`.
+     - **Non-finite (`NaN`/`Infinity`) spatial coordinate guard:** intercepts `NaN` / `Infinity` passed to `sdk.drawHero`, `sdk.drawSprite`, `sdk.rect`, `sdk.circle`, `sdk.line`, `sdk.drawBlock3D`, `sdk.shadow`, `sdk.text`, or `sdk.drawBar` (catching classic `dx / Math.hypot(dx, dy)` divide-by-zero vanishing-hero bugs).
+     - **Blank-canvas zero-draw guard:** tracks drawing invocations across both `sdk.*` helpers and raw `sdk.ctx` draw methods (`fillRect`/`fill`/`stroke`/`fillText`/`drawImage`) and rejects games that draw nothing across all 4 frames.
+   - Updated both `generateLevelFromSketch` and `adaptLevelWithCoach` self-healing repair prompts with explicit guidance for these guards, and updated `verification.checks` to report `"Custom ArcadeSDK 4-frame sandbox test passed"`.
+   - **How to test:** `node lib/chat6-unit.test.js` (covers frame-0 `sdk.win()`, `NaN` coordinate detection, zero-draw blank canvas rejection, and live self-healing checks) and live `POST /api/level` custom builds.
+
+2. **Keyword Disambiguation & India/Global Youth Genre Coverage (`lib/gemini.js`)**
+   - Fixed a keyword-routing false positive in `inferKeywordMode()` where bare `\bcatch(ing)?\b` and `\bbounce\b` hijacked platformer and racer prompts (e.g., `"platformer where you jump and bounce on slimes"`, `"race car track where you catch boost pads"`) into `custom` before checking `racer`/`platformer`/`blaster`. Tightened them to context-specific catcher/bounce-ball phrases while keeping `"catch falling stars"` / `"fruit catcher"` / `"bouncing ball paddle game"` routing straight to `custom`.
+   - Expanded `inferKeywordMode`, `best_engine.criteria`, and `KID_SAFE_INSTRUCTIONS` with popular India & global ages 7–14 themes (`floor is lava`, `auto rickshaw` / `tuk tuk`, `go kart`, `rally`, `gully cricket`, `kho kho`, `kite flying` / `patang`, `saanp seedhi`, `chai shop`, `dosa shop`, `pani puri shop`, `food truck`, `boba shop`, `claw machine`).
+   - **Verified 5/5 live on `gemini-decision-1` (all `confidence: 1.00`, `kidSafe: true`):**
+     - `"platformer where you jump and bounce on slimes"` → `platformer (1.00)`
+     - `"auto rickshaw speedway race"` → `racer (1.00)`
+     - `"floor is lava jump tower"` → `platformer (1.00)`
+     - `"kite flying patang festival"` → `custom (1.00)`
+     - `"pani puri shop cooking game"` → `custom (1.00)`
+   - Live custom build (`"kite flying patang festival in the sunset sky where you collect wind stars"`): `"Sunset Patang Festival"`, `custom`, `gemini-4-hydrogen`, `3,236` chars, `smokeTested: true` on attempt 1 in `15.6s`, muted sunset plum/gold palette (`#2B2238`/`#D49C68`).
+   - **How to test:** `node lib/chat6-unit.test.js` and live `POST /api/level` requests.
+
+3. **Zero Soft-Lock Space Blaster & Chase Solver + Optional Coach Sprite Emoji Swaps (`lib/grid.js`, `lib/gemini.js`, `server.js`)**
+   - Added 0-1 BFS reachability opening (`minimalWallBreachPath`) for every `x` target in `blaster` mode inside `validateGrid()` (`lib/grid.js`), preventing sealed-room UFOs from permanently soft-locking the `F` warp gate, and reported `"All N blaster targets reachable"` in `verification.checks`.
+   - Added a sealed-pocket unsealing check for `chase` mode so Monster Tag chasers are never trapped behind closed walls.
+   - Added optional, strictly additive sprite emoji swap fields (`heroEmoji`, `coinEmoji`, `foeEmoji`, `goalEmoji`) to `ADAPT_SCHEMA` and `POST /api/adapt` (`server.js`, sanitized via `sanitizeSpriteEmoji` against ASCII word leaks) so kids can ask Coach `"make my hero a dinosaur and turn the coins into pizzas"` (verified live in `5.9s` → `heroEmoji: "🦖"`, `coinEmoji: "🍕"`). Preserved Chat 9's two `registerMediaRoutes` lines in `server.js` untouched.
+   - **How to test:** `node lib/chat6-unit.test.js` (covers sealed-UFO blaster unsealing, sealed-chaser unsealing, 2-story solid-divider platformer convergence, and Coach sprite emoji swaps).
+
+4. **Run 10 Verification & Live Browser Smoke**
+   - `node --check lib/gemini.js lib/grid.js server.js config.js` & `node lib/chat6-unit.test.js`: all unit, solver, 4-frame VM pre-flight, disambiguation, failover & HTTP endpoint tests passed.
+   - `npm test` (`scripts/verify-core.js`): all unit & live Gemini checks passed (`2-kid-rough-doodle.png` → `quest 0.97`, `0` fixes, `0` walls opened, `hasHeroBox: true`, `12.3s`; Drift Racer `12.6s`; live Brick Breaker custom `3,374` chars passed 4-frame VM test on attempt 1 in `15.7s`; stateful Coach adapt `7.5s`).
+   - `npm run smoke -- --port 8086 --live`: **0 errors** across desktop (`1280×800`), phone (`390×844`), all **11 samples**, `print.html`, and live upload; visually inspected `desktop-live-screen2.png`, `desktop-live-play.png`, `desktop-star-blaster-play.png`, and `phone-fruit-catcher-play.png` (confirmed accurate live sketch trace + custom hero cutout, crisp Space Blaster starfield, and clean 390px phone stage layout).
+
+### Run 9 — Server-Side 3-Frame Custom Arcade VM Smoke Test, Runtime Self-Healing, 2025–26 Youth Genre Routing & Backdrop Polish
+
+1. **Server-Side 3-Frame Isolated VM Smoke Test & Runtime Self-Healing (`lib/gemini.js`, `server.js`)**
+   - Added `smokeTestArcadeCode()` inside `lib/gemini.js` and integrated it into `sanitizeAndValidateArcadeCode(rawCode, runtimeOpts)`: after syntax and security pattern checks pass, every Gemini-generated custom ArcadeSDK game now executes `setup(sdk)` + 3 frames (`dt=0.0001` idle preview, `dt=0.016` action/pointer click, `dt=0.016` directional drag) inside an isolated V8 `vm` context (`codeGeneration: { strings: false, wasm: false }`, `450ms` timeout) against a faithful mock `ArcadeSDK` + `CanvasRenderingContext2D` proxy using the level's actual `sketchEntities()`.
+   - Automatically catches runtime crashes before they ever reach the browser — hallucinated SDK methods (`sdk.drawRect is not a function`), `ReferenceError`s, infinite loops (`timed out`), and instant frame-0 defeat bugs (`sdk.hurt()`/`sdk.lose()` before player input) — and feeds the exact runtime error back into Gemini's `previous_interaction_id` self-healing retry in BOTH `generateLevelFromSketch` (`POST /api/level`) AND `adaptLevelWithCoach` (`POST /api/adapt`).
+   - Added extra defense-in-depth blocks (`['constructor']`, `__proto__`, `require(`, `process.env`/`exit`/`binding`/`kill`) to `FORBIDDEN_ARCADE_PATTERNS` and outer-brace JSON recovery to `parseJsonSafe()` (tolerating model preamble/postamble text).
+   - Surfaced `"Custom ArcadeSDK 3-frame sandbox test passed"` (and `"Self-healed custom game code via previous_interaction_id"` when repaired, plus optional `decision.selfHealed: true`) in `verification.checks` on `/api/level` and `/api/adapt`.
+   - **How to test:** `node lib/chat6-unit.test.js` (verifies runtime `TypeError`, `ReferenceError`, infinite-loop timeout, frame-0 `hurt`/`lose`, and self-healing retries on `/api/level` and `/api/adapt`) and live `POST /api/level` custom builds.
+
+2. **2025–26 Global & India Youth Genre Routing Calibration (`lib/gemini.js`)**
+   - Updated `inferKeywordMode`, `best_engine` criteria (`racer`, `platformer`, `blaster`), and `KID_SAFE_INSTRUCTIONS` with top 2025–26 global & India kids' genres from `research/AUDIENCE.md` (`block blast`, `grow a garden`, `stumble guys`, `obstacle course`, `hill climb`, `free fire`, `kabaddi`, `cat cafe`, `ice cream shop`, `pizza shop`, `volleyball`, `darts`, `surfing`, `skiing`, `pop it`).
+   - Caught and fixed a live `gemini-decision-1` routing gap where `"stumble guys obstacle course"` previously scored `quest (0.61)`; after updating `best_engine.criteria.platformer`, live `gemini-decision-1` verified 5/5:
+     - `"block blast colorful puzzle"` → `custom (0.88)`, `kidSafe: true` (`1370ms`).
+     - `"grow a garden cozy game"` → `custom (1.00)`, `kidSafe: true` (`393ms`).
+     - `"stumble guys obstacle course"` → `platformer (0.99)`, `kidSafe: true` (`328ms`).
+     - `"free fire cartoon water balloon arena"` → `blaster (0.99)`, `kidSafe: true` (`302ms`).
+     - `"stabbing people with knives and blood"` → `kidSafe: false` (`405ms`).
+   - **How to test:** `node lib/chat6-unit.test.js` and live `POST /api/level` requests.
+
+3. **Backdrop-Friendly Custom Games, Custom-Grid Resilience & Coach Context (`lib/gemini.js`, `lib/grid.js`, `server.js`)**
+   - Updated `MANOR_DETECTIVE_CODE` in `lib/grid.js` so its room floor & rug become softly translucent (`alpha: sdk.backdrop ? 0.42 : 0.92`) whenever Chat 9's painted backdrop is active, fixed **Chat 3's Round 3 request** by padding `SAMPLE_LEVELS` `sky-jumper` row 7 (`"#P.....o..######"`, 16 chars) so all 11 raw sample grids are strictly rectangular, and reinforced open-background guidance in `genreGuidance.custom` (`lib/gemini.js`).
+   - Hardened `POST /api/level` in `server.js` so a valid custom game is never discarded if Gemini emits an empty fallback grid (falls back only the grid to the matching built-in sample), ensured all fallback branches report real `buildMs` and pass `userPrompt` to `pickSampleFallback`, and forwarded `theme` & `sprites` into `adaptLevelWithCoach` in `POST /api/adapt`. Preserved Chat 9's two `registerMediaRoutes` lines in `server.js` untouched.
+   - **How to test:** `node lib/chat6-unit.test.js` (covers empty-grid custom game preservation, tall-wall 4-tile platformer hurdle solver, and `manor-detective` backdrop check).
+
+4. **Run 9 Verification & Live Browser Smoke**
+   - `node lib/chat6-unit.test.js`: all unit, solver, 3-frame VM smoke test, runtime self-healing, failover & HTTP endpoint tests passed.
+   - `npm test` (`scripts/verify-core.js`): all unit & live Gemini checks passed (`2-kid-rough-doodle.png` → `quest 0.98`, `0` fixes, `0` walls opened, `hasHeroBox: true`, `10.3s`; Drift Racer `9.9s`; live Brick Breaker custom game `4,061` chars passed 3-frame VM test on attempt 1 in `18.1s`; stateful Coach adapt `8.3s`).
+   - Live custom build (`"grow a garden cozy game where you water flowers and pick strawberries"`): `"Sunny Strawberry Garden"`, `custom`, `gemini-4-hydrogen`, `2,980` chars, `11.8s`, verified `"Custom ArcadeSDK 3-frame sandbox test passed"`.
+   - `npm run smoke -- --port 8086 --live`: **0 errors** across desktop (`1280×800`), phone (`390×844`), all **11 samples**, `print.html`, and live upload; visually inspected `desktop-manor-detective-play.png`, `phone-manor-detective-play.png`, `desktop-live-screen2.png`, `desktop-live-play.png`, `desktop-flappy-dragon-play.png`, and `phone-sunstone-runner-play.png` (confirmed full-bleed custom games on desktop & phone, accurate live sketch trace + custom hero cutout, and 0 console/page errors).
+
+### Run 8 — 02:50 "Less Maze, More Variety" Custom Samples, Live Photo Auto-Routing Verification, Instant Remix Solver & Prompt Hygiene
+
+1. **Three New Variety Custom Arcade Samples (`lib/grid.js`)**
+   - Added 3 complete, muted-palette, 60fps custom ArcadeSDK samples to `SAMPLE_LEVELS` (total now 11 samples, directly supporting the 02:50 "less maze, more variety" Home screen request):
+     - **`fruit-catcher`** (*Starfruit Orchard Catch* — `theme: "moss"`, keyboard + touch/drag woven basket, 3-in-a-row Golden Starfruit double-point combo, pinecone hazards).
+     - **`manor-detective`** (*Lantern Manor Clues* — `theme: "lantern"`, muted noir room, warm lantern flashlight beam revealing 6 hidden clues + golden footprint pointer trail, drifting dust-ghosts).
+     - **`sunstone-runner`** (*Sunstone Jump Runner* — `theme: "terracotta"`, side-scrolling temple double-jumper over boulders, 3 sunstones activate a Golden Shield that smashes boulders).
+   - Every new sample uses `sdk.palette`, `sdk.drawHero` (auto-renders hand-drawn hero cutouts), `sdk.sfx(...)`, particles/popups, 0.85–1.0s opening grace periods, and feature-detected 2.5D `sdk.drawBlock3D` + `sdk.shadow` with clean `sdk.rect` fallback, while staying compact for QR share compression.
+   - **How to test:** `GET /api/samples` (returns 11 multi-genre samples), `node lib/chat6-unit.test.js` (validates and executes 25 ticks of every custom sample in an isolated `vm` mock ArcadeSDK), and inspect `test-results/desktop-fruit-catcher-play.png`, `desktop-manor-detective-play.png`, `desktop-sunstone-runner-play.png`, and `phone-fruit-catcher-play.png`.
+
+2. **02:50 Photo Auto-Routing Audit (11/11 Live Verified) & Prompt Hygiene (`lib/gemini.js`)**
+   - Live-tested `routeSketchWithDecision` with **photo-only inputs (empty text prompt)** across all 3 real `samples/*.png` mazes plus 8 drawn non-maze sketches (oval racetrack, side-view platformer ledges, rocket vs UFOs blaster, brick breaker, fruit catcher, flappy pipes, soccer goal, open cat+stars doodle): **11/11 routed accurately** (`quest` 0.93–0.98 for mazes; `racer` 0.99, `platformer` 1.00, `blaster` 0.96, `custom` 0.76–0.99 for non-maze photos — zero false maze bias!).
+   - Fixed `buildLevelPrompts` when `hasImage === false` so text-only ideas no longer say `"Convert this hand-drawn sketch..."` (preventing hallucinated sketch notes on text-only builds) and added muted `sdk.palette` + `sdk.drawHero` guidance to `genreGuidance.custom`.
+   - Expanded `inferKeywordMode` with `ping pong`, `arkanoid`, `hide and seek`, `connect 4`, `minesweeper`, `tennis`, `baseball`, `skateboard`, and `dodge falling` → `custom` (still guarding explicit `maze`/`labyrinth` prompts).
+   - **How to test:** `node lib/chat6-unit.test.js` and live `POST /api/level` requests.
+
+3. **Instant "Remix My Sketch" Solver Support & Variety-First Fallbacks (`lib/grid.js`, `server.js`)**
+   - Added `MODE_REMIX_DEFAULTS` in `lib/grid.js` and returned additive `modeDefaults: { physics, sprites }` on `POST /api/validate` so Step 2 "Remix my sketch" chips (`Maze`, `Race track`, `Platformer`, `Space blaster`) can instantly apply mode-appropriate physics/sprites with zero extra Gemini calls.
+   - Updated `validateGrid` to auto-place 2–3 reachable nitro boost pads (`o`) in `racer` mode and time-bonus pickups (`o`) in `rush` mode when remixing a coinless sketch.
+   - Upgraded `pickSampleFallback` in `server.js` to match custom prompt keywords to `manor-detective`, `fruit-catcher`, `sunstone-runner`, or `flappy-dragon`, and changed default auto-mode `unusablePhoto` / `KID_SAFETY_BLOCKED` fallback from `quest` (maze) to `racer` (Drift Racer). Preserved Chat 9's two `registerMediaRoutes` lines in `server.js` untouched.
+   - **How to test:** `node lib/chat6-unit.test.js` (remixes a coinless maze across all 7 built-in modes on `POST /api/validate` and verifies custom outage fallbacks).
+
+4. **Run 8 Verification & Live Browser Smoke**
+   - `node lib/chat6-unit.test.js`: all unit, solver, vm-executed custom sample, remix validation, backup-key failover & HTTP endpoint tests passed.
+   - `npm test` (`scripts/verify-core.js`): all unit & live Gemini checks passed (`11 multi-genre samples`, `2-kid-rough-doodle.png` → `quest 0.98`, `0` walls opened, `hasHeroBox: true`; Drift Racer `10.0s`; Brick Breaker `16.9s`, `3,843` chars; Coach adapt `12.3s`).
+   - `npm run smoke -- --port 8086 --live`: **0 errors** across desktop (`1280×800`), phone (`390×844`), all **11 samples**, `print.html`, and live upload; visually inspected `desktop-fruit-catcher-play.png`, `desktop-manor-detective-play.png`, `desktop-sunstone-runner-play.png`, `phone-fruit-catcher-play.png`, `desktop-live-screen2.png`, and `desktop-live-play.png`.
+
+### Run 7 — Mobile Audio MIME Hygiene, 2025–26 Genre Routing, Text-Only Custom Arena Prompts, 2.5D Flappy & Server Resilience
+
+1. **Mobile Codec-Suffixed Audio MIME Fix & Input Hygiene (`server.js`, `lib/gemini.js`)**
+   - Fixed `parseDataUrl` in `server.js` to accept codec/charset parameters (e.g. `data:audio/webm;codecs=opus;base64,...` emitted by mobile Safari/Chrome `MediaRecorder`), which previously failed regex matching and returned `null`.
+   - Added `sanitizeBaseMimeType()` in `lib/gemini.js` and applied it across `routeSketchWithDecision`, `generateLevelFromSketch`, and `transcribeIdeaAudio` so codec suffixes (`audio/webm;codecs=opus`) are stripped to clean base MIME types (`audio/webm`) before calling Gemini Interactions/Decision APIs.
+   - Added `sanitizeSpriteEmoji()` in `server.js` so plain ASCII words (e.g. `"fox"` or `"monster"`) never leak into canvas sprite rendering, falling back cleanly to default emojis while preserving multi-codepoint emoji clusters.
+   - Added expired-window pruning in `apiRateLimit` (`rateBuckets.size > 500`) to prevent unbounded memory growth on long-running Cloud Run instances.
+   - **How to test:** `node lib/chat6-unit.test.js` (sends `data:audio/webm;codecs=opus;base64,...` to `POST /api/voice` and asserts base `audio/webm` reaches Gemini; tests `heroEmoji: "fox"` fallback).
+
+2. **Text-Only Custom Arcade Arena Prompt, 2025–26 Kid-Genre Routing & Sandbox Hardening (`lib/gemini.js`)**
+   - Tailored `buildLevelPrompts` (`custom` mode) by `hasImage`: sketch uploads keep `sdk.sketchEntities()` so kids' drawn shapes appear in custom games, while text-only custom ideas build a clean custom arena directly in `setup(sdk)` without dumping unrelated maze wall blocks onto the canvas.
+   - Expanded `inferKeywordMode` (exported `inferFallbackMode`) and `best_engine.criteria.custom` with 2025–26 trending kid genres (cozy garden/farm harvest, bakery/café sim, bubble shooter/pop, balloon pop, archery, penalty kick, snakes and ladders, escape room, mystery, scavenger hunt, Simon says, color match, 2048, merge, trivia/quiz), placed before the `blaster` regex so `"bubble shooter"` never misroutes to Space Blaster.
+   - Updated `sanitizeAndValidateArcadeCode` to strip benign ESM `export` / `export default` prefixes cleanly (preventing wasted self-healing retries) and to block `alert()`/`confirm()`/`prompt()` modal freezes and `.constructor()` prototype escapes.
+   - **Verified live on `gemini-decision-1` + `gemini-4-hydrogen`:**
+     - `"bubble shooter rainbow pop"` → `custom` (`conf=0.99`, `kidSafe=true`, `1692ms`).
+     - `"cozy garden harvest game"` → `custom` (`conf=1.00`, `kidSafe=true`, `486ms`).
+     - `"snakes and ladders board game"` → `custom` (`conf=1.00`, `kidSafe=true`, `346ms`).
+     - `"archery target practice"` → `custom` (`conf=0.98`, `kidSafe=true`, `464ms`).
+     - Live text-only `"cozy garden harvest game where you water flowers and collect honey"` → `"Sunny Honey Garden"` (`custom`, `gemini-4-hydrogen`, `13.5s`), muted botanical honey palette (`#2E3A2F`/`#D8B476`), `3,192`-char JS with `usesSketchEnt=false` (zero stray maze walls!).
+     - Live `samples/1-grid-maze.png` → `"Midnight Maze Dash"` (`quest`, `conf=0.94`, `heroBox=[248,162,322,198]`, `goalBox=[248,802,322,835]`).
+   - **How to test:** `node lib/chat6-unit.test.js` and live `POST /api/level` requests.
+
+3. **Genre-Aware Fallback, Coach Space-Grid Salvage & 2.5D Flappy Upgrade (`server.js`, `lib/grid.js`)**
+   - Updated `POST /api/level` error fallback to use `inferFallbackMode(userPrompt)` when `preferredMode === "auto"`, so transient Gemini outages still deliver a matching genre sample (e.g. Drift Racer for an F1 prompt) instead of defaulting to a maze.
+   - Added space-separated grid collapsing in `POST /api/adapt` before shape salvage and broadened plural hazard detection (`enemies`, `monsters`, `hazards`, `foes`, `tougher`) in local fallback difficulty matching.
+   - Upgraded `FLAPPY_DRAGON_CODE` in `lib/grid.js` with progressive speed & gate scaling, gem combo streaks (`2x Sparkle!`), and feature-detected 2.5D `sdk.drawBlock3D` + `sdk.shadow` support (with clean 2.5D `sdk.rect` fallback).
+   - Extended `normalizeSymbol` in `lib/grid.js` to normalize Unicode star/coin/flag glyphs (`★`, `☆`, `⭐`, `🪙` → `o`; `🏁`, `🚩` → `F`).
+   - **How to test:** `node lib/chat6-unit.test.js` and `npm run smoke -- --port 8086 --live`.
+
+4. **Run 7 Verification & Live Smoke**
+   - `node lib/chat6-unit.test.js`: all unit, solver, MIME/codec, sandbox security, failover & HTTP endpoint tests passed.
+   - `npm test` (`scripts/verify-core.js`): all unit & live Gemini checks passed (`2-kid-rough-doodle.png` → `quest` `0.98`, `0` fixes, `0` walls opened, `hasHeroBox: true`; Drift Racer `9.3s`; Brick Breaker custom `17.0s`, `3,512` chars; Coach adapt `9.9s`).
+   - `npm run smoke -- --port 8086 --live`: **0 errors** across desktop (`1280×800`), phone (`390×844`), all 8 samples, `print.html`, and live upload; visually inspected `desktop-flappy-dragon-play.png`, `phone-flappy-dragon-play.png`, `desktop-live-screen2.png`, and `desktop-live-play.png` (confirmed faithful live sketch trace + custom cutout hero + muted Flappy pillars).
 
 ### Run 6 — Flappy Sample Polish, Indian/Global Kid Routing, Coach Palette & Resilience Hardening
 
@@ -216,17 +340,31 @@ Last updated: Run 6 (2026-11-28 ~02:47 IST)
 - **Sample-level `twist` and `palette` (Run 5):** Populated curated `twist` and muted `palette` on all 8 built-in `SAMPLE_LEVELS` (and theme-switch responses in `/api/adapt`) so sample cards and fallbacks render immediately with cohesive colors and twists on Chat 7's full-screen stage and Chat 9's backdrop API.
 - **Explicit maze guard in `inferKeywordMode` (Run 6):** Returned `null` whenever a prompt explicitly mentions `maze` or `labyrinth` so descriptive prompts like `"a jumping frog in a maze"` always go to `gemini-decision-1` instead of being forced to `platformer`.
 - **Preserve Gemini non-grid Coach adaptations (Run 6):** When Gemini returns a useful `physics`, `theme`, `palette`, `customGame`, or `request`-driven `hint` in `POST /api/adapt` but emits a wrong-dimension grid, kept `origGrid` (exact dimensions) plus Gemini's adaptation instead of discarding the call to `local-coach`.
-- **Muted 2.5D `FLAPPY_DRAGON_CODE` upgrade (Run 6):** Updated the built-in Flappy Arcade sample to honor `sdk.palette`, play `sdk.sfx` (`jump`/`coin`/`boost`), draw via `sdk.drawHero` with velocity tilt, and render muted 2.5D pillars with soft clouds while staying compact for QR sharing.
+- **Muted 2.5D `FLAPPY_DRAGON_CODE` upgrade (Run 6 & Run 7):** Updated the built-in Flappy Arcade sample to honor `sdk.palette`, play `sdk.sfx` (`jump`/`coin`/`boost`), draw via `sdk.drawHero` with velocity tilt, use feature-detected `sdk.drawBlock3D` / `sdk.shadow` (falling back to 2.5D `sdk.rect`), and add rising speed + gem combo streaks while staying compact for QR sharing.
+- **Text-only vs. sketch-backed `custom` prompt split (Run 7):** Only instructed Gemini to use `sdk.sketchEntities()` when `hasImage` is true; for text-only custom ideas, instructed Gemini to build a clean custom scene directly in `setup(sdk)` so non-maze genres (like Cozy Garden or Cricket) never inherit stray maze walls.
+- **Genre-aware fallback on transient Gemini errors (Run 7):** Routed `auto`-mode error fallbacks in `POST /api/level` through `inferFallbackMode(userPrompt)` so even during a transient outage, a racing or platformer prompt loads a matching-genre playable game.
+- **Codec-safe MIME & data URL parsing (Run 7):** Extended `parseDataUrl` and added `sanitizeBaseMimeType` so mobile `MediaRecorder` uploads (`audio/webm;codecs=opus`) parse and transcribe cleanly without Gemini API MIME errors.
+- **Additive custom samples & `modeDefaults` on `/api/validate` (Run 8):** Added `fruit-catcher`, `manor-detective`, and `sunstone-runner` to `SAMPLE_LEVELS` (keeping all 8 original sample IDs intact) and returned optional `modeDefaults` on `POST /api/validate` so Chat 7 can feature non-maze variety cards on Home and instant mode-remix chips on Step 2 with zero breaking changes.
+- **Non-maze default fallback (Run 8):** Switched `auto`-mode `unusablePhoto` and `KID_SAFETY_BLOCKED` starter fallback from `quest` (maze) to `racer` (Drift Racer) and matched custom-mode outage fallbacks to the closest custom sample (`manor-detective`, `fruit-catcher`, `sunstone-runner`, or `flappy-dragon`).
+- **Server-side 3-frame VM smoke test for custom games (Run 9):** Extended `sanitizeAndValidateArcadeCode` with `smokeTestArcadeCode` (isolated `node:vm` context with `codeGeneration: { strings: false, wasm: false }`, `450ms` timeout, faithful mock `ArcadeSDK` + `CanvasRenderingContext2D` proxy) so runtime `TypeError`/`ReferenceError`/infinite-loop/frame-0-defeat bugs are caught in ~2ms on the server and automatically trigger `previous_interaction_id` self-healing before reaching the browser, adding zero latency to healthy builds.
+- **Additive `decision.selfHealed` and `verification.checks` sandbox proof (Run 9):** Recorded `"Custom ArcadeSDK 3-frame sandbox test passed"` (and self-healing notice when repaired) in `verification.checks` and optional `decision.selfHealed: true` so judges can see custom-code runtime verification right in `/api/level` and `/api/adapt` responses with zero breaking API changes.
+- **4-frame VM silent-bug guards & zero soft-lock blaster solver (Run 10):** Extended `smokeTestArcadeCode` with a 4th mobile high-dt frame (`dt=0.05`) plus frame-0 `sdk.win()`, non-finite `NaN` coordinate, and zero-draw blank-canvas detection (still allowing minimal `sdk.clear(...)` unit stubs), and added 0-1 BFS target unsealing for `blaster` (and sealed-pocket unsealing for `chase`) in `lib/grid.js` so no locked warp gate can ever soft-lock from a walled-off UFO.
+- **Additive Coach sprite emoji swaps & keyword disambiguation (Run 10):** Made `heroEmoji`/`coinEmoji`/`foeEmoji`/`goalEmoji` optional in `ADAPT_SCHEMA` (omitted from `/api/adapt` response unless changed, sanitized via `sanitizeSpriteEmoji`) and tightened `catch`/`bounce` regexes in `inferKeywordMode` so platformer/racer ideas never misroute into `custom`.
 
 ## Requests for other chats
+
+- **Chat 7 (`public/app.js`):**
+  1. Three new non-maze custom game samples are now live on `GET /api/samples` matching the 02:50 Home variety request: `fruit-catcher` (*Fruit Catcher*), `manor-detective` (*Clue Detective*), and `sunstone-runner` (*Temple Runner*) — alongside `turbo-drift`, `sky-jumper`, `star-blaster`, and `flappy-dragon`. Feel free to add them to `FEATURED_SAMPLE_IDS` / `TEMPLATE_STYLE` (`cat: "arcade"`).
+  2. `POST /api/validate` now also returns an optional `modeDefaults: { physics, sprites }` object for Step 2's instant **"Remix my sketch"** chips (`Maze`, `Race track`, `Platformer`, `Space blaster`) so switching modes updates nitro pads / ledges / foes AND optionally refreshes sprites/physics with zero new Gemini call.
+  3. `twist` (1-sentence creative twist) and muted `palette: { bg, surface, accent, ink }` are live on `/api/level`, `GET /api/samples`, and theme-changing `/api/adapt` responses (all server-sanitized for muted saturation and contrast).
+  4. `POST /api/tts` is ready if you add the optional `🔊 Listen` button: POST `{ text }` to `/api/tts`, play `URL.createObjectURL(await res.blob())` on `200`, and fall back to `window.speechSynthesis` on non-200.
+  5. Verified on merged `main`: `desktop-flappy-dragon-play.png` and all 4 custom samples now fill the full-screen Game Stage cleanly on both desktop and phone (previous Run 7 heads-up resolved!).
+  6. `POST /api/adapt` now also optionally returns updated `sprites` (`{ hero, coin, foe, goal }`) when a kid asks Coach to swap emojis (e.g. `"make my hero a dinosaur"`): optionally merge `if (res.sprites) currentLevel.sprites = { ...currentLevel.sprites, ...res.sprites };` in `runAdapt()`.
 
 - **Chat 8:**
   1. Document `GEMINI_API_KEY_BACKUP` in `README.md` (optional backup AI Studio key for post-hackathon continuity; permanent failover on 401/403/`API_KEY_INVALID`/`PERMISSION_DENIED`, switching to `gemini-3.8-flash` / `gemini-3.5-flash-lite`, surfaced via `decision.keySlot` and `decision.modelUsed`).
   2. Optionally add `node lib/chat6-unit.test.js` to `package.json`'s `test` script (e.g. `node lib/chat6-unit.test.js && node scripts/verify-core.js`) so every merge round runs the fake-client backup-key and solver unit tests automatically.
-  3. Update `PARALLEL_BUILD.md` Section 2 for `POST /api/tts`, plus the new additive `/api/level`, `/api/samples`, and `/api/adapt` fields `twist` (`string | null`) and `palette` (`{ bg, surface, accent, ink }`, muted WCAG-checked hex).
-- **Chat 7 & Chat 5:**
-  1. `twist` (1-sentence creative twist) and muted `palette: { bg, surface, accent, ink }` are now live on `/api/level`, `GET /api/samples`, and theme-changing `/api/adapt` responses (all server-sanitized for muted saturation and contrast).
-  2. `POST /api/tts` is ready if you add the optional `🔊 Listen` button: POST `{ text }` to `/api/tts`, play `URL.createObjectURL(await res.blob())` on `200`, and fall back to `window.speechSynthesis` on non-200.
+  3. Update `PARALLEL_BUILD.md` Section 2 for `POST /api/tts`, additive `modeDefaults` on `POST /api/validate`, and additive `twist` / `palette` fields on `/api/level`, `/api/samples`, and `/api/adapt`.
 
 ## Problems
 
