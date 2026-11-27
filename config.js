@@ -4,6 +4,7 @@ export const CONFIG = {
   ESCALATION_MODEL: "gemini-4-neon",
   DECISION_MODEL: "gemini-decision-1",
   FALLBACK_MODELS: ["gemini-4-neon", "gemini-3.5-flash-lite"],
+  BACKUP_MODELS: ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
   TRANSCRIBE_MODEL: "gemini-3.5-transcribe",
   DECISION_TIMEOUT_MS: 6500,
   GEMINI_TIMEOUT_MS: 22000,
