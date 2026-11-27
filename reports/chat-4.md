@@ -1,6 +1,6 @@
 # Chat 4 Report (SketchPad, Doodle Cutout, Space Blaster)
 
-**Branch:** `s4-blaster` | **Port:** `8084` | **Last Run:** Run 4 (2026-11-28 02:14–02:36 IST)
+**Branch:** `s4-blaster` | **Port:** `8084` | **Last Run:** Run 4 (2026-11-28 02:14–02:42 IST)
 
 ## Done
 
@@ -21,18 +21,19 @@
 
 3. **Space Blaster (`public/modes/blaster.js`)**
    - **Run 1–3:** 2-wave UFO battles with Wave 2 Commander mini-boss, telegraphed dodgeable enemy plasma shots, hit flashes/shockwaves/shake, Triple-Laser `3×` power-up + Rapid-Fire cells, deep-space 3-layer twinkling starfield with cratered 3D asteroids and zero maze border box (answering the 02:10 user request), `api.drawHero` with white sticker halo for kid doodle cutouts, `drawOverlay` HUD pills/wave banner, and `SketchSFX` audio.
-   - **Run 4 upgrades:**
+   - **Run 4 upgrades (includes 02:20 muted palette + backdrop-clear & 02:35 2.5D depth requests):**
+     - **Muted low-saturation cosmic palettes + backdrop-clear support (02:20 request):** Softened all theme-responsive space palettes (`default`, `lava`/`terracotta`, `moss`/`jungle`, `ocean`/`coastal`, `candy`) to dusty low-saturation tones that harmonize with the full-screen stage; when an external painted backdrop is active (`S.backdrop || S.backdropImage || S.hasBackdrop || api.hasBackdrop?.()`), `drawBackground` leaves the sky transparent and renders only a subtle twinkling star shimmer + scanner brackets so generated art shows cleanly behind the starfield (`[verify:blaster-backdrop-clear] OK`).
+     - **2.5D top-left-lit depth look (02:35 request):** Upgraded `drawAsteroidRock` with a soft bottom-right drop shadow, darker extruded 2.5D side/bottom rock face, and lighter top-left-lit plateau face with bevel rim and craters; added soft floating drop shadows beneath the player ship, UFO foes, and Power Cells, plus gentle hover bob on both ship and foes with zero camera tilt.
      - **Pre-input patrol fairness guard:** During the opening grace window (`!S.blasterPlayerActed && S.blasterElapsed < 3.0`), patrolling UFOs now also steer away from the stationary ship if approaching within `1.85` tiles (in addition to holding fire), making pre-input deaths impossible while keeping space dynamic from frame 1.
-     - **Theme-responsive deep-space palettes:** Added `getSpacePalette(S)` so Space Blaster adapts its nebula clouds, faceted asteroid tones, and holographic scanner perimeter to Gemini's themes (`lava`/`terracotta`, `moss`/`jungle`, `coastal`/`ocean`, `candy`, default/`space`/`pastel`) while always staying a true deep-space starfield with asteroid cover.
-     - **Arcade juice & visual polish:** Upgraded UFO foes with sinusoidal hover bob, luminous neon underglow auras, translucent energy pods, and dashed charge-up aiming sightlines; added animated plasma thruster flames, firing kickback recoil, and orbiting power-up sparks to the player ship; added asteroid laser-impact spark rings, subtle periodic shooting stars, `Plus Jakarta Sans` wave banners, and a `"SECTOR CLEAR • ENTER GATE"` status pill for custom 0-foe levels.
-   - **How to test:** Play `star-blaster` on desktop (`1280×800`) and phone (`390×844`) via `npm run smoke -- --port 8084` (**0 errors** across all 8 samples + `print.html`) and verify deep-space action, Commander wave, lava-themed 0-foe sector clear, and `SketchDoodle.cutout` → `game.setHeroImage` integration.
+     - **Arcade juice & visual polish:** Upgraded UFO foes with luminous muted underglow auras, translucent energy pods, and dashed charge-up aiming sightlines; added animated plasma thruster flames, firing kickback recoil, and orbiting power-up sparks to the player ship; added asteroid laser-impact spark rings, subtle periodic shooting stars, `Plus Jakarta Sans` wave banners, and a `"SECTOR CLEAR • ENTER GATE"` status pill for custom 0-foe levels.
+   - **How to test:** Play `star-blaster` on desktop (`1280×800`) and phone (`390×844`) via `npm run smoke -- --port 8084` (**0 errors** across all 8 samples + `print.html`) and verify 2.5D asteroids, muted palette, backdrop transparency check, Commander wave, lava-themed 0-foe sector clear, and `SketchDoodle.cutout` → `game.setHeroImage` integration.
 
 ## Decisions
 
 - **Scope SketchPad `:hover` rules to `:not(.active)` + explicit active hover gradient:** Directly fixes Chat 7's Round 2 finding (white-on-white Pen button on phone open) and prevents the same specificity collision on the active Grid and legend buttons.
 - **Move keyboard focus into `.sp-overlay` on SketchPad open:** Follows accessible modal dialog semantics and prevents `Space` from activating `#quickDrawBtn` behind the overlay.
 - **Paper-relative chroma (`relChroma`) with targeted pale-line dampening (`relChroma < 48`):** Makes `SketchDoodle.cutout` robust under warm indoor lamp lighting at hackathon venues without erasing bright yellow/gold marker details.
-- **Pre-input UFO proximity steering + theme-responsive space nebulae in Space Blaster:** Guarantees zero unfair pre-input deaths during live demos while ensuring themed Coach adaptations (e.g., "switch to lava world") visibly transform Space Blaster without ever reverting to maze blocks.
+- **Pre-input UFO proximity steering, muted 2.5D space aesthetics & flexible backdrop detection in Space Blaster:** Guarantees zero unfair pre-input deaths during live demos, fulfills the 02:20 muted-palette + clear-when-backdrop-set contract (checking `S.backdrop`, `S.backdropImage`, `S.hasBackdrop`, and `api.hasBackdrop?.()` so it integrates cleanly as soon as Chat 1 merges `setBackdrop`), and adds tactile 2.5D top-left-lit depth to asteroids and floating sprites without tilting controls.
 
 ## Requests for other chats
 

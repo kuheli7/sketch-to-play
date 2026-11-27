@@ -22,66 +22,77 @@
     return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
   }
 
+  // Muted, low-saturation cosmic palettes (02:20 & 02:35 visual direction)
   const SPACE_PALETTES = {
     default: {
-      sky: ["#0A0820", "#141036", "#0B112B"],
-      neb1: ["rgba(148, 82, 232, 0.26)", "rgba(96, 56, 178, 0.10)"],
-      neb2: ["rgba(44, 186, 232, 0.22)", "rgba(38, 118, 184, 0.08)"],
-      neb3: "rgba(244, 146, 186, 0.10)",
-      rock: ["#756BA1", "#4F4678", "#2A234A"],
-      pebble: ["#4B4472", "#241E42"],
-      rim: "rgba(196, 186, 245, 0.36)",
-      pebbleRim: "rgba(155, 142, 214, 0.25)",
-      border: "rgba(92, 232, 255, 0.24)",
-      bracket: "rgba(116, 238, 255, 0.62)"
+      sky: ["#13152A", "#1C1E3A", "#151C32"],
+      neb1: ["rgba(126, 98, 178, 0.22)", "rgba(92, 74, 146, 0.08)"],
+      neb2: ["rgba(76, 148, 178, 0.18)", "rgba(62, 108, 148, 0.07)"],
+      neb3: "rgba(182, 128, 162, 0.08)",
+      rockTop: ["#8E88AE", "#6F6892", "#524C74"],
+      rockSide: "#342F52",
+      pebbleTop: ["#68628A", "#4A456A"],
+      pebbleSide: "#2A2644",
+      rim: "rgba(218, 214, 240, 0.34)",
+      pebbleRim: "rgba(176, 170, 212, 0.22)",
+      border: "rgba(136, 198, 218, 0.24)",
+      bracket: "rgba(156, 212, 228, 0.56)"
     },
     lava: {
-      sky: ["#180A16", "#2A1120", "#160C1F"],
-      neb1: ["rgba(240, 102, 58, 0.25)", "rgba(180, 56, 42, 0.09)"],
-      neb2: ["rgba(246, 168, 56, 0.18)", "rgba(176, 86, 38, 0.07)"],
-      neb3: "rgba(232, 84, 128, 0.10)",
-      rock: ["#8D666E", "#63434E", "#35212C"],
-      pebble: ["#5B404A", "#2C1B24"],
-      rim: "rgba(248, 186, 152, 0.34)",
-      pebbleRim: "rgba(214, 142, 126, 0.24)",
-      border: "rgba(255, 166, 92, 0.26)",
-      bracket: "rgba(255, 188, 112, 0.65)"
+      sky: ["#1D131C", "#2B1B26", "#1B1522"],
+      neb1: ["rgba(196, 114, 88, 0.22)", "rgba(148, 78, 66, 0.08)"],
+      neb2: ["rgba(198, 148, 88, 0.16)", "rgba(146, 96, 62, 0.06)"],
+      neb3: "rgba(178, 96, 122, 0.08)",
+      rockTop: ["#9E7F84", "#7D6168", "#5C454D"],
+      rockSide: "#3B2A32",
+      pebbleTop: ["#765B62", "#553E46"],
+      pebbleSide: "#32232A",
+      rim: "rgba(236, 202, 188, 0.32)",
+      pebbleRim: "rgba(198, 160, 152, 0.22)",
+      border: "rgba(222, 166, 126, 0.25)",
+      bracket: "rgba(232, 184, 142, 0.56)"
     },
     moss: {
-      sky: ["#08161A", "#0E2528", "#0A1826"],
-      neb1: ["rgba(56, 212, 148, 0.22)", "rgba(34, 136, 102, 0.08)"],
-      neb2: ["rgba(52, 188, 224, 0.18)", "rgba(32, 116, 152, 0.07)"],
-      neb3: "rgba(168, 236, 118, 0.09)",
-      rock: ["#5C8684", "#3C6064", "#1F363D"],
-      pebble: ["#3C5B60", "#1C3036"],
-      rim: "rgba(156, 232, 206, 0.34)",
-      pebbleRim: "rgba(128, 198, 178, 0.24)",
-      border: "rgba(92, 240, 184, 0.24)",
-      bracket: "rgba(118, 248, 198, 0.62)"
+      sky: ["#111C20", "#18292D", "#131F29"],
+      neb1: ["rgba(92, 168, 138, 0.20)", "rgba(62, 122, 102, 0.08)"],
+      neb2: ["rgba(84, 156, 178, 0.16)", "rgba(58, 108, 132, 0.06)"],
+      neb3: "rgba(148, 184, 122, 0.08)",
+      rockTop: ["#799A98", "#5B7C7E", "#415D62"],
+      rockSide: "#283D43",
+      pebbleTop: ["#587578", "#3D555A"],
+      pebbleSide: "#23363C",
+      rim: "rgba(192, 226, 216, 0.32)",
+      pebbleRim: "rgba(156, 198, 188, 0.22)",
+      border: "rgba(132, 206, 180, 0.24)",
+      bracket: "rgba(152, 218, 194, 0.56)"
     },
     ocean: {
-      sky: ["#071226", "#0D2140", "#0A1632"],
-      neb1: ["rgba(56, 182, 244, 0.26)", "rgba(36, 116, 192, 0.09)"],
-      neb2: ["rgba(116, 132, 246, 0.20)", "rgba(62, 82, 184, 0.08)"],
-      neb3: "rgba(104, 236, 228, 0.10)",
-      rock: ["#6283AA", "#415D82", "#223452"],
-      pebble: ["#3F5A7D", "#1E2E47"],
-      rim: "rgba(168, 218, 252, 0.36)",
-      pebbleRim: "rgba(136, 186, 228, 0.25)",
-      border: "rgba(98, 224, 255, 0.26)",
-      bracket: "rgba(126, 238, 255, 0.65)"
+      sky: ["#10192A", "#172740", "#131E34"],
+      neb1: ["rgba(88, 158, 202, 0.22)", "rgba(62, 112, 162, 0.08)"],
+      neb2: ["rgba(116, 128, 196, 0.18)", "rgba(76, 92, 152, 0.07)"],
+      neb3: "rgba(122, 196, 196, 0.08)",
+      rockTop: ["#7E99B8", "#5E7999", "#425978"],
+      rockSide: "#2A3B54",
+      pebbleTop: ["#5A7492", "#3E536E"],
+      pebbleSide: "#25344B",
+      rim: "rgba(198, 222, 244, 0.34)",
+      pebbleRim: "rgba(162, 194, 222, 0.22)",
+      border: "rgba(138, 198, 226, 0.25)",
+      bracket: "rgba(160, 214, 238, 0.58)"
     },
     candy: {
-      sky: ["#170B28", "#261240", "#161034"],
-      neb1: ["rgba(244, 108, 184, 0.25)", "rgba(176, 62, 138, 0.09)"],
-      neb2: ["rgba(112, 196, 255, 0.20)", "rgba(76, 118, 212, 0.08)"],
-      neb3: "rgba(255, 208, 126, 0.10)",
-      rock: ["#8D6BA8", "#654782", "#37234F"],
-      pebble: ["#5B4275", "#2E1E42"],
-      rim: "rgba(248, 196, 236, 0.36)",
-      pebbleRim: "rgba(208, 152, 202, 0.25)",
-      border: "rgba(255, 146, 212, 0.26)",
-      bracket: "rgba(255, 174, 226, 0.65)"
+      sky: ["#1C142B", "#281C3E", "#1B1834"],
+      neb1: ["rgba(198, 122, 166, 0.22)", "rgba(148, 86, 128, 0.08)"],
+      neb2: ["rgba(122, 168, 212, 0.18)", "rgba(88, 118, 168, 0.07)"],
+      neb3: "rgba(218, 186, 140, 0.08)",
+      rockTop: ["#9E84B4", "#7C6494", "#5B4772"],
+      rockSide: "#3B2C4E",
+      pebbleTop: ["#755F8C", "#54426A"],
+      pebbleSide: "#332645",
+      rim: "rgba(232, 206, 230, 0.34)",
+      pebbleRim: "rgba(196, 166, 198, 0.22)",
+      border: "rgba(216, 162, 198, 0.25)",
+      bracket: "rgba(228, 180, 212, 0.58)"
     }
   };
 
@@ -94,13 +105,17 @@
     return SPACE_PALETTES.default;
   }
 
+  function hasExternalBackdrop(S, api) {
+    return Boolean(S.backdrop || S.backdropImage || S.hasBackdrop || api?.hasBackdrop?.());
+  }
+
   function drawAsteroidRock(ctx, cx, cy, baseR, seedX, seedY, isOuterPebble, pal) {
     const palette = pal || SPACE_PALETTES.default;
     const sides = isOuterPebble ? 7 : 9;
     const pts = [];
     for (let i = 0; i < sides; i++) {
       const ang = (Math.PI * 2 * i) / sides + (hash2(seedX, seedY, i + 10) - 0.5) * 0.28;
-      const jitter = isOuterPebble ? 0.72 + hash2(seedX, seedY, i + 40) * 0.42 : 0.8 + hash2(seedX, seedY, i + 40) * 0.3;
+      const jitter = isOuterPebble ? 0.72 + hash2(seedX, seedY, i + 40) * 0.42 : 0.8 + hash2(seedX, seedY, i + 40) * 0.28;
       const r = baseR * jitter;
       pts.push({ x: cx + Math.cos(ang) * r, y: cy + Math.sin(ang) * r });
     }
@@ -125,51 +140,59 @@
       ctx.closePath();
     };
 
+    // 2.5D depth extrusion (lit from top-left: soft shadow bottom-right, darker side face, lighter top face)
+    const depth = isOuterPebble ? Math.max(2, baseR * 0.22) : Math.max(4, baseR * 0.24);
+    const liftY = -depth * 0.45;
+
     ctx.save();
-    // Deep cosmic drop shadow
-    ctx.fillStyle = "rgba(4, 3, 14, 0.52)";
-    traceRock(2.5, 4, 1.02);
+    // 1. Soft drop shadow cast to the bottom-right
+    ctx.fillStyle = "rgba(6, 5, 18, 0.44)";
+    traceRock(depth * 0.7, depth * 1.15, 1.03);
     ctx.fill();
 
-    // Faceted 3D asteroid gradient
-    const grad = ctx.createLinearGradient(cx - baseR, cy - baseR, cx + baseR, cy + baseR);
+    // 2. Darker 2.5D side/bottom extruded face
+    ctx.fillStyle = isOuterPebble ? palette.pebbleSide : palette.rockSide;
+    traceRock(0, depth * 0.55, 1.0);
+    ctx.fill();
+
+    // 3. Lighter top-left-lit plateau face
+    const grad = ctx.createLinearGradient(cx - baseR, cy + liftY - baseR, cx + baseR, cy + liftY + baseR);
     if (isOuterPebble) {
-      grad.addColorStop(0, palette.pebble[0]);
-      grad.addColorStop(1, palette.pebble[1]);
+      grad.addColorStop(0, palette.pebbleTop[0]);
+      grad.addColorStop(1, palette.pebbleTop[1]);
     } else {
-      grad.addColorStop(0, palette.rock[0]);
-      grad.addColorStop(0.52, palette.rock[1]);
-      grad.addColorStop(1, palette.rock[2]);
+      grad.addColorStop(0, palette.rockTop[0]);
+      grad.addColorStop(0.54, palette.rockTop[1]);
+      grad.addColorStop(1, palette.rockTop[2]);
     }
     ctx.fillStyle = grad;
-    traceRock(0, 0, 1);
+    traceRock(0, liftY, 0.98);
     ctx.fill();
 
-    // Subtle moonlight rim outline
+    // Subtle sunlit top-left bevel rim
     ctx.strokeStyle = isOuterPebble ? palette.pebbleRim : palette.rim;
-    ctx.lineWidth = isOuterPebble ? 1.1 : 1.6;
+    ctx.lineWidth = isOuterPebble ? 1.1 : 1.5;
     ctx.stroke();
 
-    // Top-left sunlit ridge highlight
+    // Top-left specular ridge + impact craters on interior cover rocks
     if (!isOuterPebble) {
       ctx.save();
       ctx.clip();
-      ctx.fillStyle = "rgba(218, 210, 255, 0.16)";
+      ctx.fillStyle = "rgba(232, 228, 250, 0.16)";
       ctx.beginPath();
-      ctx.ellipse(cx - baseR * 0.28, cy - baseR * 0.3, baseR * 0.52, baseR * 0.32, -0.45, 0, Math.PI * 2);
+      ctx.ellipse(cx - baseR * 0.28, cy + liftY - baseR * 0.3, baseR * 0.52, baseR * 0.3, -0.45, 0, Math.PI * 2);
       ctx.fill();
 
-      // 1-2 recessed impact craters
       const craterCount = hash2(seedX, seedY, 99) > 0.35 ? 2 : 1;
       for (let c = 0; c < craterCount; c++) {
-        const crx = cx + (hash2(seedX, seedY, 120 + c) - 0.5) * baseR * 0.72;
-        const cry = cy + (hash2(seedX, seedY, 140 + c) - 0.5) * baseR * 0.72;
-        const cr = baseR * (c === 0 ? 0.23 : 0.14);
-        ctx.fillStyle = "rgba(24, 18, 46, 0.55)";
+        const crx = cx + (hash2(seedX, seedY, 120 + c) - 0.5) * baseR * 0.68;
+        const cry = cy + liftY + (hash2(seedX, seedY, 140 + c) - 0.5) * baseR * 0.65;
+        const cr = baseR * (c === 0 ? 0.22 : 0.13);
+        ctx.fillStyle = "rgba(26, 22, 48, 0.48)";
         ctx.beginPath();
         ctx.ellipse(crx, cry, cr, cr * 0.82, 0.3, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = "rgba(182, 172, 232, 0.28)";
+        ctx.strokeStyle = "rgba(210, 204, 240, 0.26)";
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.arc(crx + 0.5, cry + 0.8, cr * 0.78, 0.2, Math.PI * 0.95);
@@ -829,39 +852,44 @@
       const rows = S.playGrid.length;
       const cols = S.playGrid[0].length;
       const pal = getSpacePalette(S);
+      const backdropActive = hasExternalBackdrop(S, api);
 
       ctx.save();
-      // Deep cosmic space gradient across the full canvas (no grid/maze floor!)
-      const bgGrad = ctx.createLinearGradient(0, 0, w, h);
-      bgGrad.addColorStop(0, pal.sky[0]);
-      bgGrad.addColorStop(0.5, pal.sky[1]);
-      bgGrad.addColorStop(1, pal.sky[2]);
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, w, h);
+      // Leave background clear when a generated backdrop is set so the painted world shows through!
+      if (!backdropActive) {
+        // Muted cosmic space gradient across the full canvas (no grid/maze floor!)
+        const bgGrad = ctx.createLinearGradient(0, 0, w, h);
+        bgGrad.addColorStop(0, pal.sky[0]);
+        bgGrad.addColorStop(0.5, pal.sky[1]);
+        bgGrad.addColorStop(1, pal.sky[2]);
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
 
-      // Luminous cosmic nebula clouds (respects level theme while always staying deep space)
-      const neb1 = ctx.createRadialGradient(w * 0.18, h * 0.24, 10, w * 0.18, h * 0.24, w * 0.42);
-      neb1.addColorStop(0, pal.neb1[0]);
-      neb1.addColorStop(0.55, pal.neb1[1]);
-      neb1.addColorStop(1, "rgba(14, 12, 40, 0)");
-      ctx.fillStyle = neb1;
-      ctx.fillRect(0, 0, w, h);
+        // Soft low-saturation cosmic nebula clouds
+        const neb1 = ctx.createRadialGradient(w * 0.18, h * 0.24, 10, w * 0.18, h * 0.24, w * 0.42);
+        neb1.addColorStop(0, pal.neb1[0]);
+        neb1.addColorStop(0.55, pal.neb1[1]);
+        neb1.addColorStop(1, "rgba(14, 12, 40, 0)");
+        ctx.fillStyle = neb1;
+        ctx.fillRect(0, 0, w, h);
 
-      const neb2 = ctx.createRadialGradient(w * 0.84, h * 0.76, 10, w * 0.84, h * 0.76, w * 0.4);
-      neb2.addColorStop(0, pal.neb2[0]);
-      neb2.addColorStop(0.55, pal.neb2[1]);
-      neb2.addColorStop(1, "rgba(14, 12, 40, 0)");
-      ctx.fillStyle = neb2;
-      ctx.fillRect(0, 0, w, h);
+        const neb2 = ctx.createRadialGradient(w * 0.84, h * 0.76, 10, w * 0.84, h * 0.76, w * 0.4);
+        neb2.addColorStop(0, pal.neb2[0]);
+        neb2.addColorStop(0.55, pal.neb2[1]);
+        neb2.addColorStop(1, "rgba(14, 12, 40, 0)");
+        ctx.fillStyle = neb2;
+        ctx.fillRect(0, 0, w, h);
 
-      const neb3 = ctx.createRadialGradient(w * 0.56, h * 0.18, 8, w * 0.56, h * 0.18, w * 0.26);
-      neb3.addColorStop(0, pal.neb3);
-      neb3.addColorStop(1, "rgba(244, 146, 186, 0)");
-      ctx.fillStyle = neb3;
-      ctx.fillRect(0, 0, w, h);
+        const neb3 = ctx.createRadialGradient(w * 0.56, h * 0.18, 8, w * 0.56, h * 0.18, w * 0.26);
+        neb3.addColorStop(0, pal.neb3);
+        neb3.addColorStop(1, "rgba(244, 146, 186, 0)");
+        ctx.fillStyle = neb3;
+        ctx.fillRect(0, 0, w, h);
+      }
 
-      // Multi-layer twinkling starfield across the entire viewport
-      const starCount = 96;
+      // Multi-layer twinkling starfield across the entire viewport (subtle shimmer when backdrop is active)
+      const starCount = backdropActive ? 54 : 96;
+      const starAlphaScale = backdropActive ? 0.65 : 1;
       for (let i = 0; i < starCount; i++) {
         const layer = i % 3; // 0: distant faint, 1: mid cool-white, 2: bright twinkling
         const baseX = hash2(i, 1, 7) * w;
@@ -875,10 +903,10 @@
 
         ctx.fillStyle =
           layer === 2
-            ? `rgba(255, 248, 224, ${(0.55 + tw * 0.45).toFixed(3)})`
+            ? `rgba(255, 248, 224, ${((0.55 + tw * 0.45) * starAlphaScale).toFixed(3)})`
             : layer === 1
-              ? `rgba(196, 224, 255, ${(0.36 + tw * 0.44).toFixed(3)})`
-              : `rgba(180, 174, 232, ${(0.22 + tw * 0.32).toFixed(3)})`;
+              ? `rgba(196, 224, 255, ${((0.36 + tw * 0.44) * starAlphaScale).toFixed(3)})`
+              : `rgba(180, 174, 232, ${((0.22 + tw * 0.32) * starAlphaScale).toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(sx, sy, r, 0, Math.PI * 2);
         ctx.fill();
@@ -886,7 +914,7 @@
         // Delicate 4-point star glint on brightest stars
         if (layer === 2 && i % 9 === 2) {
           const arm = 4.2 + tw * 2.8;
-          ctx.strokeStyle = `rgba(255, 248, 224, ${(0.28 + tw * 0.35).toFixed(3)})`;
+          ctx.strokeStyle = `rgba(255, 248, 224, ${((0.28 + tw * 0.35) * starAlphaScale).toFixed(3)})`;
           ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.moveTo(sx - arm, sy);
@@ -1006,11 +1034,17 @@
         return true;
       }
 
-      // Power Cell (glowing electric Rapid-Fire battery orb)
+      // Power Cell (glowing electric Rapid-Fire battery orb with 2.5D hover shadow)
       if (ch === "o") {
         const bob = Math.sin(ts / 220 + x * 0.9 + y * 0.5) * 2.4;
         const pulse = 1 + Math.sin(ts / 190 + x) * 0.12;
         ctx.save();
+        // Soft floating drop shadow beneath power cell
+        ctx.fillStyle = "rgba(6, 5, 18, 0.36)";
+        ctx.beginPath();
+        ctx.ellipse(cx + 2, cy + tile * 0.27, tile * 0.22, tile * 0.09, 0, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.translate(cx, cy + bob);
 
         const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, tile * 0.44 * pulse);
@@ -1208,11 +1242,19 @@
 
         const baseRad = tile * (f.isCommander ? 0.39 : 0.33);
 
-        // Luminous neon UFO underglow aura
+        // Soft 2.5D floating drop shadow beneath UFO
+        ctx.save();
+        ctx.fillStyle = "rgba(6, 5, 18, 0.42)";
+        ctx.beginPath();
+        ctx.ellipse(fx + 2.5, fy + baseRad + 4 - bob * 0.5, baseRad * 0.82, baseRad * 0.32, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Luminous muted UFO underglow aura
         ctx.save();
         const foeAura = ctx.createRadialGradient(fx, fy, baseRad * 0.35, fx, fy, baseRad * 1.65);
-        foeAura.addColorStop(0, f.isCommander ? "rgba(182, 102, 255, 0.44)" : "rgba(248, 86, 126, 0.38)");
-        foeAura.addColorStop(1, "rgba(248, 86, 126, 0)");
+        foeAura.addColorStop(0, f.isCommander ? "rgba(164, 114, 218, 0.40)" : "rgba(222, 102, 130, 0.34)");
+        foeAura.addColorStop(1, "rgba(222, 102, 130, 0)");
         ctx.fillStyle = foeAura;
         ctx.beginPath();
         ctx.arc(fx, fy, baseRad * 1.65, 0, Math.PI * 2);
@@ -1354,10 +1396,19 @@
 
       // Player ship (uses api.drawHero so kid's doodle cutout renders automatically!)
       const ship = S.ship;
+      const shipBob = Math.sin(ts / 260) * 1.8;
       const recoilOffset = (ship.recoil || 0) * tile * 0.42;
       const sx = offX + ship.x * tile - ship.faceX * recoilOffset;
-      const sy = offY + ship.y * tile - ship.faceY * recoilOffset;
+      const sy = offY + ship.y * tile - ship.faceY * recoilOffset + shipBob;
       const aimAng = Math.atan2(ship.faceY, ship.faceX);
+
+      // Soft 2.5D floating drop shadow beneath ship
+      ctx.save();
+      ctx.fillStyle = "rgba(6, 5, 18, 0.42)";
+      ctx.beginPath();
+      ctx.ellipse(sx + 2.5, sy + tile * 0.38 - shipBob * 0.5, tile * 0.3, tile * 0.12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
 
       // Emerald Warp-Gate guide chevron once all foes are defeated
       if (S.foesRemaining === 0 && S.finishPos) {
