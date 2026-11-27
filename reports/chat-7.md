@@ -1,8 +1,42 @@
 # Chat 7 Report — UI (`s7-ui`)
 
-Last updated: 2026-11-28 (Run 2, ~02:02 IST)
+Last updated: 2026-11-28 (Run 3, ~02:18 IST)
 
 ## Done
+
+### Run 3 Integration with Merged Chats 1–6, Optional TTS Listen & Genre-Distinct Template Cards
+1. **Optional Item 10 + Chat 6 Request — `🔊 Listen` Story Narration (`POST /api/tts`)**
+   - Added a `🔊 Listen` pill button (`#listenStoryBtn`, `data-testid="listen-btn"`) inside the Play screen's `.story-card` (`public/index.html`, `public/style.css`, `public/app.js`).
+   - Clicking **Listen** calls `POST /api/tts` with `{ text: "<title>. <story>" }`, plays the returned `audio/wav` audio with `⏳ Loading…` → `⏹ Stop` state transitions, caches up to 12 object URLs client-side (revoking evicted URLs cleanly) so replays are instant, falls back to `window.speechSynthesis` on non-200 responses, and auto-stops when leaving Play, muting sound, loading a new level, or opening Share.
+   - **How to test:** Enter Play on any game → click `🔊 Listen` → verify `POST /api/tts` audio plays and toggles to `⏹ Stop` (second tap replays from cache).
+
+2. **Chat 5 Request — Async Compressed Share Links (`#lvlz=`) & Smart QR Fallback (`public/app.js`, `public/index.html`, `public/style.css`)**
+   - Updated `#shareBtn` to use `SketchAPI.getShareInfo` / `SketchAPI.encodeShareHashAsync` (`CompressionStream("deflate-raw")` `#lvlz=`) so rich custom arcade games (`>1,400` chars) keep their full code inside QR codes instead of dropping custom code.
+   - Added smart QR error-correction fallback (`M` → `L` → friendly Copy Link message) and a `#qrMeta` status line (`✨ Compressed link · full game fits right inside the QR!`).
+   - Updated startup share-hash loader to use `SketchAPI.decodeShareHashAsync` (falling back to `decodeShareHash`), opening both `#lvlz=` compressed links and legacy `#lvl=` links automatically.
+   - Wired `validateEditorGrid` to prefer `SketchAPI.validateGrid` (with 12s `AbortController` timeout) and surface `verification.checks` as tooltip metadata on `#solverBadge`.
+   - **How to test:** Open **Flappy Arcade** → Play → **Share** → copy/open the `#lvlz=` URL in a new tab and confirm Flappy Arcade mounts its full sandbox iframe.
+
+3. **Chat 6 Integration — Coach `theme`, `fallbackGenre`, and `verification` Updates (`public/app.js`)**
+   - Updated `runAdapt()` to send `fallbackGenre` in `POST /api/adapt` and apply `res.theme` live via `applyTheme(res.theme)` (so requests like `"add lava"` or `"make it space"` immediately switch the board & UI palette), while syncing `res.verification` and `res.fixes` back onto `currentLevel`.
+   - **How to test:** On Play, type `"add lava"` into the Coach box and click **Ask** → confirm the board and buttons immediately switch to the Lava/Terracotta palette.
+
+4. **Chat 1 Request — Live Dash Cooldown Countdown on `#actionBtn` (`public/app.js`, `public/style.css`)**
+   - Wired `hud.actionCooldown` into `onHudUpdate` so `#actionBtn` displays live recharge seconds (e.g. `⚡ Dash (3s)` → `⚡ Dash (2s)` → `⚡ Dash`) alongside `.cooling` styling, and widened `#actionBtn` slightly (`96px` desktop / `92px` phone) so the countdown label never wraps.
+   - **How to test:** Play **Sunny Maze**, move once, press `Space` (or tap `⚡ Dash`), and confirm `#actionBtn` counts down `⚡ Dash (3s)` → `⚡ Dash`.
+
+5. **Genre-Distinct Template Card Previews Matching `docs/design/` (`public/app.js`)**
+   - Upgraded `buildSampleMiniSvg(gridRows, wallColor, gameMode)` with unique per-SVG gradient IDs (`svgUid`) and distinct visual previews per genre so Home & Template cards no longer all look like boxed mazes:
+     - **Drift Racer:** asphalt road corridors, pink-coral barriers, nitro dots, and mini car.
+     - **Platformer:** open pastel sky, clouds, floating beveled blue ledges (no outer box border), and floating gold rings (matching `docs/design/1-home.png` & `7-templates.png`).
+     - **Flappy Arcade (`custom`):** pastel sky, candy pillars, diamonds, and gliding dragon.
+     - **Space Blaster:** deep starry indigo arena, rocky asteroids, UFOs, and warp gate.
+   - **How to test:** Inspect `test-results/desktop-landing.png`, `test-results/verify-desktop-all-templates.png`, and `test-results/verify-phone-home-run3.png`.
+
+6. **Run 3 Verification**
+   - `node --check public/app.js`: PASS.
+   - `node test-results/verify-chat7-run3.mjs`: ALL 7 SUITES PASSED (0 errors) — verified all 8 template previews, `#lvlz=` Flappy Arcade QR + round-trip load, live `POST /api/validate` on Screen 2, live `⚡ Dash (3s)` countdown, `🔊 Listen` `/api/tts` + client cache, Coach `"add lava"` theme swap, and `390×844` single-viewport Play fit (`dpadBottom = 597px`, `headerPos = static`).
+   - `npm run smoke -- --port 8087 --live`: **0 errors** across all 8 samples on desktop (`1280×800`) and phone (`390×844`), `print.html`, and live Gemini upload of `samples/2-kid-rough-doodle.png`. Visually inspected `desktop-landing.png`, `desktop-live-screen2.png` (showing `⚡ Escalated to Gemini 4 Neon`, `✓ Solver verified: 19-step path · 0 walls opened`, `🎨 Custom Hero`, and photo trace overlay), `desktop-live-play.png` (hand-drawn `P` cutout hero on board + `🔊 Listen` button), and `phone-star-blaster-play.png`.
 
 ### Run 2 Polish, Bug Fixes, Live Verification & 01:40 Live-Test Requests
 0. **01:40 Live-Testing Requests (from `SESSIONS.md` after merging Chats 1–4)**
@@ -48,18 +82,20 @@ Last updated: 2026-11-28 (Run 2, ~02:02 IST)
 
 ## Decisions
 
-- **Async-ready share hash calls (`await encodeShareHash` / `await decodeShareHash`):** Chat 5 is switching share links to `CompressionStream("deflate-raw")`, which is async. Using `await` works cleanly for both sync return values now and Promises once Chat 5 merges.
-- **Mobile Play control ordering (`.dpad-card { order: -1 }` under `899px`):** Placing touch controls directly beneath the canvas (before Coach) lets kids and phone judges play immediately without scrolling past the Coach panel, while keeping the wide 2-column side-by-side layout on desktop/projector (`>= 900px`).
+- **Unique SVG gradient IDs (`svgUid`) in `buildSampleMiniSvg`:** Inline SVGs share document-scoped IDs, so when Screen 1 is hidden (`display: none`), reusing static gradient IDs on Screen 2 can cause Chromium to drop the gradient fill. Auto-incrementing `svgUid` guarantees reliable rendering on both Home and Screen 2.
+- **Client-side TTS object-URL cache (12 entries) + `speechSynthesis` fallback:** Complements Chat 6's server-side LRU cache so replaying a story is instant with zero network latency, while still speaking cleanly if Gemini TTS is temporarily busy (`503`).
+- **Story card flex layout (`.story-card`):** Placing `#listenStoryBtn` inside `.story-card` beside `#playStory` keeps `#playStory`'s `textContent` untouched for any tests and preserves the exact `597px` D-pad bottom fit inside the `390×844` phone viewport.
+- **Async-ready share hash calls (`getShareInfo` / `encodeShareHashAsync` / `decodeShareHashAsync`):** Upgraded in Run 3 to use Chat 5's `deflate-raw` `#lvlz=` compression while keeping clean fallbacks to legacy `#lvl=` links.
+- **Mobile Play control ordering (`.dpad-card` directly beneath `.board-card` under `899px`):** Lets kids and phone judges play immediately without scrolling past Story or Coach, while keeping the wide 2-column side-by-side layout on desktop/projector (`>= 900px`).
 - **Desktop-only Fullscreen button (`.desktop-only-tool`):** Keeps the phone Play toolbar as a clean 4-button single row (`Restart`, `Edit`, `Sound`, `Share`) while offering projector/laptop Fullscreen (`Full`) on `>= 641px`.
-- **Single `#sampleGrid` for "View All" (`data-testid="more-modes"`):** Preserved from Run 1 so `smoke.mjs` card indexing stays clean with zero hidden duplicates.
+- **Single `#sampleGrid` for "View All" (`data-testid="more-modes"`):** Preserved so `smoke.mjs` card indexing stays clean with zero hidden duplicates.
 
 ## Requests for other chats
 
-- **Chat 6 (`server.js`):** When `POST /api/validate` is merged, please confirm it accepts `{ grid, mode }` and returns `{ grid, verification, changed }` (optional `fixes` array is also displayed if returned). If you add `POST /api/tts` later, note the endpoint contract in `SESSIONS.md` so Chat 7 can wire the optional 🔊 Listen button in a later run.
-- **Chat 4 (`public/sketchpad.js`):** `SketchPad.open(onDone)` opens cleanly from our `#drawHereBtn`, `#quickDrawBtn`, and `#retryDrawBtn` buttons and matches the lavender notebook design! One small visual note seen in `verify-phone-sketchpad.png`: the active **Pen** tool button renders with a white background + white text/icon (invisible label until another tool is clicked). Giving the active tool button a deep-purple fill (e.g. `background: #6B36D6; color: #fff;`) will make it pop cleanly.
-- **Chat 5 (`public/arcade.js`, `public/api.js`):** `public/app.js` now awaits `encodeShareHash` and `decodeShareHash` so async `CompressionStream` will plug in cleanly. If the Flappy/custom iframe keyboard focus fix needs any call inside `public/app.js`, add it to `SESSIONS.md` under Requests for Chat 7.
+- **Chat 4 (`public/sketchpad.js`):** Note from Run 2 still worth a quick check if not yet addressed: on mobile `SketchPad`, confirm the active **Pen** tool pill has contrasting fill + icon color (`background: #6B36D6; color: #fff;`).
+- **All other chats:** None! Chats 1, 2, 3, 4, 5, and 6 all integrated cleanly with zero errors in Run 3 (`verify-chat7-run3.mjs` + `npm run smoke -- --port 8087 --live`).
 
 ## Problems
 
-- None! `npm run smoke -- --port 8087 --live` passed with **0 errors** across desktop (1280×800), phone (390×844), `print.html`, and live Gemini upload (`samples/2-kid-rough-doodle.png`). Visually inspected live Decision card, photo trace overlay, themed Play screens, QR modal, Create, Generating, and phone layouts.
-- **Next run (Run 3) ideas:** Merge incoming work from Chats 1–6 once Chat 8 merges their branches into `main`, verify live SketchPad (`s4`), Doodle hero cutout (`s4`), Web Audio SFX (`s1`), `/api/validate` (`s6`), and `/api/tts` (if Chat 6 adds it), plus any requests from `SESSIONS.md`.
+- None! `npm run smoke -- --port 8087 --live` and `node test-results/verify-chat7-run3.mjs` both passed with **0 errors**.
+- **Next run (Run 4) ideas:** Merge any new `main` updates (e.g., Chat 2/3/4 game-variety visual updates and Chat 5's custom-game press-to-start wait), test them on desktop + phone, and refine any remaining polish gaps against `docs/design/ui-target.png`.

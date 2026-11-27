@@ -107,6 +107,11 @@
   let lastProtectToastAt = 0;
   let genStepTimers = [];
   let pendingUnusableLevel = null;
+  let currentActionBaseLabel = "⚡ Boost";
+  let ttsAudio = null;
+  let ttsAbort = null;
+  let ttsPlaying = false;
+  const ttsUrlCache = new Map();
 
   const $ = id => document.getElementById(id);
 
@@ -173,6 +178,7 @@
     document.body.classList.toggle("is-play-screen", screenId === "screen3");
 
     if (prev === "screen3" && screenId !== "screen3") {
+      stopStoryNarration();
       try {
         game?.pause?.();
       } catch {}
@@ -215,6 +221,7 @@
     try {
       window.SketchSFX?.setMuted?.(nextMuted);
     } catch {}
+    if (nextMuted) stopStoryNarration();
     syncMuteUi();
     if (!nextMuted) sfxClick();
     toast(nextMuted ? "Sound muted" : "Sound on");
@@ -624,21 +631,31 @@
 
     if (shouldCallServer) {
       try {
-        const res = await fetch("/api/validate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ grid: gridRows, mode: mode || "quest" })
-        });
-        if (res.status === 404) {
-          serverValidateUnavailable = true;
-        } else if (res.ok) {
-          const data = await res.json();
+        let data = null;
+        if (typeof window.SketchAPI?.validateGrid === "function") {
+          data = await window.SketchAPI.validateGrid({ grid: gridRows, mode: mode || "quest" });
+        } else {
+          const res = await fetch("/api/validate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ grid: gridRows, mode: mode || "quest" })
+          });
+          if (res.status === 404) {
+            serverValidateUnavailable = true;
+          } else if (res.ok) {
+            data = await res.json();
+          }
+        }
+        if (data) {
           if (Array.isArray(data.grid) && data.grid.length > 0) {
             editGrid = data.grid.map(r => [...r]);
             currentLevel.grid = data.grid;
           }
           if (data.verification) {
             currentLevel.verification = data.verification;
+          }
+          if (Array.isArray(data.fixes)) {
+            currentLevel.fixes = data.fixes;
           }
           if (data.changed) {
             const noteText =
@@ -830,12 +847,148 @@
     });
   });
 
-  function buildSampleMiniSvg(gridRows, wallColor = "#9266CC") {
+  let svgUid = 0;
+
+  function buildSampleMiniSvg(gridRows, wallColor = "#9266CC", gameMode = "quest") {
     const h = gridRows.length;
     const w = gridRows[0].length;
+    const vw = w * 10;
+    const vh = h * 10;
+    const uid = ++svgUid;
+
+    if (gameMode === "custom") {
+      // Flappy / Custom Arcade preview: pastel sky, candy pillars, diamonds, and gliding hero
+      return `
+        <svg viewBox="0 0 120 70" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="flSky${uid}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#FFF4FA"/>
+              <stop offset="100%" stop-color="#FFE8D6"/>
+            </linearGradient>
+          </defs>
+          <rect width="120" height="70" fill="url(#flSky${uid})" rx="6"/>
+          <ellipse cx="26" cy="15" rx="13" ry="5" fill="#FFFFFF" opacity="0.85"/>
+          <ellipse cx="88" cy="13" rx="15" ry="5.5" fill="#FFFFFF" opacity="0.85"/>
+          <rect x="44" y="0" width="11" height="22" rx="3" fill="#EC7EA9"/>
+          <rect x="42" y="18" width="15" height="5" rx="2" fill="#D45B8C"/>
+          <rect x="44" y="47" width="11" height="23" rx="3" fill="#EC7EA9"/>
+          <rect x="42" y="45" width="15" height="5" rx="2" fill="#D45B8C"/>
+          <rect x="84" y="0" width="11" height="30" rx="3" fill="#F29B59"/>
+          <rect x="82" y="26" width="15" height="5" rx="2" fill="#DC7A38"/>
+          <rect x="84" y="54" width="11" height="16" rx="3" fill="#F29B59"/>
+          <rect x="82" y="52" width="15" height="5" rx="2" fill="#DC7A38"/>
+          <polygon points="49.5,31 53.5,35 49.5,39 45.5,35" fill="#38BDF8"/>
+          <polygon points="89.5,39 93.5,43 89.5,47 85.5,43" fill="#38BDF8"/>
+          <circle cx="22" cy="36" r="6.5" fill="#8B5CF6"/>
+          <path d="M16 34 L10 30 L15 39 Z" fill="#C084FC"/>
+          <circle cx="24.5" cy="34.5" r="1.4" fill="#FFFFFF"/>
+        </svg>
+      `;
+    }
+
+    if (gameMode === "platformer") {
+      // Side-view Platformer preview: open sky, soft clouds, floating beveled ledges (no boxy border)
+      return `
+        <svg viewBox="0 0 ${vw} ${vh}" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="plSky${uid}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#EEF5FF"/>
+              <stop offset="100%" stop-color="#FAFCFF"/>
+            </linearGradient>
+          </defs>
+          <rect width="${vw}" height="${vh}" fill="url(#plSky${uid})" rx="5"/>
+          <ellipse cx="${vw * 0.25}" cy="${vh * 0.2}" rx="${vw * 0.12}" ry="${vh * 0.08}" fill="#FFFFFF" opacity="0.9"/>
+          <ellipse cx="${vw * 0.72}" cy="${vh * 0.16}" rx="${vw * 0.14}" ry="${vh * 0.08}" fill="#FFFFFF" opacity="0.9"/>
+          ${gridRows
+            .map((row, y) =>
+              [...row]
+                .map((ch, x) => {
+                  const isSideOrTop = y === 0 || x === 0 || x === w - 1;
+                  if (ch === "#" && isSideOrTop) return "";
+                  const px = x * 10;
+                  const py = y * 10;
+                  if (ch === "#") {
+                    const isFloor = y === h - 1;
+                    const fill = isFloor ? "#6AA8E8" : wallColor;
+                    return `<rect x="${px + 0.5}" y="${py + 1}" width="9" height="8" rx="2.4" fill="${fill}"/><rect x="${px + 1.2}" y="${py + 1}" width="7.6" height="2.2" rx="1" fill="#FFFFFF" opacity="0.35"/>`;
+                  }
+                  if (ch === "o") return `<circle cx="${px + 5}" cy="${py + 5}" r="3.1" fill="none" stroke="#F5B52E" stroke-width="2.1"/>`;
+                  if (ch === "x") return `<circle cx="${px + 5}" cy="${py + 5.6}" r="3.1" fill="#E0637B"/>`;
+                  if (ch === "P") return `<circle cx="${px + 5}" cy="${py + 5.2}" r="3.6" fill="#29A9DF"/>`;
+                  if (ch === "F") return `<rect x="${px + 2}" y="${py + 2}" width="6" height="6" rx="1.6" fill="#3EA67B"/>`;
+                  return "";
+                })
+                .join("")
+            )
+            .join("")}
+        </svg>
+      `;
+    }
+
+    if (gameMode === "racer") {
+      // Top-down Drift Racer preview: asphalt road corridors, pink-coral racing barriers & nitro pads
+      return `
+        <svg viewBox="0 0 ${vw} ${vh}" xmlns="http://www.w3.org/2000/svg">
+          <rect width="${vw}" height="${vh}" fill="#FFF1F7" rx="5"/>
+          ${gridRows
+            .map((row, y) =>
+              [...row]
+                .map((ch, x) => {
+                  const px = x * 10;
+                  const py = y * 10;
+                  if (ch === "#") {
+                    const isOuter = y === 0 || x === 0 || y === h - 1 || x === w - 1;
+                    if (isOuter) return `<rect x="${px + 1.4}" y="${py + 1.4}" width="7.2" height="7.2" rx="2.4" fill="${wallColor}" opacity="0.45"/>`;
+                    return `<rect x="${px + 0.7}" y="${py + 0.7}" width="8.6" height="8.6" rx="2.8" fill="${wallColor}"/><rect x="${px + 2}" y="${py + 2}" width="6" height="2" rx="1" fill="#FFFFFF" opacity="0.35"/>`;
+                  }
+                  const road = `<rect x="${px}" y="${py}" width="10" height="10" fill="#47415D"/>`;
+                  if (ch === "o") return road + `<circle cx="${px + 5}" cy="${py + 5}" r="2.7" fill="#FBBF24"/>`;
+                  if (ch === "x") return road + `<circle cx="${px + 5}" cy="${py + 5}" r="2.4" fill="#38BDF8" opacity="0.85"/>`;
+                  if (ch === "P") return road + `<rect x="${px + 2}" y="${py + 2.6}" width="6.2" height="4.8" rx="1.8" fill="#FB7185"/>`;
+                  if (ch === "F") return road + `<rect x="${px + 1.8}" y="${py + 1.8}" width="6.4" height="6.4" rx="1.4" fill="#34D399"/>`;
+                  return road;
+                })
+                .join("")
+            )
+            .join("")}
+        </svg>
+      `;
+    }
+
+    if (gameMode === "blaster") {
+      // Space Blaster preview: starry indigo arena, rocky asteroids & glowing laser bolt
+      return `
+        <svg viewBox="0 0 ${vw} ${vh}" xmlns="http://www.w3.org/2000/svg">
+          <rect width="${vw}" height="${vh}" fill="#1E183D" rx="5"/>
+          <circle cx="${vw * 0.22}" cy="${vh * 0.24}" r="1.2" fill="#FFFFFF" opacity="0.7"/>
+          <circle cx="${vw * 0.56}" cy="${vh * 0.18}" r="1" fill="#C4B5FD" opacity="0.8"/>
+          <circle cx="${vw * 0.8}" cy="${vh * 0.72}" r="1.3" fill="#FDE047" opacity="0.7"/>
+          ${gridRows
+            .map((row, y) =>
+              [...row]
+                .map((ch, x) => {
+                  const isOuter = y === 0 || x === 0 || y === h - 1 || x === w - 1;
+                  if (ch === "#" && isOuter) return "";
+                  const px = x * 10;
+                  const py = y * 10;
+                  if (ch === "#") return `<circle cx="${px + 5}" cy="${py + 5}" r="4.1" fill="#6E5FA8"/><circle cx="${px + 3.8}" cy="${py + 3.8}" r="1.3" fill="#9E8FD8" opacity="0.6"/>`;
+                  if (ch === "o") return `<circle cx="${px + 5}" cy="${py + 5}" r="2.4" fill="#FDE047"/>`;
+                  if (ch === "x") return `<ellipse cx="${px + 5}" cy="${py + 5}" rx="3.4" ry="2.4" fill="#F472B6"/>`;
+                  if (ch === "P") return `<polygon points="${px + 8.5},${py + 5} ${px + 2},${py + 2} ${px + 3.5},${py + 5} ${px + 2},${py + 8}" fill="#38BDF8"/>`;
+                  if (ch === "F") return `<circle cx="${px + 5}" cy="${py + 5}" r="3.4" fill="none" stroke="#34D399" stroke-width="2"/>`;
+                  return "";
+                })
+                .join("")
+            )
+            .join("")}
+        </svg>
+      `;
+    }
+
+    // Maze Quest / Treasure Lock / Monster Tag / Time Dash
     return `
-      <svg viewBox="0 0 ${w * 10} ${h * 10}" xmlns="http://www.w3.org/2000/svg">
-        <rect width="${w * 10}" height="${h * 10}" fill="#FCF9FF" rx="4" />
+      <svg viewBox="0 0 ${vw} ${vh}" xmlns="http://www.w3.org/2000/svg">
+        <rect width="${vw}" height="${vh}" fill="#FCF9FF" rx="4" />
         ${gridRows
           .map((row, y) =>
             [...row]
@@ -920,7 +1073,7 @@
       btn.dataset.sampleMode = s.gameMode || "quest";
       btn.dataset.category = style.cat;
       btn.innerHTML = `
-        ${buildSampleMiniSvg(s.grid, style.wall)}
+        ${buildSampleMiniSvg(s.grid, style.wall, s.gameMode)}
         <div class="sample-name">${s.name}</div>
         <div class="sample-mode-tag">${T.modeLabels[s.gameMode] || s.gameMode}</div>
       `;
@@ -1104,6 +1257,12 @@
         : `Solver verified: level ready · ${wallsLabel}`;
     const solverTextEl = $("solverBadgeText");
     if (solverTextEl) solverTextEl.textContent = badgeText;
+    const solverBanner = $("solverBadge");
+    if (solverBanner) {
+      solverBanner.title = Array.isArray(ver.checks) && ver.checks.length
+        ? ver.checks.join(" · ")
+        : badgeText;
+    }
   }
 
   function renderStampView() {
@@ -1127,7 +1286,8 @@
       }
     } else {
       previewCard?.classList.add("no-photo");
-      box.innerHTML = buildSampleMiniSvg(editGrid.map(r => r.join("")));
+      const st = TEMPLATE_STYLE[currentLevel.id] || { wall: "#9266CC" };
+      box.innerHTML = buildSampleMiniSvg(editGrid.map(r => r.join("")), st.wall, currentLevel.gameMode || "quest");
       if (underlayBar && underlayImg) {
         underlayBar.hidden = true;
         underlayImg.hidden = true;
@@ -1220,7 +1380,15 @@
       }
 
       if (typeof hud.actionReady === "boolean") {
-        $("actionBtn")?.classList.toggle("cooling", !hud.actionReady);
+        const aBtn = $("actionBtn");
+        if (aBtn) {
+          aBtn.classList.toggle("cooling", !hud.actionReady);
+          if (!hud.actionReady && typeof hud.actionCooldown === "number" && hud.actionCooldown > 0) {
+            aBtn.textContent = `${currentActionBaseLabel} (${hud.actionCooldown}s)`;
+          } else if (aBtn.textContent !== currentActionBaseLabel) {
+            aBtn.textContent = currentActionBaseLabel;
+          }
+        }
       }
     },
     onDeath: ({ deaths }) => {
@@ -1257,12 +1425,186 @@
     }
   }
 
+  // Optional Item 10: Gemini TTS Story Narration ("🔊 Listen" via POST /api/tts)
+  function setListenUi(state) {
+    const btn = $("listenStoryBtn");
+    const lbl = $("listenStoryLabel");
+    if (!btn) return;
+    const icon = btn.querySelector(".listen-icon");
+    if (state === "loading") {
+      btn.disabled = true;
+      btn.classList.remove("is-speaking");
+      if (icon) icon.textContent = "⏳";
+      if (lbl) lbl.textContent = "Loading…";
+    } else if (state === "speaking") {
+      btn.disabled = false;
+      btn.classList.add("is-speaking");
+      if (icon) icon.textContent = "⏹";
+      if (lbl) lbl.textContent = "Stop";
+    } else {
+      btn.disabled = false;
+      btn.classList.remove("is-speaking");
+      if (icon) icon.textContent = "🔊";
+      if (lbl) lbl.textContent = "Listen";
+    }
+  }
+
+  function stopStoryNarration() {
+    ttsPlaying = false;
+    if (ttsAbort) {
+      try { ttsAbort.abort(); } catch {}
+      ttsAbort = null;
+    }
+    if (ttsAudio) {
+      try {
+        ttsAudio.pause();
+        ttsAudio.currentTime = 0;
+      } catch {}
+      ttsAudio = null;
+    }
+    try {
+      if (window.speechSynthesis?.speaking || window.speechSynthesis?.pending) {
+        window.speechSynthesis.cancel();
+      }
+    } catch {}
+    setListenUi("idle");
+  }
+
+  function speakWithBrowserFallback(text) {
+    if (!("speechSynthesis" in window)) {
+      setListenUi("idle");
+      toast("Voice narration isn't available right now.");
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      const utt = new SpeechSynthesisUtterance(text);
+      utt.rate = 1.02;
+      utt.pitch = 1.05;
+      ttsPlaying = true;
+      setListenUi("speaking");
+      utt.onend = () => {
+        ttsPlaying = false;
+        setListenUi("idle");
+      };
+      utt.onerror = () => {
+        ttsPlaying = false;
+        setListenUi("idle");
+      };
+      window.speechSynthesis.speak(utt);
+    } catch {
+      ttsPlaying = false;
+      setListenUi("idle");
+    }
+  }
+
+  async function toggleStoryNarration() {
+    if (ttsPlaying || ttsAbort) {
+      stopStoryNarration();
+      return;
+    }
+    if (!currentLevel) return;
+    const title = String(currentLevel.title || "").trim();
+    const story = String(currentLevel.story || "").trim();
+    const text = [title, story].filter(Boolean).join(". ").slice(0, 380);
+    if (!text) return;
+
+    if (window.SketchSFX?.muted) {
+      toast("Unmute sound to listen to the story!");
+      return;
+    }
+
+    const playAudioUrl = url => {
+      const audio = new Audio(url);
+      ttsAudio = audio;
+      ttsPlaying = true;
+      setListenUi("speaking");
+      audio.onended = () => {
+        if (ttsAudio === audio) {
+          ttsAudio = null;
+          ttsPlaying = false;
+          setListenUi("idle");
+        }
+      };
+      audio.onerror = () => {
+        if (ttsAudio === audio) {
+          ttsAudio = null;
+          ttsPlaying = false;
+          speakWithBrowserFallback(text);
+        }
+      };
+      audio.play().catch(() => {
+        if (ttsAudio === audio) {
+          ttsAudio = null;
+          ttsPlaying = false;
+          speakWithBrowserFallback(text);
+        }
+      });
+    };
+
+    const cachedUrl = ttsUrlCache.get(text);
+    if (cachedUrl) {
+      playAudioUrl(cachedUrl);
+      return;
+    }
+
+    setListenUi("loading");
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    ttsAbort = controller;
+    try {
+      const res = await fetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+        signal: controller?.signal
+      });
+      if (ttsAbort !== controller) return;
+      ttsAbort = null;
+
+      if (!res.ok) {
+        speakWithBrowserFallback(text);
+        return;
+      }
+
+      const blob = await res.blob();
+      if (!blob || blob.size === 0) {
+        speakWithBrowserFallback(text);
+        return;
+      }
+
+      if (ttsUrlCache.size >= 12) {
+        const oldestKey = ttsUrlCache.keys().next().value;
+        const oldestUrl = ttsUrlCache.get(oldestKey);
+        ttsUrlCache.delete(oldestKey);
+        if (oldestUrl) URL.revokeObjectURL(oldestUrl);
+      }
+      const objUrl = URL.createObjectURL(blob);
+      ttsUrlCache.set(text, objUrl);
+      playAudioUrl(objUrl);
+    } catch (err) {
+      if (err?.name === "AbortError") {
+        setListenUi("idle");
+        return;
+      }
+      ttsAbort = null;
+      speakWithBrowserFallback(text);
+    }
+  }
+
+  $("listenStoryBtn")?.addEventListener("click", () => {
+    blurActiveButton();
+    toggleStoryNarration();
+  });
+
   function launchPlay() {
     blurActiveButton();
+    stopStoryNarration();
     $("winSheet").classList.remove("show");
     const gm = currentLevel.gameMode || "quest";
     $("playTitle").textContent = currentLevel.title || "Sketch Game";
     $("playStory").textContent = currentLevel.story || "";
+    const listenBtn = $("listenStoryBtn");
+    if (listenBtn) listenBtn.hidden = !currentLevel.story && !currentLevel.title;
     const realModel = currentLevel.decision?.modelUsed || currentLevel.model || "";
     const modelTag = realModel && !/^sample/i.test(realModel) ? `Built by ${realModel}` : "Interactive Sandbox";
     const customRule =
@@ -1272,7 +1614,8 @@
           ? `Custom Arcade · ${modelTag}`
           : T.modeRules[gm] || T.modeRules.quest;
     $("modeRuleBanner").textContent = customRule;
-    $("actionBtn").textContent = T.actionLabels[gm] || "🅰️ Action";
+    currentActionBaseLabel = T.actionLabels[gm] || "🅰️ Action";
+    $("actionBtn").textContent = currentActionBaseLabel;
     $("actionBtn").classList.remove("cooling");
     $("controlsHelpText").textContent =
       gm === "custom" && currentLevel.customGame?.controlsHint
@@ -1467,6 +1810,7 @@
         won: stats.finished,
         requestedMode,
         gameMode: currentLevel.gameMode,
+        fallbackGenre: currentLevel.fallbackGenre || "quest",
         title: currentLevel.title,
         previousInteractionId: currentLevel.interactionId || null,
         physics: currentLevel.physics || null,
@@ -1479,10 +1823,16 @@
       const res = await window.SketchAPI.adaptLevel(payload);
       currentLevel.grid = res.grid;
       currentLevel.hint = res.hint;
+      if (res.theme) {
+        currentLevel.theme = res.theme;
+        applyTheme(res.theme);
+      }
       if (res.physics) currentLevel.physics = res.physics;
       if (res.customGame) currentLevel.customGame = res.customGame;
       if (res.difficultyScale) currentLevel.difficultyScale = res.difficultyScale;
       if (res.interactionId) currentLevel.interactionId = res.interactionId;
+      if (res.verification) currentLevel.verification = res.verification;
+      if (Array.isArray(res.fixes)) currentLevel.fixes = res.fixes;
       currentLevel.coachTag = customRequest
         ? "Custom Tweak"
         : res.difficultyChange === "easier"
@@ -1523,30 +1873,66 @@
     }
   });
 
-  // Share + QR Modal (pauses game while open; supports sync & async CompressionStream share hashes)
+  // Share + QR Modal (uses Chat 5's deflate-raw compressed #lvlz= share links + QR M/L fallback)
   let latestShareUrl = window.location.href;
   $("shareBtn").addEventListener("click", async () => {
     if (!currentLevel) return;
     sfxClick();
+    stopStoryNarration();
     try { game?.pause?.(); } catch {}
+
+    let shareInfo = null;
     try {
-      const hash = await window.SketchAPI.encodeShareHash(currentLevel);
-      latestShareUrl = `${window.location.origin}${window.location.pathname}${hash}`;
+      if (typeof window.SketchAPI.getShareInfo === "function") {
+        shareInfo = await window.SketchAPI.getShareInfo(currentLevel);
+        latestShareUrl = shareInfo.url;
+      } else {
+        const hash = window.SketchAPI.encodeShareHashAsync
+          ? await window.SketchAPI.encodeShareHashAsync(currentLevel)
+          : await window.SketchAPI.encodeShareHash(currentLevel);
+        latestShareUrl = `${window.location.origin}${window.location.pathname}${hash}`;
+      }
     } catch {
       latestShareUrl = window.location.href;
     }
+
     const qrBox = $("qrBox");
+    const qrMeta = $("qrMeta");
+    let rendered = false;
     if (window.qrcode) {
-      try {
-        const qr = window.qrcode(0, "M");
-        qr.addData(latestShareUrl);
-        qr.make();
-        qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
-      } catch {
-        qrBox.innerHTML = `<div style="font-size:0.8rem; word-break:break-all;">Game link is ready — tap Copy Link below!</div>`;
+      const levelsToTry = shareInfo?.qrLevel ? [shareInfo.qrLevel, "L"] : ["M", "L"];
+      const seen = new Set();
+      for (const ecLevel of levelsToTry) {
+        if (!ecLevel || seen.has(ecLevel)) continue;
+        seen.add(ecLevel);
+        try {
+          const qr = window.qrcode(0, ecLevel);
+          qr.addData(latestShareUrl);
+          qr.make();
+          qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+          rendered = true;
+          break;
+        } catch {
+          // Try next error-correction level
+        }
       }
-    } else {
-      qrBox.innerHTML = `<div style="font-size:0.8rem; word-break:break-all;">${latestShareUrl}</div>`;
+    }
+
+    if (!rendered) {
+      qrBox.innerHTML = `<div style="font-size:0.82rem; color:var(--ink-soft); padding:10px 6px;">This custom game is super rich — tap <strong>Copy Link</strong> below to share it!</div>`;
+    }
+
+    if (qrMeta) {
+      if (rendered && shareInfo?.compressed) {
+        qrMeta.textContent = "✨ Compressed link · full game fits right inside the QR!";
+        qrMeta.hidden = false;
+      } else if (!rendered) {
+        qrMeta.textContent = "Link ready to paste into any browser or chat.";
+        qrMeta.hidden = false;
+      } else {
+        qrMeta.hidden = true;
+        qrMeta.textContent = "";
+      }
     }
     $("qrModal").classList.add("open");
   });
@@ -1573,8 +1959,9 @@
   });
 
   (async () => {
+    const decodeFn = window.SketchAPI.decodeShareHashAsync || window.SketchAPI.decodeShareHash;
     const [shared] = await Promise.all([
-      Promise.resolve(window.SketchAPI.decodeShareHash()).catch(() => null),
+      Promise.resolve().then(() => decodeFn()).catch(() => null),
       loadSamples()
     ]);
     if (shared && Array.isArray(shared.grid)) {

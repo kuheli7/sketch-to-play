@@ -503,7 +503,13 @@
           </div>
         </div>
 
-        <div class="story-box" id="playStory"></div>
+        <div class="story-card" id="storyCard">
+          <div class="story-text" id="playStory"></div>
+          <button class="listen-btn" type="button" id="listenStoryBtn" data-testid="listen-btn" title="Read story aloud with Gemini TTS" aria-label="Listen to story">
+            <span class="listen-icon" aria-hidden="true">🔊</span>
+            <span class="listen-label" id="listenStoryLabel">Listen</span>
+          </button>
+        </div>
 
         <div class="panel coach-card">
           <div class="panel-head coach-head">
@@ -555,6 +561,7 @@
       <h2>Share This Game</h2>
       <p class="modal-sub">Scan with a phone camera or copy the link!</p>
       <div id="qrBox" class="qr-box"></div>
+      <div id="qrMeta" class="qr-meta" hidden></div>
       <div class="modal-actions">
         <button class="primary-pill" type="button" id="copyShareBtn">Copy Link</button>
         <button class="ghost-btn" type="button" id="closeQrBtn">Close</button>
