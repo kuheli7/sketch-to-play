@@ -20,9 +20,9 @@
 
 Sketch-to-Play is built for a **9-year-old who draws game levels in a school notebook** and wants to play, hear, tweak, and share them with friends on a phone or laptop in seconds — with **zero coding, zero accounts, zero ads, and zero chat with strangers**.
 
-- **Paper-first & camera-ready:** Snap any notebook sketch (`capture="environment"`), print our [grid sheet](https://sketch-to-play-232627067329.asia-south1.run.app/print.html), or draw right on screen with the built-in **SketchPad** backup when a camera isn't handy.
-- **Kid stays in control:** Every AI conversion opens in **Gemini's View** with a tap-to-fix tile editor, a live photo-trace overlay slider, and a proof badge showing the level is solvable before Play starts.
-- **Play anywhere:** Runs in any mobile or desktop browser at 60 fps with Web Audio sound effects, touch D-pad controls, your own hand-drawn doodle cut out as the playable hero, and compressed QR links (`#lvlz=`) to challenge a friend.
+- **Paper-first & camera-ready:** Snap any notebook sketch (`capture="environment"`), print our [grid sheet](https://sketch-to-play-232627067329.asia-south1.run.app/print.html), or draw right on screen with the built-in **SketchPad** (with faint optional tracing stencils and symbol hints) — paired with a spoken or typed game idea.
+- **Kid stays in control:** Every AI conversion opens in **Gemini's View** with a tap-to-fix tile editor, a live photo-trace overlay slider, instant **"Remix my sketch"** chips (turn one drawing into a Racer, Platformer, Space Blaster, Maze, or Custom game), a 1-tap `Custom Hero: On/Off` toggle, and a solver/sandbox verification badge before Play starts.
+- **Play anywhere:** Launches into an atmospheric **Full-Screen Game Stage** backed by async Gemini painted worlds and a lazy-loaded Three.js 3D diorama, running at 60 fps with Web Audio pentatonic sound effects, touch D-pad controls, local best-time & sticker album (`localStorage`), and compressed QR links (`#lvlz=`) to challenge a friend.
 
 ---
 
@@ -36,52 +36,52 @@ flowchart LR
   D1 -->|Confidence < 0.75 or Complex| N["gemini-4-neon<br/>Escalated Reasoning"]
   H --> V["lib/grid.js Solver<br/>0-1 BFS · Platformer 3x4 · vm Check"]
   N --> V
-  V --> R["2. Gemini's View<br/>Decision Card + Tap-to-Fix<br/>(POST /api/validate)"]
-  R --> P["3. Full-Screen Game Stage<br/>60fps Canvas / Sandboxed ArcadeSDK<br/>+ Doodle Hero + Web Audio SFX"]
+  V --> R["2. Gemini's View<br/>Decision Card · Remix Chips · Tap-to-Fix<br/>(POST /api/validate)"]
+  R --> P["3. Full-Screen Game Stage<br/>2.5D 60fps Canvas / Sandboxed ArcadeSDK<br/>+ Doodle Hero + Web Audio SFX"]
   P <--> C["AI Game Coach<br/>POST /api/adapt<br/>(previous_interaction_id)"]
   P --> TTS["🔊 Story Narration<br/>POST /api/tts<br/>(gemini-3.8-flash-lite-tts)"]
-  P -.->|Async media side path<br/>zero added build time| M["lib/media.js + scene3d.js<br/>POST /api/art · POST /api/trailer<br/>hero.mp4 · Three.js Diorama"]
+  P -.->|Async painted world + 3D diorama<br/>zero added build time| M["lib/media.js + scene3d.js<br/>POST /api/art · POST /api/trailer<br/>hero.mp4 · Three.js Diorama"]
 ```
 
 ---
 
-## 8 Playable Game Modes
+## 8 Playable Game Modes & 11 Instant Worlds
 
-Every sketch or idea routes automatically to the best-fitting engine — or can be switched in one tap on **Gemini's View**:
+Every sketch or idea routes automatically to the best-fitting engine — or can be remixed across modes in one tap on **Gemini's View**:
 
 <table>
   <tr>
     <td width="33%" align="center" valign="top">
       <img src="docs/images/mode-racer.webp" alt="Drift Racer full-screen stage" width="100%" /><br/>
       <strong>🏎️ Drift Racer</strong><br/>
-      <sub>60fps kerbed asphalt circuit, mowed stadium turf, BFS lap checkpoints, drift mini-turbo, skid marks, and speedometer.</sub>
+      <sub>2.5D kerbed asphalt circuit, mowed stadium turf, forward-flow BFS checkpoints, 2-tier Super Drift, session best-lap ghost, skid marks, and speedometer.</sub>
     </td>
     <td width="33%" align="center" valign="top">
       <img src="docs/images/mode-platformer.webp" alt="Side Platformer full-screen stage" width="100%" /><br/>
       <strong>🍄 Side Platformer</strong><br/>
-      <sub>Open sky, floating ledges, coyote time, jump buffering, variable jump height (guaranteed 3-up / 4-across reach), head-stomps, and scrolling camera.</sub>
+      <sub>Open sky, 2.5D top-left-lit ledges, coyote time &amp; jump buffering (guaranteed 3-up / 4-across reach), foe-free obby checkpoints, super stomp bounce, and scrolling camera.</sub>
     </td>
     <td width="33%" align="center" valign="top">
       <img src="docs/images/mode-blaster.webp" alt="Space Blaster full-screen stage" width="100%" /><br/>
       <strong>🚀 Space Blaster</strong><br/>
-      <sub>Deep-space starfield with 2.5D cratered asteroids, 2-wave UFO battles with Commander boss, dodgeable plasma shots, and Triple-Laser power-ups.</sub>
+      <sub>Deep-space starfield with ringed planet &amp; 2.5D cratered asteroids, 2-wave UFO battles with Commander boss, dodgeable plasma shots, and Triple-Laser power-ups.</sub>
     </td>
   </tr>
   <tr>
     <td width="33%" align="center" valign="top">
       <img src="docs/images/mode-custom.webp" alt="Custom Any-Game Sandbox Flappy Arcade" width="100%" /><br/>
       <strong>🪄 Custom Any-Game Sandbox</strong><br/>
-      <sub>Gemini 4 writes bespoke 60fps <code>ArcadeSDK</code> mini-games (Flappy, Brick Breaker, Cricket, Detective, Pong) inside a CSP-locked iframe with 50,000-turn loop protection.</sub>
+      <sub>Gemini 4 writes bespoke 60fps <code>ArcadeSDK</code> mini-games (Flappy, Fruit Catcher, Manor Detective, Sunstone Runner, Brick Breaker, Cricket) inside a CSP-locked iframe with 4-frame server VM pre-flight &amp; 50,000-turn loop guards.</sub>
     </td>
     <td width="33%" align="center" valign="top">
       <img src="docs/images/mode-maze.webp" alt="Maze Modes with Dash" width="100%" /><br/>
       <strong>🚩 4 Distinct Maze Modes</strong><br/>
-      <sub><strong>Maze Quest</strong>, <strong>Treasure Lock</strong> (key &amp; padlock), <strong>Monster Tag</strong> (BFS chasers), and <strong>Time Dash</strong> (+3s coins), all with 2-tile ⚡ Dash and touch-drag tracing.</sub>
+      <sub><strong>Maze Quest</strong>, <strong>Treasure Lock</strong>, <strong>Monster Tag</strong> (BFS chasers), and <strong>Time Dash</strong> (+3s coins) with 2.5D lit blocks, 2-tile ⚡ Dash, rising pentatonic coin combos, and <code>R</code> instant retry.</sub>
     </td>
     <td width="33%" align="center" valign="top">
       <img src="docs/images/mode-phone.webp" alt="Mobile Phone Full-Screen Stage" width="100%" /><br/>
-      <strong>📱 Phone Touch &amp; Stage</strong><br/>
-      <sub>Atmospheric full-screen Game Stage on 390px phones with floating HUD pills, translucent D-pad + Action controls, slide-up Coach drawer, and QR sharing.</sub>
+      <strong>📱 Phone Stage &amp; 3D Diorama</strong><br/>
+      <sub>Full-screen Game Stage on 390px phones with async Gemini painted worlds, lazy Three.js 3D diorama, floating HUD pills, touch D-pad + Action, slide-up Coach drawer, and QR sharing.</sub>
     </td>
   </tr>
 </table>
@@ -93,11 +93,11 @@ Every sketch or idea routes automatically to the best-fitting engine — or can 
   <tr>
     <td width="42%" align="center" valign="top">
       <img src="docs/images/home-desktop.webp" alt="Home screen on desktop" width="100%" /><br/>
-      <sub><strong>Home Studio (Desktop)</strong> — Pastel lavender studio, mascot, instant SketchPad / Upload / Print links, and genre template cards.</sub>
+      <sub><strong>Home Studio (Desktop)</strong> — Looping Gemini Omni intro clip with mascot badge, Today's Sketch Challenge, 0/5 local sticker album, and real gameplay genre cards.</sub>
     </td>
     <td width="42%" align="center" valign="top">
       <img src="docs/images/review-live.webp" alt="Gemini's View live review screen" width="100%" /><br/>
-      <sub><strong>Gemini's View (Live Upload)</strong> — Kid-safe badge, engine confidence, creative twist, solver proof, photo-trace slider, and tap-to-fix editor.</sub>
+      <sub><strong>Gemini's View (Live Upload)</strong> — Kid-safe badge, engine confidence, creative twist, solver proof, instant Remix chips, photo-trace slider, and Custom Hero toggle.</sub>
     </td>
     <td width="16%" align="center" valign="top">
       <img src="docs/images/home-phone.webp" alt="Home screen on 390px phone" width="100%" /><br/>
@@ -130,18 +130,18 @@ Designed around real, verifiable Gemini 4 capabilities with zero mockups and aut
       Whenever <code>gemini-decision-1</code> reports <code>confidence &lt; 0.75</code> or <code>complexityScore &gt;= 1.5</code>, level generation automatically escalates to <code>gemini-4-neon</code> and surfaces the exact model &amp; escalation badge on Gemini's View.
     </td>
     <td width="50%" valign="top">
-      <strong>4. Solver Proof, Self-Healing &amp; Safe Sandbox</strong><br/>
-      <code>lib/grid.js</code> proves every grid is solvable (0-1 BFS minimal wall-opening + platformer 3-up/4-across jump-arc solver) and checks custom JS syntax/security via <code>node:vm</code> (never executing code server-side). Invalid custom code self-heals via <code>previous_interaction_id</code> before running in a CSP-locked <code>&lt;iframe sandbox="allow-scripts"&gt;</code> with 50,000-turn loop guards.
+      <strong>4. Solver Proof, 4-Frame VM Pre-Flight &amp; Safe Sandbox</strong><br/>
+      <code>lib/grid.js</code> proves every grid is solvable (0-1 BFS minimal wall-opening, zero soft-lock blaster/chase checks, platformer 3-up/4-across jump-arc solver) and <code>lib/gemini.js</code> runs custom JS through a 4-frame isolated <code>node:vm</code> pre-flight (catching syntax, <code>NaN</code>, blank canvas, or frame-0 bugs) with <code>previous_interaction_id</code> self-healing before running in a CSP-locked <code>&lt;iframe sandbox="allow-scripts"&gt;</code> with 50,000-turn loop guards.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <strong>5. Stateful AI Game Coach &amp; Voice/TTS</strong><br/>
-      <code>POST /api/adapt</code> remembers the level via <code>previous_interaction_id</code> and tunes grids, physics, themes, or muted palettes from gameplay stats or free-text requests (<em>"add lava and make me faster"</em>). <code>gemini-3.5-transcribe</code> transcribes voice ideas, and <code>POST /api/tts</code> (<code>gemini-3.8-flash-lite-tts</code>) narrates stories aloud via 🔊 Listen.
+      <code>POST /api/adapt</code> remembers the level via <code>previous_interaction_id</code> and tunes grids, physics, themes, sprites, or muted palettes from gameplay stats or free-text requests (<em>"add lava and make me faster"</em>). <code>gemini-3.5-transcribe</code> transcribes voice ideas, and <code>POST /api/tts</code> (<code>gemini-3.8-flash-lite-tts</code>) narrates stories aloud via 🔊 Listen.
     </td>
     <td width="50%" valign="top">
       <strong>6. Painted Worlds, Omni Video &amp; Deep Research</strong><br/>
-      <code>POST /api/art</code> (<code>gemini-3.1-flash-lite-image</code> → <code>gemini-nano-banana-2.1</code>) paints soft low-contrast 16:9 storybook backdrops asynchronously (&lt;250 KB, &lt;20 s, zero added build time); <code>gemini-omni-1.2-flash</code> powers the pre-rendered 6 s looping intro clip (<code>public/media/hero.mp4</code>) and stateless on-demand 5 s trailers (<code>POST /api/trailer</code>); <code>deep-research-preview-04-2026</code> grounded our <a href="research/AUDIENCE.md">2025–26 audience research</a>.
+      <code>POST /api/art</code> (<code>gemini-3.1-flash-lite-image</code> → <code>gemini-nano-banana-2.1</code>) paints soft low-contrast 16:9 storybook backdrops asynchronously after Play starts (&lt;250 KB, &lt;20 s, zero added build time) and generated 5 transparent mascot poses; <code>gemini-omni-1.2-flash</code> powers the live looping Home intro clip (<code>public/media/hero.mp4</code>) and stateless on-demand 5 s trailers (<code>POST /api/trailer</code>); <code>deep-research-preview-04-2026</code> grounded our <a href="research/AUDIENCE.md">2025–26 audience research</a>.
     </td>
   </tr>
 </table>
@@ -165,7 +165,7 @@ flowchart TB
   subgraph Server["Node.js + Express Server (Google Cloud Run · asia-south1)"]
     SRV["server.js<br/>/api/level · /api/adapt · /api/validate · /api/voice · /api/tts · /health"]
     GEM["lib/gemini.js + lib/arcade-prompt.js<br/>Decision 1 · Hydrogen · Neon · Transcribe · TTS · Key Failover"]
-    GRD["lib/grid.js<br/>0-1 BFS Solver · Platformer Reach · node:vm Check · 8 Samples"]
+    GRD["lib/grid.js<br/>0-1 BFS Solver · Platformer Reach · 11 Samples"]
     MLA["lib/media.js<br/>/api/art (LRU cache) · /api/trailer (Stateless Poll + Range Stream)"]
   end
 
@@ -182,15 +182,15 @@ flowchart TB
 | File / Folder | Responsibility |
 | :--- | :--- |
 | [`server.js`](server.js) | Express server, upload/rate limits, `/api/level`, `/api/adapt`, `/api/validate`, `/api/voice`, `/api/tts`, `/api/samples`, `/health`, structured Cloud Run JSON logs. |
-| [`lib/gemini.js`](lib/gemini.js) | `@google/genai` integration: `gemini-decision-1`, `gemini-4-hydrogen`, `gemini-4-neon` escalation, `gemini-3.5-transcribe`, `gemini-3.8-flash-lite-tts`, `GEMINI_API_KEY_BACKUP` failover, muted WCAG palette sanitizer. |
-| [`lib/grid.js`](lib/grid.js) | Grid validation, 0-1 BFS solver & verification stats, platformer 3-up/4-across repair, `node:vm` custom code validator, local Coach fallback, and 8 built-in multi-genre samples. |
-| [`lib/arcade-prompt.js`](lib/arcade-prompt.js) | `ARCADE_SDK_SPEC` prompt contract for Gemini-generated 60fps custom mini-games (muted palette, 2.5D `drawBlock3D`/`shadow`, loop limits, kid-friendly remixes). |
-| [`lib/media.js`](lib/media.js) | Fail-soft async `POST /api/art` (image generation + LRU cache) and stateless `POST /api/trailer` + `GET /api/trailer/:id[/video]` (`Range` streaming). |
-| [`public/game.js`](public/game.js) & [`public/modes/`](public/modes/) | High-DPI `SketchGame` core (`resize`, `setBackdrop`, `pause`/`resume`, `setHeroImage`, confetti/shake/flash) + modular `maze.js`, `racer.js`, `platformer.js`, `blaster.js`. |
-| [`public/arcade.js`](public/arcade.js) & [`public/api.js`](public/api.js) | CSP-isolated `<iframe sandbox="allow-scripts">` runner with tokenizer loop-guard instrumentation + compressed `#lvlz=` (`deflate-raw`) share links. |
-| [`public/sketchpad.js`](public/sketchpad.js), [`public/doodle.js`](public/doodle.js), [`public/sfx.js`](public/sfx.js) | Built-in notebook drawing pad, illumination-invariant paper-removal doodle sprite cutter, and zero-asset Web Audio synth. |
-| [`public/media.js`](public/media.js), [`public/scene3d.js`](public/scene3d.js), [`public/media/`](public/media/) | Browser media client, lazy Three.js 3D diorama backdrop (`public/vendor/three.module.min.js`), and pre-rendered 6 s looping `hero.mp4` + `hero.jpg` (UI `<script>` hookup queued next). |
-| [`public/app.js`](public/app.js), [`public/index.html`](public/index.html), [`public/style.css`](public/style.css) | Pastel studio UI, Gemini's View tap-to-fix editor, Full-Screen Game Stage, slide-up Coach drawer, TTS Listen button, and QR sharing modal. |
+| [`lib/gemini.js`](lib/gemini.js) | `@google/genai` integration: `gemini-decision-1`, `gemini-4-hydrogen`, `gemini-4-neon` escalation, 4-frame `node:vm` custom code pre-flight, `gemini-3.5-transcribe`, `gemini-3.8-flash-lite-tts`, `GEMINI_API_KEY_BACKUP` failover, muted WCAG palette sanitizer. |
+| [`lib/grid.js`](lib/grid.js) | Grid validation, 0-1 BFS solver & verification stats, zero soft-lock blaster/chase unsealing, platformer 3-up/4-across repair, `modeDefaults` for instant remixes, local Coach fallback, and 11 built-in multi-genre samples. |
+| [`lib/arcade-prompt.js`](lib/arcade-prompt.js) | `ARCADE_SDK_SPEC` prompt contract for Gemini-generated 60fps custom mini-games (muted palette, 2.5D `drawBlock3D`/`shadow`, 2025–26 kid-genre recipes, loop limits, kid-friendly remixes). |
+| [`lib/media.js`](lib/media.js) | Fail-soft async `POST /api/art` (luminance-aware image generation + LRU cache) and stateless `POST /api/trailer` + `GET /api/trailer/:id[/video]` (`Range` & `HEAD` streaming). |
+| [`public/game.js`](public/game.js) & [`public/modes/`](public/modes/) | High-DPI `SketchGame` core (`resize`, `setBackdrop`, `pause`/`resume`, `setHeroImage`, `R` instant retry) + modular 2.5D `maze.js`, `racer.js`, `platformer.js`, `blaster.js`. |
+| [`public/arcade.js`](public/arcade.js) & [`public/api.js`](public/api.js) | CSP-isolated `<iframe sandbox="allow-scripts">` runner with tokenizer loop-guard instrumentation, Escape/R pass-through, + compressed `#lvlz=` (`deflate-raw`) share links. |
+| [`public/sketchpad.js`](public/sketchpad.js), [`public/doodle.js`](public/doodle.js), [`public/sfx.js`](public/sfx.js) | Built-in notebook SketchPad (with non-exported tracing stencils), graph-paper-resistant doodle sprite cutter, and zero-asset Web Audio synth with pentatonic combo streaks. |
+| [`public/media.js`](public/media.js), [`public/scene3d.js`](public/scene3d.js), [`public/media/`](public/media/) | Browser media client, lazy Three.js 3D storybook diorama (`public/vendor/three.module.min.js`) with in-place `setImage` cross-fades, pre-rendered looping `hero.mp4` + `hero.jpg`, and 6 transparent mascot PNGs. |
+| [`public/app.js`](public/app.js), [`public/index.html`](public/index.html), [`public/style.css`](public/style.css) | Pastel studio UI, multimodal Idea+Sketch Create screen, Gemini's View Remix & tap-to-fix editor, Full-Screen Game Stage, slide-up Coach drawer, local sticker album, TTS Listen, and QR sharing modal. |
 
 ---
 
