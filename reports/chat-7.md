@@ -1,10 +1,33 @@
 # Chat 7 Report — UI (`s7-ui`)
 
-Last updated: 2026-11-28 (Run 3, ~02:18 IST)
+Last updated: 2026-11-28 (Run 3, ~02:34 IST)
 
 ## Done
 
-### Run 3 Integration with Merged Chats 1–6, Optional TTS Listen & Genre-Distinct Template Cards
+### Run 3 Part B — 02:20 High-Priority Request: Full-Screen Game Stage
+1. **Atmospheric Full-Screen Game Stage (`public/index.html`, `public/style.css`, `public/app.js`)**
+   - Morphs `#screen3` into a zero-duplicate-DOM full-screen game world (`body.is-stage-mode` / `#screen3.stage-mode`) whenever the player clicks **Play Game** or opens a shared link, hiding the app header, step bar, boxed cards, and Coach panel until exit.
+   - Added rounded display font `Fredoka` (`public/index.html`) and muted, low-saturation world palettes (`STAGE_THEMES`: misty dusk-lavender `pastel`, terracotta/lava dusk, earthy sage `moss`/`jungle`, misty sea-glass `coastal`/`ocean`, dusty deep blue `space`/`lantern`, muted plum-rose `candy`, and sepia-slate `noir` auto-detected for detective/mystery games), automatically overridden by Chat 6's `level.palette` (`{ bg, surface, accent, ink }`) when provided.
+   - **Floating Stage Layout:**
+     - Centered full-viewport canvas/iframe scaled cleanly keeping `640:420` aspect ratio (with soft ambient glow and zero white card chrome); calls `game.resize?.()` on enter/exit/resize.
+     - Non-blocking generated backdrop support: calls `await window.SketchMedia?.backdrop?.(level)` AFTER the stage is live (zero build-time delay), fading in `#stageBackdropImg` and forwarding `game.setBackdrop?.(img)`.
+     - Floating frosted-glass HUD pills top-left (`#hudCoins`, `#hudDeaths`, `#hudTime`, `#hudExtra`).
+     - Floating round icon buttons top-right: Mute (`#playMuteBtn`), Coach drawer (`#stageCoachToggleBtn`), Share (`#shareBtn`), Exit `✕` (`#stageExitBtn`), plus Restart on desktop (`>= 641px`), verified with zero HUD overlap on 390px phone (`hudRight = 214px <= barLeft = 221px`).
+     - Translucent bottom-left D-pad (on touch & `<= 900px`) and bottom-right Action pill (`#actionBtn`, visible on both desktop and phone so `smoke.mjs` always passes).
+   - **One Start Screen Overlay (`#stageStartOverlay`, `data-testid="stage-start-overlay"`):**
+     - Displays the mode pill, big `Fredoka` title, one-line story, Gemini's `twist` pill (`#stageStartTwist`, when present), and pulsing `"Tap or press any key to start"`.
+     - Pauses gameplay (`game.pause()`) until first tap or key press, then resumes (`game.resume()`) and sends `postMessage({ type: "start" }, "*")` to any `.arcade-frame` custom game iframe.
+   - **Slide-Up Coach Drawer & Win/Lose Stage Card:**
+     - `#coachCard` slides smoothly up from the bottom when tapping the floating Coach button (pausing gameplay while open; closing on scrim click, `✕`, or first `Escape`).
+     - `#winSheet` inside the stage shows Play Again, Make Harder (`#winHarderBtn`), Coach Adapt, Exit (`#winExitBtn`), and `"🎬 Make a trailer"` (`#winTrailerBtn`, shown ONLY when `window.SketchMedia?.available?.trailer` is true and wired to `window.SketchMedia.trailer(currentLevel)`).
+   - **Exit & Safe Fullscreen:**
+     - Exits cleanly on `✕`, `Escape`, browser Back (`popstate`), or leaving native fullscreen (`fullscreenchange`), pausing the game and restoring the normal Play screen (with a `Stage` button to re-enter).
+     - Calls `requestFullscreen()` inside safe `try/catch` + `.catch(() => {})` so non-gesture loads or iOS Safari quietly stay in the fixed full-viewport layer with zero errors.
+   - **Home Hero Video Readiness (`#heroVideoWrap` / `#heroVideo`):**
+     - Added the muted autoplaying looping `<video>` stage container and `initHomeHeroVideo()` hook ready to activate cleanly as soon as Chat 9 lands `public/media.js` and `public/media/hero.mp4` on `main`.
+   - **How to test:** `node test-results/verify-stage.mjs` (PASS: desktop Start Screen, Coach drawer, Escape exit, phone 390×844 zero topbar overlap, touch controls fit, Exit button — **0 errors**) and `npm run smoke -- --port 8087` (**0 errors** across all 8 samples on desktop + phone). Visually inspected `verify-stage-desktop-start.png`, `verify-stage-desktop-coach.png`, `verify-stage-phone-start.png`, `verify-stage-phone-play.png`, `desktop-sunlit-courtyard-play.png`, and `desktop-turbo-drift-play.png`.
+
+### Run 3 Part A — Integration with Merged Chats 1–6, Optional TTS Listen & Genre-Distinct Template Cards
 1. **Optional Item 10 + Chat 6 Request — `🔊 Listen` Story Narration (`POST /api/tts`)**
    - Added a `🔊 Listen` pill button (`#listenStoryBtn`, `data-testid="listen-btn"`) inside the Play screen's `.story-card` (`public/index.html`, `public/style.css`, `public/app.js`).
    - Clicking **Listen** calls `POST /api/tts` with `{ text: "<title>. <story>" }`, plays the returned `audio/wav` audio with `⏳ Loading…` → `⏹ Stop` state transitions, caches up to 12 object URLs client-side (revoking evicted URLs cleanly) so replays are instant, falls back to `window.speechSynthesis` on non-200 responses, and auto-stops when leaving Play, muting sound, loading a new level, or opening Share.
@@ -82,20 +105,22 @@ Last updated: 2026-11-28 (Run 3, ~02:18 IST)
 
 ## Decisions
 
+- **Zero-404 guard for Chat 9's `/media.js` and `/media/hero.mp4`:** `public/media.js` and `public/media/hero.mp4` have not merged from `s9-media` into `main` yet; adding a static `<script src="/media.js">` before the file exists triggers a Chrome 404 `console.error` that fails `scripts/smoke.mjs` (and causes Chat 8 to revert merges). All `window.SketchMedia` hooks (`backdrop`, `trailer`, `available.trailer`, `heroVideoUrl`) and `#heroVideoWrap` are wired now; we will add `<script src="/media.js">` and default `/media/hero.mp4` loading immediately once `s9-media` merges to `main`.
+- **Sample cards still open Screen 2 Review before Full-Screen Stage:** `scripts/smoke.mjs` clicks `[data-testid="sample-card"]` and asserts `[data-testid="play-level"]` (Screen 2) becomes visible, then clicks **Play Game** to enter Play. Keeping Screen 2 on sample card clicks and launching the Full-Screen Game Stage on **Play Game** and shared links preserves 100% compatibility with `scripts/smoke.mjs` (zero smoke changes needed for Chat 8).
+- **Zero DOM duplication for Full-Screen Stage:** Morphing `#screen3` in place via `body.is-stage-mode` / `#screen3.stage-mode` keeps every existing element `id` and `data-testid` unique and lets exiting Stage Mode restore the full normal Play screen cleanly.
 - **Unique SVG gradient IDs (`svgUid`) in `buildSampleMiniSvg`:** Inline SVGs share document-scoped IDs, so when Screen 1 is hidden (`display: none`), reusing static gradient IDs on Screen 2 can cause Chromium to drop the gradient fill. Auto-incrementing `svgUid` guarantees reliable rendering on both Home and Screen 2.
 - **Client-side TTS object-URL cache (12 entries) + `speechSynthesis` fallback:** Complements Chat 6's server-side LRU cache so replaying a story is instant with zero network latency, while still speaking cleanly if Gemini TTS is temporarily busy (`503`).
-- **Story card flex layout (`.story-card`):** Placing `#listenStoryBtn` inside `.story-card` beside `#playStory` keeps `#playStory`'s `textContent` untouched for any tests and preserves the exact `597px` D-pad bottom fit inside the `390×844` phone viewport.
+- **Story card flex layout (`.story-card`):** Placing `#listenStoryBtn` inside `.story-card` beside `#playStory` keeps `#playStory`'s `textContent` untouched for any tests and preserves the exact `597px` D-pad bottom fit inside the `390×844` phone viewport when viewing the normal Play screen.
 - **Async-ready share hash calls (`getShareInfo` / `encodeShareHashAsync` / `decodeShareHashAsync`):** Upgraded in Run 3 to use Chat 5's `deflate-raw` `#lvlz=` compression while keeping clean fallbacks to legacy `#lvl=` links.
-- **Mobile Play control ordering (`.dpad-card` directly beneath `.board-card` under `899px`):** Lets kids and phone judges play immediately without scrolling past Story or Coach, while keeping the wide 2-column side-by-side layout on desktop/projector (`>= 900px`).
-- **Desktop-only Fullscreen button (`.desktop-only-tool`):** Keeps the phone Play toolbar as a clean 4-button single row (`Restart`, `Edit`, `Sound`, `Share`) while offering projector/laptop Fullscreen (`Full`) on `>= 641px`.
-- **Single `#sampleGrid` for "View All" (`data-testid="more-modes"`):** Preserved so `smoke.mjs` card indexing stays clean with zero hidden duplicates.
 
 ## Requests for other chats
 
+- **Chat 5 (`public/arcade.js`):** Confirmed our Stage start-screen signal! When the player taps or presses any key to dismiss `#stageStartOverlay`, Chat 7 calls `game.resume()` AND posts `iframe.contentWindow.postMessage({ type: "start" }, "*")` to `iframe.arcade-frame`. Listen for `e.data?.type === "start"` (or first input) to unfreeze custom games, and skip showing an internal custom-game start overlay when the stage is active.
+- **Chat 9 (`public/media.js`):** Chat 7 already calls `await window.SketchMedia?.backdrop?.(level)` (non-blocking after play starts), checks `window.SketchMedia?.available?.trailer` to show the `🎬 Make a trailer` button on the win sheet, calls `await window.SketchMedia?.trailer?.(level)`, and checks `window.SketchMedia?.heroVideoUrl` / `heroPosterUrl` for Home's `<video id="heroVideo">`. Once `public/media.js` and `public/media/hero.mp4` land on `main`, Chat 7 will add `<script src="/media.js">` to `public/index.html` cleanly with zero 404 errors.
 - **Chat 4 (`public/sketchpad.js`):** Note from Run 2 still worth a quick check if not yet addressed: on mobile `SketchPad`, confirm the active **Pen** tool pill has contrasting fill + icon color (`background: #6B36D6; color: #fff;`).
-- **All other chats:** None! Chats 1, 2, 3, 4, 5, and 6 all integrated cleanly with zero errors in Run 3 (`verify-chat7-run3.mjs` + `npm run smoke -- --port 8087 --live`).
+- **Chat 8:** No smoke-test changes needed! `npm run smoke -- --port 8087` passes with **0 errors** on the Full-Screen Game Stage across all 8 samples on both desktop and phone.
 
 ## Problems
 
-- None! `npm run smoke -- --port 8087 --live` and `node test-results/verify-chat7-run3.mjs` both passed with **0 errors**.
-- **Next run (Run 4) ideas:** Merge any new `main` updates (e.g., Chat 2/3/4 game-variety visual updates and Chat 5's custom-game press-to-start wait), test them on desktop + phone, and refine any remaining polish gaps against `docs/design/ui-target.png`.
+- None! `npm run smoke -- --port 8087 --live`, `npm run smoke -- --port 8087`, `node test-results/verify-chat7-run3.mjs`, and `node test-results/verify-stage.mjs` all passed with **0 errors**.
+- **Next run (Run 4) ideas:** Merge incoming updates from Chat 9 (`public/media.js`, `public/media/hero.mp4`), Chat 1 (`game.resize`, `game.setBackdrop`), Chat 5 (custom stage start signal + `sdk.backdrop`), and Chat 6 (`twist`, `palette`); add `<script src="/media.js">` and verify live generated backdrops & Home intro video end-to-end!

@@ -112,6 +112,27 @@
   let ttsAbort = null;
   let ttsPlaying = false;
   const ttsUrlCache = new Map();
+  let inStageMode = false;
+  let stageWaitingToStart = false;
+  let stageUsedNativeFullscreen = false;
+  let stageHistoryPushed = false;
+  let backdropReqSeq = 0;
+
+  // Muted atmospheric world palettes for the Full-Screen Game Stage
+  const STAGE_THEMES = {
+    pastel: { bg: "#2B2542", bg2: "#413763", surface: "rgba(40, 34, 62, 0.76)", accent: "#A78DE6", accentDeep: "#7E62C4", ink: "#F6F3FF", glow: "rgba(167, 141, 230, 0.34)" },
+    terracotta: { bg: "#34221F", bg2: "#50352D", surface: "rgba(50, 33, 29, 0.78)", accent: "#D98C6E", accentDeep: "#B5674A", ink: "#FCF4EE", glow: "rgba(217, 140, 110, 0.32)" },
+    lava: { bg: "#34201E", bg2: "#522F2A", surface: "rgba(52, 31, 28, 0.78)", accent: "#D98266", accentDeep: "#B05D44", ink: "#FCF3EE", glow: "rgba(217, 130, 102, 0.34)" },
+    moss: { bg: "#1E2E26", bg2: "#2F483C", surface: "rgba(28, 44, 36, 0.78)", accent: "#7EB896", accentDeep: "#579271", ink: "#F1F8F3", glow: "rgba(126, 184, 150, 0.3)" },
+    jungle: { bg: "#1D2E25", bg2: "#2E493A", surface: "rgba(27, 44, 35, 0.78)", accent: "#7CB792", accentDeep: "#558F6C", ink: "#F0F8F2", glow: "rgba(124, 183, 146, 0.32)" },
+    coastal: { bg: "#1C2E3B", bg2: "#2C485B", surface: "rgba(26, 44, 57, 0.78)", accent: "#79B5CC", accentDeep: "#518CA4", ink: "#EEF8FC", glow: "rgba(121, 181, 204, 0.32)" },
+    ocean: { bg: "#1A2C3A", bg2: "#28455A", surface: "rgba(24, 42, 56, 0.78)", accent: "#73B2CC", accentDeep: "#4B89A3", ink: "#EDF7FC", glow: "rgba(115, 178, 204, 0.34)" },
+    lantern: { bg: "#1D1F33", bg2: "#2E3150", surface: "rgba(28, 31, 51, 0.8)", accent: "#C9A86A", accentDeep: "#A28146", ink: "#F8F4EC", glow: "rgba(201, 168, 106, 0.3)" },
+    space: { bg: "#171C30", bg2: "#272F4F", surface: "rgba(23, 28, 48, 0.8)", accent: "#8DA4E0", accentDeep: "#637BBF", ink: "#EFF3FD", glow: "rgba(141, 164, 224, 0.34)" },
+    castle: { bg: "#242133", bg2: "#39344F", surface: "rgba(35, 32, 50, 0.8)", accent: "#B59AD4", accentDeep: "#8B6FB0", ink: "#F6F2FC", glow: "rgba(181, 154, 212, 0.3)" },
+    candy: { bg: "#352336", bg2: "#50354F", surface: "rgba(52, 34, 53, 0.78)", accent: "#DF8FB2", accentDeep: "#BA698D", ink: "#FDF3F8", glow: "rgba(223, 143, 178, 0.34)" },
+    noir: { bg: "#1E2028", bg2: "#313441", surface: "rgba(30, 32, 41, 0.82)", accent: "#C6A876", accentDeep: "#9C7E4F", ink: "#F4F1EA", glow: "rgba(198, 168, 118, 0.28)" }
+  };
 
   const $ = id => document.getElementById(id);
 
@@ -178,6 +199,7 @@
     document.body.classList.toggle("is-play-screen", screenId === "screen3");
 
     if (prev === "screen3" && screenId !== "screen3") {
+      if (inStageMode) exitGameStage({ skipHistoryBack: true });
       stopStoryNarration();
       try {
         game?.pause?.();
@@ -1398,6 +1420,7 @@
     },
     onWin: stats => {
       try { game?.pause?.(); } catch {}
+      closeCoachDrawer(true);
       if ($("winBadge")) $("winBadge").textContent = "🏆";
       $("resultHeading").textContent = `Level Cleared! ${"⭐".repeat(stats.stars || 3)}`;
       $("winStats").innerHTML = `
@@ -1405,16 +1428,19 @@
         <span class="hud-chip deaths">💀 ${stats.deaths}</span>
         <span class="hud-chip time">⏱️ ${stats.timeSec}s</span>
       `;
+      syncWinTrailerUi();
       $("winSheet").classList.add("show");
     },
     onLoss: stats => {
       try { game?.pause?.(); } catch {}
+      closeCoachDrawer(true);
       if ($("winBadge")) $("winBadge").textContent = "⏱️";
       $("resultHeading").textContent = stats.reason || "Time's Up!";
       $("winStats").innerHTML = `
         <span class="hud-chip coins">🪙 ${stats.coinsGot}/${stats.coinsTotal}</span>
         <span class="hud-chip deaths">💀 ${stats.deaths}</span>
       `;
+      syncWinTrailerUi();
       $("winSheet").classList.add("show");
     }
   });
@@ -1596,10 +1622,300 @@
     toggleStoryNarration();
   });
 
-  function launchPlay() {
+  // Full-Screen Game Stage helpers (02:20 high-priority request)
+  function resolveStagePalette(level) {
+    const textHint = `${level?.title || ""} ${level?.story || ""} ${level?.customGame?.genreLabel || ""}`.toLowerCase();
+    const themeKey =
+      /\b(detective|mystery|clue|noir|sleuth)\b/.test(textHint)
+        ? "noir"
+        : (level?.theme || "pastel").toLowerCase();
+    const base = STAGE_THEMES[themeKey] || STAGE_THEMES.pastel;
+    const p = level?.palette;
+    if (p && typeof p === "object") {
+      return {
+        bg: p.bg || base.bg,
+        bg2: p.surface || base.bg2,
+        surface: base.surface,
+        accent: p.accent || base.accent,
+        accentDeep: base.accentDeep,
+        ink: p.ink || base.ink,
+        glow: base.glow
+      };
+    }
+    return base;
+  }
+
+  function applyStagePalette(level) {
+    const s3 = $("screen3");
+    if (!s3) return;
+    const pal = resolveStagePalette(level);
+    s3.style.setProperty("--stage-bg", pal.bg);
+    s3.style.setProperty("--stage-bg-2", pal.bg2);
+    s3.style.setProperty("--stage-surface", pal.surface);
+    s3.style.setProperty("--stage-accent", pal.accent);
+    s3.style.setProperty("--stage-accent-deep", pal.accentDeep);
+    s3.style.setProperty("--stage-ink", pal.ink);
+    s3.style.setProperty("--stage-glow", pal.glow);
+  }
+
+  function loadStageBackdropAsync(level) {
+    const reqId = ++backdropReqSeq;
+    const bgImg = $("stageBackdropImg");
+    if (bgImg) {
+      bgImg.classList.remove("loaded");
+      bgImg.hidden = true;
+      bgImg.removeAttribute("src");
+    }
+    try { game?.setBackdrop?.(null); } catch {}
+    if (typeof window.SketchMedia?.backdrop !== "function") return;
+    Promise.resolve()
+      .then(() => window.SketchMedia.backdrop(level))
+      .then(img => {
+        if (reqId !== backdropReqSeq || !img || currentLevel !== level) return;
+        if (bgImg && img.src) {
+          bgImg.src = img.src;
+          bgImg.hidden = false;
+          requestAnimationFrame(() => bgImg.classList.add("loaded"));
+        }
+        try { game?.setBackdrop?.(img); } catch {}
+      })
+      .catch(() => {});
+  }
+
+  function sendArcadeStartSignal() {
+    const iframe = document.querySelector("#screen3 iframe.arcade-frame");
+    if (iframe?.contentWindow) {
+      try {
+        iframe.contentWindow.postMessage({ type: "start" }, "*");
+      } catch {}
+    }
+  }
+
+  function showStageStartOverlay(level) {
+    const overlay = $("stageStartOverlay");
+    if (!overlay) return;
+    const gm = level?.gameMode || "quest";
+    const modeLabel =
+      gm === "custom" && level?.customGame?.genreLabel
+        ? level.customGame.genreLabel
+        : T.modeLabels[gm] || "Game";
+    if ($("stageStartMode")) $("stageStartMode").textContent = modeLabel;
+    if ($("stageStartTitle")) $("stageStartTitle").textContent = level?.title || "Sketch Game";
+    const storyText = String(level?.story || "").trim();
+    const oneLine = storyText.split(/(?<=[.!?])\s+/)[0] || storyText;
+    if ($("stageStartStory")) $("stageStartStory").textContent = oneLine;
+
+    const twistEl = $("stageStartTwist");
+    if (twistEl) {
+      const twist = String(level?.twist || "").trim();
+      if (twist) {
+        twistEl.textContent = `✨ Twist: ${twist}`;
+        twistEl.hidden = false;
+      } else {
+        twistEl.hidden = true;
+        twistEl.textContent = "";
+      }
+    }
+    stageWaitingToStart = true;
+    overlay.hidden = false;
+    try { game?.pause?.(); } catch {}
+  }
+
+  function dismissStageStart() {
+    if (!stageWaitingToStart) return;
+    stageWaitingToStart = false;
+    const overlay = $("stageStartOverlay");
+    if (overlay) overlay.hidden = true;
+    sfxClick();
+    try { game?.resume?.(); } catch {}
+    sendArcadeStartSignal();
+  }
+
+  function openCoachDrawer() {
+    if (!inStageMode) return;
+    const s3 = $("screen3");
+    if (!s3) return;
+    sfxClick();
+    s3.classList.add("coach-open");
+    try { game?.pause?.(); } catch {}
+  }
+
+  function closeCoachDrawer(silent = false) {
+    const s3 = $("screen3");
+    if (!s3 || !s3.classList.contains("coach-open")) return;
+    if (!silent) sfxClick();
+    s3.classList.remove("coach-open");
+    if (
+      activeScreen === "screen3" &&
+      !stageWaitingToStart &&
+      !$("winSheet").classList.contains("show") &&
+      !$("qrModal").classList.contains("open")
+    ) {
+      try { game?.resume?.(); } catch {}
+    }
+  }
+
+  function enterGameStage({ showStart = true, tryFullscreen = false } = {}) {
+    const s3 = $("screen3");
+    if (!s3) return;
+    inStageMode = true;
+    stageUsedNativeFullscreen = false;
+    applyStagePalette(currentLevel);
+    document.body.classList.add("is-stage-mode");
+    s3.classList.add("stage-mode");
+    s3.classList.remove("coach-open");
+
+    if (!stageHistoryPushed && typeof history?.pushState === "function") {
+      try {
+        history.pushState({ stpStage: true }, "", window.location.href);
+        stageHistoryPushed = true;
+      } catch {}
+    }
+
+    if (tryFullscreen && typeof s3.requestFullscreen === "function" && !document.fullscreenElement) {
+      try {
+        const p = s3.requestFullscreen();
+        if (p && typeof p.then === "function") {
+          p.then(() => {
+            if (inStageMode && document.fullscreenElement === s3) {
+              stageUsedNativeFullscreen = true;
+            }
+          }).catch(() => {});
+        }
+      } catch {
+        // Fixed full-viewport layer stays active cleanly
+      }
+    }
+
+    if (showStart) {
+      showStageStartOverlay(currentLevel);
+    } else {
+      stageWaitingToStart = false;
+      const overlay = $("stageStartOverlay");
+      if (overlay) overlay.hidden = true;
+    }
+
+    requestAnimationFrame(() => {
+      try { game?.resize?.(); } catch {}
+    });
+  }
+
+  function exitGameStage({ fromPopstate = false, fromFullscreenExit = false, skipHistoryBack = false } = {}) {
+    if (!inStageMode) return;
+    inStageMode = false;
+    stageWaitingToStart = false;
+    const s3 = $("screen3");
+    const overlay = $("stageStartOverlay");
+    if (overlay) overlay.hidden = true;
+    closeCoachDrawer(true);
+    try { game?.pause?.(); } catch {}
+
+    document.body.classList.remove("is-stage-mode");
+    s3?.classList.remove("stage-mode");
+
+    if (!fromFullscreenExit && document.fullscreenElement === s3) {
+      stageUsedNativeFullscreen = false;
+      try { document.exitFullscreen?.().catch?.(() => {}); } catch {}
+    } else {
+      stageUsedNativeFullscreen = false;
+    }
+
+    if (stageHistoryPushed) {
+      stageHistoryPushed = false;
+      if (!fromPopstate && !skipHistoryBack && history.state?.stpStage) {
+        try { history.back(); } catch {}
+      }
+    }
+
+    requestAnimationFrame(() => {
+      try { game?.resize?.(); } catch {}
+    });
+  }
+
+  function syncWinTrailerUi() {
+    const trailerBtn = $("winTrailerBtn");
+    const trailerBox = $("winTrailerBox");
+    if (trailerBox) {
+      trailerBox.hidden = true;
+      trailerBox.innerHTML = "";
+    }
+    if (trailerBtn) {
+      trailerBtn.disabled = false;
+      trailerBtn.textContent = "🎬 Make a trailer";
+      trailerBtn.hidden = !Boolean(window.SketchMedia?.available?.trailer);
+    }
+  }
+
+  $("stageStartOverlay")?.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    dismissStageStart();
+  });
+  $("stageExitBtn")?.addEventListener("click", () => {
+    sfxClick();
+    exitGameStage();
+  });
+  $("winExitBtn")?.addEventListener("click", () => {
+    sfxClick();
+    $("winSheet").classList.remove("show");
+    exitGameStage();
+  });
+  $("winHarderBtn")?.addEventListener("click", () => runAdapt("harder"));
+  $("stageCoachToggleBtn")?.addEventListener("click", () => {
+    if ($("screen3")?.classList.contains("coach-open")) closeCoachDrawer();
+    else openCoachDrawer();
+  });
+  $("coachDrawerCloseBtn")?.addEventListener("click", () => closeCoachDrawer());
+  $("coachDrawerScrim")?.addEventListener("click", () => closeCoachDrawer());
+
+  $("winTrailerBtn")?.addEventListener("click", async () => {
+    if (!currentLevel || typeof window.SketchMedia?.trailer !== "function") return;
+    sfxClick();
+    const btn = $("winTrailerBtn");
+    const box = $("winTrailerBox");
+    btn.disabled = true;
+    btn.textContent = "🎬 Making trailer…";
+    try {
+      const res = await window.SketchMedia.trailer(currentLevel);
+      if (res?.url && box) {
+        box.innerHTML = `<video src="${res.url}" controls autoplay loop playsinline></video>`;
+        box.hidden = false;
+        btn.textContent = "🎬 Trailer Ready!";
+      } else {
+        btn.disabled = false;
+        btn.textContent = "🎬 Make a trailer";
+        toast("Trailer couldn't be generated right now.");
+      }
+    } catch {
+      btn.disabled = false;
+      btn.textContent = "🎬 Make a trailer";
+      toast("Trailer couldn't be generated right now.");
+    }
+  });
+
+  window.addEventListener("popstate", () => {
+    if (inStageMode) {
+      exitGameStage({ fromPopstate: true });
+    }
+  });
+
+  document.addEventListener("fullscreenchange", () => {
+    if (inStageMode && stageUsedNativeFullscreen && !document.fullscreenElement) {
+      exitGameStage({ fromFullscreenExit: true });
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    if (activeScreen === "screen3") {
+      try { game?.resize?.(); } catch {}
+    }
+  });
+
+  function launchPlay({ showStart = true, openStage = true } = {}) {
     blurActiveButton();
     stopStoryNarration();
+    closeCoachDrawer(true);
     $("winSheet").classList.remove("show");
+    syncWinTrailerUi();
     const gm = currentLevel.gameMode || "quest";
     $("playTitle").textContent = currentLevel.title || "Sketch Game";
     $("playStory").textContent = currentLevel.story || "";
@@ -1636,43 +1952,51 @@
     if (currentHeroCanvas && game?.setHeroImage) {
       try { game.setHeroImage(currentHeroCanvas); } catch {}
     }
-    try { game?.resume?.(); } catch {}
+    loadStageBackdropAsync(currentLevel);
+
+    if (openStage) {
+      enterGameStage({ showStart, tryFullscreen: true });
+      if (!showStart) {
+        try { game?.resume?.(); } catch {}
+        sendArcadeStartSignal();
+      }
+    } else {
+      try { game?.resume?.(); } catch {}
+    }
   }
 
   $("restartBtn").addEventListener("click", () => {
     sfxClick();
     blurActiveButton();
     $("winSheet").classList.remove("show");
+    stageWaitingToStart = false;
+    if ($("stageStartOverlay")) $("stageStartOverlay").hidden = true;
     game.restart();
     try { game?.resume?.(); } catch {}
+    sendArcadeStartSignal();
   });
   $("winReplayBtn").addEventListener("click", () => {
     sfxClick();
     blurActiveButton();
     $("winSheet").classList.remove("show");
+    stageWaitingToStart = false;
+    if ($("stageStartOverlay")) $("stageStartOverlay").hidden = true;
     game.restart();
     try { game?.resume?.(); } catch {}
+    sendArcadeStartSignal();
   });
   $("editTilesBtn").addEventListener("click", () => {
     sfxClick();
     goStep(2);
   });
 
-  $("fullscreenBtn")?.addEventListener("click", async () => {
+  $("fullscreenBtn")?.addEventListener("click", () => {
     sfxClick();
     blurActiveButton();
-    const card = document.querySelector("#screen3 .board-card");
-    if (!card) return;
-    try {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-      } else if (card.requestFullscreen) {
-        await card.requestFullscreen();
-      } else {
-        toast("Fullscreen isn't supported in this browser");
-      }
-    } catch {
-      toast("Could not toggle fullscreen");
+    enterGameStage({ showStart: false, tryFullscreen: true });
+    if (!$("winSheet").classList.contains("show")) {
+      try { game?.resume?.(); } catch {}
+      sendArcadeStartSignal();
     }
   });
 
@@ -1680,7 +2004,12 @@
     if (activeScreen !== "screen3") return;
     if (document.hidden) {
       try { game?.pause?.(); } catch {}
-    } else if (!$("winSheet").classList.contains("show") && !$("qrModal").classList.contains("open")) {
+    } else if (
+      !stageWaitingToStart &&
+      !$("screen3").classList.contains("coach-open") &&
+      !$("winSheet").classList.contains("show") &&
+      !$("qrModal").classList.contains("open")
+    ) {
       try { game?.resume?.(); } catch {}
     }
   });
@@ -1705,13 +2034,28 @@
   };
 
   window.addEventListener("keydown", e => {
-    if (e.key === "Escape" && $("qrModal")?.classList.contains("open")) {
-      closeQrModal();
-      return;
+    if (e.key === "Escape") {
+      if ($("qrModal")?.classList.contains("open")) {
+        closeQrModal();
+        return;
+      }
+      if ($("screen3")?.classList.contains("coach-open")) {
+        closeCoachDrawer();
+        return;
+      }
+      if (inStageMode) {
+        exitGameStage();
+        return;
+      }
     }
     if (!$("screen3").classList.contains("active")) return;
     const tag = document.activeElement?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if ($("screen3").classList.contains("coach-open")) return;
+    if (stageWaitingToStart) {
+      if (["Shift", "Control", "Alt", "Meta", "Tab"].includes(e.key)) return;
+      dismissStageStart();
+    }
     const dir = keyDirMap[e.key];
     if (dir) {
       e.preventDefault();
@@ -1842,7 +2186,7 @@
             : "Adapted";
       editGrid = res.grid.map(r => [...r]);
       if ($("coachRequestInput")) $("coachRequestInput").value = "";
-      launchPlay();
+      launchPlay({ showStart: false, openStage: inStageMode });
       toast(`Coach updated game (${currentLevel.coachTag})`);
     } catch (err) {
       toast(err.message || "Coach could not adapt right now");
@@ -1939,7 +2283,12 @@
 
   function closeQrModal() {
     $("qrModal").classList.remove("open");
-    if (activeScreen === "screen3" && !$("winSheet").classList.contains("show")) {
+    if (
+      activeScreen === "screen3" &&
+      !stageWaitingToStart &&
+      !$("screen3").classList.contains("coach-open") &&
+      !$("winSheet").classList.contains("show")
+    ) {
       try { game?.resume?.(); } catch {}
     }
   }
@@ -1958,7 +2307,27 @@
     if (e.target === $("qrModal")) closeQrModal();
   });
 
+  // Home screen hero video (activates cleanly when Chat 9 provides /media/hero.mp4 via SketchMedia)
+  function initHomeHeroVideo() {
+    const wrap = $("heroVideoWrap");
+    const vid = $("heroVideo");
+    const stage = wrap?.closest?.(".mascot-stage");
+    if (!wrap || !vid || !window.SketchMedia?.heroVideoUrl) return;
+    if (window.SketchMedia.heroPosterUrl) vid.poster = window.SketchMedia.heroPosterUrl;
+    vid.src = window.SketchMedia.heroVideoUrl;
+    vid.addEventListener("error", () => {
+      wrap.hidden = true;
+      stage?.classList.remove("has-video");
+    }, { once: true });
+    vid.addEventListener("loadeddata", () => {
+      wrap.hidden = false;
+      stage?.classList.add("has-video");
+      vid.play().catch(() => {});
+    }, { once: true });
+  }
+
   (async () => {
+    initHomeHeroVideo();
     const decodeFn = window.SketchAPI.decodeShareHashAsync || window.SketchAPI.decodeShareHash;
     const [shared] = await Promise.all([
       Promise.resolve().then(() => decodeFn()).catch(() => null),
