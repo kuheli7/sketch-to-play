@@ -823,6 +823,11 @@
         score += Math.max(0, ds + dg - totalPath) * 0.045;
         // Prefer open headroom above the flag
         if (y > 0 && grid[y - 1]?.[x] === "#") score += 0.35;
+        // Prefer interior ledge/island tiles over outer 1-tile cliff corners so checkpoints feel grounded and fair
+        const openLeftDrop = x > 0 && grid[y + 1]?.[x - 1] !== "#";
+        const openRightDrop = x + 1 < cols && grid[y + 1]?.[x + 1] !== "#";
+        if (openLeftDrop) score += 0.24;
+        if (openRightDrop) score += 0.24;
         // Prefer elevated mid-course ledges over the bottom ground floor when climbing levels offer them
         if (y === rows - 2) score += 0.32;
         // Avoid placing a checkpoint right next to a floor hazard basin when safer ledges exist
@@ -917,23 +922,28 @@
     const layout = api.getLayout();
     const m = computeCameraMetrics(S, layout);
     if (!S.platCam) {
-      S.platCam = { x: m.minCamX, y: m.minCamY, lookAhead: 0, pushed: false };
+      S.platCam = { x: m.minCamX, y: m.minCamY, lookAhead: 0, lookAheadY: 0, pushed: false };
     }
 
     const desiredLook = m.scrollingX
       ? S.plat.face * 1.1 + clamp(S.plat.vx * 0.08, -0.45, 0.45)
       : 0;
+    const desiredLookY = m.scrollingY
+      ? (S.plat.vy < -2.2 ? -0.55 : S.plat.fastFalling ? 0.55 : -0.22)
+      : 0;
     if (snap) {
       S.platCam.lookAhead = desiredLook;
+      S.platCam.lookAheadY = desiredLookY;
     } else {
       S.platCam.lookAhead += (desiredLook - S.platCam.lookAhead) * Math.min(1, 5.5 * dt);
+      S.platCam.lookAheadY = (S.platCam.lookAheadY || 0) + (desiredLookY - (S.platCam.lookAheadY || 0)) * Math.min(1, 4.5 * dt);
     }
 
     const targetX = m.scrollingX
       ? clamp((S.plat.x + S.platCam.lookAhead) * m.viewTile - m.cw * 0.5, m.minCamX, m.maxCamX)
       : m.minCamX;
     const targetY = m.scrollingY
-      ? clamp(S.plat.y * m.viewTile - m.ch * 0.52, m.minCamY, m.maxCamY)
+      ? clamp((S.plat.y + (S.platCam.lookAheadY || 0)) * m.viewTile - m.ch * 0.52, m.minCamY, m.maxCamY)
       : m.minCamY;
 
     if (snap) {
@@ -1155,6 +1165,7 @@
     const hasRight = x === cols - 1 ? true : isVisiblePlatformTile(grid, x + 1, y);
     const hasUpperLeft = x > 0 && y > 0 && isVisiblePlatformTile(grid, x - 1, y - 1);
     const hasUpperRight = x + 1 < cols && y > 0 && isVisiblePlatformTile(grid, x + 1, y - 1);
+    const hasLowerRight = x + 1 < cols && y + 1 < rows && isVisiblePlatformTile(grid, x + 1, y + 1);
     const isThinFloating = !hasTop && !hasBottom;
     const isIslandBottom = hasTop && !hasBottom;
     const isFloatingUnderside = isThinFloating || isIslandBottom;
@@ -1250,7 +1261,8 @@
       const sideBackX = sideFrontX + sideDepth;
       const sideTopFrontY = hasTop ? ry : capY;
       const sideTopBackY = sideTopFrontY - topDepth;
-      const sideBotFrontY = ry + rh;
+      // When a lower step meets our bottom-right corner (hasLowerRight), terminate cleanly at py + tile so the seam meets the step's 2.5D top deck
+      const sideBotFrontY = hasLowerRight ? py - bumpLift + tile : ry + rh;
       const sideBotBackY = sideBotFrontY - topDepth;
 
       // Lower earth / platform body right-side face
@@ -1347,8 +1359,11 @@
     if (!hasTop) {
       const capOverL = hasLeft ? 0 : 1.2;
       const capOverR = hasRight ? 0 : 0.6;
-      const capX = rx - capOverL;
-      const capW = rw + capOverL + capOverR;
+      // When abutting a taller cliff on the upper-left, start cap & 2.5D deck flush at px so they never poke across the cliff's vertical crease
+      const capX = hasUpperLeft ? px : rx - capOverL;
+      const capW = hasUpperLeft
+        ? tile + bleedRight + overlapR + capOverR
+        : rw + capOverL + capOverR;
       const capRadii = [
         !hasLeft ? Math.max(3, Math.round(rOuter * 0.65)) : 0,
         !hasRight ? Math.max(2, Math.round(rOuter * 0.35)) : 0,
@@ -1878,6 +1893,7 @@
       }
     }
 
+    const grid = S.playGrid;
     for (const run of runs) {
       const spanTiles = run.endCol - run.startCol + 1;
       const rx = offX + run.startCol * tile;
@@ -1888,8 +1904,13 @@
       const poolH = tile * 0.22 + capRecess;
       const surfY = deckY - tile * 0.14;
       const backY = deckY - topDepth;
-      const backL = rx + sideDepth * 0.82;
-      const backR = rx + rw + sideDepth * 0.78;
+      const wallLeft = isVisiblePlatformTile(grid, run.startCol - 1, run.row);
+      const wallRight = isVisiblePlatformTile(grid, run.endCol + 1, run.row);
+      const backL = rx + (wallLeft ? sideDepth * 0.94 : sideDepth * 0.76);
+      const backR = wallRight ? rx + rw - 1 : rx + rw + sideDepth * 0.62;
+      const curbXs = [];
+      if (!wallLeft) curbXs.push(rx);
+      if (!wallRight) curbXs.push(rx + rw - 5);
 
       ctx.save();
 
@@ -1980,13 +2001,13 @@
         }
         ctx.stroke();
 
-        // 2.5D volcanic stone curbs framing both recessed pool banks (sunlit top deck + shaded front)
-        for (const curbX of [rx - 1.5, rx + rw - 3.5]) {
+        // 2.5D volcanic stone curbs seated flush inside exposed dry pool banks (skipped where a raised cliff wall forms the bank)
+        for (const curbX of curbXs) {
           ctx.fillStyle = "#8C5951";
           ctx.beginPath();
           ctx.moveTo(curbX, deckY - 3);
-          ctx.lineTo(curbX + sideDepth * 0.85, backY);
-          ctx.lineTo(curbX + 5 + sideDepth * 0.85, backY);
+          ctx.lineTo(curbX + sideDepth * 0.72, backY);
+          ctx.lineTo(curbX + 5 + sideDepth * 0.72, backY);
           ctx.lineTo(curbX + 5, deckY - 3);
           ctx.closePath();
           ctx.fill();
@@ -2089,13 +2110,13 @@
         }
         ctx.stroke();
 
-        // 2.5D weathered stone pier curbs framing the recessed tide pool
-        for (const curbX of [rx - 1.5, rx + rw - 3.5]) {
+        // 2.5D weathered stone pier curbs seated flush inside exposed dry pool banks
+        for (const curbX of curbXs) {
           ctx.fillStyle = "#6B98A8";
           ctx.beginPath();
           ctx.moveTo(curbX, deckY - 3);
-          ctx.lineTo(curbX + sideDepth * 0.85, backY);
-          ctx.lineTo(curbX + 5 + sideDepth * 0.85, backY);
+          ctx.lineTo(curbX + sideDepth * 0.72, backY);
+          ctx.lineTo(curbX + 5 + sideDepth * 0.72, backY);
           ctx.lineTo(curbX + 5, deckY - 3);
           ctx.closePath();
           ctx.fill();
@@ -2861,7 +2882,10 @@
             (plat.vy > 0.2 || prevVy > 0.2 || !plat.onGround) &&
             (plat.y < f.y - 0.04 || prevY <= f.y - 0.2);
           if (fallingOntoHead) {
-            plat.y = Math.min(plat.y, f.y - 0.26);
+            const stompSnapY = Math.min(plat.y, f.y - 0.26);
+            if (!api.rectHitsWall(plat.x, stompSnapY, HERO_HW, HERO_HH)) {
+              plat.y = stompSnapY;
+            }
             const highBounce = jumpHeld || plat.jumpBuffer > 0;
             plat.vy = -(highBounce ? jumpVel * 1.16 : jumpVel * 0.9);
             plat.onGround = false;
@@ -3076,7 +3100,7 @@
 
     drawUnderTiles(S, api, ctx, layout) {
       const { cw, ch } = getLogicalCanvasDims(S, layout);
-      if (!S.platCam || S.platCam.cw !== cw || S.platCam.ch !== ch) {
+      if (!S.platCam || S.platCam.cw !== cw || S.platCam.ch !== ch || S.platCam.layoutTile !== layout.tile) {
         updateCamera(S, api, 0, true);
       }
       const cam = S.platCam;
@@ -3115,15 +3139,27 @@
       const rows = S.playGrid.length;
       const { topDepth } = get25DDepths(tile);
 
-      // Subtle grounded Start pad decal on the 2.5D top deck at spawn point
+      // Subtle grounded Start pad decal on the 2.5D top deck with a tiny goal-pointing chevron
       if (S.platSpawn) {
         const spx = offX + S.platSpawn.x * tile;
         const spy = offY + (S.platSpawn.y + HERO_HH) * tile - topDepth * 0.25;
+        const goalDir = !S.finishPos || S.finishPos.x + 0.5 >= S.platSpawn.x ? 1 : -1;
         ctx.save();
-        ctx.fillStyle = S.platSpawn.isCheckpoint ? "rgba(88, 166, 134, 0.45)" : "rgba(255, 255, 255, 0.45)";
+        ctx.fillStyle = S.platSpawn.isCheckpoint ? "rgba(88, 166, 134, 0.5)" : "rgba(255, 255, 255, 0.56)";
         ctx.beginPath();
-        ctx.roundRect(spx - tile * 0.26, spy - 2, tile * 0.52, 4, 2);
+        ctx.roundRect(spx - tile * 0.28, spy - 2.2, tile * 0.56, 4.4, 2.2);
         ctx.fill();
+        if (!S.platSpawn.isCheckpoint) {
+          // Tiny subtle directional arrow on the deck pointing toward the Goal
+          const chevX = spx + goalDir * tile * 0.14;
+          ctx.fillStyle = "rgba(83, 158, 184, 0.72)";
+          ctx.beginPath();
+          ctx.moveTo(chevX + goalDir * 3.5, spy);
+          ctx.lineTo(chevX - goalDir * 2.5, spy - 2.4);
+          ctx.lineTo(chevX - goalDir * 2.5, spy + 2.4);
+          ctx.closePath();
+          ctx.fill();
+        }
         ctx.restore();
       }
 
@@ -3395,18 +3431,50 @@
         const sy = plat.squashY * (1 + airStretchY + idleSquash) * respawnScale;
         const tilt = clamp(plat.vx * 0.025, -0.14, 0.14) + respawnWobble;
 
-        // Subtle twin sparkle wings when airborne with double-jump still available
+        // Crisp twin double-jump wings when airborne with mid-air jump still available (clearly readable on pale skies!)
         if (!plat.onGround && plat.jumpsLeft > 0) {
-          const flutter = Math.sin((ts || 0) / 90) * tile * 0.035;
+          const flapWave = Math.sin((ts || 0) / 85);
+          const flutter = flapWave * tile * 0.04;
+          const flapRot = flapWave * 0.16;
           ctx.save();
-          ctx.globalAlpha = blinkDim ? 0.25 : 0.72;
-          ctx.fillStyle = "#FFFFFF";
-          ctx.strokeStyle = "rgba(124, 116, 189, 0.45)";
-          ctx.lineWidth = 1.2;
+          ctx.globalAlpha = blinkDim ? 0.28 : 0.92;
           for (const side of [-1, 1]) {
+            ctx.save();
+            ctx.translate(px + side * tile * 0.36, py + tile * 0.02 + flutter);
+            ctx.rotate(side * (-0.34 + flapRot));
+            // Soft lower secondary feather
+            ctx.fillStyle = "#E4DFF4";
+            ctx.strokeStyle = "rgba(92, 82, 148, 0.56)";
+            ctx.lineWidth = 1.25;
             ctx.beginPath();
-            ctx.ellipse(px + side * tile * 0.37, py + tile * 0.04 + flutter, tile * 0.1, tile * 0.055, side * -0.35, 0, Math.PI * 2);
+            ctx.ellipse(side * tile * 0.02, tile * 0.045, tile * 0.095, tile * 0.048, side * 0.18, 0, Math.PI * 2);
             ctx.fill();
+            ctx.stroke();
+            // Bright upper primary feather
+            ctx.fillStyle = "#FFFFFF";
+            ctx.strokeStyle = "rgba(92, 82, 148, 0.68)";
+            ctx.lineWidth = 1.35;
+            ctx.beginPath();
+            ctx.ellipse(side * tile * 0.04, -tile * 0.015, tile * 0.12, tile * 0.062, side * -0.1, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+          ctx.restore();
+        }
+
+        // Crisp downward slipstream wind streaks when holding Down for fast-fall dive
+        if (!plat.onGround && plat.fastFalling && plat.vy > 6) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(124, 116, 189, 0.45)";
+          ctx.lineWidth = Math.max(1.4, tile * 0.04);
+          ctx.lineCap = "round";
+          for (const side of [-1, 1]) {
+            const wx = px + side * tile * 0.34;
+            const wy = py - tile * 0.28;
+            ctx.beginPath();
+            ctx.moveTo(wx, wy);
+            ctx.lineTo(wx, wy - tile * 0.26);
             ctx.stroke();
           }
           ctx.restore();
