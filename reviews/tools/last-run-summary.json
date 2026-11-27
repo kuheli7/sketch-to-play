@@ -1,0 +1,691 @@
+{
+  "startedAt": "2026-11-27T21:34:14.960Z",
+  "zeroBuildChecks": {
+    "beforeScreen": [
+      "screen1"
+    ],
+    "afterNav2": {
+      "activeScreens": [
+        "screen1"
+      ],
+      "toast": "Draw, upload a sketch, or pick a template first!",
+      "nav2Disabled": false
+    },
+    "afterNav3": {
+      "activeScreens": [
+        "screen1"
+      ],
+      "toast": "Draw, upload a sketch, or pick a template first!",
+      "nav3Disabled": false
+    },
+    "afterTileGenerate": {
+      "activeScreens": [
+        "screenCreate"
+      ],
+      "scrollY": 0
+    }
+  },
+  "builds": [
+    {
+      "id": "build1-photo-phone",
+      "viewport": "390x844",
+      "kind": "photo",
+      "input": "samples/3-simple-box-sketch.png",
+      "shots": [
+        {
+          "name": "10-b1-photo-phone-generating.jpg",
+          "kb": 27.1
+        },
+        {
+          "name": "10-b1-photo-phone-review.jpg",
+          "kb": 43.2
+        },
+        {
+          "name": "10-b1-photo-phone-review-full.jpg",
+          "kb": 64.3
+        },
+        {
+          "name": "10-b1-photo-phone-play-start.jpg",
+          "kb": 54.3
+        },
+        {
+          "name": "10-b1-photo-phone-play-after20s.jpg",
+          "kb": 55.5
+        },
+        {
+          "name": "10-b1-photo-phone-after-coach.jpg",
+          "kb": 58
+        }
+      ],
+      "consoleErrors": [],
+      "apiResponses": [
+        {
+          "url": "/api/level",
+          "status": 200,
+          "summary": {
+            "title": "Treasure Vault Maze",
+            "gameMode": "treasure",
+            "theme": "castle",
+            "hasTwist": false,
+            "twist": null,
+            "hasPalette": false,
+            "source": "gemini",
+            "model": "gemini-4-neon",
+            "buildMs": 16328,
+            "decision": {
+              "kidSafe": true,
+              "unusablePhoto": false,
+              "photoTip": null,
+              "bestEngine": "treasure",
+              "confidence": 0.52,
+              "complexityScore": 0.88,
+              "escalated": true,
+              "keySlot": "primary",
+              "model": "gemini-4-neon",
+              "ms": 600,
+              "source": "gemini-decision-1",
+              "modelUsed": "gemini-4-neon"
+            },
+            "verification": {
+              "solvable": true,
+              "pathLength": 14,
+              "wallsOpened": 0,
+              "checks": [
+                "Rectangular 9x14 grid with solid border",
+                "Exactly 1 Start (P) and 1 Goal (F)",
+                "Safe spawn: no foe adjacent to P",
+                "Solvable P-to-F path (14 steps)",
+                "All 2 treasure coins reachable"
+              ]
+            },
+            "heroBox": [
+              255,
+              200,
+              338,
+              238
+            ],
+            "goalBox": [
+              698,
+              773,
+              775,
+              810
+            ],
+            "customGenre": null,
+            "customControls": null,
+            "customCodeLen": 0,
+            "hint": null,
+            "difficultyChange": null
+          }
+        },
+        {
+          "url": "/api/adapt",
+          "status": 200,
+          "summary": {
+            "hasTwist": false,
+            "twist": null,
+            "hasPalette": false,
+            "source": "gemini",
+            "model": "gemini-4-hydrogen",
+            "buildMs": 6853,
+            "decision": {
+              "keySlot": "primary",
+              "model": "gemini-4-hydrogen",
+              "modelUsed": "gemini-4-hydrogen"
+            },
+            "verification": {
+              "solvable": true,
+              "pathLength": 14,
+              "wallsOpened": 0,
+              "checks": [
+                "Rectangular 9x14 grid with solid border",
+                "Exactly 1 Start (P) and 1 Goal (F)",
+                "Safe spawn: no foe adjacent to P",
+                "Solvable P-to-F path (14 steps)",
+                "All 5 treasure coins reachable"
+              ]
+            },
+            "heroBox": null,
+            "goalBox": null,
+            "customGenre": null,
+            "customControls": null,
+            "customCodeLen": 0,
+            "hint": "Boosted your speed and hid extra gold coins around the maze—dash past that guardian!",
+            "difficultyChange": "balanced"
+          }
+        }
+      ],
+      "wallBuildMs": 18145,
+      "reviewInfo": {
+        "viewportH": 844,
+        "title": "Draw. Generate. Play.",
+        "decisionCardText": "✨ Gemini's Decision ✓ Kid-safe 🎯 Treasure Lock · 52% confidence ⚡ Escalated to Gemini 4 Neon ⚡ gemini-4-neon · 16.3s ✓ Solver verified: 14-step path · 0 walls opened",
+        "solverBadge": "✓ Solver verified: 14-step path · 0 walls opened",
+        "selectedMode": "treasure",
+        "stampBoardVisible": true,
+        "stampBoardRect": {
+          "x": 26,
+          "y": 1076,
+          "w": 338,
+          "h": 221,
+          "bottom": 1296
+        },
+        "playBtnRect": {
+          "x": 201,
+          "y": 1311,
+          "w": 164,
+          "h": 49,
+          "bottom": 1360
+        },
+        "hasStageOverlay": false
+      },
+      "playInitialState": {
+        "hasStartOverlay": false,
+        "isFullScreenStage": false,
+        "hudTimeAt500ms": "0:00",
+        "boardRect": {
+          "x": 27,
+          "y": 183,
+          "w": 336,
+          "h": 221
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "afterIdle2s": {
+        "hudTime": "0:03",
+        "hudDeaths": "1"
+      },
+      "hudTimeline": [
+        {
+          "elapsedSec": 7,
+          "coins": "0 / 2",
+          "deaths": "4",
+          "time": "0:09",
+          "extra": "🔒 Locked",
+          "winVisible": false,
+          "winTitle": null
+        },
+        {
+          "elapsedSec": 13,
+          "coins": "0 / 2",
+          "deaths": "10",
+          "time": "0:16",
+          "extra": "🔒 Locked",
+          "winVisible": false,
+          "winTitle": null
+        },
+        {
+          "elapsedSec": 19,
+          "coins": "0 / 2",
+          "deaths": "13",
+          "time": "0:22",
+          "extra": "🔒 Locked",
+          "winVisible": false,
+          "winTitle": null
+        }
+      ],
+      "coachWallMs": 7955,
+      "coachHintAfter": null,
+      "afterExitScreen": [
+        "screen2"
+      ]
+    },
+    {
+      "id": "build2-obby-phone",
+      "viewport": "390x844",
+      "kind": "idea-obby",
+      "input": "lava floor obby parkour where I jump across moving clouds to rescue a puppy",
+      "shots": [
+        {
+          "name": "11-b2-obby-phone-generating.jpg",
+          "kb": 27.2
+        },
+        {
+          "name": "11-b2-obby-phone-review.jpg",
+          "kb": 49.2
+        },
+        {
+          "name": "11-b2-obby-phone-review-full.jpg",
+          "kb": 55.2
+        },
+        {
+          "name": "11-b2-obby-phone-play-start.jpg",
+          "kb": 53.9
+        },
+        {
+          "name": "11-b2-obby-phone-play-after20s.jpg",
+          "kb": 50.2
+        }
+      ],
+      "consoleErrors": [],
+      "apiResponses": [
+        {
+          "url": "/api/level",
+          "status": 200,
+          "summary": {
+            "title": "Lava Cloud Puppy Rescue",
+            "gameMode": "platformer",
+            "theme": "lava",
+            "hasTwist": false,
+            "twist": null,
+            "hasPalette": false,
+            "source": "gemini",
+            "model": "gemini-4-hydrogen",
+            "buildMs": 7894,
+            "decision": {
+              "kidSafe": true,
+              "unusablePhoto": false,
+              "photoTip": null,
+              "bestEngine": "platformer",
+              "confidence": 0.95,
+              "complexityScore": 0.77,
+              "escalated": false,
+              "keySlot": "primary",
+              "model": "gemini-4-hydrogen",
+              "ms": 544,
+              "source": "gemini-decision-1",
+              "modelUsed": "gemini-4-hydrogen"
+            },
+            "verification": {
+              "solvable": true,
+              "pathLength": 14,
+              "wallsOpened": 0,
+              "checks": [
+                "Rectangular 9x14 grid with solid border",
+                "Exactly 1 Start (P) and 1 Goal (F)",
+                "Safe spawn: no foe adjacent to P",
+                "Solvable P-to-F path (14 steps)",
+                "Start (P) grounded on solid platform",
+                "Jump reachability verified (3 tiles up, 4 across)"
+              ]
+            },
+            "heroBox": null,
+            "goalBox": null,
+            "customGenre": null,
+            "customControls": null,
+            "customCodeLen": 0,
+            "hint": null,
+            "difficultyChange": null
+          }
+        }
+      ],
+      "wallBuildMs": 8810,
+      "reviewInfo": {
+        "viewportH": 844,
+        "title": "Draw. Generate. Play.",
+        "decisionCardText": "✨ Gemini's Decision ✓ Kid-safe 🎯 Platformer · 95% confidence ⚡ gemini-4-hydrogen · 7.9s ✓ Solver verified: 14-step path · 0 walls opened",
+        "solverBadge": "✓ Solver verified: 14-step path · 0 walls opened",
+        "selectedMode": "platformer",
+        "stampBoardVisible": true,
+        "stampBoardRect": {
+          "x": 26,
+          "y": 781,
+          "w": 338,
+          "h": 221,
+          "bottom": 1002
+        },
+        "playBtnRect": {
+          "x": 201,
+          "y": 1017,
+          "w": 164,
+          "h": 49,
+          "bottom": 1066
+        },
+        "hasStageOverlay": false
+      },
+      "playInitialState": {
+        "hasStartOverlay": false,
+        "isFullScreenStage": false,
+        "hudTimeAt500ms": "0:00",
+        "boardRect": {
+          "x": 27,
+          "y": 183,
+          "w": 336,
+          "h": 221
+        },
+        "viewport": {
+          "w": 390,
+          "h": 844
+        }
+      },
+      "afterIdle2s": {
+        "hudTime": "0:03",
+        "hudDeaths": "0"
+      },
+      "hudTimeline": [
+        {
+          "elapsedSec": 8,
+          "coins": "3 / 4",
+          "deaths": "0",
+          "time": "0:11",
+          "extra": null,
+          "winVisible": false,
+          "winTitle": null
+        },
+        {
+          "elapsedSec": 14,
+          "coins": "3 / 4",
+          "deaths": "0",
+          "time": "0:13",
+          "extra": null,
+          "winVisible": true,
+          "winTitle": null
+        },
+        {
+          "elapsedSec": 20,
+          "coins": "3 / 4",
+          "deaths": "0",
+          "time": "0:13",
+          "extra": null,
+          "winVisible": true,
+          "winTitle": null
+        }
+      ],
+      "fatalError": "page.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('#shareBtn')\u001b[22m\n\u001b[2m    - locator resolved to <button type=\"button\" id=\"shareBtn\" title=\"Share Level\" class=\"circle-tool-btn\" aria-label=\"Share level\">…</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <div id=\"winSheet\" class=\"win-sheet show\">…</div> intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <div id=\"winSheet\" class=\"win-sheet show\">…</div> intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    45 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m       - element is visible, enabled and stable\u001b[22m\n\u001b[2m       - scrolling into view if needed\u001b[22m\n\u001b[2m       - done scrolling\u001b[22m\n\u001b[2m       - <div id=\"winSheet\" class=\"win-sheet show\">…</div> intercepts pointer events\u001b[22m\n\u001b[2m     - retrying click action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n"
+    },
+    {
+      "id": "build3-catcher-desktop",
+      "viewport": "1280x800",
+      "kind": "idea-catcher",
+      "input": "hungry frog catching falling boba pearls while dodging spicy chilies",
+      "shots": [
+        {
+          "name": "12-b3-catcher-desktop-generating.jpg",
+          "kb": 40.1
+        },
+        {
+          "name": "12-b3-catcher-desktop-review.jpg",
+          "kb": 99.8
+        },
+        {
+          "name": "12-b3-catcher-desktop-review-full.jpg",
+          "kb": 86.9
+        },
+        {
+          "name": "12-b3-catcher-desktop-play-start.jpg",
+          "kb": 74.4
+        },
+        {
+          "name": "12-b3-catcher-desktop-play-after20s.jpg",
+          "kb": 75.3
+        },
+        {
+          "name": "12-b3-catcher-desktop-fullscreen.jpg",
+          "kb": 29.1
+        }
+      ],
+      "consoleErrors": [],
+      "apiResponses": [
+        {
+          "url": "/api/level",
+          "status": 200,
+          "summary": {
+            "title": "Hungry Frog Boba Catch",
+            "gameMode": "custom",
+            "theme": "moss",
+            "hasTwist": false,
+            "twist": null,
+            "hasPalette": false,
+            "source": "gemini",
+            "model": "gemini-4-hydrogen",
+            "buildMs": 10630,
+            "decision": {
+              "kidSafe": true,
+              "unusablePhoto": false,
+              "photoTip": null,
+              "bestEngine": "custom",
+              "confidence": 0.99,
+              "complexityScore": 0.96,
+              "escalated": false,
+              "keySlot": "primary",
+              "model": "gemini-4-hydrogen",
+              "ms": 244,
+              "source": "gemini-decision-1",
+              "modelUsed": "gemini-4-hydrogen"
+            },
+            "verification": {
+              "solvable": true,
+              "pathLength": 14,
+              "wallsOpened": 0,
+              "checks": [
+                "Rectangular 8x12 grid with solid border",
+                "Exactly 1 Start (P) and 1 Goal (F)",
+                "Safe spawn: no foe adjacent to P",
+                "Solvable P-to-F path (14 steps)"
+              ]
+            },
+            "heroBox": null,
+            "goalBox": null,
+            "customGenre": "Boba Catcher",
+            "customControls": "Left/Right Arrows or Touch/Drag to move the frog!",
+            "customCodeLen": 2192,
+            "hint": null,
+            "difficultyChange": null
+          }
+        }
+      ],
+      "wallBuildMs": 11912,
+      "reviewInfo": {
+        "viewportH": 800,
+        "title": "Draw. Generate. Play.",
+        "decisionCardText": "✨ Gemini's Decision ✓ Kid-safe 🎯 Custom Arcade · 99% confidence ⚡ gemini-4-hydrogen · 10.6s 🪄 Boba Catcher ✓ Solver verified: 14-step path · 0 walls opened",
+        "solverBadge": "✓ Solver verified: 14-step path · 0 walls opened",
+        "selectedMode": "custom",
+        "stampBoardVisible": true,
+        "stampBoardRect": {
+          "x": 584,
+          "y": 301,
+          "w": 624,
+          "h": 419,
+          "bottom": 720
+        },
+        "playBtnRect": {
+          "x": 1045,
+          "y": 735,
+          "w": 164,
+          "h": 49,
+          "bottom": 784
+        },
+        "hasStageOverlay": false
+      },
+      "playInitialState": {
+        "hasStartOverlay": false,
+        "isFullScreenStage": false,
+        "hudTimeAt500ms": "0:45",
+        "boardRect": {
+          "x": 76,
+          "y": 164,
+          "w": 780,
+          "h": 512
+        },
+        "viewport": {
+          "w": 1280,
+          "h": 800
+        }
+      },
+      "afterIdle2s": {
+        "hudTime": "0:42",
+        "hudDeaths": "0"
+      },
+      "hudTimeline": [
+        {
+          "elapsedSec": 7,
+          "coins": "3 / 15",
+          "deaths": "1",
+          "time": "0:35",
+          "extra": null,
+          "winVisible": false,
+          "winTitle": null
+        },
+        {
+          "elapsedSec": 16,
+          "coins": "6 / 15",
+          "deaths": "2",
+          "time": "0:27",
+          "extra": null,
+          "winVisible": false,
+          "winTitle": null
+        }
+      ],
+      "afterFullscreenClick": {
+        "fullscreenElement": true,
+        "bodyClasses": "is-play-screen"
+      },
+      "fatalError": "page.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('#coachRequestBtn')\u001b[22m\n\u001b[2m    - locator resolved to <button type=\"button\" id=\"coachRequestBtn\" title=\"Send request to Coach\" class=\"ghost-btn coach-send-btn\">Ask</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <div id=\"winSheet\" class=\"win-sheet show\">…</div> from <div class=\"panel board-card\">…</div> subtree intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <div id=\"winSheet\" class=\"win-sheet show\">…</div> from <div class=\"panel board-card\">…</div> subtree intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    49 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m       - element is visible, enabled and stable\u001b[22m\n\u001b[2m       - scrolling into view if needed\u001b[22m\n\u001b[2m       - done scrolling\u001b[22m\n\u001b[2m       - <div id=\"winSheet\" class=\"win-sheet show\">…</div> from <div class=\"panel board-card\">…</div> subtree intercepts pointer events\u001b[22m\n\u001b[2m     - retrying click action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n"
+    },
+    {
+      "id": "build4-scooter-desktop",
+      "viewport": "1280x800",
+      "kind": "idea-racer",
+      "input": "pizza delivery scooter racing through busy city streets",
+      "shots": [
+        {
+          "name": "13-b4-scooter-desktop-generating.jpg",
+          "kb": 40.1
+        },
+        {
+          "name": "13-b4-scooter-desktop-review.jpg",
+          "kb": 109.2
+        },
+        {
+          "name": "13-b4-scooter-desktop-review-full.jpg",
+          "kb": 95.2
+        },
+        {
+          "name": "13-b4-scooter-desktop-play-start.jpg",
+          "kb": 114.6
+        },
+        {
+          "name": "13-b4-scooter-desktop-play-after20s.jpg",
+          "kb": 113.7
+        },
+        {
+          "name": "13-b4-scooter-desktop-fullscreen.jpg",
+          "kb": 88.7
+        }
+      ],
+      "consoleErrors": [],
+      "apiResponses": [
+        {
+          "url": "/api/level",
+          "status": 200,
+          "summary": {
+            "title": "Pizza Scooter City Dash",
+            "gameMode": "racer",
+            "theme": "terracotta",
+            "hasTwist": false,
+            "twist": null,
+            "hasPalette": false,
+            "source": "gemini",
+            "model": "gemini-4-hydrogen",
+            "buildMs": 5847,
+            "decision": {
+              "kidSafe": true,
+              "unusablePhoto": false,
+              "photoTip": null,
+              "bestEngine": "racer",
+              "confidence": 0.85,
+              "complexityScore": 1.13,
+              "escalated": false,
+              "keySlot": "primary",
+              "model": "gemini-4-hydrogen",
+              "ms": 564,
+              "source": "gemini-decision-1",
+              "modelUsed": "gemini-4-hydrogen"
+            },
+            "verification": {
+              "solvable": true,
+              "pathLength": 21,
+              "wallsOpened": 0,
+              "checks": [
+                "Rectangular 11x16 grid with solid border",
+                "Exactly 1 Start (P) and 1 Goal (F)",
+                "Safe spawn: no foe adjacent to P",
+                "Solvable P-to-F path (21 steps)",
+                "Racer start clearance verified"
+              ]
+            },
+            "heroBox": null,
+            "goalBox": null,
+            "customGenre": null,
+            "customControls": null,
+            "customCodeLen": 0,
+            "hint": null,
+            "difficultyChange": null
+          }
+        }
+      ],
+      "wallBuildMs": 6687,
+      "reviewInfo": {
+        "viewportH": 800,
+        "title": "Draw. Generate. Play.",
+        "decisionCardText": "✨ Gemini's Decision ✓ Kid-safe 🎯 Drift Racer · 85% confidence ⚡ gemini-4-hydrogen · 5.8s ✓ Solver verified: 21-step path · 0 walls opened",
+        "solverBadge": "✓ Solver verified: 21-step path · 0 walls opened",
+        "selectedMode": "racer",
+        "stampBoardVisible": true,
+        "stampBoardRect": {
+          "x": 584,
+          "y": 301,
+          "w": 624,
+          "h": 432,
+          "bottom": 733
+        },
+        "playBtnRect": {
+          "x": 1045,
+          "y": 748,
+          "w": 164,
+          "h": 49,
+          "bottom": 797
+        },
+        "hasStageOverlay": false
+      },
+      "playInitialState": {
+        "hasStartOverlay": false,
+        "isFullScreenStage": false,
+        "hudTimeAt500ms": "0:00",
+        "boardRect": {
+          "x": 76,
+          "y": 164,
+          "w": 780,
+          "h": 512
+        },
+        "viewport": {
+          "w": 1280,
+          "h": 800
+        }
+      },
+      "afterIdle2s": {
+        "hudTime": "0:00",
+        "hudDeaths": "0"
+      },
+      "hudTimeline": [
+        {
+          "elapsedSec": 8,
+          "coins": "2 / 4",
+          "deaths": "1",
+          "time": "0:08",
+          "extra": "🏁 Lap 1/2",
+          "winVisible": false,
+          "winTitle": null
+        },
+        {
+          "elapsedSec": 15,
+          "coins": "2 / 4",
+          "deaths": "1",
+          "time": "0:15",
+          "extra": "🏁 Lap 2/2",
+          "winVisible": false,
+          "winTitle": null
+        }
+      ],
+      "afterFullscreenClick": {
+        "fullscreenElement": true,
+        "bodyClasses": "is-play-screen"
+      },
+      "fatalError": "page.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('#coachRequestBtn')\u001b[22m\n\u001b[2m    - locator resolved to <button type=\"button\" id=\"coachRequestBtn\" title=\"Send request to Coach\" class=\"ghost-btn coach-send-btn\">Ask</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <canvas width=\"640\" height=\"420\" id=\"playCanvas\" data-testid=\"play-canvas\"></canvas> from <div class=\"panel board-card\">…</div> subtree intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is visible, enabled and stable\u001b[22m\n\u001b[2m      - scrolling into view if needed\u001b[22m\n\u001b[2m      - done scrolling\u001b[22m\n\u001b[2m      - <canvas width=\"640\" height=\"420\" id=\"playCanvas\" data-testid=\"play-canvas\"></canvas> from <div class=\"panel board-card\">…</div> subtree intercepts pointer events\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    45 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m       - element is visible, enabled and stable\u001b[22m\n\u001b[2m       - scrolling into view if needed\u001b[22m\n\u001b[2m       - done scrolling\u001b[22m\n\u001b[2m       - <canvas width=\"640\" height=\"420\" id=\"playCanvas\" data-testid=\"play-canvas\"></canvas> from <div class=\"panel board-card\">…</div> subtree intercepts pointer events\u001b[22m\n\u001b[2m     - retrying click action\u001b[22m\n\u001b[2m       - waiting 500ms\u001b[22m\n\u001b[2m    - waiting for element to be visible, enabled and stable\u001b[22m\n"
+    }
+  ],
+  "finishedAt": "2026-11-27T21:39:28.459Z"
+}
