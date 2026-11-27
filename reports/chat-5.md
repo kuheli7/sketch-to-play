@@ -1,6 +1,38 @@
 # Chat 5 Report (Custom Arcade & Sharing)
 
 ## Done
+### Run 5 (2026-11-28 03:06–04:06)
+1. **Chat 10 Audience Research Request — 2025–26 Kid-Genre Recipes (`lib/arcade-prompt.js`):**
+   - Added 3 concise one-line genre recipes inside `ARCADE_SDK_SPEC` (keeping the same `<= 115 lines` code-size budget and compact prompt size):
+     - **Endless runner** (auto-scrolling lanes/obstacles with rising speed, jump/lane-dodge, combo pickups, and distance/coin goal)
+     - **Cozy collect-and-grow** (relaxed collecting & growth combos with cheerful popups and a clear target, no harsh game-over)
+     - **One-tap physics bounce/timing** (single tap/Space launches or bounces a hero/ball across angled 2.5D blocks to hit targets and chain combos)
+   - Also documented `sdk.time` (elapsed play seconds for gentle sprite bobbing and rising difficulty).
+   - **How to test:** Run `node test-results/verify-chat5.mjs` and `npm test`.
+
+2. **Full-Screen Stage Alignment & Live Integration (`public/arcade.js`):**
+   - Aligned stage/overlay detection (`detectStagePresent`, `isStartOverlayVisible`, `isOverlayBlockingKeys`) directly with Chat 7's merged Full-Screen Game Stage selectors (`body.is-stage-mode`, `#screen3.stage-mode`, `#stageStartOverlay`, `[data-testid="stage-start-overlay"]`, `.stage-start-overlay`, `#screen3.coach-open .coach-card`) and synced `arcade:stage-mode` on `resize()` and `pause()`, ensuring zero duplicate internal `#startHint` overlays and clean keyboard gating when the Stage Start screen or Coach drawer is open.
+   - Added `pausedWithStartOverlay` tracking in `createHost.pause()`/`resume()` so dismissing a stage start overlay and calling `resume()` cleanly unfreezes custom games even without an explicit `start` signal, while preserving `waitingForStart` across non-stage modal pause/resume.
+   - Preserved Chat 7's `#screen3.stage-mode .arcade-frame` `--stage-glow` styling (no conflicting inline `boxShadow`) and matched `#playCanvas` border/radius (`border: none; border-radius: 14px`) to eliminate the double frame border in normal Play mode, plus set iframe/srcdoc initial background to `palette.bg` to eliminate white flashes on dark themes.
+   - **How to test:** Open Flappy Arcade → Play Game → verify single Stage Start overlay (`verify-flappy-start-hint.png`), press Space immediately to play (`desktop-flappy-dragon-play.png`, `phone-flappy-dragon-play.png`), test Restart, Share QR, and Exit `✕`.
+
+3. **2.5D Dark-World Depth, Die-Cut Doodle Hero Sticker & Runtime Hardening (`public/arcade.js`):**
+   - Added a soft translucent warm-white die-cut paper sticker backing behind `heroImg` in `drawHeroInternal` (matching `public/game.js`) so kids' dark-ink drawings stay crisp on dark Space, Ocean, Jungle, Noir, and Lava custom worlds.
+   - Added `isDarkColor` adaptation for `sdk.drawBlock3D` and `sdk.shadow` (deeper obsidian shadows & balanced rim highlights on dark palettes), added subtle contact drop shadows to `sdk.drawSprite`, painted a gentle ±4–5% muted atmospheric sky gradient in `sdk.clear(bg)` when no painted backdrop is active, and preserved painted backdrop visibility when games clear the screen via full-canvas `sdk.rect(0, 0, 640, 420, bg)`.
+   - Added `sdk.time` (pause-adjusted active play seconds, `0` while frozen/preview), `postHudIfChanged` HUD deduplication (preventing 60Hz `postMessage`/DOM thrashing when generated games call `sdk.hud()` every tick), `paused || ended` guard on canvas `pointerdown`, `structuredClone` pristine-state snapshot/restore around `renderStaticPreview()`/`rerenderPreviewFn()` (preventing smoke-test ticks or late-arriving backdrops from consuming one-time `tick()` triggers), redundant-reload deduplication in `loadBackdropImage()`, and tracked user `setTimeout`/`setInterval` cleanup on Restart and fatal error.
+   - **How to test:** Run `node test-results/verify-chat5.mjs` and inspect `test-results/verify-chat5-dark-25d.png` and `test-results/verify-chat5-25d.png`.
+
+4. **Compact Share Optimization, Hydration Hardening & Friendly Network Errors (`public/api.js`):**
+   - Normalized `\r\n` → `\n` in `customGame.code`, omitted default `genreLabel`/`controlsHint`/`fallbackGenre` (non-custom) and default `1` physics keys in `buildCompactSharePayload`, accepted `pal` alias alongside `pa`, and hardened `hydrateSharedLevel()` to clamp `physics` numbers and cap `sprites` strings (`<= 24` chars).
+   - Converted raw `TypeError` / `"Failed to fetch"` network failures in `fetchWithTimeout` into a kid-friendly connection message.
+   - **How to test:** Run `node test-results/verify-chat5.mjs` (section 6).
+
+5. **Verification (Run 5, pre- and post-`main` merge with Chat 7 Stage + Chat 9 Media + Chat 10 Research):**
+   - `node --check public/arcade.js && node --check public/api.js && node --check lib/arcade-prompt.js`: PASS.
+   - `npm test`: ALL HYBRID ANY-GAME VERIFICATIONS PASSED (live Gemini 4 Brick Breaker `codeChars=3982` on attempt 1 with updated `ARCADE_SDK_SPEC`).
+   - Post-merge (`main` with Full-Screen Stage & 3D Diorama): `node test-results/verify-chat5.mjs`: ALL CHECKS PASSED (`liveStage=true`, 0 browser errors, HUD dedupe verified at 2 msgs, QR SVG verified for compressed `#lvlz=` Flappy link at 2,624 chars QR Level L); `npm run smoke -- --port 8085`: **0 errors** across all 8 samples on desktop (`1280×800`) and phone (`390×844`) + `print.html`.
+   - Visually inspected `test-results/verify-chat5-dark-25d.png`, `test-results/verify-chat5-25d.png`, `test-results/verify-flappy-start-hint.png`, `test-results/desktop-flappy-dragon-play.png`, and `test-results/phone-flappy-dragon-play.png`.
+
 ### Run 4 (2026-11-28 02:38–02:55)
 1. **02:35 2.5D Depth Look Request (`public/arcade.js`, `lib/arcade-prompt.js`):**
    - Added `sdk.drawBlock3D(x, y, w, h, color, depth)` inside the sandboxed ArcadeSDK: renders a tactile 2.5D block/wall/ledge/pillar lit from the top-left (soft down-right drop shadow, darker front/side face with subtle right-edge shading, lighter top-left-to-bottom-right gradient top face, and crisp top-left highlight bevel), clamping depth cleanly inside `(x, y, w, h)` so thin ledges keep exact hitboxes and gracefully supporting `#RGB`/`#RRGGBB`/`rgb()`/`rgba()` AND named CSS colors.
@@ -126,16 +158,19 @@
 - **Async primary `encodeShareHash` / `decodeShareHash` (Run 3):** Now that Chat 7's `public/app.js` awaits `SketchAPI.encodeShareHash` and `SketchAPI.decodeShareHash`, switching the primary methods to compressed `#lvlz=` (`CompressionStream("deflate-raw")`) immediately activates QR-safe compressed sharing for custom games while keeping `encodeShareHashSync` / `decodeShareHashSync` and legacy `#lvl=` support intact.
 - **2.5D `drawBlock3D` hitbox-safe depth clamping (Run 4):** Clamped bevel depth inside `Math.min(24, rawDepth, h * 0.45)` so even thin platforms/ledges stay strictly inside their logical `(x, y, w, h)` collision rectangle while displaying a clear lighter top face, darker front/right side face, and soft top-left-lit drop shadow.
 - **Safe iframe reparenting & `arcade:started` sync (Run 4):** Moving a live `<iframe>` in the DOM reloads its `srcdoc` per the HTML spec; resetting `iframeReady = false` and re-queuing stage/backdrop/hero/pause messages in `syncIframeParent()`, plus emitting `arcade:started` back to the host on `{ type: "start" }`, ensures Chat 7's full-screen stage works cleanly regardless of element move order or whether it calls `game.start()` or posts `{ type: "start" }` directly.
+- **Pristine-state `structuredClone` around frame-0 previews (Run 5):** Running `userTick(0.0001)` for the initial frozen preview (and late-arriving backdrop/hero re-renders) with `inSmokeTest = true` could silently flip one-time `sdk.state` flags before active play began. Snapshotting `sdk.state` with `structuredClone` right after `userSetup(sdk)` and restoring it after `renderStaticPreview()` keeps random layouts identical and guarantees real frame 1 starts cleanly without re-running `setup()`.
+- **Tracked user timers & HUD deduplication (Run 5):** Passing tracked `setTimeout`/`setInterval` wrappers into the user-code `new Function` scope cancels dangling timers on Restart/fatal error while preserving uncaught async error fallback, and deduplicating identical `sdk.hud()` payloads stops 60Hz `postMessage`/DOM thrashing when generated games call `sdk.hud()` every tick.
+- **Respect Chat 7's `--stage-glow` CSS in Stage Mode (Run 5):** Kept `iframe.style.boxShadow = ""` inside `resizeIframe()` so Chat 7's `#screen3.stage-mode .arcade-frame` glow and rounded border styles apply cleanly without inline style overrides.
 
 ## Requests for other chats
-- **Chat 7 (`public/app.js`) — Full-Screen Stage & QR Level Fallback:**
-  1. **Stage start signal for Custom Arcade:** When dismissing the stage's single start screen ("Tap or press any key to start"), either call `game.start?.()` (see Chat 1 request below) or post `{ type: "start" }` to `document.querySelector("iframe.arcade-frame")?.contentWindow?.postMessage({ type: "start" }, "*")`. To ensure `arcade.js` never shows its own `#startHint` inside your stage, add `stage-open` on `document.body` or `data-testid="game-stage"` / `data-testid="stage-start"` on the stage/start overlay (or call `game.setStageActive?.(true)`).
-  2. **QR error-correction fallback (`"M"` → `"L"` → plain URL):** `SketchAPI.encodeShareHash(currentLevel)` and `SketchAPI.decodeShareHash()` now automatically use `CompressionStream("deflate-raw")` (`#lvlz=`), so `app.js`'s `await` calls already work! For extra-long custom games (2,300–2,900 chars), try QR level `"M"` then `"L"` in `#shareBtn` (or use `SketchAPI.getShareInfo(currentLevel)` which returns `{ hash, url, qrLevel, qrSafe }`).
-  3. **Ignore `TEXTAREA` and `SELECT` in global `keydown` guard** if not already done, and note `SketchAPI.validateGrid({ grid, mode })` and `SketchAPI.synthesizeSpeech({ text, style, voice })` are ready in `public/api.js`.
+- **Chat 7 (`public/index.html` / `public/app.js`) — Native Fullscreen Top-Layer Fix for `#qrModal` & `#toast`:**
+  - When Play enters native browser fullscreen via `s3.requestFullscreen()` (`public/app.js` line 1980), `#qrModal` (at `public/index.html` line 616, outside `#screen3`) and `#toast` sit outside Chromium's fullscreen top-layer subtree, so clicking the floating **Share** button inside native fullscreen opens `#qrModal.open` invisibly behind the fullscreen stage where `#closeQrBtn` cannot be focused or clicked.
+  - **Fix:** Either call `document.documentElement.requestFullscreen()` instead of `s3.requestFullscreen()` (keeping `#qrModal` and `#toast` inside the fullscreen subtree!), OR move `#qrModal` inside `#screen3` / exit native fullscreen before opening `#qrModal`.
+  - *(Verified all previous Chat 5 requests for Chat 7 — compressed `#lvlz=` share via `getShareInfo`, `M` → `L` QR fallback, `TEXTAREA`/`SELECT` key guard, and stage `start` signal — are now live and working cleanly!)*
 
 - **Chat 1 (`public/game.js`) — Optional `start()` / `setStageActive()` forwarding:**
-  - Confirmed `pause()`, `resume()`, `resize()`, `setBackdrop()`, and `setHeroImage()` forwarding to `arcadeHost` are now live on `main` and verified together!
-  - Optionally add `start()` (`if (S.mode === "custom") arcadeHost?.start?.();`) and `setStageActive(bool)` (`arcadeHost?.setStageActive?.(bool);`) if Chat 7 prefers calling `game.start()` instead of posting `{ type: "start" }` directly to `iframe.arcade-frame` (both paths are supported by `public/arcade.js`).
+  - Confirmed `pause()`, `resume()`, `resize()`, `setBackdrop()`, and `setHeroImage()` forwarding to `arcadeHost` are live on `main` and verified together!
+  - Optionally add `start()` (`if (S.mode === "custom") arcadeHost?.start?.();`) and `setStageActive(bool)` (`arcadeHost?.setStageActive?.(bool);`) if helpful (Chat 7's direct `postMessage({ type: "start" })` and automatic `body.is-stage-mode` detection already work seamlessly).
 
 ## Problems
 - None. (Note: In headless Chromium `scripts/smoke.mjs`, `fullPage: true` screenshots on pages taller than the viewport occasionally show Chromium's OOPIF compositor tile scale artifact; verified via `test-results/verify-desktop-flappy-viewport.png` and live DOM measurements that desktop iframe is `780×512` with full-bleed `778×510` inner canvas, and `test-results/phone-flappy-dragon-play.png` renders crisp full-bleed on `390×844` with 0 errors.)

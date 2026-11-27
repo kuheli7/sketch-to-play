@@ -2018,7 +2018,9 @@
   }
 
   function isStartOverlayVisible() {
-    const startEls = document.querySelectorAll('.stage-start:not([hidden]), [data-testid="stage-start"]:not([hidden])');
+    const startEls = document.querySelectorAll(
+      '#stageStartOverlay:not([hidden]), [data-testid="stage-start-overlay"]:not([hidden]), .stage-start-overlay:not([hidden]), .stage-start:not([hidden]), [data-testid="stage-start"]:not([hidden])'
+    );
     for (const el of startEls) {
       if (isElementEffectivelyVisible(el, { requirePointerEvents: true })) return true;
     }
@@ -2027,7 +2029,7 @@
 
   function isOverlayBlockingKeys() {
     const blocking = document.querySelectorAll(
-      '.modal-bg.open, .win-sheet.show, .stage-start:not([hidden]), [data-testid="stage-start"]:not([hidden]), .stage-coach.open, .coach-drawer.open, [role="dialog"]:not([hidden])'
+      '.modal-bg.open, .win-sheet.show, #stageStartOverlay:not([hidden]), [data-testid="stage-start-overlay"]:not([hidden]), .stage-start-overlay:not([hidden]), .stage-start:not([hidden]), [data-testid="stage-start"]:not([hidden]), #screen3.coach-open .coach-card, .stage-coach.open, .coach-drawer.open, [role="dialog"]:not([hidden])'
     );
     for (const el of blocking) {
       if (isElementEffectivelyVisible(el, { requirePointerEvents: true })) return true;
@@ -2036,10 +2038,11 @@
   }
 
   function detectStagePresent(el) {
+    if (document.body?.classList?.contains("is-stage-mode")) return true;
     if (document.body?.classList?.contains("stage-open")) return true;
-    if (el?.closest?.('[data-testid="game-stage"], .game-stage')) return true;
+    if (el?.closest?.('#screen3.stage-mode, [data-testid="game-stage"], .game-stage')) return true;
     const stageEl = document.querySelector(
-      '[data-testid="game-stage"].open, .game-stage.open, [data-testid="stage-start"]:not([hidden]), .stage-start:not([hidden])'
+      '#screen3.stage-mode, [data-testid="game-stage"].open, .game-stage.open, #stageStartOverlay:not([hidden]), [data-testid="stage-start-overlay"]:not([hidden]), [data-testid="stage-start"]:not([hidden]), .stage-start:not([hidden])'
     );
     if (stageEl && isElementEffectivelyVisible(stageEl)) return true;
     return false;
@@ -2126,7 +2129,7 @@
           iframe.style.maxWidth = "100%";
           iframe.style.maxHeight = "100%";
           iframe.style.margin = "0 auto";
-          iframe.style.boxShadow = "0 18px 50px rgba(15, 14, 24, 0.24)";
+          iframe.style.boxShadow = "";
           return;
         }
       }
@@ -2419,9 +2422,14 @@
       },
       resize() {
         resizeIframe();
+        if (active) {
+          postToFrame({ type: "arcade:stage-mode", active: isStageActive() });
+        }
       },
       pause() {
         if (!active) return;
+        const stageNow = isStageActive();
+        postToFrame({ type: "arcade:stage-mode", active: stageNow });
         if (isStartOverlayVisible()) pausedWithStartOverlay = true;
         if (paused) return;
         paused = true;

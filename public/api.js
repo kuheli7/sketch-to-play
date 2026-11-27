@@ -371,7 +371,7 @@
         code: obj.cg.code
       };
     }
-    const cleanPalette = sanitizeSharedPalette(obj.pa);
+    const cleanPalette = sanitizeSharedPalette(obj.pa || obj.pal);
 
     return {
       title: String(obj.t || "Shared Sketch Game").slice(0, 60),
