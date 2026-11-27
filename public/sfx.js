@@ -7,6 +7,7 @@
   const STORAGE_KEY = "sketch-to-play:muted";
   const MASTER_GAIN = 0.18;
   const DEBOUNCE_MS = 55;
+  const RESUME_PLAY_WINDOW_MS = 220;
 
   let audioCtx = null;
   let masterNode = null;
@@ -22,7 +23,7 @@
 
   function ensureContext() {
     if (audioCtx) {
-      if (audioCtx.state === "suspended" && unlocked) {
+      if (unlocked && audioCtx.state !== "running" && typeof audioCtx.resume === "function") {
         audioCtx.resume().catch(() => {});
       }
       return audioCtx;
@@ -33,8 +34,23 @@
       audioCtx = new Ctor();
       masterNode = audioCtx.createGain();
       masterNode.gain.value = muted ? 0 : MASTER_GAIN;
-      masterNode.connect(audioCtx.destination);
-      if (audioCtx.state === "suspended") {
+      if (typeof audioCtx.createDynamicsCompressor === "function") {
+        try {
+          const comp = audioCtx.createDynamicsCompressor();
+          comp.threshold.value = -14;
+          comp.knee.value = 18;
+          comp.ratio.value = 6;
+          comp.attack.value = 0.005;
+          comp.release.value = 0.12;
+          masterNode.connect(comp);
+          comp.connect(audioCtx.destination);
+        } catch {
+          masterNode.connect(audioCtx.destination);
+        }
+      } else {
+        masterNode.connect(audioCtx.destination);
+      }
+      if (audioCtx.state !== "running" && typeof audioCtx.resume === "function") {
         audioCtx.resume().catch(() => {});
       }
       return audioCtx;
@@ -48,25 +64,27 @@
   function unlockFromGesture() {
     unlocked = true;
     const ctx = ensureContext();
-    if (ctx && ctx.state === "suspended") {
+    if (ctx && ctx.state !== "running" && typeof ctx.resume === "function") {
       ctx.resume().catch(() => {});
     }
   }
 
   if (global.addEventListener) {
     const opts = { capture: true, passive: true };
-    const onFirstGesture = () => {
+    // Keep lightweight passive gesture handler so mobile Safari/Chrome re-unlocks after tab switches
+    const onGesture = () => {
+      if (unlocked && (!audioCtx || audioCtx.state === "running")) return;
       unlockFromGesture();
-      global.removeEventListener("pointerdown", onFirstGesture, opts);
-      global.removeEventListener("keydown", onFirstGesture, opts);
-      global.removeEventListener("touchstart", onFirstGesture, opts);
     };
-    global.addEventListener("pointerdown", onFirstGesture, opts);
-    global.addEventListener("keydown", onFirstGesture, opts);
-    global.addEventListener("touchstart", onFirstGesture, opts);
+    global.addEventListener("pointerdown", onGesture, opts);
+    global.addEventListener("keydown", onGesture, opts);
+    global.addEventListener("touchstart", onGesture, opts);
   }
 
-  function tone(ctx, { type = "sine", freqStart, freqEnd, start = 0, dur = 0.12, gain = 0.8 }) {
+  function tone(
+    ctx,
+    { type = "sine", freqStart, freqEnd, start = 0, dur = 0.12, gain = 0.8, filterFreq = null }
+  ) {
     const t0 = ctx.currentTime + start;
     const t1 = t0 + dur;
     const osc = ctx.createOscillator();
@@ -77,45 +95,96 @@
       osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t1);
     }
     env.gain.setValueAtTime(0.0001, t0);
-    env.gain.linearRampToValueAtTime(gain, t0 + Math.min(0.015, dur * 0.25));
+    env.gain.linearRampToValueAtTime(gain, t0 + Math.min(0.014, dur * 0.25));
     env.gain.exponentialRampToValueAtTime(0.0001, t1);
-    osc.connect(env);
+
+    if (filterFreq && typeof ctx.createBiquadFilter === "function") {
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(filterFreq, t0);
+      osc.connect(filter);
+      filter.connect(env);
+    } else {
+      osc.connect(env);
+    }
+
     env.connect(masterNode);
     osc.start(t0);
-    osc.stop(t1 + 0.01);
+    osc.stop(t1 + 0.015);
+  }
+
+  function jitter(freq, spread = 0.015) {
+    return freq * (1 + (Math.random() * 2 - 1) * spread);
   }
 
   const SOUNDS = {
     coin(ctx) {
-      tone(ctx, { type: "triangle", freqStart: 987.77, freqEnd: 987.77, start: 0, dur: 0.08, gain: 0.75 });
-      tone(ctx, { type: "sine", freqStart: 1318.51, freqEnd: 1318.51, start: 0.065, dur: 0.16, gain: 0.85 });
+      const s = jitter(1, 0.014);
+      tone(ctx, { type: "triangle", freqStart: 987.77 * s, freqEnd: 987.77 * s, start: 0, dur: 0.075, gain: 0.72 });
+      tone(ctx, { type: "sine", freqStart: 1318.51 * s, freqEnd: 1318.51 * s, start: 0.06, dur: 0.17, gain: 0.82 });
+      tone(ctx, { type: "sine", freqStart: 1975.53 * s, freqEnd: 1975.53 * s, start: 0.065, dur: 0.11, gain: 0.22 });
     },
     jump(ctx) {
-      tone(ctx, { type: "triangle", freqStart: 230, freqEnd: 540, start: 0, dur: 0.14, gain: 0.8 });
+      tone(ctx, { type: "triangle", freqStart: 240, freqEnd: 560, start: 0, dur: 0.135, gain: 0.78 });
+      tone(ctx, { type: "sine", freqStart: 360, freqEnd: 720, start: 0.02, dur: 0.1, gain: 0.25 });
     },
     laser(ctx) {
-      tone(ctx, { type: "sawtooth", freqStart: 880, freqEnd: 210, start: 0, dur: 0.1, gain: 0.45 });
-      tone(ctx, { type: "sine", freqStart: 640, freqEnd: 180, start: 0.01, dur: 0.09, gain: 0.4 });
+      const s = jitter(1, 0.025);
+      tone(ctx, {
+        type: "sawtooth",
+        freqStart: 900 * s,
+        freqEnd: 220 * s,
+        start: 0,
+        dur: 0.095,
+        gain: 0.42,
+        filterFreq: 2100
+      });
+      tone(ctx, { type: "sine", freqStart: 640 * s, freqEnd: 190 * s, start: 0.008, dur: 0.085, gain: 0.36 });
     },
     hurt(ctx) {
-      tone(ctx, { type: "sawtooth", freqStart: 250, freqEnd: 105, start: 0, dur: 0.16, gain: 0.5 });
-      tone(ctx, { type: "triangle", freqStart: 180, freqEnd: 82, start: 0.04, dur: 0.18, gain: 0.65 });
+      tone(ctx, {
+        type: "sawtooth",
+        freqStart: 245,
+        freqEnd: 105,
+        start: 0,
+        dur: 0.16,
+        gain: 0.44,
+        filterFreq: 880
+      });
+      tone(ctx, { type: "triangle", freqStart: 175, freqEnd: 82, start: 0.04, dur: 0.18, gain: 0.62 });
     },
     boost(ctx) {
-      tone(ctx, { type: "triangle", freqStart: 320, freqEnd: 760, start: 0, dur: 0.16, gain: 0.65 });
-      tone(ctx, { type: "sine", freqStart: 480, freqEnd: 1020, start: 0.04, dur: 0.18, gain: 0.55 });
+      tone(ctx, { type: "triangle", freqStart: 330, freqEnd: 780, start: 0, dur: 0.15, gain: 0.62 });
+      tone(ctx, { type: "sine", freqStart: 495, freqEnd: 1046.5, start: 0.04, dur: 0.17, gain: 0.52 });
     },
     win(ctx) {
       const notes = [523.25, 659.25, 783.99, 1046.5];
       notes.forEach((f, i) => {
-        tone(ctx, { type: "triangle", freqStart: f, freqEnd: f, start: i * 0.09, dur: i === 3 ? 0.28 : 0.12, gain: 0.75 });
+        tone(ctx, {
+          type: "triangle",
+          freqStart: f,
+          freqEnd: f,
+          start: i * 0.088,
+          dur: i === 3 ? 0.3 : 0.12,
+          gain: 0.72
+        });
       });
-      tone(ctx, { type: "sine", freqStart: 783.99, freqEnd: 1046.5, start: 0.27, dur: 0.26, gain: 0.45 });
+      tone(ctx, { type: "sine", freqStart: 783.99, freqEnd: 1046.5, start: 0.26, dur: 0.28, gain: 0.4 });
+      tone(ctx, { type: "sine", freqStart: 1567.98, freqEnd: 1567.98, start: 0.28, dur: 0.22, gain: 0.2 });
     },
     click(ctx) {
-      tone(ctx, { type: "sine", freqStart: 560, freqEnd: 340, start: 0, dur: 0.04, gain: 0.45 });
+      const s = jitter(1, 0.02);
+      tone(ctx, { type: "sine", freqStart: 580 * s, freqEnd: 350 * s, start: 0, dur: 0.038, gain: 0.4 });
     }
   };
+
+  function runSynthSafe(ctx, synth) {
+    try {
+      synth(ctx);
+    } catch {
+      // Never break gameplay on audio hiccups
+    }
+  }
 
   const api = {
     get muted() {
@@ -131,6 +200,9 @@
       } catch {
         // Ignore storage errors (private mode, sandboxed iframe, etc.)
       }
+      if (!muted && unlocked) {
+        ensureContext();
+      }
       if (masterNode && audioCtx) {
         try {
           masterNode.gain.setValueAtTime(muted ? 0 : MASTER_GAIN, audioCtx.currentTime);
@@ -139,19 +211,30 @@
         }
       }
     },
+    unlock() {
+      unlockFromGesture();
+    },
     play(name) {
-      if (muted || !unlocked) return;
+      if (muted || !unlocked || typeof name !== "string") return;
       const synth = SOUNDS[name];
       if (!synth) return;
       const now = performance.now();
       if (lastPlayed[name] && now - lastPlayed[name] < DEBOUNCE_MS) return;
       lastPlayed[name] = now;
       const ctx = ensureContext();
-      if (!ctx || ctx.state !== "running") return;
-      try {
-        synth(ctx);
-      } catch {
-        // Never break gameplay on audio hiccups
+      if (!ctx) return;
+      if (ctx.state === "running") {
+        runSynthSafe(ctx, synth);
+      } else if (typeof ctx.resume === "function") {
+        const requestedAt = now;
+        ctx
+          .resume()
+          .then(() => {
+            if (!muted && ctx.state === "running" && performance.now() - requestedAt < RESUME_PLAY_WINDOW_MS) {
+              runSynthSafe(ctx, synth);
+            }
+          })
+          .catch(() => {});
       }
     }
   };
