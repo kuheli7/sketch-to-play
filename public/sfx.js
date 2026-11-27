@@ -18,6 +18,7 @@
   let muted = false;
   let coinStreak = 0;
   let lastCoinTs = 0;
+  let activeVolMult = 1;
   const lastPlayed = Object.create(null);
 
   function nowMs() {
@@ -96,6 +97,13 @@
     global.addEventListener("keydown", onGesture, opts);
     global.addEventListener("touchstart", onGesture, opts);
   }
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && unlocked && !muted && audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+    });
+  }
 
   function tone(
     ctx,
@@ -105,13 +113,14 @@
     const t1 = t0 + dur;
     const osc = ctx.createOscillator();
     const env = ctx.createGain();
+    const peakGain = Math.max(0.001, gain * activeVolMult);
     osc.type = type;
     osc.frequency.setValueAtTime(Math.max(40, freqStart), t0);
     if (freqEnd && freqEnd !== freqStart) {
       osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), t1);
     }
     env.gain.setValueAtTime(0.0001, t0);
-    env.gain.linearRampToValueAtTime(gain, t0 + Math.min(0.014, dur * 0.25));
+    env.gain.linearRampToValueAtTime(peakGain, t0 + Math.min(0.014, dur * 0.25));
     env.gain.exponentialRampToValueAtTime(0.0001, t1);
 
     if (filterFreq && typeof ctx.createBiquadFilter === "function") {
@@ -142,6 +151,12 @@
           : null;
     if (raw === null || !Number.isFinite(raw) || raw <= 0) return null;
     return Math.max(0.5, Math.min(2.5, raw));
+  }
+
+  function resolveVolume(opts) {
+    if (!opts || typeof opts !== "object" || typeof opts.volume !== "number") return 1;
+    if (!Number.isFinite(opts.volume) || opts.volume <= 0) return 1;
+    return Math.max(0.1, Math.min(1.2, opts.volume));
   }
 
   const SOUNDS = {
@@ -220,11 +235,15 @@
     }
   };
 
-  function runSynthSafe(ctx, synth, pitchMult) {
+  function runSynthSafe(ctx, synth, pitchMult, volMult = 1) {
+    const prevVol = activeVolMult;
+    activeVolMult = volMult;
     try {
       synth(ctx, pitchMult);
     } catch {
       // Never break gameplay on audio hiccups
+    } finally {
+      activeVolMult = prevVol;
     }
   }
 
@@ -271,17 +290,18 @@
       if (lastPlayed[key] && now - lastPlayed[key] < debounce) return;
       lastPlayed[key] = now;
       const pitchMult = resolvePitch(opts);
+      const volMult = resolveVolume(opts);
       const ctx = ensureContext();
       if (!ctx) return;
       if (ctx.state === "running") {
-        runSynthSafe(ctx, synth, pitchMult);
+        runSynthSafe(ctx, synth, pitchMult, volMult);
       } else if (typeof ctx.resume === "function") {
         const requestedAt = now;
         ctx
           .resume()
           .then(() => {
             if (!muted && ctx.state === "running" && nowMs() - requestedAt < RESUME_PLAY_WINDOW_MS) {
-              runSynthSafe(ctx, synth, pitchMult);
+              runSynthSafe(ctx, synth, pitchMult, volMult);
             }
           })
           .catch(() => {});

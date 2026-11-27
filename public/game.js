@@ -206,6 +206,8 @@
 
       // 60fps Continuous Input State
       held: { left: false, right: false, up: false, down: false, action: false },
+      heldOrder: [],
+      isRepeatInput: false,
       actionQueued: false,
       jumpQueued: false,
 
@@ -253,10 +255,16 @@
       return rect.width < 1 || rect.height < 1;
     }
 
+    function clearHeldInputs() {
+      S.held = { left: false, right: false, up: false, down: false, action: false };
+      S.heldOrder = [];
+      S.isRepeatInput = false;
+    }
+
     function onVisibilityChange() {
       if (document.hidden) {
         if (hiddenStartTs === null) hiddenStartTs = Date.now();
-        S.held = { left: false, right: false, up: false, down: false, action: false };
+        clearHeldInputs();
       } else if (hiddenStartTs !== null) {
         if (!S.paused && !S.finished) {
           S.startTs += Math.max(0, Date.now() - hiddenStartTs);
@@ -267,7 +275,7 @@
     }
 
     function onWindowBlur() {
-      S.held = { left: false, right: false, up: false, down: false, action: false };
+      clearHeldInputs();
     }
 
     document.addEventListener("visibilitychange", onVisibilityChange);
@@ -554,6 +562,9 @@
     function triggerDeath(respawn = true) {
       S.deaths++;
       global.SketchSFX?.resetCoinStreak?.();
+      if (isMazeMode()) {
+        clearHeldInputs();
+      }
       const handler = getModeHandler();
       const pos = handler?.getHeroPos?.(S) || { x: S.startPos.x + 0.5, y: S.startPos.y + 0.5 };
       burst(pos.x, pos.y, "#CF6D7E");
@@ -667,7 +678,7 @@
       S.shakeTime = 0;
       S.shakeMag = 0;
       S.flashTime = 0;
-      S.held = { left: false, right: false, up: false, down: false, action: false };
+      clearHeldInputs();
       S.actionQueued = false;
       S.jumpQueued = false;
       S.startTs = Date.now();
@@ -749,7 +760,7 @@
       S.paused = true;
       pauseStartTs = Date.now();
       stopFoeTicker();
-      S.held = { left: false, right: false, up: false, down: false, action: false };
+      clearHeldInputs();
       S.actionQueued = false;
       S.jumpQueued = false;
       if (S.mode === "custom" && arcadeHost?.pause) {
@@ -927,9 +938,23 @@
         arcadeHost.sendInput(name, down);
         return;
       }
-      const risingAction = name === "action" && down && !S.held.action;
+      const isDir = name === "left" || name === "right" || name === "up" || name === "down";
+      const wasDown = Boolean(S.held[name]);
+      if (isDir) {
+        if (down) {
+          S.isRepeatInput = wasDown;
+          if (!wasDown) {
+            S.heldOrder = (S.heldOrder || []).filter(d => d !== name);
+            S.heldOrder.push(name);
+          }
+        } else {
+          S.isRepeatInput = false;
+          S.heldOrder = (S.heldOrder || []).filter(d => d !== name);
+        }
+      }
+      const risingAction = name === "action" && down && !wasDown;
       if (risingAction) S.actionQueued = true;
-      if ((name === "up" || name === "action") && down && !S.held[name]) S.jumpQueued = true;
+      if ((name === "up" || name === "action") && down && !wasDown) S.jumpQueued = true;
       if (name in S.held) S.held[name] = Boolean(down);
       if (risingAction && !S.finished) {
         getModeHandler()?.onAction?.(S, api);
@@ -969,6 +994,7 @@
       const handler = getModeHandler();
       if (handler?.step) {
         handler.step(S, api, dx, dy);
+        S.isRepeatInput = false;
         return;
       }
 
@@ -1575,6 +1601,27 @@
             ctx.roundRect(offX + 0.5, offY + 0.5, boardW - 1, boardH - 1, boardR);
             ctx.stroke();
           }
+
+          // Subtle 2.5D top-left wall-to-floor ambient occlusion strips inside open corridors
+          const aoH = Math.max(3, Math.round(tile * 0.12));
+          const aoW = Math.max(2, Math.round(tile * 0.085));
+          const aoAlpha = backdropVisible ? 0.14 : colors.isDarkFloor ? 0.24 : 0.085;
+          ctx.save();
+          ctx.fillStyle = `rgba(26, 18, 48, ${aoAlpha})`;
+          for (let y = 0; y < rows; y++) {
+            for (let x = 0; x < cols; x++) {
+              if (S.playGrid[y][x] === "#") continue;
+              const px = offX + x * tile;
+              const py = offY + y * tile;
+              if (y > 0 && S.playGrid[y - 1][x] === "#") {
+                ctx.fillRect(px, py, tile, aoH);
+              }
+              if (x > 0 && S.playGrid[y][x - 1] === "#") {
+                ctx.fillRect(px, py, aoW, tile);
+              }
+            }
+          }
+          ctx.restore();
         }
 
         // Under-tile overlays (skid marks, checkpoint, patrol tracks)
@@ -1741,18 +1788,22 @@
           const popBounce = popT < 1 ? 0.68 + 0.44 * Math.sin(popT * Math.PI * 0.72) : 1;
           const totalScale = (p.scale || 1) * popBounce;
           ctx.save();
-          ctx.globalAlpha = Math.min(1, p.life / 14);
+          ctx.globalAlpha = Math.min(1, p.life / 10);
           ctx.translate(p.x, p.y);
           if (Math.abs(totalScale - 1) > 0.01) {
             ctx.scale(totalScale, totalScale);
           }
-          ctx.font = "700 13px 'DM Sans', sans-serif";
+          ctx.font = "800 13.5px 'DM Sans', sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.lineJoin = "round";
-          ctx.lineWidth = 4.2;
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
+          ctx.lineWidth = 4.5;
+          ctx.shadowColor = "rgba(22, 16, 40, 0.28)";
+          ctx.shadowBlur = 4;
+          ctx.shadowOffsetY = 1.5;
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.98)";
           ctx.strokeText(p.text, 0, 0);
+          ctx.shadowColor = "transparent";
           ctx.fillStyle = p.color;
           ctx.fillText(p.text, 0, 0);
           ctx.restore();
