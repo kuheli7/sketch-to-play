@@ -174,7 +174,7 @@ function pickSampleFallback(preferredMode, note, decision = null) {
   };
 }
 
-app.get("/healthz", (_req, res) => {
+app.get(["/health", "/healthz"], (_req, res) => {
   res.status(200).type("text/plain").send("ok");
 });
 
@@ -398,7 +398,7 @@ app.post(
         );
         const safeFb = pickSampleFallback(
           preferredMode === "auto" ? "quest" : preferredMode,
-          "Let's keep our games friendly and kid-safe! We loaded a fun starter level instead.",
+          "Let's keep it kid-friendly! Here's a fun game instead. Try a different idea.",
           err.decision || { kidSafe: false }
         );
         safeFb.buildMs = Date.now() - tStart;

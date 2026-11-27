@@ -13,8 +13,9 @@ Last updated: Run 2 (2026-11-28 ~01:47 IST)
    - Made `adaptGridFallback` request-aware for `"remove all foes"` and `"add more coins"` requests when Gemini falls back locally.
    - **How to test:** `node lib/chat6-unit.test.js` (covers split vertical wall with low doorway, overhang ceiling above `P`, narrow 3-col chimney, floating `P` directly above `F` on a thick floor, and request-aware fallback).
 
-2. **Kid-Safety Structured Gate, Parallel Bad-Photo Short-Circuit & Custom Arcade Hardening (`lib/gemini.js`, `server.js`)**
-   - Added typed `KID_SAFETY_BLOCKED` error carrying `decision` (`kidSafe: false`) so `POST /api/level` returns a clear kid-friendly safety note + `decision.kidSafe: false` instead of a generic `"Gemini was busy"` fallback.
+2. **Live-Testing Requests (01:40) + Kid-Safety Gate, `/health` Route, Parallel Bad-Photo Short-Circuit & Custom Arcade Hardening (`lib/gemini.js`, `server.js`)**
+   - **01:40 Request — Unsafe prompts message:** Added typed `KID_SAFETY_BLOCKED` error carrying `decision` (`kidSafe: false`) so `POST /api/level` returns a starter sample with `decision.kidSafe: false` and `"Let's keep it kid-friendly! Here's a fun game instead. Try a different idea."` instead of `"Gemini was busy..."`.
+   - **01:40 Request — Cloud Run health route:** Added `GET /health` returning `200 ok` alongside `GET /healthz` (since Cloud Run reserves paths ending in `z`).
    - Added `unusablePhoto` short-circuit inside the parallel routing branch (`preferredMode !== "auto"`) so blank/dark/blurry photos return immediately (~0.6–0.9s) with `photoTip` even when a mode pill was selected.
    - Included `ARCADE_SDK_SPEC` in `adaptLevelWithCoach` whenever adapting `custom` mode (fixing Flappy Arcade / built-in sample adaptations where `previousInteractionId` is `null`), and allowed self-healing retries even when `interactionId` is absent.
    - Hardened `sanitizeAndValidateArcadeCode` to accept arrow/const `setup`/`tick` definitions and reject forbidden APIs (`eval`, `new Function`, `fetch`, `XMLHttpRequest`, `WebSocket`, `importScripts`, `document.cookie`, `window.parent`/`top`, `parent.postMessage`, `<script>`), automatically triggering self-healing retry on the server.
