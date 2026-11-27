@@ -82,7 +82,7 @@
     if (S.playGrid[ny]?.[nx] !== "o") return false;
     S.playGrid[ny][nx] = ".";
     S.coinsGot++;
-    api.burst(nx + 0.5, ny + 0.5, "#F6B51E");
+    api.burst(nx + 0.5, ny + 0.5, "#DFAA44");
     if (soundDelayMs > 0) {
       setTimeout(() => global.SketchSFX?.play("coin"), soundDelayMs);
     } else {
@@ -91,17 +91,17 @@
     if (S.mode === "rush") {
       S.rushBonusSec += 3;
       S.rushRemaining = Math.max(0, S.rushLimitSec + S.rushBonusSec - (Date.now() - S.startTs) / 1000);
-      S.rushFlash = { text: "+3s!", color: "#4B9F78", life: 0.9 };
-      api.pop(nx + 0.5, ny + 0.2, "+3s", "#4B9F78");
+      S.rushFlash = { text: "+3s!", color: "#5B9B7E", life: 0.9 };
+      api.pop(nx + 0.5, ny + 0.2, "+3s", "#5B9B7E");
     } else if (S.mode === "treasure") {
-      api.pop(nx + 0.5, ny + 0.2, "🗝️ +1", "#D99116");
+      api.pop(nx + 0.5, ny + 0.2, "🗝️ +1", "#C68D2C");
     } else {
-      api.pop(nx + 0.5, ny + 0.2, "+1", "#D99116");
+      api.pop(nx + 0.5, ny + 0.2, "+1", "#C68D2C");
     }
     if (S.mode === "treasure" && S.coinsGot === S.coinsTotal) {
       S.unlockWave = 1.0;
-      api.burst(S.finishPos.x + 0.5, S.finishPos.y + 0.5, "#4B9F78");
-      api.pop(S.finishPos.x + 0.5, S.finishPos.y + 0.15, "🔓 Unlocked!", "#4B9F78");
+      api.burst(S.finishPos.x + 0.5, S.finishPos.y + 0.5, "#5B9B7E");
+      api.pop(S.finishPos.x + 0.5, S.finishPos.y + 0.15, "🔓 Unlocked!", "#5B9B7E");
       global.SketchSFX?.play("boost");
     }
     return true;
@@ -116,12 +116,12 @@
         S.finishPos.x + 0.5,
         S.finishPos.y + 0.15,
         `Need ${rem} ${rem === 1 ? "key" : "keys"}!`,
-        "#E06448"
+        "#CE6B58"
       );
       global.SketchSFX?.play("click");
       return false;
     }
-    api.burst(S.player.x + 0.5, S.player.y + 0.5, "#4B9F78");
+    api.burst(S.player.x + 0.5, S.player.y + 0.5, "#5B9B7E");
     api.triggerWin();
     return true;
   }
@@ -134,7 +134,7 @@
         S.player.x + 0.5,
         S.player.y + 0.15,
         `⚡ ${Math.ceil(S.player.dashCooldown)}s`,
-        "#5B3EB8"
+        "#6C54A8"
       );
       global.SketchSFX?.play("click");
       return;
@@ -216,8 +216,8 @@
     S.player.dashCooldown = DASH_COOLDOWN_SEC;
     S.player.lastActionReady = false;
     S.player.dashTrail.push(...trail);
-    api.burst(S.player.x + 0.5, S.player.y + 0.5, "#7C5CC4");
-    api.pop(S.player.x + 0.5, S.player.y + 0.15, "⚡ DASH!", "#7C5CC4");
+    api.burst(S.player.x + 0.5, S.player.y + 0.5, "#8368AE");
+    api.pop(S.player.x + 0.5, S.player.y + 0.15, "⚡ DASH!", "#7A5FA8");
     global.SketchSFX?.play("boost");
 
     // Check win first if we landed on unlocked goal
@@ -292,11 +292,11 @@
     // Padlock body
     const bw = tile * 0.38;
     const bh = tile * 0.3;
-    ctx.fillStyle = "#E86C52";
+    ctx.fillStyle = "#D66F5D";
     ctx.beginPath();
     ctx.roundRect(cx - bw / 2, cy - tile * 0.09, bw, bh, 5);
     ctx.fill();
-    ctx.strokeStyle = "#B8432C";
+    ctx.strokeStyle = "#A84B3B";
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
@@ -878,8 +878,8 @@
       if (S.player.dashTrail?.length) {
         S.player.dashTrail.forEach(t => {
           ctx.save();
-          ctx.globalAlpha = Math.max(0, t.alpha * 0.5);
-          ctx.fillStyle = "#8B5CF6";
+          ctx.globalAlpha = Math.max(0, t.alpha * 0.48);
+          ctx.fillStyle = "#8D75BF";
           ctx.beginPath();
           ctx.arc(offX + (t.x + 0.5) * tile, offY + (t.y + 0.5) * tile, tile * 0.27, 0, Math.PI * 2);
           ctx.fill();
@@ -954,8 +954,8 @@
       if ((S.player.dashReadyPulse || 0) > 0) {
         const prog = 1 - S.player.dashReadyPulse;
         ctx.save();
-        ctx.globalAlpha = S.player.dashReadyPulse * 0.7;
-        ctx.strokeStyle = colors.isDefaultTheme ? "#8B5CF6" : colors.wallTop || "#8B5CF6";
+        ctx.globalAlpha = S.player.dashReadyPulse * 0.68;
+        ctx.strokeStyle = colors.isDefaultTheme ? "#8D75BF" : colors.wallTop || "#8D75BF";
         ctx.lineWidth = 2.6;
         ctx.beginPath();
         ctx.arc(px, py, tile * (0.36 + prog * 0.36), 0, Math.PI * 2);
@@ -1000,7 +1000,7 @@
       if (S.canvas.id !== "lensCanvas" && (S.player.faceX || S.player.faceY)) {
         const ang = Math.atan2(S.player.faceY || 0, S.player.faceX || 0);
         const orbit = tile * 0.4;
-        const dashCol = colors.isDefaultTheme ? "#7C5CC4" : colors.wallTop || "#7C5CC4";
+        const dashCol = colors.isDefaultTheme ? "#7A5FA8" : colors.wallTop || "#7A5FA8";
         const ready = (S.player.dashCooldown || 0) <= 0;
         const sz = Math.max(3.5, tile * 0.095);
         ctx.save();
@@ -1025,12 +1025,21 @@
       const cols = S.playGrid[0].length;
       const boardW = cols * tile;
       const boardH = rows * tile;
-      const topBarY = offY >= 30 ? Math.max(6, Math.round((offY - 24) / 2)) : Math.max(6, offY + 4);
+      // Anchor top/bottom canvas pills snugly near the maze board so portrait full-screen stages
+      // keep them clear of floating top HUD pills and bottom touch controls
+      const topBarY =
+        offY >= 34
+          ? Math.max(8, Math.round(offY - 30))
+          : offY >= 26
+            ? Math.max(4, Math.round((offY - 24) / 2))
+            : Math.max(6, offY + 4);
       const bottomMargin = S.canvas.height - (offY + boardH);
       const bottomBarY =
-        bottomMargin >= 28
-          ? Math.min(S.canvas.height - 26, Math.round(offY + boardH + (bottomMargin - 22) / 2))
-          : Math.min(S.canvas.height - 26, offY + boardH - 26);
+        bottomMargin >= 34
+          ? Math.min(S.canvas.height - 28, Math.round(offY + boardH + 8))
+          : bottomMargin >= 26
+            ? Math.min(S.canvas.height - 26, Math.round(offY + boardH + (bottomMargin - 22) / 2))
+            : Math.min(S.canvas.height - 26, offY + boardH - 26);
 
       // 1. Rush visible countdown bar & urgency vignette
       if (S.mode === "rush" && !S.finished) {
@@ -1038,12 +1047,12 @@
         const maxT = Math.max(S.rushLimitSec || 20, rem);
         const pct = Math.max(0, Math.min(1, rem / maxT));
         const urgent = rem <= 6;
-        const barColor = urgent ? "#E5485B" : pct < 0.45 ? "#E5A93C" : "#4B9F78";
+        const barColor = urgent ? "#D45B6C" : pct < 0.45 ? "#DAA646" : "#5B9B7E";
 
         if (urgent) {
           const pulse = 0.08 + Math.abs(Math.sin(ts / 190)) * 0.12;
           ctx.save();
-          ctx.strokeStyle = `rgba(229, 72, 91, ${pulse.toFixed(3)})`;
+          ctx.strokeStyle = `rgba(212, 91, 108, ${pulse.toFixed(3)})`;
           ctx.lineWidth = 10;
           ctx.strokeRect(5, 5, S.canvas.width - 10, S.canvas.height - 10);
           ctx.restore();
@@ -1176,9 +1185,9 @@
         ctx.restore();
       }
 
-      // 4. Ready-to-start prompt (until first move) OR compact tappable Dash readiness badge
+      // 4. Ready-to-start prompt (until first move, hidden while paused so stage start screen stays single) OR compact tappable Dash badge
       S.dashPillRect = null;
-      if (!S.finished && S.awaitingFirstMove) {
+      if (!S.finished && S.awaitingFirstMove && !S.paused) {
         const promptText =
           S.canvas.width < 420 ? "✨ Tap or swipe to start" : "✨ Move, swipe, or tap to start";
         const pillW = S.canvas.width < 420 ? 172 : 214;
@@ -1190,7 +1199,7 @@
         ctx.globalAlpha = pulse;
         ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
         ctx.strokeStyle = colors.isDefaultTheme
-          ? "rgba(124, 92, 196, 0.45)"
+          ? "rgba(131, 104, 174, 0.42)"
           : "rgba(35, 34, 43, 0.22)";
         ctx.lineWidth = 1.4;
         ctx.shadowColor = "rgba(86, 52, 145, 0.14)";
@@ -1200,16 +1209,16 @@
         ctx.fill();
         ctx.shadowColor = "transparent";
         ctx.stroke();
-        ctx.fillStyle = "#2E1A5E";
+        ctx.fillStyle = "#342852";
         ctx.font = "700 11.5px 'DM Sans', sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(promptText, px + pillW / 2, py + pillH / 2 + 0.5);
         ctx.restore();
-      } else if (!S.finished && boardW >= 220) {
+      } else if (!S.finished && !S.awaitingFirstMove && boardW >= 220) {
         const cd = Math.max(0, S.player.dashCooldown || 0);
         const ready = cd <= 0;
-        const accent = colors.isDefaultTheme ? "#7C5CC4" : colors.wallTop || "#7C5CC4";
+        const accent = colors.isDefaultTheme ? "#7A5FA8" : colors.wallTop || "#7A5FA8";
         const pillW = 94;
         const pillH = 22;
         const dx = Math.min(S.canvas.width - pillW - 10, offX + boardW - pillW - 4);
@@ -1217,7 +1226,7 @@
         S.dashPillRect = { x: dx, y: dy, w: pillW, h: pillH };
         ctx.save();
         ctx.fillStyle = ready ? accent : "rgba(255, 255, 255, 0.94)";
-        ctx.strokeStyle = ready ? "rgba(35, 34, 43, 0.18)" : "rgba(124, 92, 196, 0.35)";
+        ctx.strokeStyle = ready ? "rgba(35, 34, 43, 0.18)" : "rgba(131, 104, 174, 0.36)";
         ctx.lineWidth = 1.25;
         ctx.beginPath();
         ctx.roundRect(dx, dy, pillW, pillH, 11);

@@ -80,27 +80,51 @@
       - Added subtle ±1.4–2.5% organic pitch micro-variation on repeated `coin`, `laser`, and `click` synths plus a safe `SketchSFX.unlock()` helper and non-string `play()` guard.
     - **How to test:** Drag a finger across multiple maze tiles on phone/desktop to trace a path; tap the bottom-right `"⚡ Dash Ready"` canvas pill directly; pause a maze then load a custom game with `setHeroImage(canvas)` and verify inputs work immediately; play Volcano Dino Dash and verify `+3s` hides whenever a fireball passes over a coin.
 
-11. **Verification**
-    - Ran syntax checks (`node --check`) on `public/sfx.js`, `public/game.js`, and `public/modes/maze.js`.
-    - Expanded and ran automated headless Chrome contract suite (`test-results/verify-chat1.mjs`): 15/15 suites (19 assertions including continuous canvas drag tracing, tappable on-canvas Dash pill, paused-to-custom unpause + `setHeroImage` forwarding, `SketchSFX.unlock()` and non-string guard) passed with 0 console/page errors.
+11. **Run 5 High-Priority Stage Readiness: `game.resize()`, `game.setBackdrop()`, and Soft Muted Palette (`public/game.js`, `public/modes/maze.js`)**
+    - **High-DPI `game.resize()` & automatic `ResizeObserver` (`public/game.js`):**
+      - Implemented `game.resize(explicitW?, explicitH?)` plus automatic `ResizeObserver` on the canvas and `window` `resize` listener (all cleaned up in `destroy()`).
+      - Upgrades the real DOM canvas backing store to `Math.round(cssW * dpr) × Math.round(cssH * dpr)` (clamped `dpr` up to `3`) and applies `ctx.setTransform(dpr, 0, 0, dpr, 0, 0)` every frame so every game is razor-sharp on Retina/mobile screens and fills any stage box without blur.
+      - Wrapped `S.canvas` in a lightweight `Proxy` returning logical CSS `viewW`/`viewH` for `.width`/`.height` so `racer.js`, `platformer.js`, `blaster.js`, and `maze.js` automatically draw at exact logical coordinates on 2×/3× DPR screens and any aspect ratio (including portrait full-screen stages) with zero coordinate drift.
+      - Added a `<= 1px` rounding oscillation guard for `height: auto` canvases, zero-flicker synchronous repaint on resize, responsive scaling on Win/Loss canvas overlays, and `arcadeHost?.resize?.()` forwarding for custom mode.
+    - **Painted World Backdrop `game.setBackdrop(imageOrNull)` (`public/game.js`):**
+      - Implemented `game.setBackdrop(imageOrNull)` accepting `HTMLImageElement`, `HTMLCanvasElement`, `ImageBitmap`, data/image URL string, or `null`.
+      - Draws the artwork full-bleed (`object-fit: cover`, outside screen-shake so edges never gap) with a smooth fade-in (`S.backdropAlpha`, advancing even while paused so worlds fade in behind Chat 7's start screen) plus a soft dim veil + subtle edge vignette for effortless tile legibility.
+      - Renders maze/default floors as a delicate frosted translucent board veil whenever a backdrop is active so the painted world shines softly right through the maze corridors and margins.
+      - Exposes `S.backdrop`, `S.hasBackdrop`, and `api.hasBackdrop()` for Chats 2, 3, and 4 to leave their backgrounds clear when a backdrop is active, and forwards `arcadeHost?.setBackdrop?.(S.backdrop)` for Chat 5.
+      - Clears stale backdrops automatically on `loadLevel(newLevel)` while preserving them across `restart()` and `setMode()`.
+    - **Soft Muted Default Colours & `level.palette` Support (`public/game.js`, `public/modes/maze.js`):**
+      - Softened the default Screen 5 purple-on-lavender palette to calm, low-saturation storybook tones (wisteria-purple walls `#A78FCE`→`#8368AE` with `#6B5494` bevel on warm lavender paper `#F7F4FB`, muted sky-teal hero `#539EB8`, soft rose foes `#CF6D7E`, warm honey gold `#DFAA44`, botanical sage `#5B9B7E`).
+      - Added support for Gemini's optional `level.palette: { bg, surface, accent, ink }` in `resolveThemeColors()` (auto-deriving harmonized wall bevels, highlights, and grid lines unless the user manually switches topbar swatch).
+      - Harmonized `maze.js` accents (Dash trail/pill/chevron, Treasure padlock, Rush countdown bar) with the muted palette, anchored top/bottom maze pills snugly to the board edges so portrait full-screen stages keep clear of floating stage HUD/controls, and hid the canvas start/paused pills during a fresh paused start (`S.awaitingFirstMove` / `pause({ silent: true })`) so Chat 7's stage displays only one clean start screen.
+    - **How to test:** Call `game.resize()` after resizing the canvas container at `devicePixelRatio: 2` and verify `canvas.width ≈ cssW * 2`; call `game.setBackdrop(imgOrDataUrl)` (even while paused) to verify smooth cover-fit fade-in with soft dim and frosted translucent maze corridors; load a level with `palette: { bg, surface, accent, ink }` to verify custom muted board colors.
+
+12. **Verification**
+    - Ran syntax checks (`node --check`) on `public/game.js`, `public/modes/maze.js`, and `public/sfx.js`.
+    - Ran Run 5 headless Chrome DPR=2 contract verification suite (`test-results/verify-chat1-run5.mjs`): verified exact 2× backing store (`780×512 → 1560×1024`, stage `960×600 → 1920×1200`, portrait ResizeObserver `370×620 → 740×1240`), `setBackdrop` fade-in while paused + frosted maze corridors + `setBackdrop(null)` + `restart()` preservation + `loadLevel(newLevel)` stale-backdrop clear, custom `level.palette` rendering, and Racer DPR=2 alignment with 0 console/page errors.
     - Ran `npm run smoke -- --port 8081` across all 8 samples on desktop (`1280x800`) and phone (`390x844`) plus `print.html`: `Errors: 0`, `ALL SMOKE CHECKS PASSED`.
-    - Visually inspected fresh screenshots in `test-results/` (`desktop-sunlit-courtyard-play.png`, `desktop-dino-dash-play.png`, `desktop-space-tag-play.png`, `desktop-pearl-reef-play.png`, `desktop-flappy-dragon-play.png`, `chat1-ready-state.png`).
+    - Visually inspected fresh screenshots in `test-results/` (`chat1-run5-muted-default-2x.png`, `chat1-run5-backdrop-stage.png`, `chat1-run5-custom-palette.png`, `chat1-run5-portrait-racer-2x.png`, `phone-sunlit-courtyard-play.png`, `phone-dino-dash-play.png`, `desktop-turbo-drift-play.png`, `desktop-sky-jumper-play.png`).
 
 ## Decisions
 - Added a 55ms per-sound debounce in `SketchSFX.play()` so `triggerDeath` can safely play `"hurt"` centrally without double-playing if a mode file also calls `SketchSFX.play("hurt")`.
 - Kept `api.addPopup(gx, gy, text, color)` intact alongside `api.pop(gx, gy, text, color)` so existing mode code stays 100% compatible while new mode code uses `api.pop`.
 - Dispatched `handler.onAction` immediately on rising-edge `setInput("action", true)` in `game.js` so maze Dash has zero frame lag while 60fps modes continue reading `S.actionQueued` in `update()`.
 - Suppressed maze canvas HUD overlay pills on `#lensCanvas` so the Screen 1 split-lens preview stays clean and never collides with its HTML corner tags.
-- Placed maze top/bottom HUD pills cleanly in the canvas margins whenever vertical margin >= 28–30px so they don't cover maze walls on wide grids.
-- Keyed Screen 5 default palette detection off `document.body[data-swatch]` (`pastel` / `default` / unset) instead of locking to `S.currentLevelObj.theme`, because CSS variables themselves follow `body[data-swatch]` and users can switch swatches live.
+- Placed maze top/bottom HUD pills snugly above/below the maze board whenever margin >= 34px so they never cover maze walls on desktop and never drift into floating top HUD / bottom touch pads on tall portrait full-screen stages.
+- Keyed Screen 5 default palette detection off `document.body[data-swatch]` (`pastel` / `default` / unset) while honoring `level.palette` whenever `data-swatch` still matches `level.theme` (so manual swatch clicks still override cleanly).
 - Added a 220ms resume window in `SketchSFX.play()` when `AudioContext.resume()` is pending so first-gesture sounds play instead of being silently dropped without replaying stale queued audio later.
 - Froze maze foes and timers until the player's first deliberate input (`S.awaitingFirstMove`) on Play canvases (excluding `#lensCanvas` so the Screen 1 split-lens preview keeps animating), matching the 01:40 live-testing principle so players never take a hit before moving.
 - Added a soft white die-cut sticker disc behind `S.heroImage` in `api.drawHero()` so dark pencil/marker kid cutouts remain clearly visible on dark backgrounds like Drift Racer's asphalt and Space themes.
-- Forwarded `S.heroImage` from `public/game.js` to `arcadeHost.setHeroImage(...)` both on live updates and on `buildPlayState()` mount so kids' doodle heroes appear in Custom Any-Game Sandbox without requiring any extra caller wiring.
+- Forwarded `S.heroImage`, `S.backdrop`, and `resize()` from `public/game.js` to `arcadeHost` so Custom Any-Game Sandbox stays seamlessly synchronized with the engine.
 - Used continuous drag-to-trace stepping (`pointermove` threshold `max(26px, 0.85 * tilePx)`) on maze canvases while suppressing duplicate swipe/tap on `pointerup`, keeping quick taps, quick swipes, and long finger traces all working smoothly together.
+- Exposed `S.canvas` as a lightweight `Proxy` returning logical CSS `viewW`/`viewH` for `.width`/`.height` while scaling the real DOM canvas backing store by `dpr` (`ctx.setTransform(dpr, 0, 0, dpr, 0, 0)`), giving all 4 modes crisp Retina rendering without needing any coordinate edits in Chats 2, 3, or 4.
+- Advanced `S.backdropAlpha` fade-in even while `S.paused` is true so `SketchMedia.backdrop(level)` smoothly paints in behind Chat 7's paused start screen; hid duplicate canvas `"⏸ Paused"` / `"Move to start"` pills on fresh paused starts (`S.awaitingFirstMove` or `game.pause({ silent: true })`) so the stage shows only one start screen.
 
 ## Requests for other chats
-- **Chat 7 (`public/app.js`):** `onHudUpdate` now includes `actionReady` (boolean) and `actionCooldown` (seconds). When wiring `#actionBtn` and `game.pause()` / `game.resume()`, you can dim/label `#actionBtn` when `hud.actionReady === false` (e.g. `⚡ Dash (2s)`). (Note: Chats 2, 3, 4, and 5 have all now wired `api.drawHero` / `setHeroImage`, so doodle heroes work across all 8 modes once Chat 7 calls `game.setHeroImage(cutout)`.)
+- **Chats 2, 3, and 4 (`public/modes/racer.js`, `platformer.js`, `blaster.js`):** To detect when a generated world backdrop is active behind the canvas (02:20 request), check `S.hasBackdrop` or `api.hasBackdrop?.()` (or `Boolean(S.backdrop)`) inside `drawBackground()` and leave your background sky/canvas area transparent so `game.js`'s dimmed painted world shows through cleanly.
+- **Chat 5 (`public/arcade.js`):** `game.js` now calls optional `arcadeHost?.setBackdrop?.(imgOrNull)` and `arcadeHost?.resize?.()` when `game.setBackdrop()` or `game.resize()` is called. Feel free to implement those methods on the host returned by `SketchArcade.createHost` to feed `sdk.backdrop` and stage resizing directly into custom arcade iframes.
+- **Chat 7 (`public/app.js`):**
+  - `game.resize()` (plus automatic `ResizeObserver`) and `game.setBackdrop(imageOrDataUrlOrNull)` are now live! Calling `game.pause({ silent: true })` (or `game.pause()` on a fresh maze load) freezes the game cleanly without showing a duplicate `"⏸ Paused"` canvas pill under your stage start screen, while `game.setBackdrop(img)` still fades the painted art in smoothly behind it.
+  - `onHudUpdate` includes `actionReady` (boolean) and `actionCooldown` (seconds) for dimming/labeling `#actionBtn` while cooling (e.g. `⚡ Dash (2s)`).
 
 ## Problems
 - None.
