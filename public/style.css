@@ -1056,6 +1056,23 @@ h1, h2, h3 {
   color: #1F6E4A;
   border: 1px solid rgba(62, 166, 123, 0.25);
 }
+.decision-safe.is-blocked {
+  background: var(--tint-amber);
+  color: #8A4F05;
+  border-color: rgba(245, 181, 46, 0.48);
+}
+
+.kidsafe-note {
+  margin-top: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--tint-rose);
+  border: 1px solid rgba(224, 99, 123, 0.3);
+  color: #8F253E;
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
 
 .decision-badges {
   display: flex;
@@ -1385,13 +1402,37 @@ h1, h2, h3 {
 .play-shell {
   display: grid;
   grid-template-columns: minmax(0, 1.7fr) 330px;
-  gap: 18px;
+  grid-template-areas:
+    "board coach"
+    "board dpad"
+    "story dpad";
+  gap: 14px 18px;
   align-items: start;
 }
 
 .board-card {
+  grid-area: board;
   position: relative;
   padding: 16px;
+}
+.coach-card {
+  grid-area: coach;
+}
+.dpad-card {
+  grid-area: dpad;
+}
+.story-box {
+  grid-area: story;
+  margin-top: 0;
+  padding: 13px 16px;
+  background: var(--paper);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  font-size: 0.88rem;
+  line-height: 1.48;
+  color: var(--ink);
+  box-shadow: var(--shadow-card);
 }
 .board-card:fullscreen {
   background: var(--desk);
@@ -1461,17 +1502,6 @@ canvas#playCanvas {
   background: var(--tint-rose);
   border-color: rgba(224, 99, 123, 0.4);
   color: #A22D46;
-}
-
-.story-box {
-  margin-top: 12px;
-  padding: 12px 15px;
-  background: var(--paper-soft);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  font-size: 0.88rem;
-  line-height: 1.48;
-  color: var(--ink);
 }
 
 .win-sheet {
@@ -1727,9 +1757,12 @@ canvas#playCanvas {
 @media (max-width: 899px) {
   .play-shell {
     grid-template-columns: 1fr;
-  }
-  .side-stack .dpad-card {
-    order: -1;
+    grid-template-areas:
+      "board"
+      "dpad"
+      "story"
+      "coach";
+    gap: 12px;
   }
   .stamp-layout {
     grid-template-columns: 1fr;
@@ -1754,13 +1787,22 @@ canvas#playCanvas {
 }
 
 @media (max-width: 640px) {
-  body { padding: 10px 12px 42px; }
+  body { padding: 8px 10px 36px; }
   .topbar {
-    border-radius: 22px;
-    padding: 8px 12px;
-    gap: 8px;
+    position: static;
+    border-radius: 20px;
+    padding: 7px 10px;
+    gap: 6px;
     flex-wrap: wrap;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
+  }
+  body.is-play-screen .topbar {
+    flex-wrap: nowrap;
+    padding: 6px 10px;
+    margin-bottom: 8px;
+  }
+  body.is-play-screen .step-nav {
+    display: none;
   }
   .step-nav {
     order: 3;
@@ -1809,32 +1851,59 @@ canvas#playCanvas {
     font-size: 0.78rem;
   }
   .choice-card { padding: 16px; }
-  .panel { padding: 15px; border-radius: 20px; }
-  .play-header { gap: 8px; margin-bottom: 10px; }
-  .board-card { padding: 12px; }
+  .panel { padding: 14px; border-radius: 20px; }
+  .play-header { gap: 6px; margin-bottom: 8px; }
+  .play-heading { font-size: 1.18rem; }
+  .mode-badge {
+    font-size: 0.72rem;
+    padding: 4px 10px;
+  }
+  .hud-row { gap: 6px; }
+  .hud-chip {
+    padding: 4px 9px;
+    font-size: 0.78rem;
+  }
+  .play-shell { gap: 8px; }
+  .board-card { padding: 10px; }
+  .canvas-frame { padding: 5px; border-radius: 16px; }
   .play-toolbar {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
-    margin-top: 10px;
+    margin-top: 8px;
   }
   .desktop-only-tool {
     display: none;
   }
   .circle-tool-btn {
-    padding: 8px 6px;
-    font-size: 0.74rem;
+    padding: 7px 5px;
+    font-size: 0.72rem;
     gap: 4px;
     justify-content: center;
   }
   .circle-tool-btn svg {
-    width: 15px;
-    height: 15px;
+    width: 14px;
+    height: 14px;
     flex-shrink: 0;
+  }
+  .dpad-card {
+    padding: 11px 12px;
+    gap: 6px;
+  }
+  .dpad {
+    grid-template-columns: repeat(3, 44px);
+    grid-template-rows: repeat(2, 40px);
+    gap: 5px;
+  }
+  .action-btn {
+    height: 58px;
+    min-width: 82px;
+  }
+  .controls-help {
+    font-size: 0.7rem;
   }
   .story-box {
     font-size: 0.82rem;
-    padding: 9px 12px;
-    margin-top: 10px;
+    padding: 10px 13px;
   }
 }

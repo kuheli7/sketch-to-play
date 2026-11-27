@@ -23,7 +23,7 @@
         racer: "Drift Racer · Steer corners, hit nitro pads (o), Space for Turbo!",
         platformer: "Platformer · Run & Jump (Up/Space), stomp foes from above!",
         blaster: "Space Blaster · Shoot lasers (Space/Click) & clear all foes!",
-        custom: "Custom Arcade · Built by Gemini 4 Neon"
+        custom: "Custom Arcade · Interactive Sandbox"
       },
       actionLabels: {
         racer: "⚡ Turbo",
@@ -170,6 +170,7 @@
     if (backBtn) {
       backBtn.hidden = screenId === "screen1" || screenId === "screenGenerating";
     }
+    document.body.classList.toggle("is-play-screen", screenId === "screen3");
 
     if (prev === "screen3" && screenId !== "screen3") {
       try {
@@ -1031,33 +1032,51 @@
 
   function renderDecisionCard() {
     const safeBadge = $("decisionSafeBadge");
+    const kidSafeNote = $("kidSafeNote");
+    const isBlocked = currentLevel.decision?.kidSafe === false;
     if (safeBadge) {
-      const isSafe = currentLevel.decision?.kidSafe !== false;
-      safeBadge.textContent = isSafe ? "✓ Kid-safe" : "⚠ Safe fallback";
+      safeBadge.textContent = isBlocked ? "🛡️ Kid-safe check" : "✓ Kid-safe";
+      safeBadge.classList.toggle("is-blocked", isBlocked);
+    }
+    if (kidSafeNote) {
+      if (isBlocked) {
+        kidSafeNote.textContent =
+          currentLevel.note ||
+          "Let's keep it kid-friendly! Here's a fun game instead. Try a different idea.";
+        kidSafeNote.hidden = false;
+      } else {
+        kidSafeNote.hidden = true;
+        kidSafeNote.textContent = "";
+      }
     }
 
     const chips = $("geminiMetaChips");
     chips.innerHTML = "";
     const gm = currentLevel.gameMode || "quest";
     const modeName = T.modeLabels[gm] || gm;
+    const realModel = currentLevel.decision?.modelUsed || currentLevel.model || "";
+    const isRealGeminiModel = Boolean(realModel && !/^sample/i.test(realModel));
 
     if (currentLevel.decision) {
       const engine = T.modeLabels[currentLevel.decision.bestEngine] || currentLevel.decision.bestEngine || modeName;
       const pct = Math.round((currentLevel.decision.confidence || 0.5) * 100);
       chips.innerHTML += `<span class="info-chip decision">🎯 ${engine} · ${pct}% confidence</span>`;
-      if (currentLevel.decision.escalated || /neon/i.test(currentLevel.model || "")) {
+      if (currentLevel.decision.escalated || /neon/i.test(realModel)) {
         chips.innerHTML += `<span class="info-chip neon">⚡ Escalated to Gemini 4 Neon</span>`;
       }
     } else {
       chips.innerHTML += `<span class="info-chip decision">🎮 ${modeName}</span>`;
-      if (/neon/i.test(currentLevel.model || "")) {
+      if (/neon/i.test(realModel)) {
         chips.innerHTML += `<span class="info-chip neon">⚡ Escalated to Gemini 4 Neon</span>`;
       }
     }
 
-    if (currentLevel.buildMs) {
+    if (isRealGeminiModel) {
+      const secPart = currentLevel.buildMs ? ` · ${(currentLevel.buildMs / 1000).toFixed(1)}s` : "";
+      chips.innerHTML += `<span class="info-chip speed">⚡ ${realModel}${secPart}</span>`;
+    } else if (currentLevel.buildMs) {
       const sec = (currentLevel.buildMs / 1000).toFixed(1);
-      chips.innerHTML += `<span class="info-chip speed">⚡ ${currentLevel.model || "Gemini"} · ${sec}s</span>`;
+      chips.innerHTML += `<span class="info-chip speed">⚡ Gemini · ${sec}s</span>`;
     }
     if (gm === "custom" && currentLevel.customGame?.genreLabel) {
       chips.innerHTML += `<span class="info-chip decision">🪄 ${currentLevel.customGame.genreLabel}</span>`;
@@ -1244,10 +1263,14 @@
     const gm = currentLevel.gameMode || "quest";
     $("playTitle").textContent = currentLevel.title || "Sketch Game";
     $("playStory").textContent = currentLevel.story || "";
+    const realModel = currentLevel.decision?.modelUsed || currentLevel.model || "";
+    const modelTag = realModel && !/^sample/i.test(realModel) ? `Built by ${realModel}` : "Interactive Sandbox";
     const customRule =
       gm === "custom" && currentLevel.customGame?.genreLabel
-        ? `${currentLevel.customGame.genreLabel} · ${currentLevel.customGame.controlsHint || "Custom Sandbox"}`
-        : T.modeRules[gm] || T.modeRules.quest;
+        ? `${currentLevel.customGame.genreLabel} · ${currentLevel.customGame.controlsHint || modelTag}`
+        : gm === "custom"
+          ? `Custom Arcade · ${modelTag}`
+          : T.modeRules[gm] || T.modeRules.quest;
     $("modeRuleBanner").textContent = customRule;
     $("actionBtn").textContent = T.actionLabels[gm] || "🅰️ Action";
     $("actionBtn").classList.remove("cooling");

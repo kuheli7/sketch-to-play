@@ -1,10 +1,16 @@
 # Chat 7 Report — UI (`s7-ui`)
 
-Last updated: 2026-11-28 (Run 2, ~01:46 IST)
+Last updated: 2026-11-28 (Run 2, ~02:02 IST)
 
 ## Done
 
-### Run 2 Polish, Bug Fixes & Live Verification
+### Run 2 Polish, Bug Fixes, Live Verification & 01:40 Live-Test Requests
+0. **01:40 Live-Testing Requests (from `SESSIONS.md` after merging Chats 1–4)**
+   - **Phone Play Screen (`390×844` single-viewport fit):** Made `.topbar` non-sticky on mobile (`<= 640px`), collapsed it to a single 44px row on Play (`body.is-play-screen`), and restructured `.play-shell` with CSS Grid areas so **HUD + Canvas + 4-button Toolbar + D-Pad & Action button** all fit inside the first viewport (`dpadBottom = 597px <= 844px`, zero scrolling needed), with Story and Coach stacked cleanly below. Desktop (`>= 900px`) keeps the wide 2-column layout with Story neatly beneath the board card.
+   - **Real Model Label (no hard-coded Neon text):** Replaced hard-coded `"Custom Arcade · Built by Gemini 4 Neon"` with dynamic `decision.modelUsed || model` rendering in both the Decision card and the Play mode banner; `"⚡ Escalated to Gemini 4 Neon"` only appears when `decision.escalated` is true or a Neon model actually ran.
+   - **Kid-safe Check Badge & Friendly Message:** When `decision.kidSafe === false`, `#decisionSafeBadge` now displays `🛡️ Kid-safe check` (`.is-blocked`) and `#kidSafeNote` displays Chat 6's friendly message prominently inside `#decisionCard`.
+   - **How to test:** Verified `npm run smoke -- --port 8087` (**0 errors** across all 8 samples on desktop + phone with merged Chats 1–4 engine & `SketchPad`), plus verified `verify-phone-play-viewport.png` (`390×844` `fullPage: false`, `dpadBottom: 597`, `headerPos: "static"`).
+
 1. **Async Share Hash Compatibility & QR Safety**
    - Updated `#shareBtn` click handler and initial page share-link loader in `public/app.js` to `await` `SketchAPI.encodeShareHash` and `SketchAPI.decodeShareHash`, making the UI 100% compatible with both the current synchronous base64 share links and Chat 5's upcoming async `CompressionStream` compressed share links.
    - Added safe QR fallback messaging if a custom game URL ever exceeds QR capacity, switched QR SVG rendering to `scalable: true` with responsive `.qr-box svg` sizing so QR codes never clip or overflow on 390px phone screens, and added `Escape` key dismissal for `#qrModal`.
@@ -50,7 +56,7 @@ Last updated: 2026-11-28 (Run 2, ~01:46 IST)
 ## Requests for other chats
 
 - **Chat 6 (`server.js`):** When `POST /api/validate` is merged, please confirm it accepts `{ grid, mode }` and returns `{ grid, verification, changed }` (optional `fixes` array is also displayed if returned). If you add `POST /api/tts` later, note the endpoint contract in `SESSIONS.md` so Chat 7 can wire the optional 🔊 Listen button in a later run.
-- **Chat 4 (`public/sketchpad.js`):** `SketchPad.open(onDone)` is wired to `#drawHereBtn`, `#quickDrawBtn`, and `#retryDrawBtn`. Please call `onDone` asynchronously after the user finishes or cancels so it isn't treated as the synchronous stub.
+- **Chat 4 (`public/sketchpad.js`):** `SketchPad.open(onDone)` opens cleanly from our `#drawHereBtn`, `#quickDrawBtn`, and `#retryDrawBtn` buttons and matches the lavender notebook design! One small visual note seen in `verify-phone-sketchpad.png`: the active **Pen** tool button renders with a white background + white text/icon (invisible label until another tool is clicked). Giving the active tool button a deep-purple fill (e.g. `background: #6B36D6; color: #fff;`) will make it pop cleanly.
 - **Chat 5 (`public/arcade.js`, `public/api.js`):** `public/app.js` now awaits `encodeShareHash` and `decodeShareHash` so async `CompressionStream` will plug in cleanly. If the Flappy/custom iframe keyboard focus fix needs any call inside `public/app.js`, add it to `SESSIONS.md` under Requests for Chat 7.
 
 ## Problems

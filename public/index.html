@@ -371,6 +371,7 @@
               <span class="solver-icon" aria-hidden="true">✓</span>
               <span id="solverBadgeText">Solver verified</span>
             </div>
+            <div class="kidsafe-note" id="kidSafeNote" hidden></div>
             <div class="validate-note" id="validateNote" hidden></div>
           </div>
 
@@ -491,8 +492,6 @@
             </button>
           </div>
 
-          <div class="story-box" id="playStory"></div>
-
           <div class="win-sheet" id="winSheet">
             <div class="win-badge" id="winBadge" aria-hidden="true">🏆</div>
             <h2 id="resultHeading">Level Cleared!</h2>
@@ -504,47 +503,47 @@
           </div>
         </div>
 
-        <div class="side-stack">
-          <div class="panel coach-card">
-            <div class="panel-head coach-head">
-              <h3 id="coachTitle">✨ Coach</h3>
-              <span class="info-chip speed" id="coachModeTag">Original</span>
-            </div>
-            <div class="coach-note" id="coachNote">
-              Play a round! If it feels too tricky or too easy, ask Coach to adapt the game.
-            </div>
-            <div class="coach-request-row">
-              <input
-                type="text"
-                id="coachRequestInput"
-                class="coach-request-input"
-                maxlength="140"
-                placeholder="Ask Coach (e.g. add coins, faster)"
-              />
-              <button class="ghost-btn coach-send-btn" type="button" id="coachRequestBtn" title="Send request to Coach">Ask</button>
-            </div>
-            <button class="primary-pill full-pill" id="adaptAutoBtn" data-testid="coach-auto" type="button">
-              ✨ Coach: Adapt My Game
-            </button>
-            <div class="coach-btns">
-              <button class="ghost-btn" type="button" id="adaptEasierBtn" data-testid="coach-easier">Make Easier</button>
-              <button class="ghost-btn" type="button" id="adaptHarderBtn" data-testid="coach-harder">Make Harder</button>
-            </div>
-          </div>
+        <div class="story-box" id="playStory"></div>
 
-          <div class="panel dpad-card">
-            <div class="dpad-wrap">
-              <div class="dpad" aria-label="Touch directional pad">
-                <button class="dpad-btn d-up" type="button" data-dx="0" data-dy="-1" data-dir="up" aria-label="Up">▲</button>
-                <button class="dpad-btn d-left" type="button" data-dx="-1" data-dy="0" data-dir="left" aria-label="Left">◀</button>
-                <button class="dpad-btn d-down" type="button" data-dx="0" data-dy="1" data-dir="down" aria-label="Down">▼</button>
-                <button class="dpad-btn d-right" type="button" data-dx="1" data-dy="0" data-dir="right" aria-label="Right">▶</button>
-              </div>
-              <button class="action-btn" id="actionBtn" data-testid="action-btn" type="button">⚡ Boost</button>
+        <div class="panel coach-card">
+          <div class="panel-head coach-head">
+            <h3 id="coachTitle">✨ Coach</h3>
+            <span class="info-chip speed" id="coachModeTag">Original</span>
+          </div>
+          <div class="coach-note" id="coachNote">
+            Play a round! If it feels too tricky or too easy, ask Coach to adapt the game.
+          </div>
+          <div class="coach-request-row">
+            <input
+              type="text"
+              id="coachRequestInput"
+              class="coach-request-input"
+              maxlength="140"
+              placeholder="Ask Coach (e.g. add coins, faster)"
+            />
+            <button class="ghost-btn coach-send-btn" type="button" id="coachRequestBtn" title="Send request to Coach">Ask</button>
+          </div>
+          <button class="primary-pill full-pill" id="adaptAutoBtn" data-testid="coach-auto" type="button">
+            ✨ Coach: Adapt My Game
+          </button>
+          <div class="coach-btns">
+            <button class="ghost-btn" type="button" id="adaptEasierBtn" data-testid="coach-easier">Make Easier</button>
+            <button class="ghost-btn" type="button" id="adaptHarderBtn" data-testid="coach-harder">Make Harder</button>
+          </div>
+        </div>
+
+        <div class="panel dpad-card">
+          <div class="dpad-wrap">
+            <div class="dpad" aria-label="Touch directional pad">
+              <button class="dpad-btn d-up" type="button" data-dx="0" data-dy="-1" data-dir="up" aria-label="Up">▲</button>
+              <button class="dpad-btn d-left" type="button" data-dx="-1" data-dy="0" data-dir="left" aria-label="Left">◀</button>
+              <button class="dpad-btn d-down" type="button" data-dx="0" data-dy="1" data-dir="down" aria-label="Down">▼</button>
+              <button class="dpad-btn d-right" type="button" data-dx="1" data-dy="0" data-dir="right" aria-label="Right">▶</button>
             </div>
-            <div class="controls-help" id="controlsHelpText">
-              Arrow keys · WASD · Space (Action) · Touch
-            </div>
+            <button class="action-btn" id="actionBtn" data-testid="action-btn" type="button">⚡ Boost</button>
+          </div>
+          <div class="controls-help" id="controlsHelpText">
+            Arrow keys · WASD · Space (Action) · Touch
           </div>
         </div>
       </div>
