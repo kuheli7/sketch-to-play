@@ -299,6 +299,30 @@ Each run is **one merge round plus one item from step 3**. The runner waits abou
 10. **Optional, only when everything else is done:** `POST /api/tts` for a 🔊 Listen button. Check the gemini-api-dev skill for the right TTS model.
 
 ## Prompt for Chat 7: UI
+**The user's design is your target: `docs/design/ui-target.png` (8 phone screens).** Open it before you start. Everything you build or restyle should match it:
+- a soft lavender background, translucent white rounded cards with soft shadows
+- one deep-purple pill button per screen as the main action, bold dark-purple headings, small sparkle accents
+- simple line icons (inline SVG, no icon library), and a small cat-face logo next to "Sketch-to-Play"
+- You may crop the mascot pictures from the PNG into `public/img/` if they come out clean. Otherwise use a simple SVG or leave them out.
+- Keep the text contrast readable.
+- Keep every existing element id that `app.js` uses, and every `data-testid`.
+
+**Build these screens from the design:**
+- Screen 1 Home: "Draw. Generate. Play.", the 3 step tiles, a "Create a Game" button, and a "Try a Template" row. "View All" is the More modes button.
+- Screen 2 Create: Draw a Sketch (SketchPad), Upload a Sketch (keep `capture="environment"`), or Describe your idea (with voice).
+- Screen 4 Generating: the checklist steps.
+- Screen 5 Play: a big canvas.
+
+Screen 3, the drawing pad, is Chat 4's SketchPad.
+
+**Keep these, which the design leaves out but the judges score:**
+- the review step between Generating and Play: the Gemini decision card, the solver badge, the tap-to-fix grid and the mode picker, styled the same way
+- the HUD (coins, deaths, time), the story, the Coach panel, mute, share and QR
+
+**Skip:** My Games, Favorites, Game Details, Duplicate, Delete and the bottom tab bar. There is no storage tonight.
+
+**On a laptop or projector** (900 px and wider), let the Play screen use the width, so the canvas is large. Don't show only a narrow phone column.
+
 1. **Screen 2 editor:**
    - Painting over `P` or `F` must never erase them; block it or move them.
    - On Play Level and on a mode change, call `POST /api/validate`.
@@ -308,10 +332,10 @@ Each run is **one merge round plus one item from step 3**. The runner waits abou
    - kid-safe ✓, the chosen engine and the confidence
    - "escalated to Gemini 4 Neon" when `decision.escalated`
    - a badge like "Solver verified: 12-step path · 1 wall opened" from `verification`
-4. **Front page:**
-   - Auto, upload and Draw as the main actions
-   - 4 sample cards: Sunny Maze, Drift Racer, Platformer, Flappy Arcade
-   - the rest behind a "More modes" button with `data-testid="more-modes"`
+4. **The new look and screens** from the design above, including the Home screen:
+   - 4 template cards: Sunny Maze, Drift Racer, Platformer, Flappy Arcade
+   - the rest behind "View All" with `data-testid="more-modes"`
+   - Do this right after item 3. Build everything after it in the new style.
 5. **Loading and bad photos:** timed loading steps during the build ("Reading your sketch → Checking it's solvable → Building the game"). If `decision.unusablePhoto`, show `photoTip`.
 6. **Coach:**
    - rename "Maze Coach" to "Coach", with text that fits each mode
@@ -323,10 +347,7 @@ Each run is **one merge round plus one item from step 3**. The runner waits abou
 8. **Voice:**
    - Wait for the recording to finish before building.
    - Don't send the audio if speech recognition already produced text.
-9. **Polish:**
-   - a bigger game canvas
-   - looks right at 390 px wide
-   - cleaner spacing, type and colours, with fewer emoji
+9. **Polish:** compare your screenshots in `test-results/` with `docs/design/ui-target.png`, at 390 px and on desktop, and close the gaps.
 10. **Optional:**
     - show the photo under the Screen 2 grid with an opacity slider
     - a 🔊 Listen button if Chat 6 adds `/api/tts`
@@ -353,6 +374,11 @@ Each run is **one merge round plus one item from step 3**. The runner waits abou
   - **18:30–21:00:** phone test, rehearse DEMO.md, final README, submit
 
 ## Requests (Chat 8 copies these from the reports; check for your chat number)
+- **Chat 4 (from the user):** make SketchPad match screen 3 of `docs/design/ui-target.png`:
+  - notebook paper with a margin line and a faint grid
+  - a round tool row (pen, eraser, undo), Clear and Grid buttons
+  - a purple "Generate Game ✨" pill as Done
+- **Chat 1 (from the user):** the default tile colours should match screen 5 of `docs/design/ui-target.png`: purple rounded wall blocks on a light lavender grid floor. Use them when the level has no special theme, and keep Gemini's themes working.
 - **Chat 6, high priority (from the user): backup API key.** After the hackathon the lab key will be switched off, and the submitted URL can't be changed.
   - Support an optional env var `GEMINI_API_KEY_BACKUP`.
   - If a Gemini call fails because the key is invalid, disabled or not allowed (401/403, API_KEY_INVALID, PERMISSION_DENIED), switch to the backup key for the rest of the server's life.
