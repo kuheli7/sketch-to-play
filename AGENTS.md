@@ -39,4 +39,4 @@ Symbols: `#` wall, `.` floor, `o` coin, `x` enemy, `P` start, `F` finish.
 
 ## Scheduled Plan: Continuous Deployment (After 11:00 AM on 2026-11-28)
 - Check `<ADDITIONAL_METADATA>` local time: **only if current local time is on or after `2026-11-28T11:00:00+05:30`** AND `Status` is still `PENDING` in [POST_HACKATHON_CD_SETUP.md](./POST_HACKATHON_CD_SETUP.md), proceed to set up GitHub → Cloud Run Continuous Deployment following [POST_HACKATHON_CD_SETUP.md](./POST_HACKATHON_CD_SETUP.md).
-- Before `2026-11-28T11:00:00+05:30`, leave the hackathon submission deployment untouched unless the user explicitly asks.
+- Before `2026-11-28T11:00:00+05:30`, don't set up Continuous Deployment. This rule is only about the CD setup: the normal `gcloud run deploy` by Session 8 during the 8-chat build (see SESSIONS.md) is allowed.

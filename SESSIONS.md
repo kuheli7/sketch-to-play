@@ -28,10 +28,47 @@ Every chat reads AGENTS.md and this file first, then follows **only its own prom
 
 ---
 
+## Safety rules (these come before everything else and are never broken)
+**1. Stay inside your own folder.**
+- Your folder is the one you were started in: `K:\Christ Hackathon\stp-N-...` for Chats 1–7, and `K:\Christ Hackathon\Idea to MVP_gemini4` for Chat 8.
+- Inside it you may create, change and delete files as your work needs. Keep to the files you own, so merges stay clean. Temporary files and `test-results/` are fine.
+- **Outside it, never create, change or delete anything.** That means:
+  - not the other chats' folders
+  - not `K:\Christ Hackathon` itself
+  - not the user's home folder or system files
+  - no global settings (`git config --global`, `npm config`, Antigravity settings)
+
+  npm's and the browser's own cache and temp folders are fine.
+- Never run a delete with a path that points outside your folder, such as `..` or an absolute path.
+
+**2. Use git for every change.**
+- Commit often, so any change can be undone.
+- To delete a tracked file, use `git rm <file>` and commit.
+- To undo, use `git restore <file>` or `git revert <commit>`.
+- Never throw away or rewrite history. Never use:
+  - `git reset --hard`, `git push --force`, `git rebase`, `git commit --amend`
+  - `git branch -D`, `git tag -d`, `git stash drop`, `git clean -x`, any `git worktree` command
+  - `--no-verify`
+- Chats 1–7 commit only on their own branch. Never check out `main` or another chat's branch.
+
+**3. The API key never leaves `.env`, in any case.**
+- Never open, print, copy, log or echo `.env`, `env.yaml` or the value of `GEMINI_API_KEY`. Keep it out of the terminal, code, comments, reports, commits, screenshots, test output, URLs and error messages.
+- Chat 8 passes `env.yaml` to the deploy command by name only and never opens it.
+- The key stays on the server:
+  - Never send it to the browser or put it in `public/`.
+  - Never call Gemini from the browser.
+  - Server errors and logs must never include the key or request headers.
+- Never commit `.env` or `env.yaml`. Never paste the key into any website, service or other tool.
+- A git hook blocks any commit or push that contains the key or an env file. If it blocks you, remove the key; never get around the hook.
+- If you think the key may have leaked anywhere:
+  1. Stop that work and don't push.
+  2. Write "POSSIBLE KEY LEAK" at the top of **Problems** in your report.
+  3. Chat 8 also puts it at the top of `reports/MORNING.md`.
+
 ## Rules for all chats
 - **Work on your own. Never stop to ask the user anything; the user is asleep.**
   - Make the sensible choice, write it in your report, and keep going.
-  - Never do anything that deletes files you don't own or touches `.env` or keys.
+  - Follow the Safety rules above in every run.
 - **Your report:** keep `reports/chat-N.md` (N = your chat number) up to date and commit it with your work. It has 4 sections:
   - **Done:** each item, plus how to test it
   - **Decisions:** choices you made yourself
@@ -53,7 +90,6 @@ Every chat reads AGENTS.md and this file first, then follows **only its own prom
 - No new npm dependencies, except `playwright-core`, which Chat 8 adds for testing. API changes must be **additive only**: new optional fields, never renamed or removed ones.
 - **Keep every `data-testid` attribute working.** The smoke test depends on them.
 - Kid-friendly, smooth on a phone, works with touch and keyboard.
-- Never print or read `.env` or `env.yaml`.
 - Work through your list **in order**. The top items matter most.
 - **When your list is done,** run the smoke test, fix what you find, then keep improving your own area: feel, looks, phone layout, edge cases. Commit as you go.
 - If the runner tells you a merge from main has conflicts, finish that merge first (rule above), then work.
@@ -162,7 +198,7 @@ Each run is **one merge round plus one item from step 3**. The runner waits abou
      - "How to try it"
    - add `[External]*.pdf` to `.gitignore`
    - record the new contracts in PARALLEL_BUILD.md
-4. **Final run (the runner starts it at 08:15, after the other chats have stopped):** feature freeze.
+4. **Final run (the runner starts it at 07:45, after the other chats have stopped):** feature freeze.
    - Do a final round, deploy and tag.
    - Write `reports/MORNING.md` for the user:
      - what was built
@@ -310,7 +346,7 @@ Each run is **one merge round plus one item from step 3**. The runner waits abou
 - **Tonight:**
   - the user starts all 8 runners together; Chat 8 does Part A first (about 75 min) and the other runners wait for it
   - after that, merge and deploy rounds about every 30–45 minutes
-  - **07:30:** Chats 1–7 stop; **08:15:** Chat 8's final round, deploy and `reports/MORNING.md`
+  - **07:30:** Chats 1–7 stop; **07:45:** Chat 8's final round, deploy and `reports/MORNING.md`
 - **Tomorrow:**
   - the user is at another event from 10:00 to 18:30, with 2 chats: Chat 8, and one fix chat working through the bug list
   - no new features
