@@ -1,8 +1,35 @@
 # Chat 6 Report (`s6-gemini` — Gemini Backend, Solver & Server Contracts)
 
-Last updated: Run 7 (2026-11-28 ~03:06 IST)
+Last updated: Run 8 (2026-11-28 ~03:27 IST)
 
 ## Done
+
+### Run 8 — 02:50 "Less Maze, More Variety" Custom Samples, Live Photo Auto-Routing Verification, Instant Remix Solver & Prompt Hygiene
+
+1. **Three New Variety Custom Arcade Samples (`lib/grid.js`)**
+   - Added 3 complete, muted-palette, 60fps custom ArcadeSDK samples to `SAMPLE_LEVELS` (total now 11 samples, directly supporting the 02:50 "less maze, more variety" Home screen request):
+     - **`fruit-catcher`** (*Starfruit Orchard Catch* — `theme: "moss"`, keyboard + touch/drag woven basket, 3-in-a-row Golden Starfruit double-point combo, pinecone hazards).
+     - **`manor-detective`** (*Lantern Manor Clues* — `theme: "lantern"`, muted noir room, warm lantern flashlight beam revealing 6 hidden clues + golden footprint pointer trail, drifting dust-ghosts).
+     - **`sunstone-runner`** (*Sunstone Jump Runner* — `theme: "terracotta"`, side-scrolling temple double-jumper over boulders, 3 sunstones activate a Golden Shield that smashes boulders).
+   - Every new sample uses `sdk.palette`, `sdk.drawHero` (auto-renders hand-drawn hero cutouts), `sdk.sfx(...)`, particles/popups, 0.85–1.0s opening grace periods, and feature-detected 2.5D `sdk.drawBlock3D` + `sdk.shadow` with clean `sdk.rect` fallback, while staying compact for QR share compression.
+   - **How to test:** `GET /api/samples` (returns 11 multi-genre samples), `node lib/chat6-unit.test.js` (validates and executes 25 ticks of every custom sample in an isolated `vm` mock ArcadeSDK), and inspect `test-results/desktop-fruit-catcher-play.png`, `desktop-manor-detective-play.png`, `desktop-sunstone-runner-play.png`, and `phone-fruit-catcher-play.png`.
+
+2. **02:50 Photo Auto-Routing Audit (11/11 Live Verified) & Prompt Hygiene (`lib/gemini.js`)**
+   - Live-tested `routeSketchWithDecision` with **photo-only inputs (empty text prompt)** across all 3 real `samples/*.png` mazes plus 8 drawn non-maze sketches (oval racetrack, side-view platformer ledges, rocket vs UFOs blaster, brick breaker, fruit catcher, flappy pipes, soccer goal, open cat+stars doodle): **11/11 routed accurately** (`quest` 0.93–0.98 for mazes; `racer` 0.99, `platformer` 1.00, `blaster` 0.96, `custom` 0.76–0.99 for non-maze photos — zero false maze bias!).
+   - Fixed `buildLevelPrompts` when `hasImage === false` so text-only ideas no longer say `"Convert this hand-drawn sketch..."` (preventing hallucinated sketch notes on text-only builds) and added muted `sdk.palette` + `sdk.drawHero` guidance to `genreGuidance.custom`.
+   - Expanded `inferKeywordMode` with `ping pong`, `arkanoid`, `hide and seek`, `connect 4`, `minesweeper`, `tennis`, `baseball`, `skateboard`, and `dodge falling` → `custom` (still guarding explicit `maze`/`labyrinth` prompts).
+   - **How to test:** `node lib/chat6-unit.test.js` and live `POST /api/level` requests.
+
+3. **Instant "Remix My Sketch" Solver Support & Variety-First Fallbacks (`lib/grid.js`, `server.js`)**
+   - Added `MODE_REMIX_DEFAULTS` in `lib/grid.js` and returned additive `modeDefaults: { physics, sprites }` on `POST /api/validate` so Step 2 "Remix my sketch" chips (`Maze`, `Race track`, `Platformer`, `Space blaster`) can instantly apply mode-appropriate physics/sprites with zero extra Gemini calls.
+   - Updated `validateGrid` to auto-place 2–3 reachable nitro boost pads (`o`) in `racer` mode and time-bonus pickups (`o`) in `rush` mode when remixing a coinless sketch.
+   - Upgraded `pickSampleFallback` in `server.js` to match custom prompt keywords to `manor-detective`, `fruit-catcher`, `sunstone-runner`, or `flappy-dragon`, and changed default auto-mode `unusablePhoto` / `KID_SAFETY_BLOCKED` fallback from `quest` (maze) to `racer` (Drift Racer). Preserved Chat 9's two `registerMediaRoutes` lines in `server.js` untouched.
+   - **How to test:** `node lib/chat6-unit.test.js` (remixes a coinless maze across all 7 built-in modes on `POST /api/validate` and verifies custom outage fallbacks).
+
+4. **Run 8 Verification & Live Browser Smoke**
+   - `node lib/chat6-unit.test.js`: all unit, solver, vm-executed custom sample, remix validation, backup-key failover & HTTP endpoint tests passed.
+   - `npm test` (`scripts/verify-core.js`): all unit & live Gemini checks passed (`11 multi-genre samples`, `2-kid-rough-doodle.png` → `quest 0.98`, `0` walls opened, `hasHeroBox: true`; Drift Racer `10.0s`; Brick Breaker `16.9s`, `3,843` chars; Coach adapt `12.3s`).
+   - `npm run smoke -- --port 8086 --live`: **0 errors** across desktop (`1280×800`), phone (`390×844`), all **11 samples**, `print.html`, and live upload; visually inspected `desktop-fruit-catcher-play.png`, `desktop-manor-detective-play.png`, `desktop-sunstone-runner-play.png`, `phone-fruit-catcher-play.png`, `desktop-live-screen2.png`, and `desktop-live-play.png`.
 
 ### Run 7 — Mobile Audio MIME Hygiene, 2025–26 Genre Routing, Text-Only Custom Arena Prompts, 2.5D Flappy & Server Resilience
 
@@ -254,18 +281,23 @@ Last updated: Run 7 (2026-11-28 ~03:06 IST)
 - **Text-only vs. sketch-backed `custom` prompt split (Run 7):** Only instructed Gemini to use `sdk.sketchEntities()` when `hasImage` is true; for text-only custom ideas, instructed Gemini to build a clean custom scene directly in `setup(sdk)` so non-maze genres (like Cozy Garden or Cricket) never inherit stray maze walls.
 - **Genre-aware fallback on transient Gemini errors (Run 7):** Routed `auto`-mode error fallbacks in `POST /api/level` through `inferFallbackMode(userPrompt)` so even during a transient outage, a racing or platformer prompt loads a matching-genre playable game.
 - **Codec-safe MIME & data URL parsing (Run 7):** Extended `parseDataUrl` and added `sanitizeBaseMimeType` so mobile `MediaRecorder` uploads (`audio/webm;codecs=opus`) parse and transcribe cleanly without Gemini API MIME errors.
+- **Additive custom samples & `modeDefaults` on `/api/validate` (Run 8):** Added `fruit-catcher`, `manor-detective`, and `sunstone-runner` to `SAMPLE_LEVELS` (keeping all 8 original sample IDs intact) and returned optional `modeDefaults` on `POST /api/validate` so Chat 7 can feature non-maze variety cards on Home and instant mode-remix chips on Step 2 with zero breaking changes.
+- **Non-maze default fallback (Run 8):** Switched `auto`-mode `unusablePhoto` and `KID_SAFETY_BLOCKED` starter fallback from `quest` (maze) to `racer` (Drift Racer) and matched custom-mode outage fallbacks to the closest custom sample (`manor-detective`, `fruit-catcher`, `sunstone-runner`, or `flappy-dragon`).
 
 ## Requests for other chats
 
-- **Chat 5 / Chat 7 (heads-up from Run 7 smoke screenshot):** In `test-results/desktop-flappy-dragon-play.png` (on current `main` before `s5-arcade`'s latest merge), the custom arcade iframe rendered in the top-left ~1/4 of the desktop `.board-card` canvas area (while `phone-flappy-dragon-play.png` filled the frame cleanly). Please verify `desktop-flappy-dragon-play.png` fills the stage/board width once `s5-arcade` and `s7-ui` are merged.
+- **Chat 7 (`public/app.js`):**
+  1. Three new non-maze custom game samples are now live on `GET /api/samples` matching the 02:50 Home variety request: `fruit-catcher` (*Fruit Catcher*), `manor-detective` (*Clue Detective*), and `sunstone-runner` (*Temple Runner*) — alongside `turbo-drift`, `sky-jumper`, `star-blaster`, and `flappy-dragon`. Feel free to add them to `FEATURED_SAMPLE_IDS` / `TEMPLATE_STYLE` (`cat: "arcade"`).
+  2. `POST /api/validate` now also returns an optional `modeDefaults: { physics, sprites }` object for Step 2's instant **"Remix my sketch"** chips (`Maze`, `Race track`, `Platformer`, `Space blaster`) so switching modes updates nitro pads / ledges / foes AND optionally refreshes sprites/physics with zero new Gemini call.
+  3. `twist` (1-sentence creative twist) and muted `palette: { bg, surface, accent, ink }` are live on `/api/level`, `GET /api/samples`, and theme-changing `/api/adapt` responses (all server-sanitized for muted saturation and contrast).
+  4. `POST /api/tts` is ready if you add the optional `🔊 Listen` button: POST `{ text }` to `/api/tts`, play `URL.createObjectURL(await res.blob())` on `200`, and fall back to `window.speechSynthesis` on non-200.
+
+- **Chat 5 / Chat 7 (heads-up from Run 7 smoke screenshot):** In `test-results/desktop-flappy-dragon-play.png` (on current `main` before `s5-arcade`'s latest merge), the custom arcade iframe rendered in the top-left ~1/4 of the desktop `.board-card` canvas area (while `phone-flappy-dragon-play.png` and our Run 8 custom samples filled the frame cleanly). Please verify `desktop-flappy-dragon-play.png` fills the stage/board width once `s5-arcade` and `s7-ui` are merged.
 
 - **Chat 8:**
   1. Document `GEMINI_API_KEY_BACKUP` in `README.md` (optional backup AI Studio key for post-hackathon continuity; permanent failover on 401/403/`API_KEY_INVALID`/`PERMISSION_DENIED`, switching to `gemini-3.8-flash` / `gemini-3.5-flash-lite`, surfaced via `decision.keySlot` and `decision.modelUsed`).
   2. Optionally add `node lib/chat6-unit.test.js` to `package.json`'s `test` script (e.g. `node lib/chat6-unit.test.js && node scripts/verify-core.js`) so every merge round runs the fake-client backup-key and solver unit tests automatically.
-  3. Update `PARALLEL_BUILD.md` Section 2 for `POST /api/tts`, plus the new additive `/api/level`, `/api/samples`, and `/api/adapt` fields `twist` (`string | null`) and `palette` (`{ bg, surface, accent, ink }`, muted WCAG-checked hex).
-- **Chat 7 & Chat 5:**
-  1. `twist` (1-sentence creative twist) and muted `palette: { bg, surface, accent, ink }` are now live on `/api/level`, `GET /api/samples`, and theme-changing `/api/adapt` responses (all server-sanitized for muted saturation and contrast).
-  2. `POST /api/tts` is ready if you add the optional `🔊 Listen` button: POST `{ text }` to `/api/tts`, play `URL.createObjectURL(await res.blob())` on `200`, and fall back to `window.speechSynthesis` on non-200.
+  3. Update `PARALLEL_BUILD.md` Section 2 for `POST /api/tts`, additive `modeDefaults` on `POST /api/validate`, and additive `twist` / `palette` fields on `/api/level`, `/api/samples`, and `/api/adapt`.
 
 ## Problems
 

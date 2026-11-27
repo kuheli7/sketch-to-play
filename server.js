@@ -4,7 +4,12 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import multer from "multer";
 import { CONFIG } from "./config.js";
-import { validateGrid, adaptGridFallback, SAMPLE_LEVELS } from "./lib/grid.js";
+import {
+  validateGrid,
+  adaptGridFallback,
+  MODE_REMIX_DEFAULTS,
+  SAMPLE_LEVELS
+} from "./lib/grid.js";
 import {
   generateLevelFromSketch,
   adaptLevelWithCoach,
@@ -165,9 +170,21 @@ function inferThemeFromRequest(request = "") {
   return null;
 }
 
-function pickSampleFallback(preferredMode, note, decision = null) {
-  const sample =
-    SAMPLE_LEVELS.find(s => s.gameMode === preferredMode) || SAMPLE_LEVELS[0];
+function pickSampleFallback(preferredMode, note, decision = null, userPrompt = "") {
+  let sample = null;
+  if (preferredMode === "custom") {
+    const p = String(userPrompt || "").toLowerCase();
+    if (/\b(detective|clue|mystery|hidden|manor|escape\s*room)\b/.test(p)) {
+      sample = SAMPLE_LEVELS.find(s => s.id === "manor-detective");
+    } else if (/\b(catch|fruit|apple|starfruit|basket|harvest|garden|berry)\b/.test(p)) {
+      sample = SAMPLE_LEVELS.find(s => s.id === "fruit-catcher");
+    } else if (/\b(run(ner)?|temple|subway|dino|dash|endless)\b/.test(p)) {
+      sample = SAMPLE_LEVELS.find(s => s.id === "sunstone-runner");
+    }
+  }
+  if (!sample) {
+    sample = SAMPLE_LEVELS.find(s => s.gameMode === preferredMode) || SAMPLE_LEVELS[0];
+  }
   const validated = validateGrid(sample.grid, {
     gameMode: sample.gameMode === "custom" ? sample.fallbackGenre || "quest" : sample.gameMode
   });
@@ -242,7 +259,8 @@ app.post("/api/validate", (req, res) => {
     verification: validated.verification,
     changed,
     fixes: validated.fixes,
-    stats: validated.stats
+    stats: validated.stats,
+    modeDefaults: MODE_REMIX_DEFAULTS[gridMode] || MODE_REMIX_DEFAULTS.quest
   });
 });
 
@@ -318,9 +336,10 @@ app.post(
 
       if (unusablePhoto || !data) {
         const fb = pickSampleFallback(
-          preferredMode === "auto" ? "quest" : preferredMode,
+          preferredMode === "auto" ? "racer" : preferredMode,
           decision?.photoTip || "We couldn't clearly see a drawing in that photo — try brighter light or Draw Here!",
-          decision || null
+          decision || null,
+          userPrompt
         );
         fb.buildMs = Date.now() - tStart;
         return res.json(fb);
@@ -430,9 +449,10 @@ app.post(
           })
         );
         const safeFb = pickSampleFallback(
-          preferredMode === "auto" ? "quest" : preferredMode,
+          preferredMode === "auto" ? "racer" : preferredMode,
           "Let's keep it kid-friendly! Here's a fun game instead. Try a different idea.",
-          err.decision || { kidSafe: false }
+          err.decision || { kidSafe: false },
+          ""
         );
         safeFb.buildMs = Date.now() - tStart;
         return res.json(safeFb);
@@ -449,7 +469,9 @@ app.post(
       return res.json(
         pickSampleFallback(
           fallbackTargetMode,
-          "Gemini was busy, so we loaded a playable sample game — feel free to edit or retry!"
+          "Gemini was busy, so we loaded a playable sample game — feel free to edit or retry!",
+          null,
+          userPrompt
         )
       );
     }
