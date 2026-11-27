@@ -204,6 +204,14 @@
       shape.lineTo(0, -0.42);
       shape.lineTo(-0.28, 0);
       shape.closePath();
+    } else if (kind === "hill") {
+      shape.moveTo(-1.45, -1.25);
+      shape.lineTo(-1.45, -0.35);
+      shape.quadraticCurveTo(-0.92, 0.42, -0.18, 0.48);
+      shape.quadraticCurveTo(0.48, 0.52, 0.96, 0.08);
+      shape.quadraticCurveTo(1.28, -0.22, 1.45, -0.38);
+      shape.lineTo(1.45, -1.25);
+      shape.closePath();
     } else {
       shape.absellipse(0, 0, 0.44, 0.28, 0, Math.PI * 2, false, 0);
     }
@@ -346,26 +354,30 @@
     const topRightKind = dark ? "crescent" : "cloud";
     if (portrait) {
       return [
+        { kind: "hill", x: -1.42, y: -3.55, z: -3.65, s: 1.15, role: "secondary", op: 0.32, grounded: true },
+        { kind: "hill", x: 1.48, y: -3.62, z: -3.5, s: 1.1, role: "accent", op: 0.26, grounded: true },
         { kind: "cloud", x: -1.42, y: 2.65, z: -2.6, s: 0.7, role: "secondary", op: 0.5 },
-        { kind: topRightKind, x: 1.45, y: 2.48, z: -2.9, s: dark ? 0.72 : 0.76, role: "primary", op: dark ? 0.78 : 0.52 },
-        { kind: "cloud", x: -1.48, y: -2.6, z: -2.6, s: 0.68, role: "secondary", op: 0.46 },
-        { kind: "cloud", x: 1.44, y: -2.45, z: -2.9, s: 0.72, role: "secondary", op: 0.48 },
+        { kind: topRightKind, x: 1.45, y: 2.52, z: -2.9, s: dark ? 0.72 : 0.76, role: "primary", op: dark ? 0.78 : 0.52 },
+        { kind: "cloud", x: -1.48, y: -2.42, z: -2.6, s: 0.64, role: "secondary", op: 0.42 },
+        { kind: "cloud", x: 1.44, y: -2.32, z: -2.9, s: 0.68, role: "secondary", op: 0.44 },
         { kind: "star", x: -1.18, y: 1.82, z: -1.8, s: 0.34, role: "primary", op: 0.7 },
         { kind: "star", x: 1.22, y: -1.75, z: -1.8, s: 0.32, role: "accent", op: 0.62 },
-        { kind: "diamond", x: 1.28, y: 1.9, z: -2.1, s: 0.3, role: "accent", op: 0.52 },
+        { kind: "diamond", x: 1.35, y: 1.56, z: -2.1, s: 0.28, role: "accent", op: 0.52 },
         { kind: "diamond", x: -1.24, y: -1.88, z: -2.1, s: 0.28, role: "primary", op: 0.55 }
       ];
     }
     return [
+      { kind: "hill", x: -5.1, y: -3.28, z: -3.7, s: 1.62, role: "secondary", op: 0.32, grounded: true },
+      { kind: "hill", x: 5.15, y: -3.36, z: -3.55, s: 1.54, role: "accent", op: 0.26, grounded: true },
       { kind: "cloud", x: -5.1, y: 2.35, z: -3.2, s: 0.95, role: "secondary", op: 0.54 },
       { kind: topRightKind, x: 5.15, y: 2.28, z: -3.3, s: dark ? 0.9 : 1.02, role: "primary", op: dark ? 0.8 : 0.56 },
-      { kind: "cloud", x: -5.6, y: -1.95, z: -2.6, s: 0.85, role: "secondary", op: 0.46 },
-      { kind: "cloud", x: 5.4, y: -2.05, z: -2.8, s: 0.9, role: "secondary", op: 0.46 },
+      { kind: "cloud", x: -5.6, y: -1.8, z: -2.6, s: 0.82, role: "secondary", op: 0.44 },
+      { kind: "cloud", x: 5.4, y: -1.9, z: -2.8, s: 0.86, role: "secondary", op: 0.44 },
       { kind: "star", x: -4.3, y: 1.35, z: -1.9, s: 0.44, role: "primary", op: 0.68 },
       { kind: "star", x: 4.4, y: 1.5, z: -2.1, s: 0.42, role: "accent", op: 0.62 },
       { kind: "star", x: -4.7, y: -0.65, z: -1.6, s: 0.36, role: "accent", op: 0.56 },
       { kind: "star", x: 4.7, y: -0.55, z: -1.7, s: 0.38, role: "primary", op: 0.64 },
-      { kind: "diamond", x: -3.9, y: -2.35, z: -2.2, s: 0.42, role: "accent", op: 0.48 },
+      { kind: "diamond", x: -3.9, y: -2.15, z: -2.2, s: 0.4, role: "accent", op: 0.48 },
       { kind: "diamond", x: 4.0, y: 2.5, z: -2.4, s: 0.4, role: "primary", op: 0.52 }
     ];
   }
@@ -463,6 +475,8 @@
         if (reduced) {
           artMat.opacity = artTargetOpacity;
           renderOnce();
+        } else {
+          artMat.opacity = 0;
         }
       };
 
@@ -494,7 +508,8 @@
       cloud: createPaperShape(THREE, "cloud"),
       star: createPaperShape(THREE, "star"),
       diamond: createPaperShape(THREE, "diamond"),
-      crescent: createPaperShape(THREE, "crescent")
+      crescent: createPaperShape(THREE, "crescent"),
+      hill: createPaperShape(THREE, "hill")
     };
     Object.values(geoCache).forEach(g => disposables.push(g));
 
@@ -512,6 +527,13 @@
       cutouts = [];
     }
 
+    function applyWingSpread(aspect, portrait) {
+      const wingSpreadX = portrait ? 1 : Math.max(0.84, Math.min(1.5, aspect / 1.6));
+      for (let i = 0; i < cutouts.length; i++) {
+        cutouts[i].mesh.position.x = cutouts[i].baseX * wingSpreadX;
+      }
+    }
+
     function buildCutouts(portrait, colors) {
       clearCutouts();
       currentLayoutPortrait = portrait;
@@ -522,7 +544,7 @@
         const mat = new THREE.MeshStandardMaterial({
           color: col.clone(),
           emissive: col.clone(),
-          emissiveIntensity: colors.emissiveIntensity,
+          emissiveIntensity: cfg.grounded ? colors.emissiveIntensity * 0.7 : colors.emissiveIntensity,
           roughness: 0.88,
           metalness: 0.0,
           transparent: true,
@@ -531,18 +553,19 @@
         const mesh = new THREE.Mesh(geoCache[cfg.kind] || geoCache.cloud, mat);
         mesh.position.set(cfg.x, cfg.y, cfg.z);
         mesh.scale.setScalar(cfg.s);
-        mesh.rotation.z = (idx % 2 === 0 ? 1 : -1) * 0.14;
+        mesh.rotation.z = cfg.grounded ? 0 : (idx % 2 === 0 ? 1 : -1) * 0.14;
         cutoutGroup.add(mesh);
         cutouts.push({
           mesh,
           role: cfg.role,
+          grounded: Boolean(cfg.grounded),
           baseOp: cfg.op,
           baseX: cfg.x,
           baseY: cfg.y,
           baseRot: mesh.rotation.z,
-          speed: 0.45 + (idx % 4) * 0.16,
+          speed: cfg.grounded ? 0.28 + (idx % 2) * 0.08 : 0.45 + (idx % 4) * 0.16,
           phase: idx * 1.17,
-          amp: 0.14 + (idx % 3) * 0.05
+          amp: cfg.grounded ? 0.05 : 0.14 + (idx % 3) * 0.05
         });
       });
     }
@@ -555,19 +578,26 @@
       hemi.groundColor.set(nextPalette.surface);
       dir.intensity = palCols.dirIntensity;
 
+      const aspect = width > 0 && height > 0 ? width / height : 16 / 9;
+      const portrait = currentLayoutPortrait ?? height > width * 1.05;
+
       if (currentLayoutDark !== palCols.dark) {
-        buildCutouts(currentLayoutPortrait ?? height > width, palCols);
+        buildCutouts(portrait, palCols);
+        applyWingSpread(aspect, portrait);
       } else {
         for (const c of cutouts) {
           const col = palCols[c.role] || palCols.primary;
           c.mesh.material.color.copy(col);
           c.mesh.material.emissive.copy(col);
-          c.mesh.material.emissiveIntensity = palCols.emissiveIntensity;
+          c.mesh.material.emissiveIntensity = c.grounded
+            ? palCols.emissiveIntensity * 0.7
+            : palCols.emissiveIntensity;
           c.mesh.material.opacity = Math.min(0.85, c.baseOp * palCols.opacityScale);
         }
       }
+      baseParticleOpacity = palCols.dark ? 0.74 : 0.6;
       pMat.color.copy(palCols.particle);
-      pMat.opacity = palCols.dark ? 0.72 : 0.6;
+      pMat.opacity = baseParticleOpacity;
     }
 
     // 3. Soft drifting particles across depth layers
@@ -583,12 +613,13 @@
     const pGeo = new THREE.BufferGeometry();
     pGeo.setAttribute("position", new THREE.BufferAttribute(pPositions, 3));
     const pTex = new THREE.CanvasTexture(makeParticleSpriteCanvas());
+    let baseParticleOpacity = palCols.dark ? 0.74 : 0.6;
     const pMat = new THREE.PointsMaterial({
       size: mobile ? 0.24 : 0.28,
       map: pTex,
       color: palCols.particle.clone(),
       transparent: true,
-      opacity: palCols.dark ? 0.72 : 0.6,
+      opacity: baseParticleOpacity,
       depthWrite: false,
       blending: THREE.AdditiveBlending
     });
@@ -609,9 +640,16 @@
 
       if (portrait !== currentLayoutPortrait) {
         buildCutouts(portrait, palCols);
+        applyWingSpread(aspect, portrait);
       }
 
-      if (w === width && h === height) return;
+      if (w === width && h === height) {
+        if (!reduced && !paused && !rafId && el.isConnected && layer.offsetWidth > 0) {
+          lastFrameMs = performance.now();
+          rafId = global.requestAnimationFrame(step);
+        }
+        return;
+      }
       width = w;
       height = h;
       camera.aspect = aspect;
@@ -628,10 +666,7 @@
       artMesh.scale.set(coverScale, coverScale, 1);
 
       // Keep landscape perimeter cutouts hugging the outer wings from 4:3 tablets to 21:9 ultrawides
-      const wingSpreadX = portrait ? 1 : Math.max(0.84, Math.min(1.5, aspect / 1.6));
-      for (let i = 0; i < cutouts.length; i++) {
-        cutouts[i].mesh.position.x = cutouts[i].baseX * wingSpreadX;
-      }
+      applyWingSpread(aspect, portrait);
 
       if (reduced) {
         renderOnce();
@@ -722,14 +757,17 @@
       camera.position.y = Math.cos(t * 0.22) * 0.15 + curY * 0.28;
       camera.lookAt(0, 0, -2.5);
 
-      // Paper-doodle gentle bobbing
+      // Paper-doodle gentle bobbing & subtle 3D bevel flutter
       for (let i = 0; i < cutouts.length; i++) {
         const c = cutouts[i];
         c.mesh.position.y = c.baseY + Math.sin(t * c.speed + c.phase) * c.amp;
-        c.mesh.rotation.z = c.baseRot + Math.sin(t * c.speed * 0.7 + c.phase) * 0.08;
+        if (!c.grounded) {
+          c.mesh.rotation.z = c.baseRot + Math.sin(t * c.speed * 0.7 + c.phase) * 0.08;
+          c.mesh.rotation.y = Math.sin(t * c.speed * 0.52 + c.phase) * 0.18;
+        }
       }
 
-      // Soft particle drift
+      // Soft particle drift & gentle starlight/mote shimmer
       const arr = pGeo.attributes.position.array;
       for (let i = 0; i < particleCount; i++) {
         arr[i * 3 + 1] += dt * 0.14;
@@ -737,6 +775,7 @@
         if (arr[i * 3 + 1] > 3.8) arr[i * 3 + 1] = -3.8;
       }
       pGeo.attributes.position.needsUpdate = true;
+      pMat.opacity = baseParticleOpacity * (0.86 + 0.14 * Math.sin(t * 1.35));
 
       renderer.render(scene, camera);
     }
@@ -930,8 +969,55 @@
     }
   }
 
+  function setImage(image, palette) {
+    try {
+      const hasPalette = Boolean(palette && typeof palette === "object");
+      const nextPalette = hasPalette ? normalizePalette(palette) : undefined;
+      if (active) {
+        active.update({
+          image: image ?? null,
+          palette: nextPalette
+        });
+        return true;
+      }
+      if (pendingMount) {
+        pendingMount.image = image ?? null;
+        if (hasPalette) pendingMount.palette = nextPalette;
+        pendingMount.placeholder?.update({
+          image: pendingMount.image,
+          palette: nextPalette
+        });
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  function setPalette(palette) {
+    try {
+      if (!palette || typeof palette !== "object") return false;
+      const nextPalette = normalizePalette(palette);
+      if (active) {
+        active.update({ palette: nextPalette });
+        return true;
+      }
+      if (pendingMount) {
+        pendingMount.palette = nextPalette;
+        pendingMount.placeholder?.update({ palette: nextPalette });
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
   global.SketchScene3D = {
     mount,
-    unmount
+    unmount,
+    setImage,
+    setPalette
   };
 })(window);

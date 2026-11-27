@@ -13,8 +13,19 @@
 
   const available = {
     art: true,
-    trailer: false
+    trailer: false,
+    scene3d: true,
+    heroVideo: true
   };
+
+  const MASCOTS = Object.freeze({
+    laptop: "/img/mascot-laptop.png",
+    waving: "/img/mascot-waving.png",
+    pencil: "/img/mascot-pencil.png",
+    thinking: "/img/mascot-thinking.png",
+    cheering: "/img/mascot-cheering.png",
+    sad: "/img/mascot-sad.png"
+  });
 
   const imageCache = new Map();
   const pendingCache = new Map();
@@ -62,6 +73,8 @@
       if (data && typeof data === "object") {
         available.art = Boolean(data.art);
         available.trailer = Boolean(data.trailer);
+        if ("scene3d" in data) available.scene3d = Boolean(data.scene3d);
+        if ("heroVideo" in data) available.heroVideo = Boolean(data.heroVideo);
         statusKnown = true;
       }
     } catch {
@@ -194,13 +207,33 @@
     });
   }
 
+  function raceWithAbort(promise, signal) {
+    if (!signal) return promise;
+    if (signal.aborted) return Promise.resolve(null);
+    return new Promise(resolve => {
+      let done = false;
+      const finish = val => {
+        if (done) return;
+        done = true;
+        signal.removeEventListener("abort", onAbort);
+        resolve(val);
+      };
+      const onAbort = () => finish(null);
+      signal.addEventListener("abort", onAbort, { once: true });
+      promise.then(
+        val => finish(val),
+        () => finish(null)
+      );
+    });
+  }
+
   async function backdrop(level, options = {}) {
     try {
       if (!level || typeof level !== "object") return null;
       const signal = options?.signal || null;
       if (signal?.aborted) return null;
 
-      await waitForStatusBriefly();
+      await raceWithAbort(waitForStatusBriefly(), signal);
       if (signal?.aborted) return null;
       if (statusKnown && !available.art) return null;
 
@@ -211,7 +244,7 @@
         return cached;
       }
       if (pendingCache.has(key)) {
-        return await pendingCache.get(key);
+        return await raceWithAbort(pendingCache.get(key), signal);
       }
 
       const work = (async () => {
@@ -232,7 +265,6 @@
             payload.sketchDataUrl = compactSketch;
           }
         }
-        if (signal?.aborted) return null;
 
         const data = await fetchJsonSoft(
           "/api/art",
@@ -242,7 +274,7 @@
             body: JSON.stringify(payload)
           },
           ART_TIMEOUT_MS,
-          signal
+          null
         );
 
         if (!data || !data.imageDataUrl) {
@@ -264,11 +296,13 @@
       })();
 
       pendingCache.set(key, work);
-      try {
-        return await work;
-      } finally {
-        pendingCache.delete(key);
-      }
+      work.finally(() => {
+        if (pendingCache.get(key) === work) {
+          pendingCache.delete(key);
+        }
+      });
+
+      return await raceWithAbort(work, signal);
     } catch {
       return null;
     }
@@ -356,6 +390,11 @@
     backdrop,
     trailer,
     available,
-    ready
+    ready,
+    scene3dUrl: "/scene3d.js",
+    scene3dModule: false,
+    heroVideoUrl: "/media/hero.mp4",
+    heroPosterUrl: "/media/hero.jpg",
+    mascots: MASCOTS
   };
 })(window);

@@ -31,7 +31,7 @@ const POSES = [
   },
   {
     name: "sad",
-    desc: "in a super adorable sad-but-cute retry pose, ears slightly drooping outward, big shiny pleading puppy-cat eyes, tiny wobbly cat frown, paws held gently together in front, lilac fairy wings drooping softly, still sweet and encouraging for kids"
+    desc: "standing full-body (complete body down to tiny rounded feet, NOT cropped at the bottom) in a super adorable sad-but-cute retry pose, ears slightly drooping outward, big shiny pleading puppy-cat eyes, tiny wobbly cat frown, front paws held gently together in front of its tummy, lilac fairy wings drooping softly behind its back, still sweet and encouraging for kids"
   },
   {
     name: "pencil",
