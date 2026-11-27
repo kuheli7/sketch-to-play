@@ -1,8 +1,42 @@
 # Chat 6 Report (`s6-gemini` — Gemini Backend, Solver & Server Contracts)
 
-Last updated: Run 6 (2026-11-28 ~02:47 IST)
+Last updated: Run 7 (2026-11-28 ~03:06 IST)
 
 ## Done
+
+### Run 7 — Mobile Audio MIME Hygiene, 2025–26 Genre Routing, Text-Only Custom Arena Prompts, 2.5D Flappy & Server Resilience
+
+1. **Mobile Codec-Suffixed Audio MIME Fix & Input Hygiene (`server.js`, `lib/gemini.js`)**
+   - Fixed `parseDataUrl` in `server.js` to accept codec/charset parameters (e.g. `data:audio/webm;codecs=opus;base64,...` emitted by mobile Safari/Chrome `MediaRecorder`), which previously failed regex matching and returned `null`.
+   - Added `sanitizeBaseMimeType()` in `lib/gemini.js` and applied it across `routeSketchWithDecision`, `generateLevelFromSketch`, and `transcribeIdeaAudio` so codec suffixes (`audio/webm;codecs=opus`) are stripped to clean base MIME types (`audio/webm`) before calling Gemini Interactions/Decision APIs.
+   - Added `sanitizeSpriteEmoji()` in `server.js` so plain ASCII words (e.g. `"fox"` or `"monster"`) never leak into canvas sprite rendering, falling back cleanly to default emojis while preserving multi-codepoint emoji clusters.
+   - Added expired-window pruning in `apiRateLimit` (`rateBuckets.size > 500`) to prevent unbounded memory growth on long-running Cloud Run instances.
+   - **How to test:** `node lib/chat6-unit.test.js` (sends `data:audio/webm;codecs=opus;base64,...` to `POST /api/voice` and asserts base `audio/webm` reaches Gemini; tests `heroEmoji: "fox"` fallback).
+
+2. **Text-Only Custom Arcade Arena Prompt, 2025–26 Kid-Genre Routing & Sandbox Hardening (`lib/gemini.js`)**
+   - Tailored `buildLevelPrompts` (`custom` mode) by `hasImage`: sketch uploads keep `sdk.sketchEntities()` so kids' drawn shapes appear in custom games, while text-only custom ideas build a clean custom arena directly in `setup(sdk)` without dumping unrelated maze wall blocks onto the canvas.
+   - Expanded `inferKeywordMode` (exported `inferFallbackMode`) and `best_engine.criteria.custom` with 2025–26 trending kid genres (cozy garden/farm harvest, bakery/café sim, bubble shooter/pop, balloon pop, archery, penalty kick, snakes and ladders, escape room, mystery, scavenger hunt, Simon says, color match, 2048, merge, trivia/quiz), placed before the `blaster` regex so `"bubble shooter"` never misroutes to Space Blaster.
+   - Updated `sanitizeAndValidateArcadeCode` to strip benign ESM `export` / `export default` prefixes cleanly (preventing wasted self-healing retries) and to block `alert()`/`confirm()`/`prompt()` modal freezes and `.constructor()` prototype escapes.
+   - **Verified live on `gemini-decision-1` + `gemini-4-hydrogen`:**
+     - `"bubble shooter rainbow pop"` → `custom` (`conf=0.99`, `kidSafe=true`, `1692ms`).
+     - `"cozy garden harvest game"` → `custom` (`conf=1.00`, `kidSafe=true`, `486ms`).
+     - `"snakes and ladders board game"` → `custom` (`conf=1.00`, `kidSafe=true`, `346ms`).
+     - `"archery target practice"` → `custom` (`conf=0.98`, `kidSafe=true`, `464ms`).
+     - Live text-only `"cozy garden harvest game where you water flowers and collect honey"` → `"Sunny Honey Garden"` (`custom`, `gemini-4-hydrogen`, `13.5s`), muted botanical honey palette (`#2E3A2F`/`#D8B476`), `3,192`-char JS with `usesSketchEnt=false` (zero stray maze walls!).
+     - Live `samples/1-grid-maze.png` → `"Midnight Maze Dash"` (`quest`, `conf=0.94`, `heroBox=[248,162,322,198]`, `goalBox=[248,802,322,835]`).
+   - **How to test:** `node lib/chat6-unit.test.js` and live `POST /api/level` requests.
+
+3. **Genre-Aware Fallback, Coach Space-Grid Salvage & 2.5D Flappy Upgrade (`server.js`, `lib/grid.js`)**
+   - Updated `POST /api/level` error fallback to use `inferFallbackMode(userPrompt)` when `preferredMode === "auto"`, so transient Gemini outages still deliver a matching genre sample (e.g. Drift Racer for an F1 prompt) instead of defaulting to a maze.
+   - Added space-separated grid collapsing in `POST /api/adapt` before shape salvage and broadened plural hazard detection (`enemies`, `monsters`, `hazards`, `foes`, `tougher`) in local fallback difficulty matching.
+   - Upgraded `FLAPPY_DRAGON_CODE` in `lib/grid.js` with progressive speed & gate scaling, gem combo streaks (`2x Sparkle!`), and feature-detected 2.5D `sdk.drawBlock3D` + `sdk.shadow` support (with clean 2.5D `sdk.rect` fallback).
+   - Extended `normalizeSymbol` in `lib/grid.js` to normalize Unicode star/coin/flag glyphs (`★`, `☆`, `⭐`, `🪙` → `o`; `🏁`, `🚩` → `F`).
+   - **How to test:** `node lib/chat6-unit.test.js` and `npm run smoke -- --port 8086 --live`.
+
+4. **Run 7 Verification & Live Smoke**
+   - `node lib/chat6-unit.test.js`: all unit, solver, MIME/codec, sandbox security, failover & HTTP endpoint tests passed.
+   - `npm test` (`scripts/verify-core.js`): all unit & live Gemini checks passed (`2-kid-rough-doodle.png` → `quest` `0.98`, `0` fixes, `0` walls opened, `hasHeroBox: true`; Drift Racer `9.3s`; Brick Breaker custom `17.0s`, `3,512` chars; Coach adapt `9.9s`).
+   - `npm run smoke -- --port 8086 --live`: **0 errors** across desktop (`1280×800`), phone (`390×844`), all 8 samples, `print.html`, and live upload; visually inspected `desktop-flappy-dragon-play.png`, `phone-flappy-dragon-play.png`, `desktop-live-screen2.png`, and `desktop-live-play.png` (confirmed faithful live sketch trace + custom cutout hero + muted Flappy pillars).
 
 ### Run 6 — Flappy Sample Polish, Indian/Global Kid Routing, Coach Palette & Resilience Hardening
 
@@ -216,9 +250,14 @@ Last updated: Run 6 (2026-11-28 ~02:47 IST)
 - **Sample-level `twist` and `palette` (Run 5):** Populated curated `twist` and muted `palette` on all 8 built-in `SAMPLE_LEVELS` (and theme-switch responses in `/api/adapt`) so sample cards and fallbacks render immediately with cohesive colors and twists on Chat 7's full-screen stage and Chat 9's backdrop API.
 - **Explicit maze guard in `inferKeywordMode` (Run 6):** Returned `null` whenever a prompt explicitly mentions `maze` or `labyrinth` so descriptive prompts like `"a jumping frog in a maze"` always go to `gemini-decision-1` instead of being forced to `platformer`.
 - **Preserve Gemini non-grid Coach adaptations (Run 6):** When Gemini returns a useful `physics`, `theme`, `palette`, `customGame`, or `request`-driven `hint` in `POST /api/adapt` but emits a wrong-dimension grid, kept `origGrid` (exact dimensions) plus Gemini's adaptation instead of discarding the call to `local-coach`.
-- **Muted 2.5D `FLAPPY_DRAGON_CODE` upgrade (Run 6):** Updated the built-in Flappy Arcade sample to honor `sdk.palette`, play `sdk.sfx` (`jump`/`coin`/`boost`), draw via `sdk.drawHero` with velocity tilt, and render muted 2.5D pillars with soft clouds while staying compact for QR sharing.
+- **Muted 2.5D `FLAPPY_DRAGON_CODE` upgrade (Run 6 & Run 7):** Updated the built-in Flappy Arcade sample to honor `sdk.palette`, play `sdk.sfx` (`jump`/`coin`/`boost`), draw via `sdk.drawHero` with velocity tilt, use feature-detected `sdk.drawBlock3D` / `sdk.shadow` (falling back to 2.5D `sdk.rect`), and add rising speed + gem combo streaks while staying compact for QR sharing.
+- **Text-only vs. sketch-backed `custom` prompt split (Run 7):** Only instructed Gemini to use `sdk.sketchEntities()` when `hasImage` is true; for text-only custom ideas, instructed Gemini to build a clean custom scene directly in `setup(sdk)` so non-maze genres (like Cozy Garden or Cricket) never inherit stray maze walls.
+- **Genre-aware fallback on transient Gemini errors (Run 7):** Routed `auto`-mode error fallbacks in `POST /api/level` through `inferFallbackMode(userPrompt)` so even during a transient outage, a racing or platformer prompt loads a matching-genre playable game.
+- **Codec-safe MIME & data URL parsing (Run 7):** Extended `parseDataUrl` and added `sanitizeBaseMimeType` so mobile `MediaRecorder` uploads (`audio/webm;codecs=opus`) parse and transcribe cleanly without Gemini API MIME errors.
 
 ## Requests for other chats
+
+- **Chat 5 / Chat 7 (heads-up from Run 7 smoke screenshot):** In `test-results/desktop-flappy-dragon-play.png` (on current `main` before `s5-arcade`'s latest merge), the custom arcade iframe rendered in the top-left ~1/4 of the desktop `.board-card` canvas area (while `phone-flappy-dragon-play.png` filled the frame cleanly). Please verify `desktop-flappy-dragon-play.png` fills the stage/board width once `s5-arcade` and `s7-ui` are merged.
 
 - **Chat 8:**
   1. Document `GEMINI_API_KEY_BACKUP` in `README.md` (optional backup AI Studio key for post-hackathon continuity; permanent failover on 401/403/`API_KEY_INVALID`/`PERMISSION_DENIED`, switching to `gemini-3.8-flash` / `gemini-3.5-flash-lite`, surfaced via `decision.keySlot` and `decision.modelUsed`).

@@ -10,6 +10,7 @@ import {
   adaptLevelWithCoach,
   transcribeIdeaAudio,
   synthesizeSpeech,
+  inferFallbackMode,
   sanitizeBoundingBox,
   sanitizePalette,
   sanitizeTwist,
@@ -35,6 +36,11 @@ const rateBuckets = new Map();
 function apiRateLimit(req, res, next) {
   const ip = req.ip || req.socket?.remoteAddress || "local";
   const now = Date.now();
+  if (rateBuckets.size > 500) {
+    for (const [k, v] of rateBuckets) {
+      if (now - v.windowStart > CONFIG.RATE_LIMIT_WINDOW_MS) rateBuckets.delete(k);
+    }
+  }
   const entry = rateBuckets.get(ip);
   if (!entry || now - entry.windowStart > CONFIG.RATE_LIMIT_WINDOW_MS) {
     rateBuckets.set(ip, { windowStart: now, count: 1 });
@@ -65,12 +71,21 @@ const upload = multer({
 
 function parseDataUrl(dataUrl, expectedPrefix) {
   if (!dataUrl || typeof dataUrl !== "string") return null;
-  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+  const match = dataUrl.match(/^data:([^;,]+)(?:;[^,]*)*;base64,(.+)$/);
   if (!match) return null;
-  const mimeType = match[1].toLowerCase();
+  const mimeType = match[1].trim().toLowerCase();
   if (!mimeType.startsWith(expectedPrefix)) return null;
   const buffer = Buffer.from(match[2], "base64");
   return { buffer, mimeType };
+}
+
+function sanitizeSpriteEmoji(raw, fallback) {
+  if (typeof raw !== "string") return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  // Reject plain ASCII words (e.g. "fox", "hero") so canvas sprites stay crisp glyphs/emojis
+  if (/^[A-Za-z0-9_\-\s]{2,}$/.test(trimmed)) return fallback;
+  return Array.from(trimmed).slice(0, 4).join("");
 }
 
 function findEntityCoord(grid, target) {
@@ -382,10 +397,10 @@ app.post(
         fallbackGenre,
         physics: clampPhysics(data.physics),
         sprites: {
-          hero: data.heroEmoji || "🦊",
-          coin: data.coinEmoji || "🪙",
-          foe: data.foeEmoji || "👾",
-          goal: data.goalEmoji || "🏁",
+          hero: sanitizeSpriteEmoji(data.heroEmoji, "🦊"),
+          coin: sanitizeSpriteEmoji(data.coinEmoji, "🪙"),
+          foe: sanitizeSpriteEmoji(data.foeEmoji, "👾"),
+          goal: sanitizeSpriteEmoji(data.goalEmoji, "🏁"),
           coinLabel: String(data.coinLabel || "Coins").slice(0, 24),
           foeLabel: String(data.foeLabel || "Foes").slice(0, 24)
         },
@@ -428,9 +443,11 @@ app.post(
           error: safeErrorMessage(err)
         })
       );
+      const fallbackTargetMode =
+        preferredMode === "auto" ? inferFallbackMode(userPrompt) : preferredMode;
       return res.json(
         pickSampleFallback(
-          preferredMode === "auto" ? "quest" : preferredMode,
+          fallbackTargetMode,
           "Gemini was busy, so we loaded a playable sample game — feel free to edit or retry!"
         )
       );
@@ -495,6 +512,12 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       });
 
     let candidate = Array.isArray(data.grid) ? data.grid : [];
+    if (
+      candidate.length >= 3 &&
+      candidate.every(r => typeof r === "string" && /^[^\s](?: [^\s])+$/.test(r.trim()))
+    ) {
+      candidate = candidate.map(r => r.trim().replace(/ /g, ""));
+    }
     const expectedCols = origGrid[0].length;
     const salvageableShape =
       candidate.length === origGrid.length &&
@@ -607,7 +630,14 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
           : deaths >= 3 || !won
             ? "easier"
             : "harder";
-    const fbTarget = target === "balanced" ? (/\b(hard|more\s+foe|enemy|lava|trap)\b/i.test(cleanRequest) ? "harder" : "easier") : target;
+    const fbTarget =
+      target === "balanced"
+        ? /\b(hard|harder|tougher|challenging|more\s+(?:foes?|enem\w+|monster\w+|hazard\w+|ufo\w+|shark\w+)|lava|trap)\b/i.test(
+            cleanRequest
+          )
+          ? "harder"
+          : "easier"
+        : target;
     const fb = adaptGridFallback(origGrid, fbTarget, gridMode, cleanRequest);
     const fbValidated = validateGrid(fb.grid, { gameMode: gridMode });
     const nextTheme = inferThemeFromRequest(cleanRequest);
