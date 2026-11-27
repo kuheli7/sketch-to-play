@@ -4,12 +4,18 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import multer from "multer";
 import { CONFIG } from "./config.js";
-import { validateGrid, adaptGridFallback, SAMPLE_LEVELS } from "./lib/grid.js";
+import {
+  validateGrid,
+  adaptGridFallback,
+  MODE_REMIX_DEFAULTS,
+  SAMPLE_LEVELS
+} from "./lib/grid.js";
 import {
   generateLevelFromSketch,
   adaptLevelWithCoach,
   transcribeIdeaAudio,
   synthesizeSpeech,
+  inferFallbackMode,
   sanitizeBoundingBox,
   sanitizePalette,
   sanitizeTwist,
@@ -36,6 +42,11 @@ const rateBuckets = new Map();
 function apiRateLimit(req, res, next) {
   const ip = req.ip || req.socket?.remoteAddress || "local";
   const now = Date.now();
+  if (rateBuckets.size > 500) {
+    for (const [k, v] of rateBuckets) {
+      if (now - v.windowStart > CONFIG.RATE_LIMIT_WINDOW_MS) rateBuckets.delete(k);
+    }
+  }
   const entry = rateBuckets.get(ip);
   if (!entry || now - entry.windowStart > CONFIG.RATE_LIMIT_WINDOW_MS) {
     rateBuckets.set(ip, { windowStart: now, count: 1 });
@@ -66,12 +77,21 @@ const upload = multer({
 
 function parseDataUrl(dataUrl, expectedPrefix) {
   if (!dataUrl || typeof dataUrl !== "string") return null;
-  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+  const match = dataUrl.match(/^data:([^;,]+)(?:;[^,]*)*;base64,(.+)$/);
   if (!match) return null;
-  const mimeType = match[1].toLowerCase();
+  const mimeType = match[1].trim().toLowerCase();
   if (!mimeType.startsWith(expectedPrefix)) return null;
   const buffer = Buffer.from(match[2], "base64");
   return { buffer, mimeType };
+}
+
+function sanitizeSpriteEmoji(raw, fallback) {
+  if (typeof raw !== "string") return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  // Reject plain ASCII words (e.g. "fox", "hero") so canvas sprites stay crisp glyphs/emojis
+  if (/^[A-Za-z0-9_\-\s]{2,}$/.test(trimmed)) return fallback;
+  return Array.from(trimmed).slice(0, 4).join("");
 }
 
 function findEntityCoord(grid, target) {
@@ -150,9 +170,21 @@ function inferThemeFromRequest(request = "") {
   return null;
 }
 
-function pickSampleFallback(preferredMode, note, decision = null) {
-  const sample =
-    SAMPLE_LEVELS.find(s => s.gameMode === preferredMode) || SAMPLE_LEVELS[0];
+function pickSampleFallback(preferredMode, note, decision = null, userPrompt = "") {
+  let sample = null;
+  if (preferredMode === "custom") {
+    const p = String(userPrompt || "").toLowerCase();
+    if (/\b(detective|clue|mystery|hidden|manor|escape\s*room)\b/.test(p)) {
+      sample = SAMPLE_LEVELS.find(s => s.id === "manor-detective");
+    } else if (/\b(catch|fruit|apple|starfruit|basket|harvest|garden|berry)\b/.test(p)) {
+      sample = SAMPLE_LEVELS.find(s => s.id === "fruit-catcher");
+    } else if (/\b(run(ner)?|temple|subway|dino|dash|endless)\b/.test(p)) {
+      sample = SAMPLE_LEVELS.find(s => s.id === "sunstone-runner");
+    }
+  }
+  if (!sample) {
+    sample = SAMPLE_LEVELS.find(s => s.gameMode === preferredMode) || SAMPLE_LEVELS[0];
+  }
   const validated = validateGrid(sample.grid, {
     gameMode: sample.gameMode === "custom" ? sample.fallbackGenre || "quest" : sample.gameMode
   });
@@ -227,7 +259,8 @@ app.post("/api/validate", (req, res) => {
     verification: validated.verification,
     changed,
     fixes: validated.fixes,
-    stats: validated.stats
+    stats: validated.stats,
+    modeDefaults: MODE_REMIX_DEFAULTS[gridMode] || MODE_REMIX_DEFAULTS.quest
   });
 });
 
@@ -303,9 +336,10 @@ app.post(
 
       if (unusablePhoto || !data) {
         const fb = pickSampleFallback(
-          preferredMode === "auto" ? "quest" : preferredMode,
+          preferredMode === "auto" ? "racer" : preferredMode,
           decision?.photoTip || "We couldn't clearly see a drawing in that photo — try brighter light or Draw Here!",
-          decision || null
+          decision || null,
+          userPrompt
         );
         fb.buildMs = Date.now() - tStart;
         return res.json(fb);
@@ -340,15 +374,31 @@ app.post(
         : "pastel";
 
       const gridValidationMode = chosenMode === "custom" ? fallbackGenre : chosenMode;
-      const validated = validateGrid(data.grid, { gameMode: gridValidationMode });
+      let validated = validateGrid(data.grid, { gameMode: gridValidationMode });
+      if (!validated.ok && chosenMode === "custom" && customGame) {
+        const defaultSample = SAMPLE_LEVELS.find(s => s.gameMode === gridValidationMode) || SAMPLE_LEVELS[0];
+        validated = validateGrid(defaultSample.grid, { gameMode: gridValidationMode });
+      }
       if (!validated.ok) {
-        return res.json(
-          pickSampleFallback(
-            chosenMode,
-            "Gemini had trouble tracing that sketch, so we loaded a sample game you can tweak!",
-            decision || null
-          )
+        const fb = pickSampleFallback(
+          chosenMode,
+          "Gemini had trouble tracing that sketch, so we loaded a sample game you can tweak!",
+          decision || null,
+          userPrompt
         );
+        fb.buildMs = Date.now() - tStart;
+        return res.json(fb);
+      }
+
+      const verification = {
+        ...validated.verification,
+        checks: [...(validated.verification?.checks || [])]
+      };
+      if (customGame && data.customGame?.smokeTested) {
+        verification.checks.push("Custom ArcadeSDK 4-frame sandbox test passed");
+      }
+      if (decision?.selfHealed) {
+        verification.checks.push("Self-healed custom game code via previous_interaction_id");
       }
 
       const heroBox = imageBuffer && !decision?.unusablePhoto ? sanitizeBoundingBox(data.heroBox) : null;
@@ -363,8 +413,9 @@ app.post(
           model,
           chosenMode,
           escalated: Boolean(decision?.escalated),
+          selfHealed: Boolean(decision?.selfHealed),
           fixesCount: validated.fixes.length,
-          wallsOpened: validated.verification?.wallsOpened || 0,
+          wallsOpened: verification.wallsOpened || 0,
           hasHeroBox: Boolean(heroBox),
           hasCustomGame: Boolean(customGame),
           buildMs
@@ -383,16 +434,16 @@ app.post(
         fallbackGenre,
         physics: clampPhysics(data.physics),
         sprites: {
-          hero: data.heroEmoji || "🦊",
-          coin: data.coinEmoji || "🪙",
-          foe: data.foeEmoji || "👾",
-          goal: data.goalEmoji || "🏁",
+          hero: sanitizeSpriteEmoji(data.heroEmoji, "🦊"),
+          coin: sanitizeSpriteEmoji(data.coinEmoji, "🪙"),
+          foe: sanitizeSpriteEmoji(data.foeEmoji, "👾"),
+          goal: sanitizeSpriteEmoji(data.goalEmoji, "🏁"),
           coinLabel: String(data.coinLabel || "Coins").slice(0, 24),
           foeLabel: String(data.foeLabel || "Foes").slice(0, 24)
         },
         grid: validated.grid,
         fixes: validated.fixes,
-        verification: validated.verification,
+        verification,
         heroBox,
         goalBox,
         sketchNotes: String(data.sketchNotes || "").slice(0, 200),
@@ -415,9 +466,10 @@ app.post(
           })
         );
         const safeFb = pickSampleFallback(
-          preferredMode === "auto" ? "quest" : preferredMode,
+          preferredMode === "auto" ? "racer" : preferredMode,
           "Let's keep it kid-friendly! Here's a fun game instead. Try a different idea.",
-          err.decision || { kidSafe: false }
+          err.decision || { kidSafe: false },
+          ""
         );
         safeFb.buildMs = Date.now() - tStart;
         return res.json(safeFb);
@@ -429,12 +481,16 @@ app.post(
           error: safeErrorMessage(err)
         })
       );
-      return res.json(
-        pickSampleFallback(
-          preferredMode === "auto" ? "quest" : preferredMode,
-          "Gemini was busy, so we loaded a playable sample game — feel free to edit or retry!"
-        )
+      const fallbackTargetMode =
+        preferredMode === "auto" ? inferFallbackMode(userPrompt) : preferredMode;
+      const fb = pickSampleFallback(
+        fallbackTargetMode,
+        "Gemini was busy, so we loaded a playable sample game — feel free to edit or retry!",
+        null,
+        userPrompt
       );
+      fb.buildMs = Date.now() - tStart;
+      return res.json(fb);
     }
   }
 );
@@ -452,6 +508,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
     gameMode = "quest",
     fallbackGenre = "quest",
     theme = "pastel",
+    sprites = null,
     title = "My Game",
     previousInteractionId = null,
     physics = null,
@@ -478,7 +535,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
   const tStart = Date.now();
 
   try {
-    const { data, customGame: adaptedCustom, target, interactionId, model, keySlot } =
+    const { data, customGame: adaptedCustom, selfHealed, target, interactionId, model, keySlot } =
       await adaptLevelWithCoach({
         grid: origGrid,
         deaths: Number(deaths) || 0,
@@ -488,6 +545,8 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
         won: Boolean(won),
         requestedMode,
         gameMode: safeMode,
+        theme: CONFIG.ALLOWED_THEMES.includes(theme) ? theme : "pastel",
+        sprites: sprites && typeof sprites === "object" ? sprites : null,
         title: String(title || "My Game").slice(0, 40),
         previousInteractionId: typeof previousInteractionId === "string" ? previousInteractionId : null,
         physics,
@@ -496,6 +555,12 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       });
 
     let candidate = Array.isArray(data.grid) ? data.grid : [];
+    if (
+      candidate.length >= 3 &&
+      candidate.every(r => typeof r === "string" && /^[^\s](?: [^\s])+$/.test(r.trim()))
+    ) {
+      candidate = candidate.map(r => r.trim().replace(/ /g, ""));
+    }
     const expectedCols = origGrid[0].length;
     const salvageableShape =
       candidate.length === origGrid.length &&
@@ -526,10 +591,25 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
     const basePhysics = clampPhysics(physics);
     const physicsChanged = JSON.stringify(nextPhysics) !== JSON.stringify(basePhysics);
 
+    const spriteBase = sprites && typeof sprites === "object" ? sprites : {};
+    let nextSprites = null;
+    if (data.heroEmoji || data.coinEmoji || data.foeEmoji || data.goalEmoji) {
+      const merged = {
+        ...spriteBase,
+        ...(data.heroEmoji ? { hero: sanitizeSpriteEmoji(data.heroEmoji, spriteBase.hero || "🦊") } : {}),
+        ...(data.coinEmoji ? { coin: sanitizeSpriteEmoji(data.coinEmoji, spriteBase.coin || "🪙") } : {}),
+        ...(data.foeEmoji ? { foe: sanitizeSpriteEmoji(data.foeEmoji, spriteBase.foe || "👾") } : {}),
+        ...(data.goalEmoji ? { goal: sanitizeSpriteEmoji(data.goalEmoji, spriteBase.goal || "🏁") } : {})
+      };
+      if (JSON.stringify(merged) !== JSON.stringify(spriteBase)) {
+        nextSprites = merged;
+      }
+    }
+
     if (!validated || !validated.ok) {
       const hasUsefulNonGridAdaptation =
         (safeMode === "custom" && Boolean(adaptedCustom)) ||
-        Boolean(nextTheme || nextPalette || physicsChanged || (cleanRequest && data.hint));
+        Boolean(nextTheme || nextPalette || nextSprites || physicsChanged || (cleanRequest && data.hint));
       if (hasUsefulNonGridAdaptation) {
         validated = baseCheck;
       } else {
@@ -556,20 +636,45 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       })
     );
 
+    const adaptVerification = {
+      ...validated.verification,
+      checks: [...(validated.verification?.checks || [])]
+    };
+    if (adaptedCustom?.smokeTested) {
+      adaptVerification.checks.push("Custom ArcadeSDK 4-frame sandbox test passed");
+    }
+    if (selfHealed) {
+      adaptVerification.checks.push("Self-healed custom game code via previous_interaction_id");
+    }
+
     return res.json({
       grid: validated.grid,
       physics: nextPhysics,
       ...(nextTheme ? { theme: nextTheme } : {}),
       ...(nextPalette ? { palette: nextPalette } : {}),
-      customGame: adaptedCustom || (safeMode === "custom" ? customGame : null),
+      ...(nextSprites ? { sprites: nextSprites } : {}),
+      customGame: adaptedCustom
+        ? {
+            genreLabel: adaptedCustom.genreLabel,
+            controlsHint: adaptedCustom.controlsHint,
+            code: adaptedCustom.code
+          }
+        : safeMode === "custom"
+          ? customGame
+          : null,
       difficultyScale,
       interactionId,
       hint: String(data.hint || "Keep going — watch the rhythm!").slice(0, 120),
       difficultyChange: change,
       fixes: validated.fixes,
-      verification: validated.verification,
+      verification: adaptVerification,
       stats: validated.stats,
-      decision: { keySlot: keySlot || "primary", model, modelUsed: model },
+      decision: {
+        keySlot: keySlot || "primary",
+        model,
+        modelUsed: model,
+        ...(selfHealed ? { selfHealed: true } : {})
+      },
       source: "gemini",
       model,
       buildMs
@@ -608,7 +713,14 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
           : deaths >= 3 || !won
             ? "easier"
             : "harder";
-    const fbTarget = target === "balanced" ? (/\b(hard|more\s+foe|enemy|lava|trap)\b/i.test(cleanRequest) ? "harder" : "easier") : target;
+    const fbTarget =
+      target === "balanced"
+        ? /\b(hard|harder|tougher|challenging|more\s+(?:foes?|enem\w+|monster\w+|hazard\w+|ufo\w+|shark\w+)|lava|trap)\b/i.test(
+            cleanRequest
+          )
+          ? "harder"
+          : "easier"
+        : target;
     const fb = adaptGridFallback(origGrid, fbTarget, gridMode, cleanRequest);
     const fbValidated = validateGrid(fb.grid, { gameMode: gridMode });
     const nextTheme = inferThemeFromRequest(cleanRequest);
