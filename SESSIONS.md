@@ -105,7 +105,8 @@ Every chat reads AGENTS.md and this file first, then follows **only its own prom
 | 5 | `../stp-5-arcade` (s5-arcade) | 8085 | `public/arcade.js`, `public/api.js`, `lib/arcade-prompt.js` |
 | 6 | `../stp-6-gemini` (s6-gemini) | 8086 | `lib/` (except arcade-prompt.js and media.js), `server.js` (except Chat 9's two lines), `config.js` |
 | 7 | `../stp-7-ui` (s7-ui) | 8087 | `public/index.html`, `public/app.js`, `public/style.css`, `public/print.html` |
-| 9 | `../stp-9-media` (s9-media) | 8089 | `lib/media.js`, `public/media.js`, `public/media/`, `scripts/make-media.mjs`, plus exactly two lines in `server.js` (see Prompt for Chat 9). Added 02:20. |
+| 9 | `../stp-9-media` (s9-media) | 8089 | `lib/media.js`, `public/media.js`, `public/media/`, `public/scene3d.js`, `public/vendor/`, `scripts/make-media.mjs`, plus exactly two lines in `server.js` (see Prompt for Chat 9). Added 02:20. |
+| 10 | `../stp-10-research` (s10-research) | none | `research/`, `reports/chat-10.md`. Runs once; added 02:35. |
 | 8 | main folder (main) | 8088 | everything until Part A is done; afterwards `README.md`, `DEMO.md`, `docs/`, `scripts/`, `package.json`, `.gitignore`, `SESSIONS.md`, `PARALLEL_BUILD.md`, `AGENTS.md`; merging, pushing, deploying |
 
 Every chat also owns its own `reports/chat-N.md`.
@@ -181,7 +182,7 @@ Goal: give every chat a real browser test, and split the code so 8 chats can wor
 ## Prompt for Chat 8, Part B: merge, test, deploy, demo
 Each run is **one merge round plus one item from step 3**. The runner waits about 25 minutes between runs.
 1. **Merge round:**
-   - Merge whatever each branch has committed, in this order: s1, s2, s3, s4, s6, s9, s5, s7.
+   - Merge whatever each branch has committed, in this order: s1, s2, s3, s4, s6, s9, s10, s5, s7.
    - After each merge, run `npm test` and `npm run smoke`. At the end of the round, also run `npm run smoke -- --live`.
    - If a merge broke something, run `git revert -m 1 <merge commit>` and add it to the bug list for that chat.
    - If everything passes:
@@ -399,6 +400,32 @@ Your list, in order:
    - Hard cap: 20 per server per hour, and 1 at a time per visitor.
 5. In your report, say how to test each item, and give Chat 8 a README line for "How it uses Gemini 4": image generation paints each game's world, and Omni video makes the home intro.
 
+## Prompt for Chat 10: audience research (added 02:35 at the user's request; one run only)
+Goal: find out what games our players actually play and love right now, and turn that into a few concrete, buildable improvements for Sketch-to-Play.
+
+**Audience:**
+- Kids of about 7–14 who like to draw, in India and worldwide, plus the parents and teachers who share the game with them.
+- Also the hackathon judges, who look for fun, polish and good use of Gemini 4.
+
+**Method:**
+1. **Gemini Deep Research.** First read the gemini-api-dev skill's Deep Research doc page.
+   - Write `research/deep-research.mjs`. It loads the key with `dotenv` from `.env` (never print or log it), runs the agent `deep-research-preview-04-2026` (v1beta, `background: true`, polling) and saves the report to `research/deep-research-raw.md`.
+   - Make at most 3 calls. If it fails, do the research with your own web search.
+2. **Check the main facts yourself** with web search. Prefer sources from 2025–2026.
+
+**Questions to answer:**
+- Which games kids of 7–14 play most in 2025–26, worldwide and in India, on phone, browser and console?
+- What genres and mechanics sit behind them? For example: obby/parkour, endless runner, tycoon, sandbox, party games, rhythm, cartoon shooters, puzzles.
+- What makes kids come back? For example: short rounds, avatars and customising, collecting, sharing with friends, daily challenges, and making their own levels (user-made content).
+- What do parents and teachers care about? For example: safety, no ads, no chat with strangers, learning.
+- Which visual styles are trending with this age group?
+
+**Output:**
+- `research/AUDIENCE.md`: at most 2 pages, with source links.
+- In `reports/chat-10.md`, a section "Requests for other chats": at most 8 ideas, ranked. Each idea gives its owner chat, the finding behind it, effort (S or M) and build-time impact, which must be none.
+- Only ideas that fit our scope: no accounts, multiplayer servers, chat or new npm deps. Name the genre, never copy a famous game's names or characters.
+- Commit only `research/` and `reports/chat-10.md`. Don't edit anyone else's files.
+
 ## Fallback rules (only if main says `SEPARATION PARTIAL`)
 - Chats 1–4 share `public/game.js`:
   - **Chat 1:** the shared code plus the maze functions (step, moveFoes, maze branches)
@@ -467,6 +494,27 @@ Your list, in order:
     - Once Chat 9's media is merged, call `/api/art` live once per round. It must answer within 20 s or return null.
     - In the README's "How it uses Gemini 4", add image generation (each game's painted world) and Omni video (the home intro).
     - If Chat 7's stage needs a smoke-test change, make the change instead of reverting.
+- **From the user at 02:35: a more 3D, visual look.** Same rule: no extra build time. These come after the 02:20 items.
+  - **Chat 9: 3D diorama behind the game,** like the 3D background on https://lumi-dreams.vercel.app/. Do this after `/api/art` and `public/media.js`, before the video items.
+    - Vendor three.js as a static file: get the official build with `npm pack three`, copy `build/three.module.min.js` and its LICENSE into `public/vendor/`, and don't add it to package.json.
+    - `public/scene3d.js` exposes `window.SketchScene3D = { mount(el, { image, palette }), unmount() }`.
+      - It shows the generated art on a gently curved backdrop, with floating paper-doodle shapes and soft particles at different depths.
+      - The camera sways slowly and follows the pointer or the phone's tilt.
+    - Rules:
+      - Load it lazily, only when the stage opens.
+      - Pause when hidden, cap phones at 30 fps and honour `prefers-reduced-motion`.
+      - If WebGL is missing, fall back to the flat image.
+      - Never cover the game.
+  - **Chat 7:** mount it behind the game in the stage with `window.SketchScene3D?.mount?.(...)`, and unmount on exit.
+  - **Chats 1, 2, 3 and 4: 2.5D depth look in your modes.**
+    - Walls, blocks, ledges and track edges get a lighter top face, a darker side face and a soft drop shadow, lit from the top left.
+    - Sprites get a small shadow and a gentle bob.
+    - Keep colours muted and the layout readable. Don't tilt the camera, so the controls still feel right.
+  - **Chat 5:** add `sdk.drawBlock3D(x, y, w, h, color, depth)` and `sdk.shadow(x, y, r)` to the SDK and the arcade prompt, so custom games get the same depth look.
+  - **Chat 8:**
+    - Merge `s10-research` (the order is updated).
+    - Copy Chat 10's ranked "Requests for other chats" into this Requests section, marked "from research", below the user's blocks.
+    - Mention the research in the README in one line.
 - **From live testing at 01:40 (by the user's helper), most important first:**
   - **Chat 5: custom games start too early.** Replaced by the 02:20 block above: one start screen, shown by Chat 7's stage.
   - **Chat 6 and Chat 7: unsafe prompts show the wrong message.** "a game where you stab people…" is correctly blocked, but the kid sees "Gemini was busy, so we loaded a sample game".
