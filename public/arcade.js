@@ -517,6 +517,9 @@
 
   function buildSrcDoc(levelObj, { heroImageDataUrl = null, backdropDataUrl = null, hideStartHint = false } = {}) {
     const palette = resolveMutedPalette(levelObj);
+    const initialBg = /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s]+\))$/i.test(String(palette.bg || "").trim())
+      ? String(palette.bg).trim()
+      : "#FAF9FE";
     const payload = JSON.stringify({
       grid: levelObj.grid || [],
       sprites: levelObj.sprites || { hero: "🦊", coin: "🪙", foe: "👾", goal: "🏁" },
@@ -543,7 +546,7 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     position: relative;
-    width: 100%; height: 100%; overflow: hidden; background: #FAF9FE;
+    width: 100%; height: 100%; overflow: hidden; background: ${initialBg};
     font-family: system-ui, sans-serif;
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   }
@@ -633,12 +636,60 @@
   var lastHudTotal = 0;
   var lastHudTimeLeft = null;
   var lastHudSec = -1;
+  var lastPostedHudKey = "";
   var asyncErrorCount = 0;
+  var userTimeouts = [];
+  var userIntervals = [];
+
+  function clearUserTimers() {
+    for (var ti = 0; ti < userTimeouts.length; ti++) clearTimeout(userTimeouts[ti]);
+    for (var ii = 0; ii < userIntervals.length; ii++) clearInterval(userIntervals[ii]);
+    userTimeouts = [];
+    userIntervals = [];
+  }
+
+  function safeSetTimeout(fn, ms) {
+    if (ended || fatalReported) return 0;
+    var args = Array.prototype.slice.call(arguments, 2);
+    var id = setTimeout(function () {
+      var idx = userTimeouts.indexOf(id);
+      if (idx !== -1) userTimeouts.splice(idx, 1);
+      if (ended || fatalReported) return;
+      if (typeof fn === "function") fn.apply(null, args);
+    }, ms);
+    userTimeouts.push(id);
+    return id;
+  }
+  function safeClearTimeout(id) {
+    var idx = userTimeouts.indexOf(id);
+    if (idx !== -1) userTimeouts.splice(idx, 1);
+    clearTimeout(id);
+  }
+  function safeSetInterval(fn, ms) {
+    if (ended || fatalReported) return 0;
+    var args = Array.prototype.slice.call(arguments, 2);
+    var id = setInterval(function () {
+      if (ended || fatalReported) {
+        safeClearInterval(id);
+        return;
+      }
+      if (paused || waitingForStart) return;
+      if (typeof fn === "function") fn.apply(null, args);
+    }, Math.max(16, Number(ms) || 16));
+    userIntervals.push(id);
+    return id;
+  }
+  function safeClearInterval(id) {
+    var idx = userIntervals.indexOf(id);
+    if (idx !== -1) userIntervals.splice(idx, 1);
+    clearInterval(id);
+  }
 
   var heroImg = null;
   var heroImgReady = false;
   var backdropImg = null;
   var backdropImgReady = false;
+  var lastBackdropDataUrl = null;
   var backdropFade = 0;
   var gameCallsClear = false;
   var rerenderPreviewFn = null;
@@ -675,6 +726,14 @@
     return null;
   }
 
+  function isDarkColor(colorStr) {
+    var rgba = parseCssColor(colorStr);
+    if (!rgba) return false;
+    var lum = (0.2126 * rgba[0] + 0.7152 * rgba[1] + 0.0722 * rgba[2]) / 255;
+    return lum < 0.42;
+  }
+  var paletteIsDark = isDarkColor((INIT.palette && INIT.palette.bg) || "#F6F3FB");
+
   function shadeColor(colorStr, delta) {
     var rgba = parseCssColor(colorStr);
     if (!rgba) return null;
@@ -697,27 +756,38 @@
 
   function loadBackdropImage(dataUrl) {
     if (typeof dataUrl !== "string" || dataUrl.indexOf("data:image/") !== 0) {
+      lastBackdropDataUrl = null;
       backdropImg = null;
       backdropImgReady = false;
       backdropFade = 0;
       if (waitingForStart && typeof rerenderPreviewFn === "function") rerenderPreviewFn();
       return;
     }
+    if (dataUrl === lastBackdropDataUrl && backdropImgReady && backdropImg) {
+      return;
+    }
+    lastBackdropDataUrl = dataUrl;
     var img = new Image();
-    img.onload = function () {
+    var handled = false;
+    function onReady() {
+      if (handled) return;
+      handled = true;
       if (img.naturalWidth > 0 && img.naturalHeight > 0) {
         backdropImg = img;
         backdropImgReady = true;
         backdropFade = waitingForStart ? 1 : 0;
         if (waitingForStart && typeof rerenderPreviewFn === "function") rerenderPreviewFn();
       }
-    };
+    }
+    img.onload = onReady;
     img.onerror = function () {
+      lastBackdropDataUrl = null;
       backdropImg = null;
       backdropImgReady = false;
       backdropFade = 0;
     };
     img.src = dataUrl;
+    if (img.complete && img.naturalWidth > 0) onReady();
   }
   if (INIT.backdropDataUrl) loadBackdropImage(INIT.backdropDataUrl);
 
@@ -792,10 +862,24 @@
     try { parent.postMessage({ type: type, data: data }, "*"); } catch (e) {}
   }
 
+  function postHudIfChanged(payload) {
+    var key = [
+      payload.coinsGot,
+      payload.coinsTotal,
+      payload.deaths,
+      payload.timeSec,
+      payload.timeLeftSec == null ? "" : Math.round(payload.timeLeftSec * 10)
+    ].join("|");
+    if (key === lastPostedHudKey) return;
+    lastPostedHudKey = key;
+    post("arcade:hud", payload);
+  }
+
   function reportFatalError(errMsg, opts) {
     if (fatalReported) return;
     fatalReported = true;
     ended = true;
+    clearUserTimers();
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = null;
@@ -909,6 +993,7 @@
   }
 
   canvas.addEventListener("pointerdown", function (e) {
+    if (paused || ended) return;
     beginPlayIfWaiting();
     var p = toCanvasCoords(e);
     inputState.pointer.x = p.x;
@@ -1060,16 +1145,29 @@
     ctx.save();
     ctx.translate(x, y);
     if (angle) ctx.rotate(angle);
-    ctx.shadowColor = "rgba(24, 22, 36, 0.22)";
-    ctx.shadowBlur = 4;
-    ctx.shadowOffsetX = 1;
-    ctx.shadowOffsetY = 3;
     if (heroImgReady && heroImg && heroImg.naturalWidth > 0) {
       var aspect = heroImg.naturalWidth / heroImg.naturalHeight;
-      var dw = aspect >= 1 ? s : s * aspect;
-      var dh = aspect >= 1 ? s / aspect : s;
+      var maxDim = Math.max(12, s * 1.16);
+      var dw = aspect >= 1 ? maxDim : maxDim * aspect;
+      var dh = aspect >= 1 ? maxDim / aspect : maxDim;
+      // Soft die-cut paper sticker backing so dark-ink kid doodles pop on dark space/noir worlds too
+      var stickerR = Math.max(dw, dh) * 0.54;
+      ctx.save();
+      ctx.shadowColor = paletteIsDark ? "rgba(6, 5, 14, 0.38)" : "rgba(24, 22, 36, 0.22)";
+      ctx.shadowBlur = 5;
+      ctx.shadowOffsetX = 1;
+      ctx.shadowOffsetY = 3;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+      ctx.beginPath();
+      ctx.arc(0, 0, stickerR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
       ctx.drawImage(heroImg, -dw / 2, -dh / 2, dw, dh);
     } else {
+      ctx.shadowColor = paletteIsDark ? "rgba(6, 5, 14, 0.36)" : "rgba(24, 22, 36, 0.22)";
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetX = 1;
+      ctx.shadowOffsetY = 3;
       ctx.font = Math.round(s) + "px 'Apple Color Emoji','Segoe UI Emoji',sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -1089,6 +1187,11 @@
     grid: INIT.grid,
     difficultyScale: INIT.difficultyScale,
     state: {},
+    get time() {
+      if (inSmokeTest || waitingForStart) return 0;
+      var refNow = pausedAt || hiddenAt || Date.now();
+      return Math.max(0, (refNow - startTs) / 1000);
+    },
     get backdrop() {
       return backdropImgReady ? backdropImg : null;
     },
@@ -1116,7 +1219,21 @@
       var fill = bg || (INIT.palette && INIT.palette.bg) || "#F6F3FB";
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = fill;
+      if (!backdropImgReady && typeof fill === "string") {
+        var topTint = shadeColor(fill, 0.045);
+        var botTint = shadeColor(fill, -0.055);
+        if (topTint && botTint) {
+          var grad = ctx.createLinearGradient(0, 0, 0, H);
+          grad.addColorStop(0, topTint);
+          grad.addColorStop(0.55, fill);
+          grad.addColorStop(1, botTint);
+          ctx.fillStyle = grad;
+        } else {
+          ctx.fillStyle = fill;
+        }
+      } else {
+        ctx.fillStyle = fill;
+      }
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
       if (backdropImgReady) {
@@ -1166,7 +1283,7 @@
       // Soft drop shadow cast down-right (lit from top-left)
       var shDx = Math.max(1.5, Math.min(5, d * 0.36));
       var shDy = Math.max(2, Math.min(7, d * 0.52));
-      ctx.fillStyle = "rgba(24, 22, 36, 0.17)";
+      ctx.fillStyle = paletteIsDark ? "rgba(6, 5, 14, 0.34)" : "rgba(24, 22, 36, 0.17)";
       traceRounded(bx + shDx, by + shDy, bw, bh, rad);
       ctx.fill();
 
@@ -1211,7 +1328,7 @@
 
       // Crisp top-left rim highlight
       if (bw >= 6 && topH >= 4) {
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.34)";
+        ctx.strokeStyle = paletteIsDark ? "rgba(255, 255, 255, 0.28)" : "rgba(255, 255, 255, 0.36)";
         ctx.lineWidth = 1.2;
         traceRounded(bx + 0.75, by + 0.75, Math.max(1, bw - 1.5), Math.max(1, topH - 1.5), Math.max(1, rad - 0.75));
         ctx.stroke();
@@ -1222,7 +1339,7 @@
     shadow: function (x, y, r, fourthArg) {
       var rx = Math.max(2, Number(r) || 14);
       var ry = Math.max(1.5, rx * 0.38);
-      var alpha = 0.22;
+      var alpha = paletteIsDark ? 0.3 : 0.22;
       if (typeof fourthArg === "number" && isFinite(fourthArg)) {
         if (fourthArg > 1) ry = Math.max(1.5, fourthArg);
         else alpha = Math.max(0.03, Math.min(0.55, fourthArg));
@@ -1231,9 +1348,9 @@
       ctx.translate(Number(x) || 0, Number(y) || 0);
       ctx.scale(1, ry / rx);
       var grad = ctx.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx);
-      grad.addColorStop(0, "rgba(24, 22, 36, " + alpha.toFixed(3) + ")");
-      grad.addColorStop(0.6, "rgba(24, 22, 36, " + (alpha * 0.5).toFixed(3) + ")");
-      grad.addColorStop(1, "rgba(24, 22, 36, 0)");
+      grad.addColorStop(0, "rgba(8, 6, 16, " + alpha.toFixed(3) + ")");
+      grad.addColorStop(0.6, "rgba(8, 6, 16, " + (alpha * 0.5).toFixed(3) + ")");
+      grad.addColorStop(1, "rgba(8, 6, 16, 0)");
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(0, 0, rx, 0, Math.PI * 2);
@@ -1261,6 +1378,21 @@
         ctx.stroke();
       }
       ctx.restore();
+      // If a game clears the whole screen with sdk.rect(0, 0, W, H, bg), still reveal the painted backdrop
+      if (
+        backdropImgReady &&
+        fill &&
+        fill !== "none" &&
+        Number(x) <= 0 &&
+        Number(y) <= 0 &&
+        Number(w) >= W &&
+        Number(h) >= H &&
+        !cfg.stroke &&
+        cfg.alpha == null
+      ) {
+        gameCallsClear = true;
+        drawBackdropCover(typeof fill === "string" ? fill : null, backdropFade);
+      }
     },
     circle: function (x, y, r, fill, opts) {
       var rad = Math.max(0, Number(r) || 0);
@@ -1336,6 +1468,10 @@
       ctx.save();
       ctx.translate(x, y);
       if (angle) ctx.rotate(angle);
+      ctx.shadowColor = paletteIsDark ? "rgba(6, 5, 14, 0.34)" : "rgba(24, 22, 36, 0.2)";
+      ctx.shadowBlur = 4;
+      ctx.shadowOffsetX = 1;
+      ctx.shadowOffsetY = 3;
       ctx.font = Math.round(Number(size) || 28) + "px 'Apple Color Emoji','Segoe UI Emoji',sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -1416,7 +1552,7 @@
       var elapsed = Math.max(0, Math.floor((Date.now() - startTs) / 1000));
       lastHudScore = Number(h && h.score) || 0;
       lastHudSec = elapsed;
-      post("arcade:hud", {
+      postHudIfChanged({
         coinsGot: lastHudScore,
         coinsTotal: lastHudTotal,
         deaths: typeof (h && h.deaths) === "number" ? h.deaths : deaths,
@@ -1503,6 +1639,7 @@
 
   function bootUserGame() {
     if (rafId) cancelAnimationFrame(rafId);
+    clearUserTimers();
     particles = [];
     popups = [];
     confetti = [];
@@ -1523,6 +1660,7 @@
     lastHudTotal = 0;
     lastHudTimeLeft = null;
     lastHudSec = 0;
+    lastPostedHudKey = "";
     pendingPress.left = false;
     pendingPress.right = false;
     pendingPress.up = false;
@@ -1539,6 +1677,10 @@
       var guardedCode = instrumentLoops(INIT.code);
       var factory = new Function(
         "__stpLoopGuard",
+        "setTimeout",
+        "clearTimeout",
+        "setInterval",
+        "clearInterval",
         "parent",
         "top",
         "opener",
@@ -1554,7 +1696,7 @@
         "navigator",
         guardedCode + "\\nreturn { setup: typeof setup === 'function' ? setup : null, tick: typeof tick === 'function' ? tick : null };"
       );
-      var fns = factory(__stpLoopGuard);
+      var fns = factory(__stpLoopGuard, safeSetTimeout, safeClearTimeout, safeSetInterval, safeClearInterval);
       if (!fns || typeof fns.setup !== "function" || typeof fns.tick !== "function") {
         throw new Error("Custom game missing setup or tick");
       }
@@ -1565,6 +1707,15 @@
       __frameStartMs = performance.now();
       __frameBudgetMs = 1200;
       userSetup(sdk);
+
+      var pristineState = null;
+      try {
+        if (typeof structuredClone === "function") {
+          pristineState = structuredClone(sdk.state);
+        }
+      } catch (e) {
+        pristineState = null;
+      }
 
       // 1-frame smoke test + initial static preview render (minimal dt so enemies/hazards stay frozen)
       function renderStaticPreview() {
@@ -1594,17 +1745,31 @@
         flashTimer = 0;
       }
 
+      function restorePristineState() {
+        if (pristineState !== null) {
+          try {
+            sdk.state = structuredClone(pristineState);
+            return;
+          } catch (e) {}
+        }
+        clearUserTimers();
+        inSmokeTest = true;
+        sdk.state = {};
+        __loopOps = 0;
+        __frameStartMs = performance.now();
+        __frameBudgetMs = 1200;
+        userSetup(sdk);
+        inSmokeTest = false;
+      }
+
       renderStaticPreview();
+      restorePristineState();
       rerenderPreviewFn = function () {
         if (!waitingForStart || ended || fatalReported || !userSetup || !userTick) return;
         try {
-          inSmokeTest = true;
-          sdk.state = {};
-          __loopOps = 0;
-          __frameStartMs = performance.now();
-          __frameBudgetMs = 1200;
-          userSetup(sdk);
+          restorePristineState();
           renderStaticPreview();
+          restorePristineState();
         } catch (e) {
           inSmokeTest = false;
           try { ctx.restore(); } catch (err2) {}
@@ -1621,7 +1786,7 @@
     }
 
     setWaitingForStart(true);
-    post("arcade:hud", {
+    postHudIfChanged({
       coinsGot: lastHudScore,
       coinsTotal: lastHudTotal,
       deaths: 0,
@@ -1799,7 +1964,7 @@
         var elapsedNow = Math.max(0, Math.floor((Date.now() - startTs) / 1000));
         if (elapsedNow > lastHudSec) {
           lastHudSec = elapsedNow;
-          post("arcade:hud", {
+          postHudIfChanged({
             coinsGot: lastHudScore,
             coinsTotal: lastHudTotal,
             deaths: deaths,
@@ -1852,6 +2017,14 @@
     return r.width > 0 && r.height > 0;
   }
 
+  function isStartOverlayVisible() {
+    const startEls = document.querySelectorAll('.stage-start:not([hidden]), [data-testid="stage-start"]:not([hidden])');
+    for (const el of startEls) {
+      if (isElementEffectivelyVisible(el, { requirePointerEvents: true })) return true;
+    }
+    return false;
+  }
+
   function isOverlayBlockingKeys() {
     const blocking = document.querySelectorAll(
       '.modal-bg.open, .win-sheet.show, .stage-start:not([hidden]), [data-testid="stage-start"]:not([hidden]), .stage-coach.open, .coach-drawer.open, [role="dialog"]:not([hidden])'
@@ -1889,6 +2062,7 @@
     let noticeTimer = null;
     let active = false;
     let paused = false;
+    let pausedWithStartOverlay = false;
     let iframeReady = false;
     let pendingQueue = [];
     let currentFallbackGenre = "blaster";
@@ -1951,6 +2125,8 @@
           iframe.style.height = `${Math.floor(fitH)}px`;
           iframe.style.maxWidth = "100%";
           iframe.style.maxHeight = "100%";
+          iframe.style.margin = "0 auto";
+          iframe.style.boxShadow = "0 18px 50px rgba(15, 14, 24, 0.24)";
           return;
         }
       }
@@ -1958,6 +2134,8 @@
       iframe.style.height = "";
       iframe.style.maxWidth = "100%";
       iframe.style.maxHeight = "";
+      iframe.style.margin = "";
+      iframe.style.boxShadow = "";
       iframe.style.aspectRatio = "640 / 420";
     }
 
@@ -1989,8 +2167,8 @@
       iframe.style.width = "100%";
       iframe.style.maxWidth = "100%";
       iframe.style.aspectRatio = `${canvasEl.width || 640} / ${canvasEl.height || 420}`;
-      iframe.style.border = "1px solid var(--line, rgba(35,34,43,0.12))";
-      iframe.style.borderRadius = "16px";
+      iframe.style.border = "none";
+      iframe.style.borderRadius = "14px";
       iframe.style.display = "none";
       iframe.style.background = "#FAF9FE";
       iframe.style.outline = "none";
@@ -2136,6 +2314,7 @@
         releaseButtonFocus();
       } else if (msg.type === "arcade:started") {
         paused = false;
+        pausedWithStartOverlay = false;
         releaseButtonFocus();
       } else if (msg.type === "arcade:sfx") {
         global.SketchSFX?.play?.(msg.data?.name || "click");
@@ -2194,12 +2373,14 @@
         clearFriendlyNotice();
         active = true;
         paused = false;
+        pausedWithStartOverlay = false;
         iframeReady = false;
         pendingQueue = [];
         currentFallbackGenre = levelObj?.fallbackGenre || "blaster";
         lastStats = { coinsGot: 0, coinsTotal: 0, deaths: 0, timeSec: 0, finished: false };
         resetSentInputs();
         canvasEl.style.display = "none";
+        frame.style.background = resolveMutedPalette(levelObj).bg;
         frame.style.display = "block";
         resizeIframe();
         frame.srcdoc = buildSrcDoc(levelObj, {
@@ -2212,6 +2393,7 @@
       hide() {
         active = false;
         paused = false;
+        pausedWithStartOverlay = false;
         iframeReady = false;
         pendingQueue = [];
         resetSentInputs();
@@ -2224,6 +2406,7 @@
       start() {
         if (!active) return;
         paused = false;
+        pausedWithStartOverlay = false;
         postToFrame({ type: "start" });
         releaseButtonFocus();
       },
@@ -2238,15 +2421,24 @@
         resizeIframe();
       },
       pause() {
-        if (!active || paused) return;
+        if (!active) return;
+        if (isStartOverlayVisible()) pausedWithStartOverlay = true;
+        if (paused) return;
         paused = true;
         resetSentInputs();
         postToFrame({ type: "arcade:pause" });
       },
       resume() {
-        if (!active || !paused) return;
-        paused = false;
-        postToFrame({ type: "arcade:resume" });
+        if (!active) return;
+        const shouldAutoStart = pausedWithStartOverlay && !isStartOverlayVisible() && !isOverlayBlockingKeys();
+        pausedWithStartOverlay = false;
+        if (paused) {
+          paused = false;
+          postToFrame({ type: "arcade:resume" });
+        }
+        if (shouldAutoStart) {
+          postToFrame({ type: "start" });
+        }
         releaseButtonFocus();
       },
       setHeroImage(imgOrCanvasOrNull) {
@@ -2271,6 +2463,7 @@
       restart() {
         if (!active || !iframe?.contentWindow) return;
         paused = false;
+        pausedWithStartOverlay = false;
         lastStats = { coinsGot: 0, coinsTotal: 0, deaths: 0, timeSec: 0, finished: false };
         resetSentInputs();
         postToFrame({ type: "arcade:restart" });

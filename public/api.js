@@ -15,6 +15,12 @@
       if (err?.name === "AbortError") {
         throw new Error("That took too long — please try again!");
       }
+      if (
+        err instanceof TypeError ||
+        /failed to fetch|networkerror|load failed/i.test(String(err?.message || ""))
+      ) {
+        throw new Error("Looks like the internet hiccuped — check your connection and try again!");
+      }
       throw err;
     } finally {
       clearTimeout(timer);
@@ -257,9 +263,52 @@
     return Object.keys(out).length ? out : null;
   }
 
+  function compactPhysics(physics) {
+    if (!physics || typeof physics !== "object") return null;
+    const keys = ["speed", "drift", "gravity", "jumpForce", "fireRate", "laps"];
+    const out = {};
+    for (const k of keys) {
+      const n = Number(physics[k]);
+      if (Number.isFinite(n) && n !== 1) out[k] = n;
+    }
+    return Object.keys(out).length ? out : null;
+  }
+
+  function sanitizeSharedPhysics(ph) {
+    if (!ph || typeof ph !== "object") return null;
+    const clamp = (v, lo, hi) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Number(Math.max(lo, Math.min(hi, n)).toFixed(2)) : 1;
+    };
+    const lapsRaw = Number(ph.laps);
+    const laps = Number.isFinite(lapsRaw) ? Math.max(1, Math.min(3, Math.round(lapsRaw))) : 1;
+    return {
+      speed: clamp(ph.speed, 0.5, 2.0),
+      drift: clamp(ph.drift, 0.5, 2.0),
+      gravity: clamp(ph.gravity, 0.5, 2.0),
+      jumpForce: clamp(ph.jumpForce, 0.5, 2.0),
+      fireRate: clamp(ph.fireRate, 0.5, 2.0),
+      laps
+    };
+  }
+
+  function sanitizeSharedSprites(sp) {
+    const base = { hero: "🦊", coin: "🪙", foe: "👾", goal: "🏁" };
+    if (!sp || typeof sp !== "object") return base;
+    for (const k of ["hero", "coin", "foe", "goal", "coinLabel", "foeLabel"]) {
+      if (typeof sp[k] === "string" && sp[k].trim()) {
+        base[k] = sp[k].trim().slice(0, 24);
+      }
+    }
+    return base;
+  }
+
   function buildCompactSharePayload(level, { maxUncompressedCustomChars = Infinity } = {}) {
-    const hasCustom = Boolean(level.gameMode === "custom" && level.customGame?.code);
-    const includeCustom = hasCustom && level.customGame.code.length <= maxUncompressedCustomChars;
+    const rawCode = level.gameMode === "custom" && typeof level.customGame?.code === "string"
+      ? level.customGame.code.replace(/\r\n?/g, "\n")
+      : "";
+    const hasCustom = Boolean(rawCode);
+    const includeCustom = hasCustom && rawCode.length <= maxUncompressedCustomChars;
     const mode = level.gameMode === "custom" && !includeCustom
       ? level.fallbackGenre || "racer"
       : level.gameMode || "quest";
@@ -271,14 +320,17 @@
     if (level.twist) compact.tw = String(level.twist).slice(0, 140);
     if (level.palette && typeof level.palette === "object") compact.pa = level.palette;
     if (mode !== "quest") compact.m = mode;
-    if (level.fallbackGenre && level.fallbackGenre !== "quest") compact.fg = level.fallbackGenre;
-    if (level.physics && Object.values(level.physics).some(v => v !== 1)) compact.ph = level.physics;
+    if (mode === "custom" && level.fallbackGenre && level.fallbackGenre !== "quest") compact.fg = level.fallbackGenre;
+    const ph = compactPhysics(level.physics);
+    if (ph) compact.ph = ph;
     const sp = compactSprites(level.sprites);
     if (sp) compact.sp = sp;
     if (includeCustom) {
-      const cg = { code: String(level.customGame.code) };
-      if (level.customGame.genreLabel) cg.genreLabel = String(level.customGame.genreLabel).slice(0, 40);
-      if (level.customGame.controlsHint) cg.controlsHint = String(level.customGame.controlsHint).slice(0, 120);
+      const cg = { code: rawCode };
+      const gl = String(level.customGame.genreLabel || "").trim().slice(0, 40);
+      const ch = String(level.customGame.controlsHint || "").trim().slice(0, 120);
+      if (gl && gl !== "Custom Arcade") cg.genreLabel = gl;
+      if (ch && ch !== "Arrow keys / WASD + Action / Tap") cg.controlsHint = ch;
       compact.cg = cg;
     }
     if (typeof level.difficultyScale === "number" && level.difficultyScale !== 1) {
@@ -329,11 +381,8 @@
       ...(cleanPalette ? { palette: cleanPalette } : {}),
       gameMode: mode === "custom" && !customGame ? fallbackGenre : mode,
       fallbackGenre,
-      physics: obj.ph && typeof obj.ph === "object" ? obj.ph : null,
-      sprites: Object.assign(
-        { hero: "🦊", coin: "🪙", foe: "👾", goal: "🏁" },
-        obj.sp && typeof obj.sp === "object" ? obj.sp : {}
-      ),
+      physics: sanitizeSharedPhysics(obj.ph),
+      sprites: sanitizeSharedSprites(obj.sp),
       customGame,
       difficultyScale: typeof obj.ds === "number" && isFinite(obj.ds) ? Math.max(0.5, Math.min(2.0, obj.ds)) : 1.0,
       grid: obj.g,
