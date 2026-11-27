@@ -491,21 +491,28 @@
   #startHint {
     position: absolute;
     left: 50%;
-    bottom: 18px;
+    bottom: 16px;
     transform: translateX(-50%);
+    max-width: calc(100% - 20px);
     padding: 8px 16px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.94);
-    border: 1.5px solid rgba(124, 116, 189, 0.45);
+    background: rgba(255, 255, 255, 0.95);
+    border: 1.5px solid rgba(124, 116, 189, 0.48);
     color: #23222B;
-    font-size: 14px;
+    font-size: clamp(11px, 3.2vw, 14px);
     font-weight: 700;
     letter-spacing: -0.01em;
-    white-space: nowrap;
+    text-align: center;
+    line-height: 1.25;
     box-shadow: 0 8px 22px rgba(35, 34, 43, 0.16);
     pointer-events: none;
     z-index: 4;
     display: none;
+    animation: stpHintPulse 2.1s ease-in-out infinite;
+  }
+  @keyframes stpHintPulse {
+    0%, 100% { transform: translateX(-50%) scale(1); }
+    50% { transform: translateX(-50%) scale(1.035); }
   }
 </style>
 </head>
@@ -523,6 +530,8 @@
   var W = 640, H = 420;
   var particles = [];
   var popups = [];
+  var confetti = [];
+  var winSnapshot = null;
   var deaths = 0;
   var startTs = Date.now();
   var pausedAt = null;
@@ -551,10 +560,17 @@
   var heroImg = null;
   var heroImgReady = false;
 
-  function loadHeroImage(dataUrl) {
+  function loadHeroImage(dataUrl, onSettled) {
+    var settled = false;
+    function finish() {
+      if (settled) return;
+      settled = true;
+      if (typeof onSettled === "function") onSettled();
+    }
     if (typeof dataUrl !== "string" || dataUrl.indexOf("data:image/") !== 0) {
       heroImg = null;
       heroImgReady = false;
+      finish();
       return;
     }
     var img = new Image();
@@ -563,22 +579,31 @@
         heroImg = img;
         heroImgReady = true;
       }
+      finish();
     };
     img.onerror = function () {
       heroImg = null;
       heroImgReady = false;
+      finish();
     };
     img.src = dataUrl;
+    if (img.complete) {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        heroImg = img;
+        heroImgReady = true;
+      }
+      finish();
+    }
   }
-  if (INIT.heroImageDataUrl) loadHeroImage(INIT.heroImageDataUrl);
 
-  var pendingUpPress = false;
-  var pendingActionPress = false;
+  var pendingPress = { left: false, right: false, up: false, down: false, action: false };
+  var latchedHeld = { left: false, right: false, up: false, down: false, action: false };
+  var rawHeld = { left: false, right: false, up: false, down: false, action: false };
   var pendingPointerPress = false;
 
   var inputState = {
     left: false, right: false, up: false, down: false, action: false,
-    upJustPressed: false, actionJustPressed: false,
+    leftJustPressed: false, rightJustPressed: false, upJustPressed: false, downJustPressed: false, actionJustPressed: false,
     pointer: { x: 320, y: 210, down: false, justPressed: false }
   };
 
@@ -651,23 +676,38 @@
   }
 
   function beginPlayIfWaiting() {
-    if (!waitingForStart || ended || fatalReported) return;
+    if (!waitingForStart || paused || ended || fatalReported) return;
     setWaitingForStart(false);
     startTs = Date.now();
     lastFrameTs = performance.now();
   }
 
   function setKeyState(name, isDown) {
+    if (!(name in rawHeld)) return;
     var next = Boolean(isDown);
-    if (next) beginPlayIfWaiting();
-    if (next && !inputState[name]) {
-      if (name === "up") pendingUpPress = true;
-      if (name === "action") pendingActionPress = true;
+    if (next) {
+      if (paused || ended) return;
+      beginPlayIfWaiting();
+      if (!rawHeld[name]) {
+        pendingPress[name] = true;
+        latchedHeld[name] = true;
+      }
     }
-    inputState[name] = next;
+    rawHeld[name] = next;
+    inputState[name] = next || latchedHeld[name];
   }
 
   function clearInputs() {
+    rawHeld.left = false;
+    rawHeld.right = false;
+    rawHeld.up = false;
+    rawHeld.down = false;
+    rawHeld.action = false;
+    latchedHeld.left = false;
+    latchedHeld.right = false;
+    latchedHeld.up = false;
+    latchedHeld.down = false;
+    latchedHeld.action = false;
     inputState.left = false;
     inputState.right = false;
     inputState.up = false;
@@ -754,14 +794,19 @@
         setKeyState(n, msg.down);
       }
     } else if (msg.type === "arcade:action") {
-      beginPlayIfWaiting();
-      pendingActionPress = true;
-      inputState.action = true;
-      if (actionPulseTimer) clearTimeout(actionPulseTimer);
-      actionPulseTimer = setTimeout(function () {
-        inputState.action = false;
-        actionPulseTimer = null;
-      }, 90);
+      if (!paused && !ended) {
+        beginPlayIfWaiting();
+        pendingPress.action = true;
+        latchedHeld.action = true;
+        rawHeld.action = true;
+        inputState.action = true;
+        if (actionPulseTimer) clearTimeout(actionPulseTimer);
+        actionPulseTimer = setTimeout(function () {
+          rawHeld.action = false;
+          inputState.action = latchedHeld.action;
+          actionPulseTimer = null;
+        }, 90);
+      }
     } else if (msg.type === "arcade:clear-input") {
       clearInputs();
     } else if (msg.type === "arcade:hero-image") {
@@ -910,6 +955,17 @@
       }
       ctx.restore();
     },
+    line: function (x1, y1, x2, y2, color, width) {
+      ctx.save();
+      ctx.strokeStyle = color || "#7C74BD";
+      ctx.lineWidth = Math.max(0.5, Number(width) || 2);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.restore();
+    },
     text: function (str, x, y, opts, fifthArg) {
       ctx.save();
       var cfg;
@@ -1006,6 +1062,13 @@
       popups.push({ x: x, y: y, text: String(text || ""), color: color || "#23222B", life: 34 });
     },
     clamp: function (v, min, max) { return Math.max(min, Math.min(max, v)); },
+    lerp: function (a, b, t) { return a + (b - a) * t; },
+    rand: function (min, max) {
+      var lo = Number(min) || 0;
+      var hi = max == null ? lo : Number(max);
+      if (max == null) { hi = lo; lo = 0; }
+      return lo + Math.random() * (hi - lo);
+    },
     dist: function (x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); },
     overlap: function (ax, ay, ar, bx, by, br) { return Math.hypot(bx - ax, by - ay) < (ar + br); },
     hitRect: function (ax, ay, aw, ah, bx, by, bw, bh) {
@@ -1018,11 +1081,14 @@
       return dx * dx + dy * dy < cr * cr;
     },
     hud: function (h) {
+      var nextTotal = Number(h && h.total);
+      if (isFinite(nextTotal) && nextTotal >= 0) lastHudTotal = nextTotal;
+      if (typeof (h && h.timeLeftSec) === "number" && isFinite(h.timeLeftSec)) {
+        lastHudTimeLeft = h.timeLeftSec;
+      }
       if (inSmokeTest) return;
       var elapsed = Math.max(0, Math.floor((Date.now() - startTs) / 1000));
       lastHudScore = Number(h && h.score) || 0;
-      lastHudTotal = Number(h && h.total) || 0;
-      lastHudTimeLeft = typeof (h && h.timeLeftSec) === "number" ? h.timeLeftSec : null;
       lastHudSec = elapsed;
       post("arcade:hud", {
         coinsGot: lastHudScore,
@@ -1043,6 +1109,7 @@
     win: function (stars) {
       if (inSmokeTest || ended) return;
       ended = true;
+      spawnWinConfetti();
       emitSfx("win");
       post("arcade:win", {
         stars: Math.max(1, Math.min(3, Math.round(Number(stars) || 3))),
@@ -1082,10 +1149,38 @@
   var userSetup = null;
   var userTick = null;
 
+  function spawnWinConfetti() {
+    var palette = ["#8B5CF6", "#F6B51E", "#4B9F78", "#2EA4E0", "#F472B6", "#FB923C"];
+    confetti = [];
+    for (var i = 0; i < 42; i++) {
+      confetti.push({
+        x: Math.random() * W,
+        y: -12 - Math.random() * H * 0.45,
+        vx: (Math.random() - 0.5) * 85,
+        vy: 60 + Math.random() * 95,
+        size: 5 + Math.random() * 5,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 7,
+        color: palette[i % palette.length]
+      });
+    }
+    try {
+      var snap = document.createElement("canvas");
+      snap.width = W;
+      snap.height = H;
+      snap.getContext("2d").drawImage(canvas, 0, 0);
+      winSnapshot = snap;
+    } catch (e) {
+      winSnapshot = null;
+    }
+  }
+
   function bootUserGame() {
     if (rafId) cancelAnimationFrame(rafId);
     particles = [];
     popups = [];
+    confetti = [];
+    winSnapshot = null;
     deaths = 0;
     startTs = Date.now();
     pausedAt = null;
@@ -1102,16 +1197,35 @@
     lastHudTotal = 0;
     lastHudTimeLeft = null;
     lastHudSec = 0;
-    pendingUpPress = false;
-    pendingActionPress = false;
+    pendingPress.left = false;
+    pendingPress.right = false;
+    pendingPress.up = false;
+    pendingPress.down = false;
+    pendingPress.action = false;
     pendingPointerPress = false;
     clearInputs();
     sdk.state = {};
 
     try {
+      if (typeof INIT.code !== "string" || !INIT.code.trim() || INIT.code.length > 24000) {
+        throw new Error("Custom game code is empty or too large");
+      }
       var guardedCode = instrumentLoops(INIT.code);
       var factory = new Function(
         "__stpLoopGuard",
+        "parent",
+        "top",
+        "opener",
+        "fetch",
+        "XMLHttpRequest",
+        "WebSocket",
+        "EventSource",
+        "localStorage",
+        "sessionStorage",
+        "indexedDB",
+        "document",
+        "location",
+        "navigator",
         guardedCode + "\\nreturn { setup: typeof setup === 'function' ? setup : null, tick: typeof tick === 'function' ? tick : null };"
       );
       var fns = factory(__stpLoopGuard);
@@ -1134,11 +1248,16 @@
       ctx.save();
       userTick(0.0001, {
         left: false, right: false, up: false, down: false, action: false,
-        upJustPressed: false, actionJustPressed: false,
+        leftJustPressed: false, rightJustPressed: false, upJustPressed: false, downJustPressed: false, actionJustPressed: false,
         pointer: { x: 320, y: 210, down: false, justPressed: false }
       }, sdk);
       ctx.restore();
       inSmokeTest = false;
+      particles = [];
+      popups = [];
+      shakeTimer = 0;
+      shakeStrength = 0;
+      flashTimer = 0;
     } catch (err) {
       inSmokeTest = false;
       try { ctx.restore(); } catch (e) {}
@@ -1150,6 +1269,13 @@
     }
 
     setWaitingForStart(true);
+    post("arcade:hud", {
+      coinsGot: lastHudScore,
+      coinsTotal: lastHudTotal,
+      deaths: 0,
+      timeSec: 0,
+      timeLeftSec: lastHudTimeLeft
+    });
     post("arcade:ready", {});
 
     var consecutiveErrors = 0;
@@ -1161,17 +1287,60 @@
       var dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTs) / 1000));
       lastFrameTs = now;
 
+      if (ended && confetti.length > 0 && winSnapshot && !paused) {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(winSnapshot, 0, 0);
+        for (var ci = 0; ci < confetti.length; ci++) {
+          var cf = confetti[ci];
+          cf.x += cf.vx * dt;
+          cf.y += cf.vy * dt;
+          cf.rot += cf.vrot * dt;
+          if (cf.y > H + 16) {
+            cf.y = -12;
+            cf.x = Math.random() * W;
+          }
+          ctx.save();
+          ctx.translate(cf.x, cf.y);
+          ctx.rotate(cf.rot);
+          ctx.fillStyle = cf.color;
+          ctx.fillRect(-cf.size / 2, -cf.size * 0.35, cf.size, cf.size * 0.7);
+          ctx.restore();
+        }
+        ctx.restore();
+        rafId = requestAnimationFrame(loop);
+        return;
+      }
+
       if (paused || ended || waitingForStart) {
         if (waitingForStart) startTs = Date.now();
         rafId = requestAnimationFrame(loop);
         return;
       }
 
-      inputState.upJustPressed = pendingUpPress;
-      inputState.actionJustPressed = pendingActionPress;
+      inputState.left = rawHeld.left || latchedHeld.left;
+      inputState.right = rawHeld.right || latchedHeld.right;
+      inputState.up = rawHeld.up || latchedHeld.up;
+      inputState.down = rawHeld.down || latchedHeld.down;
+      inputState.action = rawHeld.action || latchedHeld.action;
+
+      inputState.leftJustPressed = pendingPress.left;
+      inputState.rightJustPressed = pendingPress.right;
+      inputState.upJustPressed = pendingPress.up;
+      inputState.downJustPressed = pendingPress.down;
+      inputState.actionJustPressed = pendingPress.action;
       inputState.pointer.justPressed = pendingPointerPress;
-      pendingUpPress = false;
-      pendingActionPress = false;
+
+      pendingPress.left = false;
+      pendingPress.right = false;
+      pendingPress.up = false;
+      pendingPress.down = false;
+      pendingPress.action = false;
+      latchedHeld.left = false;
+      latchedHeld.right = false;
+      latchedHeld.up = false;
+      latchedHeld.down = false;
+      latchedHeld.action = false;
       pendingPointerPress = false;
 
       var sx = 0, sy = 0;
@@ -1239,9 +1408,14 @@
         q.life -= step;
         if (q.life <= 0) continue;
         ctx.globalAlpha = Math.max(0, Math.min(1, q.life / 14));
-        ctx.fillStyle = q.color;
         ctx.font = "700 13px system-ui, sans-serif";
         ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.strokeText(q.text, q.x, q.y);
+        ctx.fillStyle = q.color;
         ctx.fillText(q.text, q.x, q.y);
       }
       ctx.globalAlpha = 1;
@@ -1279,7 +1453,21 @@
     rafId = requestAnimationFrame(loop);
   }
 
-  bootUserGame();
+  var bootedOnce = false;
+  function bootOnce() {
+    if (bootedOnce) return;
+    bootedOnce = true;
+    bootUserGame();
+  }
+  if (INIT.heroImageDataUrl) {
+    var heroBootTimer = setTimeout(bootOnce, 120);
+    loadHeroImage(INIT.heroImageDataUrl, function () {
+      clearTimeout(heroBootTimer);
+      bootOnce();
+    });
+  } else {
+    bootOnce();
+  }
 })();
 </script>
 </body>
@@ -1323,6 +1511,22 @@
     let currentFallbackGenre = "blaster";
     let heroImageDataUrl = null;
     let lastStats = { coinsGot: 0, coinsTotal: 0, deaths: 0, timeSec: 0, finished: false };
+    let lastSentInput = Object.create(null);
+
+    function resetSentInputs() {
+      lastSentInput = Object.create(null);
+    }
+
+    function sendInputInternal(name, down, { bypassOverlayCheck = false } = {}) {
+      if (!active) return;
+      const isDown = Boolean(down);
+      if (isDown && (paused || lastStats.finished || (!bypassOverlayCheck && isOverlayBlockingKeys()))) {
+        return;
+      }
+      if (lastSentInput[name] === isDown) return;
+      lastSentInput[name] = isDown;
+      postToFrame({ type: "arcade:input", name, down: isDown });
+    }
 
     function ensureIframe() {
       if (iframe) return iframe;
@@ -1440,7 +1644,7 @@
       if (!mapped) return;
       e.preventDefault();
       if (!e.repeat) {
-        postToFrame({ type: "arcade:input", name: mapped, down: true });
+        sendInputInternal(mapped, true, { bypassOverlayCheck: true });
       }
     }
 
@@ -1449,13 +1653,14 @@
       if (isTypingElement(document.activeElement)) return;
       const mapped = mapParentKey(e);
       if (!mapped) return;
-      postToFrame({ type: "arcade:input", name: mapped, down: false });
+      sendInputInternal(mapped, false, { bypassOverlayCheck: true });
     }
 
     function onParentBlur() {
       if (!active) return;
       setTimeout(() => {
         if (active && document.activeElement !== iframe) {
+          resetSentInputs();
           postToFrame({ type: "arcade:clear-input" });
         }
       }, 0);
@@ -1527,6 +1732,7 @@
         pendingQueue = [];
         currentFallbackGenre = levelObj?.fallbackGenre || "blaster";
         lastStats = { coinsGot: 0, coinsTotal: 0, deaths: 0, timeSec: 0, finished: false };
+        resetSentInputs();
         canvasEl.style.display = "none";
         frame.style.display = "block";
         frame.srcdoc = buildSrcDoc(levelObj, heroImageDataUrl);
@@ -1537,6 +1743,7 @@
         paused = false;
         iframeReady = false;
         pendingQueue = [];
+        resetSentInputs();
         if (iframe) {
           iframe.style.display = "none";
           iframe.srcdoc = "";
@@ -1546,6 +1753,7 @@
       pause() {
         if (!active || paused) return;
         paused = true;
+        resetSentInputs();
         postToFrame({ type: "arcade:pause" });
       },
       resume() {
@@ -1561,15 +1769,17 @@
         }
       },
       sendInput(name, down) {
-        postToFrame({ type: "arcade:input", name, down: Boolean(down) });
+        sendInputInternal(name, down);
       },
       triggerAction() {
+        if (!active || paused || lastStats.finished || isOverlayBlockingKeys()) return;
         postToFrame({ type: "arcade:action" });
       },
       restart() {
         if (!active || !iframe?.contentWindow) return;
         paused = false;
         lastStats = { coinsGot: 0, coinsTotal: 0, deaths: 0, timeSec: 0, finished: false };
+        resetSentInputs();
         postToFrame({ type: "arcade:restart" });
         releaseButtonFocus();
       },

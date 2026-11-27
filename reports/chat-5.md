@@ -1,6 +1,30 @@
 # Chat 5 Report (Custom Arcade & Sharing)
 
 ## Done
+### Run 3 (2026-11-28 02:04–02:22)
+1. **Hardened Custom Arcade sandbox, HUD reset, input precision, security & feel (`public/arcade.js`):**
+   - **Immediate HUD reset on Restart & boot:** Captured `total` and `timeLeftSec` from `sdk.hud(...)` during `setup()` and the smoke-test preview `tick()` (while keeping `deaths` and `timeSec` at `0`), and emitted a clean initial `arcade:hud` (`coinsGot: lastHudScore`, `coinsTotal`, `deaths: 0`, `timeSec: 0`) on `arcade:ready`. Fixes Restart leaving stale previous-run HUD stats on screen while waiting for first input.
+   - **Preloaded doodle hero before static preview:** When `INIT.heroImageDataUrl` is present, waits up to 120ms for the cutout `Image` to decode before rendering the initial frozen preview frame so the kid's hand-drawn hero appears immediately on frame 0.
+   - **Zero-loss fast-tap input & full directional edge triggers:** Added `leftJustPressed`, `rightJustPressed`, `downJustPressed` alongside `upJustPressed`/`actionJustPressed`/`pointer.justPressed`, plus 1-frame held-key latching (`latchedHeld`) so ultra-fast (<16ms) key taps waking the game from the start hint are never lost. Also guarded `beginPlayIfWaiting()` against unfreezing while paused.
+   - **Deduplicated & gated `sendInput` in `SketchArcade.createHost`:** Added `lastSentInput` state tracking (reset on `mount`, `restart`, `hide`, `pause`, `blur`) so parent `app.js` bubble-phase key handlers and key auto-repeat never spam duplicate `postMessage` frames, and blocked `down: true` inputs when `paused`, `finished`, or an overlay/modal is open (while always letting key releases through so keys never stick).
+   - **Defense-in-depth scope shadowing inside sandboxed `new Function`:** Rejected oversized code (>24,000 chars) and shadowed `parent`, `top`, `opener`, `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `localStorage`, `sessionStorage`, `indexedDB`, `document`, `location`, and `navigator` as `undefined` inside compiled user code so even crafted external `#lvlz=` share links cannot spoof `parent.postMessage` or tamper with iframe DOM.
+   - **Richer helpers & visual polish:** Added `sdk.line(x1, y1, x2, y2, color, width)`, `sdk.lerp(a, b, t)`, and `sdk.rand(min, max)`; added crisp white halo strokes around `sdk.popup(...)` texts for legibility on dark/bright themes; added a joyful confetti animation on `sdk.win()` over a snapshot of the final frame (while `userTick` stays stopped); made `#startHint` responsive (`clamp(11px, 3.2vw, 14px)`, gentle pulse) for narrow phones.
+   - **How to test:** Run `node test-results/verify-chat5.mjs` and `npm run smoke -- --port 8085`.
+
+2. **Share link safety guards & TTS client helper (`public/api.js`):**
+   - Added a 64 KB streaming decompression cap (`MAX_SHARE_DECOMPRESSED_BYTES = 65536`) in `inflateRawBytes()` so maliciously crafted `#lvlz=` payloads cannot zip-bomb a phone browser.
+   - Hardened `hydrateSharedLevel()` to validate string grid rows, clamp dimensions (`5..30`), enforce allowed modes, and cap `customGame.code` (`<= 24000` chars); trimmed `buildCompactSharePayload()` `customGame` to only `{ code, genreLabel, controlsHint }`.
+   - Added additive `SketchAPI.synthesizeSpeech({ text, style, voice })` helper (18s timeout) matching Chat 6's new `POST /api/tts` endpoint so Chat 7 can wire a `🔊 Listen` button cleanly.
+   - **How to test:** Run `node test-results/verify-chat5.mjs` (section 6 tests compressed share round-trips, malformed grid rejection, 90 KB zip-bomb rejection, and `SketchAPI.synthesizeSpeech` presence).
+
+3. **Updated ArcadeSDK prompt spec (`lib/arcade-prompt.js`):**
+   - Documented `sdk.line`, `sdk.lerp`, `sdk.rand`, and `input.leftJustPressed`/`rightJustPressed`/`downJustPressed`, plus a concise frame-1 fairness rule ("Keep enemies and hazards safely spaced away from the player at start so frame 1 is always fair").
+   - **Verification (Run 3):**
+     - `node --check public/arcade.js && node --check public/api.js && node --check lib/arcade-prompt.js`: PASS.
+     - `node test-results/verify-chat5.mjs`: ALL 6 SUITES PASSED (0 browser errors).
+     - `npm run smoke -- --port 8085`: ALL SMOKE CHECKS PASSED (desktop + phone across all 8 samples + `print.html`, 0 errors); visually inspected `test-results/verify-flappy-start-hint.png`, `test-results/desktop-flappy-dragon-play.png`, and `test-results/phone-flappy-dragon-play.png`.
+     - `npm test`: ALL HYBRID ANY-GAME VERIFICATIONS PASSED (including live Gemini 4 Brick Breaker `codeChars=2856` in 15.9s).
+
 ### Run 1 (2026-11-28 01:05–01:25)
 1. **Fixed Flappy / Custom Arcade keyboard & focus bug (`public/arcade.js`):**
    - Added capture-phase parent `keydown`/`keyup` forwarding in `SketchArcade.createHost` (ignoring `INPUT`/`TEXTAREA`/`SELECT`/contentEditable elements and checking iframe visibility) so Space, Enter, WASD, and Arrow keys work immediately on Play without clicking the iframe first.
@@ -68,6 +92,8 @@
 - **Verbatim `customGame.code` in compressed share links:** Rather than stripping whitespace/comments from `customGame.code` before `deflate-raw` (which could subtly risk ASI/regex edge cases or break exact round-trip equality), we keep `customGame.code` verbatim and trim redundant default metadata fields; `deflate-raw` already compresses Flappy Dragon to 2,044 chars (fits QR Level M).
 - **Avoid `iframe.style.height = "auto"` with `aspect-ratio`:** Keeping `width: 100%; max-width: 100%; aspect-ratio: 640 / 420` (without `height: auto`) avoids Chromium's replaced-element `300x150` sizing quirk on mobile. Also kept the internal canvas backing store at `640x420` (no DPR scaling) so Gemini-generated code calling raw `ctx.setTransform` or `ctx.clearRect(0, 0, 640, 420)` never breaks.
 - **Per-frame loop guard (`__stpLoopGuard`) + wall-clock budget:** Single per-frame op counter (50,000 turns) plus a 1,024-iteration-sampled wall-clock check (450ms/tick, 1200ms/setup) protects against both tight infinite loops and slow-body loops while preserving JS semantics for unbraced/nested loops.
+- **Defense-in-depth scope shadowing + share decompression cap (Run 3):** Shadowing `parent`/`document`/`fetch`/storage globals as `undefined` parameters in the user-code `new Function` wrapper (on top of `sandbox="allow-scripts"` + strict CSP) and capping `inflateRawBytes` at 64 KB protects kids even when opening untrusted `#lvlz=` share links, without restricting normal JS math/array/state idioms.
+- **Preserve `setup(sdk)` initial HUD score on ready reset (Run 3):** Emitting `coinsGot: lastHudScore` (reset to `0` at start of `bootUserGame()`) on `arcade:ready` resets stale HUD values immediately on Restart while still honoring games that set a non-zero initial HUD counter inside `setup(sdk)`.
 
 ## Requests for other chats
 - **Chat 7 (`public/app.js`) — Use async compressed share links & QR fallback:**
@@ -115,7 +141,7 @@
      });
      ```
   3. Note: Focus/keyboard for Flappy (`public/arcade.js`) is already fixed without requiring changes in `public/app.js`, though ignoring `TEXTAREA` and `SELECT` in `app.js`'s `keydown` guard (`["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)`) is recommended when adding the Coach custom-request input box.
-  4. Note: `SketchAPI.validateGrid({ grid, mode })` and `SketchAPI.getShareInfo(level)` are available in `public/api.js`.
+  4. Note: `SketchAPI.validateGrid({ grid, mode })`, `SketchAPI.getShareInfo(level)`, and `SketchAPI.synthesizeSpeech({ text, style, voice })` are available in `public/api.js`.
 
 - **Chat 1 (`public/game.js`) — Forward `pause()`, `resume()`, and `setHeroImage(img)` to `arcadeHost`:**
   - `arcadeHost` now exposes `pause()`, `resume()`, and `setHeroImage(canvasOrNull)`.
