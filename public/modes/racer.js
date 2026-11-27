@@ -553,7 +553,7 @@
             car.vy = fy0 * (1.8 * speedScale);
             spawnRing(car, car.x, car.y, "#5DF29B", 1.05, 0.42);
             api.burst(car.x - fx0 * 0.28, car.y - fy0 * 0.28, "#5DF29B");
-            smartPopup(api, car.x, car.y, "ROCKET START!", "#7BF7B2");
+            smartPopup(api, car.x, car.y, "ROCKET START!", "#059669");
           }
           api.emitHud();
         }
@@ -582,7 +582,7 @@
         car.boostCooldown = 2.6;
         playSfx("boost");
         spawnRing(car, car.x, car.y, "#FFD166", 0.92, 0.36);
-        smartPopup(api, car.x, car.y, "TURBO!", "#FFE57F");
+        smartPopup(api, car.x, car.y, "TURBO!", "#D97706");
         api.burst(car.x - fx * 0.25, car.y - fy * 0.25, "#E5A93C");
         // Give a crisp speed surge only if already throttling/moving forward (never forces throttle on)
         const curFwd = car.vx * fx + car.vy * fy;
@@ -648,7 +648,7 @@
             playSfx("boost");
             spawnRing(car, car.x, car.y, "#6CE0FF", 1.0, 0.38);
             api.burst(car.x - nfx * 0.25, car.y - nfy * 0.25, "#6CE0FF");
-            smartPopup(api, car.x, car.y, "DRIFT BOOST!", "#8CF0FF");
+            smartPopup(api, car.x, car.y, "DRIFT BOOST!", "#0284C7");
             car.driftCharge = 0;
           } else {
             car.driftCharge = Math.max(0, car.driftCharge - dt * 2.4);
@@ -801,10 +801,10 @@
         api.burst(car.x, car.y, "#F4A261");
         if (crashImpact > 2.3) {
           playSfx("hurt");
-          api.flash?.("rgba(222, 107, 125, 0.18)");
+          api.flash?.("#DE6B7D");
         }
         if (crashImpact > 3.5) {
-          smartPopup(api, car.x, car.y, "BONK!", "#FFE0B2");
+          smartPopup(api, car.x, car.y, "BONK!", "#EA580C");
         }
       }
 
@@ -833,7 +833,7 @@
         playSfx("boost");
         spawnRing(car, tx + 0.5, ty + 0.5, "#FFD166", 1.15, 0.42);
         api.burst(car.x, car.y, "#E5A93C");
-        smartPopup(api, car.x, car.y, "NITRO!", "#FFE57F");
+        smartPopup(api, car.x, car.y, "NITRO!", "#D97706");
         // Smoothly amplify current velocity along heading if moving forward
         const nfx = Math.cos(car.angle);
         const nfy = Math.sin(car.angle);
@@ -851,9 +851,9 @@
         car.driftCharge = 0;
         playSfx("hurt");
         api.shake?.(9);
-        api.flash?.("rgba(222, 107, 125, 0.28)");
+        api.flash?.("#DE6B7D");
         spawnRing(car, tx + 0.5, ty + 0.5, "#DE6B7D", 1.0, 0.4);
-        smartPopup(api, car.x, car.y, "SPINOUT!", "#FF98AC");
+        smartPopup(api, car.x, car.y, "SPINOUT!", "#E11D48");
         api.triggerDeath(false);
       }
 
@@ -869,7 +869,7 @@
           spawnRing(car, car.checkpoint.x + 0.5, car.checkpoint.y + 0.5, "#5DF29B", 1.3, 0.52);
           spawnRing(car, S.finishPos.x + 0.5, S.finishPos.y + 0.5, "#5DF29B", 1.1, 0.52);
           api.burst(car.checkpoint.x + 0.5, car.checkpoint.y + 0.5, "#4B9F78");
-          smartPopup(api, car.x, car.y, "CHECKPOINT!", "#7BF7B2");
+          smartPopup(api, car.x, car.y, "CHECKPOINT!", "#059669");
           api.emitHud();
         }
       }
@@ -913,7 +913,7 @@
               car.x,
               car.y,
               `LAP ${car.lap}/${car.lapsTotal} · ${formatLapTime(lapSec)}${deltaSuffix}`,
-              "#7BF7B2"
+              "#059669"
             );
             api.emitHud();
           } else {
@@ -924,12 +924,12 @@
               prevBest !== null && isNewBest
                 ? `NEW BEST! ${formatLapTime(car.raceTime)}`
                 : `FINISH ${formatLapTime(car.raceTime)}`;
-            smartPopup(api, car.x, car.y, finishMsg, "#7BF7B2");
+            smartPopup(api, car.x, car.y, finishMsg, "#059669");
             api.triggerWin();
           }
         } else if (car.cpHintCd <= 0) {
           car.cpHintCd = 1.6;
-          smartPopup(api, S.finishPos.x + 0.5, S.finishPos.y + 0.5, "HIT CHECKPOINT!", "#FFE57F");
+          smartPopup(api, S.finishPos.x + 0.5, S.finishPos.y + 0.5, "HIT CHECKPOINT!", "#D97706");
         }
       }
     },
@@ -1460,8 +1460,13 @@
         api.drawHero(cx, cy, heroSize, car.angle);
       }
       ctx.restore();
+    },
 
-      // On-canvas Race Telemetry HUD (lap counter, live lap timer, best lap, turbo status)
+    drawOverlay(S, api, ctx, layout, colors, ts = performance.now()) {
+      const car = S.car;
+      if (!car) return;
+
+      // On-canvas Race Telemetry HUD (drawn above particles & popups)
       drawRacerHud(S, ctx, layout, ts);
 
       // 3-2-1-GO! Countdown overlay
