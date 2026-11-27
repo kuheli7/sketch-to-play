@@ -149,5 +149,11 @@ Last updated: 2026-11-28 (Run 4, ~03:00 IST)
 
 ## Problems
 
-- None! `node --check public/app.js`, `node test-results/verify-run4.mjs`, and `npm run smoke -- --port 8087` all passed with **0 errors**.
-- **Next run (Run 5) plan:** Merge incoming commits from `main` (Chat 9's `public/media.js`, `public/scene3d.js`, `public/media/hero.mp4`; Chat 1's `game.resize` / `game.setBackdrop`; Chat 2/3/4's 2.5D depth & non-maze visuals; Chat 5's stage start signal; Chat 6's `twist` & `palette`), add `<script src="/media.js">` to `public/index.html`, and verify live generated backdrops, 3D diorama, and Home intro video end-to-end in Chrome!
+- None! `node --check public/app.js`, `node test-results/verify-run4.mjs`, and post-merge `npm run smoke -- --port 8087` (with newly merged Chats 1, 2, 3, 4, and 6 — including `game.resize`, `game.setBackdrop`, non-maze Racer/Platformer/Blaster worlds, and `twist`/`palette` backend support) all passed with **0 errors**.
+- **Next run (Run 5) priority plan:**
+  1. **02:50 User Request ("less maze, more variety; the mascot stays"):**
+     - Feature non-maze variety on the Home screen (Drift Racer, Platformer, Space Blaster, Flappy Arcade + any custom samples, using crisp genre-authentic cards/screenshots instead of maze-heavy defaults).
+     - Mix up the example ideas in the Create idea box so they showcase non-maze games (racer, fruit catcher, detective, runner, flappy) and ensure the mode picker does not default to a maze look.
+     - Add the cute mascot to the Stage Start screen, Coach drawer, and Win/Lose card (using `public/img/mascot-laptop.png` now and auto-upgrading to Chat 9's `public/img/mascot-<pose>.png` badges once merged).
+     - Add **"Remix my sketch" chips** on Step 2 (Gemini's View): `Race track`, `Platformer`, `Space blaster`, `Maze` (instant mode switch on the same grid with zero new Gemini call) + `Any game ✨` (triggers a custom arcade build from the same sketch).
+  2. **Chat 9 integration once `s9-media` merges to `main`:** add `<script src="/media.js">` to `public/index.html`, enable `/scene3d.js` lazy-loading + `/media/hero.mp4` home video, and verify live generated backdrops & 3D diorama end-to-end.
