@@ -90,7 +90,8 @@
   }
 
   function hasActiveBackdrop(S, colors) {
-    const img = S?.backdrop || S?.backdropImage || S?.bgImage || null;
+    const img =
+      S?.backdrop || S?.backdropImage || S?.backdropImg || S?.bgImage || S?.bgImg || null;
     if (img) {
       const w = img.naturalWidth !== undefined ? img.naturalWidth : img.width;
       const h = img.naturalHeight !== undefined ? img.naturalHeight : img.height;
@@ -99,27 +100,132 @@
     return Boolean(S?.hasBackdrop || colors?.hasBackdrop);
   }
 
+  function isSafeHexAccent(val) {
+    return typeof val === "string" && /^#[0-9a-fA-F]{6}$/.test(val.trim());
+  }
+
   function resolveCircuitPalette(S) {
-    const theme = S.currentLevelObj?.theme || document.body?.getAttribute("data-swatch") || "pastel";
-    const levelAccent = S.currentLevelObj?.palette?.accent;
-    if (theme === "space") {
+    // Prefer live swatch attribute (app.js syncs it to level.theme on load & updates it on swatch click)
+    const swatch = document.body?.getAttribute("data-swatch") || "";
+    const levelTheme = S.currentLevelObj?.theme || "";
+    const theme = (swatch || levelTheme || "pastel").toLowerCase();
+    const rawAccent = S.currentLevelObj?.palette?.accent;
+    const levelAccent = isSafeHexAccent(rawAccent) ? rawAccent.trim() : null;
+
+    if (theme === "space" || theme === "lantern" || theme === "castle") {
       return {
-        grassA: "#3E5B57",
-        grassB: "#456460",
-        grassShadow: "rgba(16, 24, 24, 0.3)",
-        verge: "#5B7872",
-        asphalt: "#333849",
+        grassA: "#3E555E",
+        grassB: "#465F69",
+        grassShadow: "rgba(14, 20, 26, 0.34)",
+        verge: "#607780",
+        asphalt: "#313647",
         asphaltSpeckLight: "rgba(220, 230, 248, 0.05)",
-        asphaltSpeckDark: "rgba(12, 14, 22, 0.13)",
-        kerbA: levelAccent || "#78AFC4",
+        asphaltSpeckDark: "rgba(12, 14, 22, 0.14)",
+        kerbA: levelAccent || "#7EA6C6",
         kerbB: "#EAEFF5",
-        treeDark: "#2F4A46",
-        treeMid: "#3E615B",
-        treeLight: "#5A827A",
-        tireA: levelAccent || "#78AFC4",
+        treeDark: "#2E4650",
+        treeMid: "#3E5D68",
+        treeLight: "#5B7E8A",
+        tireA: levelAccent || "#7EA6C6",
         tireB: "#EAEFF5"
       };
     }
+
+    if (theme === "coastal" || theme === "ocean") {
+      return {
+        grassA: "#648E88",
+        grassB: "#6F9993",
+        grassShadow: "rgba(22, 42, 42, 0.26)",
+        verge: "#C8C1AA",
+        asphalt: "#38414F",
+        asphaltSpeckLight: "rgba(235, 246, 255, 0.05)",
+        asphaltSpeckDark: "rgba(14, 20, 28, 0.13)",
+        kerbA: levelAccent || "#689EB8",
+        kerbB: "#EFF3F6",
+        treeDark: "#456F6A",
+        treeMid: "#56837D",
+        treeLight: "#78A49E",
+        tireA: levelAccent || "#689EB8",
+        tireB: "#EFF3F6"
+      };
+    }
+
+    if (theme === "lava") {
+      return {
+        grassA: "#7D635B",
+        grassB: "#886D64",
+        grassShadow: "rgba(32, 20, 18, 0.3)",
+        verge: "#B89B84",
+        asphalt: "#35323D",
+        asphaltSpeckLight: "rgba(255, 236, 220, 0.045)",
+        asphaltSpeckDark: "rgba(16, 12, 18, 0.15)",
+        kerbA: levelAccent || "#D27A56",
+        kerbB: "#F0E9DE",
+        treeDark: "#5A443E",
+        treeMid: "#6D544C",
+        treeLight: "#8F7268",
+        tireA: levelAccent || "#D27A56",
+        tireB: "#F0E9DE"
+      };
+    }
+
+    if (theme === "moss" || theme === "jungle") {
+      return {
+        grassA: "#5D8566",
+        grassB: "#679070",
+        grassShadow: "rgba(22, 40, 26, 0.28)",
+        verge: "#B8B093",
+        asphalt: "#383E49",
+        asphaltSpeckLight: "rgba(242, 252, 244, 0.048)",
+        asphaltSpeckDark: "rgba(14, 18, 22, 0.13)",
+        kerbA: levelAccent || "#C49A54",
+        kerbB: "#EEF2EB",
+        treeDark: "#3F6347",
+        treeMid: "#4F7858",
+        treeLight: "#729B79",
+        tireA: levelAccent || "#C49A54",
+        tireB: "#EEF2EB"
+      };
+    }
+
+    if (theme === "candy") {
+      return {
+        grassA: "#7BA093",
+        grassB: "#86ABA0",
+        grassShadow: "rgba(38, 48, 52, 0.24)",
+        verge: "#DFCFCB",
+        asphalt: "#3E3D4F",
+        asphaltSpeckLight: "rgba(255, 240, 248, 0.055)",
+        asphaltSpeckDark: "rgba(18, 16, 28, 0.12)",
+        kerbA: levelAccent || "#CF7A9B",
+        kerbB: "#F7F1F4",
+        treeDark: "#5A7F75",
+        treeMid: "#6D9489",
+        treeLight: "#92B6AC",
+        tireA: levelAccent || "#CF7A9B",
+        tireB: "#F7F1F4"
+      };
+    }
+
+    if (theme === "terracotta") {
+      return {
+        grassA: "#73926B",
+        grassB: "#7D9D75",
+        grassShadow: "rgba(28, 44, 28, 0.25)",
+        verge: "#CBB99B",
+        asphalt: "#3B3F4D",
+        asphaltSpeckLight: "rgba(255, 255, 255, 0.048)",
+        asphaltSpeckDark: "rgba(16, 18, 26, 0.12)",
+        kerbA: levelAccent || "#C96A5B",
+        kerbB: "#F2EFE8",
+        treeDark: "#4E6E4A",
+        treeMid: "#60835B",
+        treeLight: "#82A47C",
+        tireA: levelAccent || "#C96A5B",
+        tireB: "#F2EFE8"
+      };
+    }
+
     return {
       grassA: "#6E9270",
       grassB: "#789B7A",
@@ -490,7 +596,8 @@
         const rBL = wBot && wLeft;
         roadTiles.push({ x, y, wTop, wRight, wBot, wLeft, rTL, rTR, rBR, rBL });
 
-        // Trim straight kerbs cleanly where they meet either outer curves OR inner grass fillets
+        // Clockwise-oriented straight kerbs (side 0: L->R, 1: T->B, 2: R->L, 3: B->T)
+        // Guarantees seamless red-white-red-white alternation across all straightaways and corners!
         if (wTop) {
           kerbs.push({
             x,
@@ -518,10 +625,10 @@
             x,
             y,
             side: 2,
-            trimStartOut: rBL,
-            trimEndOut: rBR,
-            trimStartIn: !wLeft && !isWall(x - 1, y + 1),
-            trimEndIn: !wRight && !isWall(x + 1, y + 1)
+            trimStartOut: rBR,
+            trimEndOut: rBL,
+            trimStartIn: !wRight && !isWall(x + 1, y + 1),
+            trimEndIn: !wLeft && !isWall(x - 1, y + 1)
           });
         }
         if (wLeft) {
@@ -529,10 +636,10 @@
             x,
             y,
             side: 3,
-            trimStartOut: rTL,
-            trimEndOut: rBL,
-            trimStartIn: !wTop && !isWall(x - 1, y - 1),
-            trimEndIn: !wBot && !isWall(x - 1, y + 1)
+            trimStartOut: rBL,
+            trimEndOut: rTL,
+            trimStartIn: !wBot && !isWall(x - 1, y + 1),
+            trimEndIn: !wTop && !isWall(x - 1, y - 1)
           });
         }
 
@@ -742,7 +849,8 @@
         currentLapSec: car ? Math.max(0, car.raceTime - car.lapStartTime) : null,
         actionReady: car
           ? car.countdown <= 0 && car.boostCooldown <= 0 && car.spinTimer <= 0
-          : false
+          : false,
+        actionCooldown: car ? Math.ceil(Math.max(0, car.boostCooldown)) : 0
       };
     },
 
@@ -811,13 +919,14 @@
         if (car.revving && car.revSmokeCd <= 0) {
           car.revSmokeCd = 0.09;
           const layout = api.getLayout();
+          const pScale = Math.max(0.65, layout.tile / 38);
           const rfx = Math.cos(car.angle);
           const rfy = Math.sin(car.angle);
           S.particles.push({
             x: layout.offX + (car.x - rfx * 0.34) * layout.tile,
             y: layout.offY + (car.y - rfy * 0.34) * layout.tile,
-            vx: -rfx * (0.9 + Math.random() * 0.8) + (Math.random() - 0.5) * 0.6,
-            vy: -rfy * (0.9 + Math.random() * 0.8) + (Math.random() - 0.5) * 0.6,
+            vx: (-rfx * (0.9 + Math.random() * 0.8) + (Math.random() - 0.5) * 0.6) * pScale,
+            vy: (-rfy * (0.9 + Math.random() * 0.8) + (Math.random() - 0.5) * 0.6) * pScale,
             life: 11,
             color: car.countdown < COUNTDOWN_BEAT_SEC ? "#FFD166" : "rgba(235, 238, 248, 0.72)"
           });
@@ -1003,6 +1112,7 @@
         if (car.smokeCd <= 0) {
           car.smokeCd = 0.08;
           const layout = api.getLayout();
+          const pScale = Math.max(0.65, layout.tile / 38);
           const sparkCol =
             car.driftCharge >= 1
               ? "#FFD166"
@@ -1014,8 +1124,8 @@
           S.particles.push({
             x: layout.offX + ((tires.lx + tires.rx) * 0.5) * layout.tile,
             y: layout.offY + ((tires.ly + tires.ry) * 0.5) * layout.tile,
-            vx: (Math.random() - 0.5) * 0.9,
-            vy: (Math.random() - 0.5) * 0.9,
+            vx: (Math.random() - 0.5) * 0.9 * pScale,
+            vy: (Math.random() - 0.5) * 0.9 * pScale,
             life: 14,
             color: sparkCol
           });
@@ -1027,6 +1137,7 @@
 
       if (car.boostTimer > 0) {
         const layout = api.getLayout();
+        const pScale = Math.max(0.65, layout.tile / 38);
         const bfx = Math.cos(car.angle);
         const bfy = Math.sin(car.angle);
         const brx = -bfy;
@@ -1035,12 +1146,12 @@
         const exY = layout.offY + (car.y - bfy * 0.34) * layout.tile;
         for (let i = 0; i < 2; i++) {
           const spread = (Math.random() - 0.5) * 0.9;
-          const speed = 1.1 + Math.random() * 1.4;
+          const speed = (1.1 + Math.random() * 1.4) * pScale;
           S.particles.push({
-            x: exX + brx * spread * 6,
-            y: exY + bry * spread * 6,
-            vx: -bfx * speed + brx * spread,
-            vy: -bfy * speed + bry * spread,
+            x: exX + brx * spread * 6 * pScale,
+            y: exY + bry * spread * 6 * pScale,
+            vx: -bfx * speed + brx * spread * pScale,
+            vy: -bfy * speed + bry * spread * pScale,
             life: 11 + Math.floor(Math.random() * 5),
             color: i === 0 ? "#FFD166" : "#F48C42"
           });
@@ -1211,13 +1322,11 @@
                   ? ` ★ -${(prevBest - lapSec).toFixed(1)}s`
                   : ` +${(lapSec - prevBest).toFixed(1)}s`
                 : "";
-            smartPopup(
-              api,
-              car.x,
-              car.y,
-              `LAP ${car.lap}/${car.lapsTotal} · ${formatLapTime(lapSec)}${deltaSuffix}`,
-              "#059669"
-            );
+            const isFinalLap = car.lap === car.lapsTotal && car.lapsTotal > 1;
+            const lapBanner = isFinalLap
+              ? `FINAL LAP! · ${formatLapTime(lapSec)}${deltaSuffix}`
+              : `LAP ${car.lap}/${car.lapsTotal} · ${formatLapTime(lapSec)}${deltaSuffix}`;
+            smartPopup(api, car.x, car.y, lapBanner, isFinalLap ? "#D97706" : "#059669");
             api.emitHud();
           } else {
             playSfx("win");
@@ -1268,14 +1377,15 @@
         // Soft grass-blade speckles across the stadium lawn
         ctx.fillStyle = "rgba(255, 255, 255, 0.055)";
         const tuftStep = Math.max(26, Math.round(tile * 0.95));
+        const bladeScale = Math.max(1, tile / 38);
         for (let gy = 10; gy < ch; gy += tuftStep) {
           for (let gx = 10; gx < cw; gx += tuftStep) {
             const h = hash2(gx, gy, 5);
             if (h > 0.55) {
-              const tx = gx + (hash2(gx, gy, 7) - 0.5) * 14;
-              const ty = gy + (hash2(gx, gy, 9) - 0.5) * 14;
-              ctx.fillRect(tx, ty, 3, 1.5);
-              ctx.fillRect(tx + 2, ty - 2, 1.5, 2.5);
+              const tx = gx + (hash2(gx, gy, 7) - 0.5) * 14 * bladeScale;
+              const ty = gy + (hash2(gx, gy, 9) - 0.5) * 14 * bladeScale;
+              ctx.fillRect(tx, ty, 3 * bladeScale, 1.5 * bladeScale);
+              ctx.fillRect(tx + 2 * bladeScale, ty - 2 * bladeScale, 1.5 * bladeScale, 2.5 * bladeScale);
             }
           }
         }
@@ -1291,8 +1401,43 @@
       const rIn = tile * 0.23;
       const vergePad = Math.max(3, tile * 0.11);
 
-      // 2. Soft sandy gravel verge / recessed track shadow framing the road silhouette
-      ctx.fillStyle = pal.grassShadow;
+      function traceConcaveFillet(px, py, corner, centerInset, arcRad, yShift = 0) {
+        const y0 = py + yShift;
+        ctx.beginPath();
+        if (corner === 0) {
+          ctx.moveTo(px - 0.5, y0 - 0.5);
+          ctx.lineTo(px + centerInset, y0 - 0.5);
+          ctx.lineTo(px + centerInset, y0 + centerInset - arcRad);
+          ctx.arc(px + centerInset, y0 + centerInset, arcRad, -Math.PI / 2, Math.PI, true);
+          ctx.lineTo(px - 0.5, y0 + centerInset);
+          ctx.closePath();
+        } else if (corner === 1) {
+          ctx.moveTo(px + tile + 0.5, y0 - 0.5);
+          ctx.lineTo(px + tile + 0.5, y0 + centerInset);
+          ctx.lineTo(px + tile - centerInset + arcRad, y0 + centerInset);
+          ctx.arc(px + tile - centerInset, y0 + centerInset, arcRad, 0, -Math.PI / 2, true);
+          ctx.lineTo(px + tile - centerInset, y0 - 0.5);
+          ctx.closePath();
+        } else if (corner === 2) {
+          ctx.moveTo(px + tile + 0.5, y0 + tile + 0.5);
+          ctx.lineTo(px + tile - centerInset, y0 + tile + 0.5);
+          ctx.lineTo(px + tile - centerInset, y0 + tile - centerInset + arcRad);
+          ctx.arc(px + tile - centerInset, y0 + tile - centerInset, arcRad, Math.PI / 2, 0, true);
+          ctx.lineTo(px + tile + 0.5, y0 + tile - centerInset);
+          ctx.closePath();
+        } else {
+          ctx.moveTo(px - 0.5, y0 + tile + 0.5);
+          ctx.lineTo(px - 0.5, y0 + tile - centerInset);
+          ctx.lineTo(px + centerInset - arcRad, y0 + tile - centerInset);
+          ctx.arc(px + centerInset, y0 + tile - centerInset, arcRad, Math.PI, Math.PI / 2, true);
+          ctx.lineTo(px + centerInset, y0 + tile + 0.5);
+          ctx.closePath();
+        }
+      }
+
+      // 2. Soft sandy gravel verge & recessed track shadow framing the road silhouette (outer + concentric inner fillets)
+      const shadowShift = Math.max(2, tile * 0.055);
+      ctx.fillStyle = backdropActive ? "rgba(14, 18, 28, 0.34)" : pal.grassShadow;
       for (const rt of meta.roadTiles) {
         const px = offX + rt.x * tile;
         const py = offY + rt.y * tile;
@@ -1302,7 +1447,7 @@
         const h = tile + (rt.wTop ? vergePad : 0.8) + (rt.wBot ? vergePad : 0.8);
         const rV = rOut + vergePad * 0.65;
         ctx.beginPath();
-        ctx.roundRect(x0, y0 + 2, w, h, [
+        ctx.roundRect(x0, y0 + shadowShift, w, h, [
           rt.rTL ? rV : 0,
           rt.rTR ? rV : 0,
           rt.rBR ? rV : 0,
@@ -1310,13 +1455,18 @@
         ]);
         ctx.fill();
       }
+      const shadowFilletR = Math.max(1.5, rIn - vergePad);
+      for (const f of meta.innerFillets) {
+        traceConcaveFillet(offX + f.x * tile, offY + f.y * tile, f.corner, rIn, shadowFilletR, shadowShift);
+        ctx.fill();
+      }
 
+      const vp = vergePad * 0.72;
       ctx.fillStyle = pal.verge;
-      ctx.globalAlpha = 0.42;
+      ctx.globalAlpha = backdropActive ? 0.56 : 0.42;
       for (const rt of meta.roadTiles) {
         const px = offX + rt.x * tile;
         const py = offY + rt.y * tile;
-        const vp = vergePad * 0.72;
         const x0 = px - (rt.wLeft ? vp : 0.8);
         const y0 = py - (rt.wTop ? vp : 0.8);
         const w = tile + (rt.wLeft ? vp : 0.8) + (rt.wRight ? vp : 0.8);
@@ -1329,6 +1479,11 @@
           rt.rBR ? rV : 0,
           rt.rBL ? rV : 0
         ]);
+        ctx.fill();
+      }
+      const vergeFilletR = Math.max(2, rIn - vp);
+      for (const f of meta.innerFillets) {
+        traceConcaveFillet(offX + f.x * tile, offY + f.y * tile, f.corner, rIn, vergeFilletR, 0);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
@@ -1353,39 +1508,17 @@
       }
 
       // 4. Inner concave corner fillets (rounds sharp 90° grass island corners smoothly!)
+      ctx.fillStyle = pal.asphalt;
       for (const f of meta.innerFillets) {
-        const px = offX + f.x * tile;
-        const py = offY + f.y * tile;
-        ctx.fillStyle = pal.asphalt;
-        ctx.beginPath();
-        if (f.corner === 0) {
-          ctx.moveTo(px - 0.5, py - 0.5);
-          ctx.lineTo(px + rIn, py - 0.5);
-          ctx.arc(px + rIn, py + rIn, rIn, -Math.PI / 2, Math.PI, true);
-          ctx.closePath();
-        } else if (f.corner === 1) {
-          ctx.moveTo(px + tile + 0.5, py - 0.5);
-          ctx.lineTo(px + tile + 0.5, py + rIn);
-          ctx.arc(px + tile - rIn, py + rIn, rIn, 0, -Math.PI / 2, true);
-          ctx.closePath();
-        } else if (f.corner === 2) {
-          ctx.moveTo(px + tile + 0.5, py + tile + 0.5);
-          ctx.lineTo(px + tile - rIn, py + tile + 0.5);
-          ctx.arc(px + tile - rIn, py + tile - rIn, rIn, Math.PI / 2, 0, true);
-          ctx.closePath();
-        } else {
-          ctx.moveTo(px - 0.5, py + tile + 0.5);
-          ctx.lineTo(px - 0.5, py + tile - rIn);
-          ctx.arc(px + rIn, py + tile - rIn, rIn, Math.PI, Math.PI / 2, true);
-          ctx.closePath();
-        }
+        traceConcaveFillet(offX + f.x * tile, offY + f.y * tile, f.corner, rIn, rIn, 0);
         ctx.fill();
       }
 
-      // 5. Subtle tactile asphalt mineral speckles (replaces grid squares)
+      // 5. Subtle tactile asphalt mineral speckles (replaces grid squares; scales with tile)
+      const speckSz = Math.max(1.8, tile * 0.052);
       for (const sp of meta.asphaltSpecks) {
         ctx.fillStyle = sp.light ? pal.asphaltSpeckLight : pal.asphaltSpeckDark;
-        ctx.fillRect(offX + sp.x * tile, offY + sp.y * tile, 2, 2);
+        ctx.fillRect(offX + sp.x * tile, offY + sp.y * tile, speckSz, speckSz);
       }
 
       // 6. Crisp painted road centerlines (both straightaways AND smooth curved bends!)
@@ -1430,44 +1563,47 @@
         ctx.restore();
       }
 
-      // 7. Crisp red-and-white F1 racing kerbs (straight edges, outer curves, and tangent-matched inner apex arcs!)
+      // 7. Seamless clockwise alternating F1 racing kerbs (zero double-color seams across all straights & corners!)
       const kw = Math.max(3, tile * 0.105);
-      // Straight road edges (trimmed cleanly at both rounded outer corners AND inner grass fillets)
+      const limitW = Math.max(1.2, tile * 0.032);
       for (const k of meta.kerbs) {
         const px = offX + k.x * tile;
         const py = offY + k.y * tile;
+        const hasStart = k.trimStartOut || k.trimStartIn;
+        const hasEnd = k.trimEndOut || k.trimEndIn;
         const s0 = k.trimStartOut ? rOut : k.trimStartIn ? rIn : 0;
         const s1 = k.trimEndOut ? tile - rOut : k.trimEndIn ? tile - rIn : tile;
         const span = Math.max(0, s1 - s0);
-        if (span < 2) continue;
+        if (span < 1.5) continue;
 
-        const segs = Math.max(2, Math.round((span / tile) * 4));
+        // Topological parity invariant: untrimmed = A B A B; start-trimmed = B A B; end-trimmed = A B A; both = B A
+        const segs = hasStart && hasEnd ? 2 : hasStart || hasEnd ? 3 : 4;
+        const startParity = hasStart ? 1 : 0;
         const segLen = span / segs;
-        const parityBase = (k.x + k.y) % 2;
 
         for (let i = 0; i < segs; i++) {
-          ctx.fillStyle = (i + parityBase) % 2 === 0 ? pal.kerbA : pal.kerbB;
-          const a = s0 + i * segLen;
+          ctx.fillStyle = (i + startParity) % 2 === 0 ? pal.kerbA : pal.kerbB;
+          const d = s0 + i * segLen;
           if (k.side === 0) {
-            ctx.fillRect(px + a, py, segLen + 0.5, kw);
+            ctx.fillRect(px + d, py, segLen + 0.5, kw);
+          } else if (k.side === 1) {
+            ctx.fillRect(px + tile - kw, py + d, kw, segLen + 0.5);
           } else if (k.side === 2) {
-            ctx.fillRect(px + a, py + tile - kw, segLen + 0.5, kw);
-          } else if (k.side === 3) {
-            ctx.fillRect(px, py + a, kw, segLen + 0.5);
+            ctx.fillRect(px + tile - d - segLen - 0.5, py + tile - kw, segLen + 0.5, kw);
           } else {
-            ctx.fillRect(px + tile - kw, py + a, kw, segLen + 0.5);
+            ctx.fillRect(px, py + tile - d - segLen - 0.5, kw, segLen + 0.5);
           }
         }
 
         // Subtle crisp white track-limit line just inside each straight kerb
         ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
-        if (k.side === 0) ctx.fillRect(px + s0, py + kw, span, 1.2);
-        else if (k.side === 2) ctx.fillRect(px + s0, py + tile - kw - 1.2, span, 1.2);
-        else if (k.side === 3) ctx.fillRect(px + kw, py + s0, 1.2, span);
-        else ctx.fillRect(px + tile - kw - 1.2, py + s0, 1.2, span);
+        if (k.side === 0) ctx.fillRect(px + s0, py + kw, span, limitW);
+        else if (k.side === 1) ctx.fillRect(px + tile - kw - limitW, py + s0, limitW, span);
+        else if (k.side === 2) ctx.fillRect(px + tile - s1, py + tile - kw - limitW, span, limitW);
+        else ctx.fillRect(px + kw, py + tile - s1, limitW, span);
       }
 
-      // Rounded outer corner kerb arcs
+      // Rounded outer corner kerb arcs (clockwise B -> A meets incoming A and outgoing B seamlessly)
       const arcR = Math.max(2, rOut - kw * 0.5);
       ctx.lineWidth = kw;
       ctx.lineCap = "butt";
@@ -1492,16 +1628,15 @@
           cy = py + tile - rOut;
           startAng = Math.PI / 2;
         }
-        const parity = (oc.x + oc.y) % 2;
         for (let seg = 0; seg < 2; seg++) {
-          ctx.strokeStyle = (seg + parity) % 2 === 0 ? pal.kerbA : pal.kerbB;
+          ctx.strokeStyle = seg === 0 ? pal.kerbB : pal.kerbA;
           ctx.beginPath();
           ctx.arc(cx, cy, arcR, startAng + seg * (Math.PI / 4) - 0.03, startAng + (seg + 1) * (Math.PI / 4) + 0.03);
           ctx.stroke();
         }
       }
 
-      // Tangent-matched curved inner apex kerb arcs hugging rounded grass islands
+      // Tangent-matched curved inner apex kerb arcs (clockwise A -> B meets touching B and A seamlessly)
       const apexR = rIn + kw * 0.5;
       for (const f of meta.innerFillets) {
         const px = offX + f.x * tile;
@@ -1524,9 +1659,8 @@
           cy = py + tile - rIn;
           startAng = Math.PI / 2;
         }
-        const parity = (f.x + f.y + 1) % 2;
         for (let seg = 0; seg < 2; seg++) {
-          ctx.strokeStyle = (seg + parity) % 2 === 0 ? pal.kerbA : pal.kerbB;
+          ctx.strokeStyle = seg === 0 ? pal.kerbA : pal.kerbB;
           ctx.beginPath();
           ctx.arc(cx, cy, apexR, startAng + seg * (Math.PI / 4) - 0.04, startAng + (seg + 1) * (Math.PI / 4) + 0.04);
           ctx.stroke();
@@ -1543,7 +1677,7 @@
       const cols = S.playGrid[0].length;
       const car = S.car;
 
-      // 1. Oriented F1 starting grid bracket under P
+      // 1. Oriented F1 starting grid bracket + twin staggered tarmac hash marks under P
       if (S.startPos) {
         const scx = offX + (S.startPos.x + 0.5) * tile;
         const scy = offY + (S.startPos.y + 0.5) * tile;
@@ -1561,6 +1695,16 @@
         ctx.lineTo(half, -half);
         ctx.lineTo(half, half);
         ctx.lineTo(-half * 0.45, half);
+        ctx.stroke();
+
+        // Subtle twin starting-box tarmac ticks behind nose line
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
+        ctx.lineWidth = Math.max(1.5, tile * 0.045);
+        ctx.beginPath();
+        ctx.moveTo(-half * 0.72, -half * 0.48);
+        ctx.lineTo(-half * 0.32, -half * 0.48);
+        ctx.moveTo(-half * 0.72, half * 0.48);
+        ctx.lineTo(-half * 0.32, half * 0.48);
         ctx.stroke();
         ctx.restore();
       }
@@ -1962,6 +2106,18 @@
           ctx.arc(cx, cy, tile * (0.36 + pulse * 0.04), 0, Math.PI * 2);
           ctx.stroke();
 
+          // Orbiting emerald-gold sparkles draw the player's eye straight to the unlocked finish!
+          const sparkOrbit = tile * 0.44;
+          for (let sp = 0; sp < 3; sp++) {
+            const sa = ts * 0.0026 + (sp * Math.PI * 2) / 3;
+            const sx = cx + Math.cos(sa) * sparkOrbit;
+            const sy = cy + Math.sin(sa) * sparkOrbit;
+            ctx.fillStyle = sp % 2 === 0 ? "rgba(156, 243, 200, 0.9)" : "rgba(255, 229, 127, 0.9)";
+            ctx.beginPath();
+            ctx.arc(sx, sy, Math.max(2, tile * 0.055), 0, Math.PI * 2);
+            ctx.fill();
+          }
+
           const bob = Math.sin(ts / 210) * 1.8;
           api.drawEmoji(S.sprites.goal || "🏁", cx, cy + bob, tile * 0.6);
         }
@@ -2211,23 +2367,25 @@
   function drawSpeedLines(ctx, canvas, ts, intensity) {
     const cw = canvas.width;
     const ch = canvas.height;
+    const scale = Math.max(0.85, Math.min(2.4, Math.min(cw / 640, ch / 420)));
     ctx.save();
     ctx.strokeStyle = `rgba(255, 240, 178, ${(0.22 * intensity).toFixed(3)})`;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2 * scale;
     ctx.lineCap = "round";
     for (let i = 0; i < 6; i++) {
       const phase = ((ts * 0.008 + i * 0.41) % 1);
       const y = (0.16 + (i / 5) * 0.68) * ch;
-      const len = 18 + phase * 28;
+      const len = (18 + phase * 28) * scale;
+      const edgeOff = (6 + (1 - phase) * 14) * scale;
       // Left edge streak
       ctx.beginPath();
-      ctx.moveTo(6 + (1 - phase) * 14, y);
-      ctx.lineTo(6 + (1 - phase) * 14 + len, y);
+      ctx.moveTo(edgeOff, y);
+      ctx.lineTo(edgeOff + len, y);
       ctx.stroke();
       // Right edge streak
       ctx.beginPath();
-      ctx.moveTo(cw - 6 - (1 - phase) * 14, y);
-      ctx.lineTo(cw - 6 - (1 - phase) * 14 - len, y);
+      ctx.moveTo(cw - edgeOff, y);
+      ctx.lineTo(cw - edgeOff - len, y);
       ctx.stroke();
     }
     ctx.restore();
@@ -2239,13 +2397,21 @@
     const ch = S.canvas.height;
     const cssW = S.canvas?.clientWidth || cw;
     const narrowCanvas = cw < 460;
-    const phoneScaled = !narrowCanvas && cssW > 0 && cssW < 420;
-    const pad = 8;
+    const phoneScaled = !narrowCanvas && cssW > 0 && cssW < 420 && cw / cssW > 1.18;
+    const scale = Math.max(0.85, Math.min(2.4, Math.min(cw / 640, ch / 420)));
+    const pad = Math.round(8 * scale);
+    const strokeW = Math.max(1.2, 1.25 * scale);
     const curLapSec = Math.max(0, car.raceTime - car.lapStartTime);
+    const isFinalLap = !S.finished && car.lapsTotal > 1 && car.lap === car.lapsTotal;
+
+    const rows = S.playGrid.length || 9;
+    const cols = S.playGrid[0]?.length || 16;
+    const { tile, offX, offY } = layout;
 
     ctx.save();
 
-    let fontSize = narrowCanvas ? 11.5 : phoneScaled ? 14.5 : 13;
+    let baseFont = narrowCanvas ? 11.5 : phoneScaled ? 14.5 : 13;
+    let fontSize = Math.round(baseFont * scale * 10) / 10;
     ctx.font = `700 ${fontSize}px 'DM Sans', sans-serif`;
     let leftText;
     if (S.finished) {
@@ -2253,7 +2419,7 @@
         car.lapsTotal > 1 && car.bestLap !== null ? `  ★ ${formatLapTime(car.bestLap)}` : "";
       leftText = `🏁 FINISH  ·  ${formatLapTime(car.raceTime)}${bestSuffix}`;
     } else {
-      const lapLabel = `LAP ${car.lap}/${car.lapsTotal}`;
+      const lapLabel = isFinalLap ? "FINAL LAP" : `LAP ${car.lap}/${car.lapsTotal}`;
       const timeLabel = formatLapTime(curLapSec);
       const bestLabel = car.bestLap !== null ? `  ★ ${formatLapTime(car.bestLap)}` : "";
       leftText = `${lapLabel}  ·  ${timeLabel}${bestLabel}`;
@@ -2274,17 +2440,35 @@
     }
     if ((narrowCanvas || phoneScaled) && turboText === "⚡ TURBO READY") turboText = "⚡ READY";
 
-    let leftW = Math.ceil(ctx.measureText(leftText).width) + 20;
-    let rightW = Math.ceil(ctx.measureText(turboText).width) + 20;
-    if (leftW + rightW + pad * 3 > cw) {
-      fontSize = 11;
+    const pillH = Math.round((narrowCanvas ? 24 : phoneScaled ? 30 : 28) * scale);
+    const spPillH = Math.round((narrowCanvas ? 21 : phoneScaled ? 26 : 24) * scale);
+
+    // Anchor HUD pills to track margins on tall portrait / ultra-wide full-screen stages
+    // so they never collide with floating stage controls, while staying pinned on 640x420!
+    const hudLeftX = offX > pad * 4 ? Math.max(pad, Math.round(offX - tile * 0.1)) : pad;
+    const hudRightEdge =
+      offX > pad * 4 ? Math.min(cw - pad, Math.round(offX + cols * tile + tile * 0.1)) : cw - pad;
+    const availW = Math.max(200, hudRightEdge - hudLeftX);
+
+    const topY =
+      offY - pillH - pad > pad * 2.2 ? Math.round(offY - pillH - pad) : pad;
+    const trackBot = offY + rows * tile;
+    const spY =
+      ch - trackBot - spPillH - pad > pad * 2.2
+        ? Math.min(ch - pad - spPillH, Math.round(trackBot + pad))
+        : ch - pad - spPillH;
+
+    let padX = Math.round(20 * scale);
+    let leftW = Math.ceil(ctx.measureText(leftText).width) + padX;
+    let rightW = Math.ceil(ctx.measureText(turboText).width) + padX;
+    if (leftW + rightW + pad > availW) {
+      fontSize = Math.round(11 * scale * 10) / 10;
       ctx.font = `700 ${fontSize}px 'DM Sans', sans-serif`;
       if (turboText === "⚡ TURBO READY") turboText = "⚡ READY";
-      leftW = Math.ceil(ctx.measureText(leftText).width) + 16;
-      rightW = Math.ceil(ctx.measureText(turboText).width) + 16;
+      padX = Math.round(16 * scale);
+      leftW = Math.ceil(ctx.measureText(leftText).width) + padX;
+      rightW = Math.ceil(ctx.measureText(turboText).width) + padX;
     }
-
-    const pillH = narrowCanvas ? 24 : phoneScaled ? 30 : 28;
 
     // Top-left pill
     ctx.fillStyle =
@@ -2294,38 +2478,40 @@
     ctx.strokeStyle =
       S.finished || car.lastLapFlash > 0
         ? "rgba(122, 234, 178, 0.88)"
-        : "rgba(255, 255, 255, 0.22)";
-    ctx.lineWidth = 1.25;
+        : isFinalLap
+          ? "rgba(255, 209, 102, 0.78)"
+          : "rgba(255, 255, 255, 0.22)";
+    ctx.lineWidth = strokeW;
     ctx.beginPath();
-    ctx.roundRect(pad, pad, leftW, pillH, pillH / 2);
+    ctx.roundRect(hudLeftX, topY, leftW, pillH, pillH / 2);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = "#F7F8FC";
+    ctx.fillStyle = isFinalLap ? "#FFE89E" : "#F7F8FC";
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText(leftText, pad + 10, pad + pillH / 2 + 0.5);
+    ctx.fillText(leftText, hudLeftX + padX * 0.5, topY + pillH / 2 + 0.5);
 
     // Top-right pill
-    const rx = cw - pad - rightW;
+    const rx = hudRightEdge - rightW;
     ctx.fillStyle = "rgba(18, 22, 32, 0.86)";
     ctx.strokeStyle =
       car.boostCooldown <= 0 || car.boostTimer > 0
         ? "rgba(255, 209, 102, 0.72)"
         : "rgba(255, 255, 255, 0.2)";
-    ctx.lineWidth = 1.25;
+    ctx.lineWidth = strokeW;
     ctx.beginPath();
-    ctx.roundRect(rx, pad, rightW, pillH, pillH / 2);
+    ctx.roundRect(rx, topY, rightW, pillH, pillH / 2);
     ctx.fill();
 
     if (fillFrac > 0 && fillFrac < 1) {
       ctx.save();
       ctx.beginPath();
-      ctx.roundRect(rx, pad, rightW, pillH, pillH / 2);
+      ctx.roundRect(rx, topY, rightW, pillH, pillH / 2);
       ctx.clip();
       ctx.fillStyle =
         car.boostTimer > 0 ? "rgba(255, 159, 67, 0.38)" : "rgba(255, 209, 102, 0.22)";
-      ctx.fillRect(rx, pad, rightW * fillFrac, pillH);
+      ctx.fillRect(rx, topY, rightW * fillFrac, pillH);
       ctx.restore();
     }
     ctx.stroke();
@@ -2333,19 +2519,17 @@
     ctx.fillStyle = turboColor;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(turboText, rx + rightW / 2, pad + pillH / 2 + 0.5);
+    ctx.fillText(turboText, rx + rightW / 2, topY + pillH / 2 + 0.5);
 
-    // Bottom-right compact speedometer pill (sits cleanly over the outer grass margin)
+    // Bottom-right compact speedometer pill (sits cleanly over the outer margin)
     const speedScale = Math.max(0.55, Math.min(1.85, Number(S.physics?.speed) || 1));
     const maxDisplaySpd = 7.8 * speedScale;
     const curSpd = Math.hypot(car.vx, car.vy);
     const spdFrac = Math.min(1, curSpd / Math.max(0.1, maxDisplaySpd));
     const kmh = Math.round(curSpd * 30);
 
-    const spPillH = narrowCanvas ? 21 : phoneScaled ? 26 : 24;
-    const spPillW = narrowCanvas ? 96 : phoneScaled ? 124 : 114;
-    const spX = cw - pad - spPillW;
-    const spY = ch - pad - spPillH;
+    const spPillW = Math.round((narrowCanvas ? 96 : phoneScaled ? 124 : 114) * scale);
+    const spX = hudRightEdge - spPillW;
 
     ctx.fillStyle = "rgba(18, 22, 32, 0.86)";
     ctx.strokeStyle =
@@ -2354,7 +2538,7 @@
         : car.driftCharge >= 1
           ? "rgba(255, 214, 102, 0.78)"
           : "rgba(255, 255, 255, 0.2)";
-    ctx.lineWidth = 1.25;
+    ctx.lineWidth = strokeW;
     ctx.beginPath();
     ctx.roundRect(spX, spY, spPillW, spPillH, spPillH / 2);
     ctx.fill();
@@ -2375,7 +2559,7 @@
     }
     ctx.stroke();
 
-    const spFont = narrowCanvas ? 10.5 : phoneScaled ? 13 : 11.5;
+    const spFont = Math.round((narrowCanvas ? 10.5 : phoneScaled ? 13 : 11.5) * scale * 10) / 10;
     ctx.font = `700 ${spFont}px 'DM Sans', sans-serif`;
     ctx.fillStyle = car.boostTimer > 0 ? "#FFE57F" : "#EEF2FA";
     ctx.textAlign = "center";
@@ -2419,22 +2603,22 @@
       }
 
       ctx.font = `700 ${spFont}px 'DM Sans', sans-serif`;
-      const objW = Math.ceil(ctx.measureText(objText).width) + 20;
-      if (pad + objW + 10 < spX) {
+      const objW = Math.ceil(ctx.measureText(objText).width) + Math.round(20 * scale);
+      if (hudLeftX + objW + Math.round(10 * scale) < spX) {
         ctx.fillStyle = objBg;
         ctx.strokeStyle = objStroke;
-        ctx.lineWidth = 1.25;
+        ctx.lineWidth = strokeW;
         ctx.beginPath();
-        ctx.roundRect(pad, spY, objW, spPillH, spPillH / 2);
+        ctx.roundRect(hudLeftX, spY, objW, spPillH, spPillH / 2);
         ctx.fill();
 
         if (objBarFrac > 0) {
           ctx.save();
           ctx.beginPath();
-          ctx.roundRect(pad, spY, objW, spPillH, spPillH / 2);
+          ctx.roundRect(hudLeftX, spY, objW, spPillH, spPillH / 2);
           ctx.clip();
           ctx.fillStyle = objBarCol;
-          ctx.fillRect(pad, spY, objW * objBarFrac, spPillH);
+          ctx.fillRect(hudLeftX, spY, objW * objBarFrac, spPillH);
           ctx.restore();
         }
         ctx.stroke();
@@ -2442,7 +2626,7 @@
         ctx.fillStyle = objTextCol;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(objText, pad + objW / 2, spY + spPillH / 2 + 0.5);
+        ctx.fillText(objText, hudLeftX + objW / 2, spY + spPillH / 2 + 0.5);
       }
     }
 
@@ -2452,6 +2636,7 @@
   function drawCountdownOverlay(car, ctx, canvas) {
     const cx = canvas.width / 2;
     const cy = canvas.height / 2;
+    const refDim = Math.min(canvas.width, canvas.height * 1.52);
     const isGo = car.countdown <= 0;
     const beat = isGo ? 0 : Math.ceil(car.countdown / COUNTDOWN_BEAT_SEC);
     const beatFrac = isGo
@@ -2467,7 +2652,7 @@
     ctx.globalAlpha = alpha;
 
     // Starting gantry traffic lights above number
-    const lightR = Math.max(7, Math.min(12, canvas.width * 0.02));
+    const lightR = Math.max(7, Math.min(20, refDim * 0.02));
     const spacing = lightR * 2.8;
     const barW = spacing * 3 + lightR * 1.4;
     const barH = lightR * 3.1;
@@ -2475,7 +2660,7 @@
 
     ctx.fillStyle = "rgba(18, 20, 30, 0.9)";
     ctx.strokeStyle = "rgba(255, 255, 255, 0.26)";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = Math.max(1.8, lightR * 0.16);
     ctx.beginPath();
     ctx.roundRect(cx - barW / 2, barY - barH / 2, barW, barH, barH / 2);
     ctx.fill();
@@ -2502,15 +2687,15 @@
     // Subtle Rocket Start hint pill below the countdown number
     if (!isGo) {
       const tipText = car.revving ? "🔥 REV READY!" : "HOLD ▲ FOR ROCKET START";
-      const tipFont = Math.max(10, Math.min(12.5, Math.round(canvas.width * 0.019)));
+      const tipFont = Math.max(10, Math.min(22, Math.round(refDim * 0.0195)));
       ctx.font = `700 ${tipFont}px 'DM Sans', sans-serif`;
-      const tipW = Math.ceil(ctx.measureText(tipText).width) + 22;
-      const tipH = tipFont + 11;
-      const tipY = cy + Math.max(38, canvas.height * 0.12);
+      const tipW = Math.ceil(ctx.measureText(tipText).width) + Math.round(tipFont * 1.8);
+      const tipH = Math.round(tipFont * 1.9);
+      const tipY = cy + Math.max(38, refDim * 0.085);
 
       ctx.fillStyle = car.revving ? "rgba(32, 114, 78, 0.92)" : "rgba(18, 22, 32, 0.86)";
       ctx.strokeStyle = car.revving ? "rgba(123, 247, 178, 0.88)" : "rgba(255, 255, 255, 0.22)";
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = Math.max(1.4, tipFont * 0.11);
       ctx.beginPath();
       ctx.roundRect(cx - tipW / 2, tipY - tipH / 2, tipW, tipH, tipH / 2);
       ctx.fill();
@@ -2524,7 +2709,7 @@
 
     // Big animated countdown text
     const label = isGo ? "GO!" : String(beat);
-    const baseFont = Math.max(36, Math.min(68, Math.round(canvas.width * 0.11)));
+    const baseFont = Math.max(36, Math.min(112, Math.round(refDim * 0.11)));
     ctx.translate(cx, cy + 4);
     ctx.scale(scale, scale);
     ctx.font = `900 ${baseFont}px 'DM Sans', sans-serif`;
