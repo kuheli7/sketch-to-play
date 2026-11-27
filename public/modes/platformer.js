@@ -1,136 +1,573 @@
 /**
  * Sketch-to-Play Side-View Platformer Mode (60fps)
  * Registered on window.SketchModes.platformer.
+ *
+ * Guarantees platformer reach >= 3 tiles up and >= 4 tiles across on a single full jump,
+ * grounds floating starts/foes, provides coyote time, jump buffering, variable jump height,
+ * head-stomp with squash + bounce, bouncing coin pops, following camera for wide levels,
+ * and SketchSFX audio hooks.
  */
 (function (global) {
   global.SketchModes = global.SketchModes || {};
 
+  const HERO_HW = 0.28;
+  const HERO_HH = 0.36;
+  const FOE_HH = 0.32;
+
+  const COYOTE_TIME = 0.13;
+  const JUMP_BUFFER_TIME = 0.15;
+  const BASE_GRAVITY = 26.0;
+  const BASE_JUMP_SPEED = 13.4; // > 3.35 tiles single-jump height
+  const BASE_RUN_SPEED = 5.9;   // > 5.4 tiles single-jump span even from standing start
+  const MIN_JUMP_HEIGHT = 3.25; // Strict floor >= 3 tiles up (accounting for discrete dt)
+  const MIN_JUMP_SPAN = 4.7;    // Strict floor >= 4 tiles across from standing start
+  const DOUBLE_JUMP_FACTOR = 0.9;
+  const FALL_GRAV_MULT = 1.22;
+  const CUT_GRAV_MULT = 1.85;
+  const APEX_GRAV_MULT = 0.85;
+  const MAX_FALL_SPEED = 15.5;
+  const CAM_EDGE_PAD = 10;
+
+  function clamp(val, min, max) {
+    return Math.min(max, Math.max(min, val));
+  }
+
+  function playSfx(name) {
+    if (global.SketchSFX && typeof global.SketchSFX.play === "function") {
+      global.SketchSFX.play(name);
+    }
+  }
+
+  function getPhysicsParams(physics = {}) {
+    const gravScale = clamp(Number(physics.gravity) || 1, 0.7, 1.35);
+    const jumpScale = clamp(Number(physics.jumpForce) || 1, 0.85, 1.35);
+    const speedScale = clamp(Number(physics.speed) || 1, 0.75, 1.45);
+
+    const gravity = BASE_GRAVITY * gravScale;
+    const minJumpForHeight = Math.sqrt(2 * gravity * MIN_JUMP_HEIGHT);
+    const jumpVel = Math.max(BASE_JUMP_SPEED * jumpScale, minJumpForHeight);
+
+    // Exact rise + faster-fall airtime
+    const airTime = (jumpVel / gravity) * (1 + 1 / Math.sqrt(FALL_GRAV_MULT));
+    const minSpeedForSpan = MIN_JUMP_SPAN / Math.max(0.25, airTime);
+    const runSpeed = Math.max(BASE_RUN_SPEED * speedScale, minSpeedForSpan);
+
+    return { gravity, jumpVel, runSpeed };
+  }
+
+  function findGroundedRow(grid, col, startRow) {
+    const rows = grid.length;
+    if (!rows) return startRow;
+    const cols = grid[0].length;
+    const cx = clamp(col, 0, cols - 1);
+    let r = clamp(startRow, 0, rows - 1);
+
+    // If somehow inside a wall, search upward first for open cell
+    if (grid[r][cx] === "#") {
+      for (let up = r - 1; up >= 0; up--) {
+        if (grid[up][cx] !== "#") {
+          r = up;
+          break;
+        }
+      }
+    }
+
+    // Drop down onto the nearest floor tile below
+    while (r + 1 < rows && grid[r + 1][cx] !== "#") {
+      r++;
+    }
+    return r;
+  }
+
+  function computeCameraMetrics(S, layout) {
+    const rows = S.playGrid.length || 7;
+    const cols = (S.playGrid[0] && S.playGrid[0].length) || 12;
+    const cw = S.canvas.width || 640;
+    const ch = S.canvas.height || 420;
+    const pad = 14;
+
+    // Only zoom/scroll when the level is too wide or tall to render at comfortable tile size (>= 36px)
+    const minComfortTile = 36;
+    let viewTile = layout.tile;
+    if (layout.tile < minComfortTile) {
+      const fitYTile = Math.floor((ch - pad * 2) / rows);
+      const minReadableTile = Math.min(40, Math.floor((ch - pad * 2) / Math.min(rows, 10)));
+      viewTile = Math.max(
+        layout.tile,
+        Math.min(46, Math.max(fitYTile, minReadableTile))
+      );
+    }
+
+    const worldW = cols * viewTile;
+    const worldH = rows * viewTile;
+    const scrollingX = worldW > cw - CAM_EDGE_PAD * 2;
+    const scrollingY = worldH > ch - CAM_EDGE_PAD * 2;
+
+    const minCamX = scrollingX ? -CAM_EDGE_PAD : -(cw - worldW) / 2;
+    const maxCamX = scrollingX ? worldW - cw + CAM_EDGE_PAD : -(cw - worldW) / 2;
+    const minCamY = scrollingY ? -CAM_EDGE_PAD : -(ch - worldH) / 2;
+    const maxCamY = scrollingY ? worldH - ch + CAM_EDGE_PAD : -(ch - worldH) / 2;
+
+    return {
+      rows,
+      cols,
+      cw,
+      ch,
+      viewTile,
+      zoom: viewTile / Math.max(1, layout.tile),
+      worldW,
+      worldH,
+      scrollingX,
+      scrollingY,
+      minCamX,
+      maxCamX,
+      minCamY,
+      maxCamY
+    };
+  }
+
+  function updateCamera(S, api, dt, snap = false) {
+    if (!S.plat || !S.playGrid.length) return;
+    const layout = api.getLayout();
+    const m = computeCameraMetrics(S, layout);
+    if (!S.platCam) {
+      S.platCam = { x: m.minCamX, y: m.minCamY, pushed: false };
+    }
+
+    const lookAhead = m.scrollingX ? S.plat.face * 1.15 : 0;
+    const targetX = m.scrollingX
+      ? clamp((S.plat.x + lookAhead) * m.viewTile - m.cw * 0.5, m.minCamX, m.maxCamX)
+      : m.minCamX;
+    const targetY = m.scrollingY
+      ? clamp(S.plat.y * m.viewTile - m.ch * 0.52, m.minCamY, m.maxCamY)
+      : m.minCamY;
+
+    if (snap) {
+      S.platCam.x = targetX;
+      S.platCam.y = targetY;
+    } else {
+      const fx = Math.min(1, 7.5 * dt);
+      const fy = Math.min(1, 6.5 * dt);
+      S.platCam.x += (targetX - S.platCam.x) * fx;
+      S.platCam.y += (targetY - S.platCam.y) * fy;
+    }
+
+    S.platCam.offX = -S.platCam.x;
+    S.platCam.offY = -S.platCam.y;
+    S.platCam.viewTile = m.viewTile;
+    S.platCam.zoom = m.zoom;
+    S.platCam.scrollingX = m.scrollingX;
+    S.platCam.scrollingY = m.scrollingY;
+  }
+
+  function toLayoutCoords(S, api, gx, gy) {
+    const layout = api.getLayout();
+    const cam = S.platCam;
+    if (!cam || !cam.viewTile || !layout.tile) return { x: gx, y: gy };
+    const screenX = cam.offX + gx * cam.viewTile;
+    const screenY = cam.offY + gy * cam.viewTile;
+    return {
+      x: (screenX - layout.offX) / layout.tile,
+      y: (screenY - layout.offY) / layout.tile
+    };
+  }
+
+  function emitBurst(S, api, gx, gy, color) {
+    const pt = toLayoutCoords(S, api, gx, gy);
+    api.burst(pt.x, pt.y, color);
+  }
+
+  function isPopImplemented(fn) {
+    if (typeof fn !== "function") return false;
+    const src = fn.toString().replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "").replace(/\s+/g, "");
+    return !src.endsWith("{}");
+  }
+
+  function emitPop(S, api, gx, gy, text, color) {
+    const pt = toLayoutCoords(S, api, gx, gy);
+    if (isPopImplemented(api.pop)) {
+      api.pop(pt.x, pt.y, text, color);
+    } else if (typeof api.addPopup === "function") {
+      api.addPopup(pt.x, pt.y, text, color);
+    }
+  }
+
+  function spawnCoinBounce(S, gx, gy, vxOverride = null) {
+    S.platCoinPops.push({
+      x: gx,
+      y: gy,
+      vx: vxOverride !== null ? vxOverride : (Math.random() - 0.5) * 1.4,
+      vy: -6.8,
+      spin: 0,
+      life: 0.58,
+      maxLife: 0.58
+    });
+  }
+
+  function spawnDust(S, gx, gy, count = 4, spread = 1.6) {
+    for (let i = 0; i < count; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      S.platDust.push({
+        x: gx + (Math.random() - 0.5) * 0.25,
+        y: gy,
+        vx: side * (0.4 + Math.random() * spread),
+        vy: -(0.5 + Math.random() * 1.1),
+        r: 0.08 + Math.random() * 0.06,
+        life: 0.28 + Math.random() * 0.12,
+        maxLife: 0.4
+      });
+    }
+  }
+
+  function collectCoinAt(S, api, tx, ty, fromBump = false) {
+    if (S.playGrid[ty]?.[tx] !== "o") return false;
+    S.playGrid[ty][tx] = ".";
+    S.coinsGot++;
+    const cx = tx + 0.5;
+    const cy = ty + 0.5;
+    spawnCoinBounce(S, cx, cy, fromBump ? 0 : null);
+    emitBurst(S, api, cx, cy, "#E5A93C");
+    emitPop(S, api, cx, cy - 0.4, fromBump ? "BUMP +1!" : "+1", "#E5A93C");
+    playSfx("coin");
+    api.emitHud();
+    return true;
+  }
+
   global.SketchModes.platformer = {
     init(S, api, spawnedFoes) {
-      S.platFoes = spawnedFoes.map(f => ({
-        x: f.x + 0.5,
-        y: f.y + 0.5,
-        dir: 1,
-        alive: true
-      }));
+      const startRow = findGroundedRow(S.playGrid, S.startPos.x, S.startPos.y);
+      const spawnX = S.startPos.x + 0.5;
+      const spawnY = startRow + 1 - HERO_HH - 0.002;
+      S.platSpawn = { x: spawnX, y: spawnY };
+
+      S.platFoes = spawnedFoes.map((f, idx) => {
+        const groundedRow = findGroundedRow(S.playGrid, f.x, f.y);
+        const groundedY = groundedRow + 1 - FOE_HH - 0.002;
+        const nearSpawn = Math.hypot(f.x + 0.5 - spawnX, groundedY - spawnY) < 1.5;
+        return {
+          x: f.x + 0.5,
+          y: nearSpawn ? f.y + 0.5 : groundedY,
+          dir: idx % 2 === 0 ? 1 : -1,
+          alive: true,
+          squashed: 0,
+          bobPhase: idx * 1.7
+        };
+      });
+
+      S.platCoinPops = [];
+      S.platDust = [];
       S.plat = {
-        x: S.startPos.x + 0.5,
-        y: S.startPos.y + 0.5,
+        x: spawnX,
+        y: spawnY,
         vx: 0,
         vy: 0,
-        onGround: false,
-        coyote: 0,
+        onGround: true,
+        coyote: COYOTE_TIME,
+        jumpBuffer: 0,
+        jumpHoldTracked: false,
+        jumpCutApplied: false,
         jumpsLeft: 2,
         face: 1,
-        invuln: 0
+        invuln: 0,
+        stompCombo: 0,
+        squashX: 1,
+        squashY: 1,
+        walkPhase: 0,
+        tapQueued: false
       };
+
+      S.platCam = null;
+      updateCamera(S, api, 0, true);
     },
 
     getHeroPos(S) {
+      if (!S.plat) return { x: S.startPos.x + 0.5, y: S.startPos.y + 0.5 };
+      if (S.platCam && S.platCam.viewTile && S.canvas) {
+        const rows = S.playGrid.length || 7;
+        const cols = (S.playGrid[0] && S.playGrid[0].length) || 12;
+        const pad = 14;
+        const tile = Math.floor(
+          Math.min((S.canvas.width - pad * 2) / cols, (S.canvas.height - pad * 2) / rows)
+        );
+        const offX = (S.canvas.width - cols * tile) / 2;
+        const offY = (S.canvas.height - rows * tile) / 2;
+        const sx = S.platCam.offX + S.plat.x * S.platCam.viewTile;
+        const sy = S.platCam.offY + S.plat.y * S.platCam.viewTile;
+        return {
+          x: (sx - offX) / Math.max(1, tile),
+          y: (sy - offY) / Math.max(1, tile)
+        };
+      }
       return { x: S.plat.x, y: S.plat.y };
     },
 
     onDeath(S, api, respawn) {
-      if (respawn) {
-        S.plat.x = S.startPos.x + 0.5;
-        S.plat.y = S.startPos.y + 0.5;
+      playSfx("hurt");
+      if (typeof api.shake === "function") api.shake(6);
+      if (typeof api.flash === "function") api.flash("rgba(222, 107, 125, 0.35)");
+      if (respawn && S.plat) {
+        const sp = S.platSpawn || { x: S.startPos.x + 0.5, y: S.startPos.y + 0.5 };
+        S.plat.x = sp.x;
+        S.plat.y = sp.y;
         S.plat.vx = 0;
         S.plat.vy = 0;
-        S.plat.invuln = 1.1;
+        S.plat.onGround = true;
+        S.plat.coyote = COYOTE_TIME;
+        S.plat.jumpBuffer = 0;
+        S.plat.jumpsLeft = 2;
+        S.plat.stompCombo = 0;
+        S.plat.invuln = 1.15;
+        S.plat.squashX = 1;
+        S.plat.squashY = 1;
+        updateCamera(S, api, 0, true);
       }
     },
 
     onAction() {},
 
     onPointerDown(S, api, info) {
-      if (info.cy < S.canvas.height * 0.55) S.jumpQueued = true;
+      if (info.cy < S.canvas.height * 0.6) {
+        S.jumpQueued = true;
+        if (S.plat) S.plat.tapQueued = true;
+      }
     },
 
     update(S, api, dt) {
+      if (S.paused || !S.plat) return;
       const plat = S.plat;
       const held = S.held;
-      const physics = S.physics;
+      const { gravity, jumpVel, runSpeed } = getPhysicsParams(S.physics);
 
-      if (plat.invuln > 0) plat.invuln -= dt;
+      if (plat.invuln > 0) plat.invuln = Math.max(0, plat.invuln - dt);
+
+      // Squash-and-stretch spring recovery
+      plat.squashX += (1 - plat.squashX) * Math.min(1, 14 * dt);
+      plat.squashY += (1 - plat.squashY) * Math.min(1, 14 * dt);
+
+      // Horizontal movement (snappier on ground, responsive in air)
       const move = (held.right ? 1 : 0) - (held.left ? 1 : 0);
       if (move !== 0) plat.face = move;
 
-      const targetVx = move * 5.2 * physics.speed;
-      plat.vx += (targetVx - plat.vx) * Math.min(1, 14 * dt);
-
-      if (plat.onGround) {
-        plat.coyote = 0.12;
-        plat.jumpsLeft = 2;
-      } else if (plat.coyote > 0) {
-        plat.coyote -= dt;
+      const targetVx = move * runSpeed;
+      const accelRate = plat.onGround ? (move !== 0 ? 18 : 22) : (move !== 0 ? 12 : 6);
+      plat.vx += (targetVx - plat.vx) * Math.min(1, accelRate * dt);
+      if (Math.abs(plat.vx) < 0.04 && move === 0) plat.vx = 0;
+      if (plat.onGround && Math.abs(plat.vx) > 0.6) {
+        plat.walkPhase += Math.abs(plat.vx) * dt * 2.4;
       }
 
-      if (S.jumpQueued || S.actionQueued) {
-        if (plat.coyote > 0 || plat.jumpsLeft > 0) {
-          plat.vy = -10.8 * physics.jumpForce;
-          plat.onGround = false;
-          plat.coyote = 0;
-          plat.jumpsLeft = Math.max(0, plat.jumpsLeft - 1);
-          api.burst(plat.x, plat.y + 0.35, "#3BA3C7");
+      // Coyote time & air-jump tracking
+      if (plat.onGround) {
+        plat.coyote = COYOTE_TIME;
+        plat.jumpsLeft = 2;
+        plat.stompCombo = 0;
+      } else {
+        if (plat.coyote > 0) {
+          plat.coyote = Math.max(0, plat.coyote - dt);
         }
+        // Once coyote window expires after walking off a ledge, only the 1 mid-air double jump remains
+        if (plat.coyote <= 0 && plat.jumpsLeft > 1) {
+          plat.jumpsLeft = 1;
+        }
+      }
+
+      // Jump buffering
+      const freshJumpPress = Boolean(S.jumpQueued || S.actionQueued);
+      const fromTap = Boolean(plat.tapQueued);
+      if (freshJumpPress) {
+        plat.jumpBuffer = JUMP_BUFFER_TIME;
       }
       S.jumpQueued = false;
       S.actionQueued = false;
+      plat.tapQueued = false;
 
-      plat.vy = Math.min(14, plat.vy + 24 * physics.gravity * dt);
+      const jumpHeld = Boolean(held.up || held.action);
 
-      const hw = 0.28;
-      const hh = 0.36;
+      // Execute jump: ground/coyote jump (supports buffered pre-landing press) or fresh double jump
+      if (plat.jumpBuffer > 0) {
+        if (plat.onGround || plat.coyote > 0) {
+          plat.vy = -jumpVel;
+          plat.onGround = false;
+          plat.coyote = 0;
+          plat.jumpBuffer = 0;
+          plat.jumpsLeft = 1;
+          plat.jumpHoldTracked = !fromTap && jumpHeld;
+          plat.jumpCutApplied = false;
+          plat.squashX = 0.8;
+          plat.squashY = 1.24;
+          spawnDust(S, plat.x, plat.y + HERO_HH, 5, 1.8);
+          emitBurst(S, api, plat.x, plat.y + 0.35, "#3BA3C7");
+          playSfx("jump");
+        } else if (freshJumpPress && plat.jumpsLeft > 0) {
+          plat.vy = -jumpVel * DOUBLE_JUMP_FACTOR;
+          plat.onGround = false;
+          plat.jumpBuffer = 0;
+          plat.jumpsLeft = Math.max(0, plat.jumpsLeft - 1);
+          plat.jumpHoldTracked = !fromTap && jumpHeld;
+          plat.jumpCutApplied = false;
+          plat.squashX = 0.78;
+          plat.squashY = 1.26;
+          spawnDust(S, plat.x, plat.y + HERO_HH, 6, 2.2);
+          emitBurst(S, api, plat.x, plat.y + 0.32, "#7C74BD");
+          playSfx("jump");
+        }
+      }
+
+      if (plat.jumpBuffer > 0) {
+        plat.jumpBuffer = Math.max(0, plat.jumpBuffer - dt);
+      }
+
+      // Variable jump height: release early for a crisp short hop
+      if (plat.vy < 0 && plat.jumpHoldTracked && !jumpHeld && !plat.jumpCutApplied) {
+        if (plat.vy < -3.2) {
+          plat.vy *= 0.54;
+        }
+        plat.jumpCutApplied = true;
+      }
+
+      // Gravity curve: apex control + crisp jump-cut + snappy fall
+      let effGravity = gravity;
+      if (plat.vy < 0 && plat.jumpHoldTracked && !jumpHeld) {
+        effGravity = gravity * CUT_GRAV_MULT;
+      } else if (Math.abs(plat.vy) < 1.6 && jumpHeld && !plat.onGround) {
+        effGravity = gravity * APEX_GRAV_MULT;
+      } else if (plat.vy > 0) {
+        effGravity = gravity * FALL_GRAV_MULT;
+      }
+      plat.vy = Math.min(MAX_FALL_SPEED, plat.vy + effGravity * dt);
+
+      // Horizontal collision
       const nx = plat.x + plat.vx * dt;
-      if (!api.rectHitsWall(nx, plat.y, hw, hh)) {
+      if (!api.rectHitsWall(nx, plat.y, HERO_HW, HERO_HH)) {
         plat.x = nx;
       } else {
+        if (plat.vx > 0) {
+          plat.x = Math.floor(nx + HERO_HW) - HERO_HW - 0.002;
+        } else if (plat.vx < 0) {
+          plat.x = Math.ceil(nx - HERO_HW) + HERO_HW + 0.002;
+        }
         plat.vx = 0;
       }
 
+      // Vertical collision with corner-bonk forgiveness & Mario block-bump coin pop
+      const wasOnGround = plat.onGround;
+      const prevVy = plat.vy;
       const ny = plat.y + plat.vy * dt;
-      if (!api.rectHitsWall(plat.x, ny, hw, hh)) {
+      if (!api.rectHitsWall(plat.x, ny, HERO_HW, HERO_HH)) {
         plat.y = ny;
         plat.onGround = false;
       } else {
         if (plat.vy > 0) {
-          plat.y = Math.floor(ny + hh) - hh - 0.002;
+          plat.y = Math.floor(ny + HERO_HH) - HERO_HH - 0.002;
           plat.onGround = true;
+          plat.vy = 0;
+          plat.jumpHoldTracked = false;
+          plat.jumpCutApplied = false;
+          if (!wasOnGround && prevVy > 4.2) {
+            plat.squashX = 1.24;
+            plat.squashY = 0.78;
+            spawnDust(S, plat.x, plat.y + HERO_HH, 4, 1.5);
+          }
         } else {
-          plat.y = Math.ceil(ny - hh) + hh + 0.002;
+          // Corner forgiveness when barely clipping a ledge edge while ascending
+          let nudged = false;
+          const nudgeStep = 0.22;
+          if (!api.rectHitsWall(plat.x - nudgeStep, ny, HERO_HW, HERO_HH)) {
+            plat.x -= nudgeStep * 0.65;
+            plat.y = ny;
+            nudged = true;
+          } else if (!api.rectHitsWall(plat.x + nudgeStep, ny, HERO_HW, HERO_HH)) {
+            plat.x += nudgeStep * 0.65;
+            plat.y = ny;
+            nudged = true;
+          }
+          if (!nudged) {
+            const ceilRow = Math.floor(ny - HERO_HH);
+            const hitCol = Math.floor(plat.x);
+            if (ceilRow > 0 && S.playGrid[ceilRow - 1]?.[hitCol] === "o") {
+              collectCoinAt(S, api, hitCol, ceilRow - 1, true);
+            }
+            plat.y = Math.ceil(ny - HERO_HH) + HERO_HH + 0.002;
+            plat.vy = 0;
+          }
         }
-        plat.vy = 0;
       }
 
-      // Collect coins
-      const tx = Math.floor(plat.x);
-      const ty = Math.floor(plat.y);
-      if (S.playGrid[ty]?.[tx] === "o") {
-        S.playGrid[ty][tx] = ".";
-        S.coinsGot++;
-        api.burst(plat.x, plat.y, "#E5A93C");
-        api.addPopup(plat.x, plat.y - 0.4, "+1", "#E5A93C");
-        api.emitHud();
+      // Collect coins overlapping hero hitbox (forgiving corner sweep)
+      const minTx = Math.floor(plat.x - HERO_HW);
+      const maxTx = Math.floor(plat.x + HERO_HW);
+      const minTy = Math.floor(plat.y - HERO_HH);
+      const maxTy = Math.floor(plat.y + HERO_HH);
+      for (let ty = minTy; ty <= maxTy; ty++) {
+        for (let tx = minTx; tx <= maxTx; tx++) {
+          if (S.playGrid[ty]?.[tx] === "o") {
+            collectCoinAt(S, api, tx, ty, false);
+          }
+        }
       }
 
-      // Patrol monsters & head-stomp
+      // Update bouncing coin animations & dust particles
+      S.platCoinPops = S.platCoinPops.filter(c => {
+        c.life -= dt;
+        c.vy += 18 * dt;
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        c.spin += 14 * dt;
+        return c.life > 0;
+      });
+      S.platDust = S.platDust.filter(d => {
+        d.life -= dt;
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+        d.vy += 2.5 * dt;
+        return d.life > 0;
+      });
+
+      // Patrol foes & Mario-style head-stomp
       for (const f of S.platFoes) {
-        if (!f.alive) continue;
-        const fnx = f.x + f.dir * 1.9 * dt;
-        const aheadWall = api.isWallAt(fnx + f.dir * 0.32, f.y);
-        const floorBelow = api.isWallAt(fnx + f.dir * 0.32, f.y + 0.65);
-        if (aheadWall || !floorBelow) f.dir *= -1;
-        else f.x = fnx;
+        if (!f.alive) {
+          if (f.squashed > 0) f.squashed = Math.max(0, f.squashed - dt);
+          continue;
+        }
+        f.bobPhase += dt * 7;
 
-        if (Math.abs(plat.x - f.x) < 0.62 && Math.abs(plat.y - f.y) < 0.62) {
-          if (plat.vy > 0.8 && plat.y < f.y - 0.12) {
+        const fnx = f.x + f.dir * 1.9 * dt;
+        const aheadWall = api.isWallAt(fnx + f.dir * 0.34, f.y);
+        const floorBelow = api.isWallAt(fnx + f.dir * 0.34, f.y + FOE_HH + 0.18);
+        if (aheadWall || !floorBelow) {
+          const oppWall = api.isWallAt(f.x - f.dir * 0.34, f.y);
+          const oppFloor = api.isWallAt(f.x - f.dir * 0.34, f.y + FOE_HH + 0.18);
+          if (!oppWall && oppFloor) {
+            f.dir *= -1;
+          }
+        } else {
+          f.x = fnx;
+        }
+
+        if (Math.abs(plat.x - f.x) < 0.64 && Math.abs(plat.y - f.y) < 0.66) {
+          const isStomp = (plat.vy > 0.2 || !plat.onGround) && plat.y < f.y - 0.08;
+          if (isStomp) {
             f.alive = false;
-            plat.vy = -8.4 * physics.jumpForce;
+            f.squashed = 0.36;
+            const highBounce = jumpHeld || plat.jumpBuffer > 0;
+            plat.vy = -(highBounce ? jumpVel * 1.02 : jumpVel * 0.78);
+            plat.onGround = false;
+            plat.jumpBuffer = 0;
+            plat.jumpHoldTracked = highBounce;
+            plat.jumpCutApplied = false;
             plat.jumpsLeft = 1;
+            plat.stompCombo = (plat.stompCombo || 0) + 1;
+            plat.squashX = 1.28;
+            plat.squashY = 0.74;
             S.coinsGot++;
             S.coinsTotal++;
-            api.burst(f.x, f.y, "#4B9F78");
-            api.addPopup(f.x, f.y - 0.35, "STOMP!", "#4B9F78");
+            spawnCoinBounce(S, f.x, f.y - 0.15, (Math.random() - 0.5) * 1.6);
+            spawnDust(S, f.x, f.y + FOE_HH, 6, 2.2);
+            emitBurst(S, api, f.x, f.y, "#4B9F78");
+            const label = plat.stompCombo > 1 ? `${plat.stompCombo}x STOMP!` : "STOMP!";
+            emitPop(S, api, f.x, f.y - 0.4, label, "#4B9F78");
+            if (typeof api.shake === "function") api.shake(4);
+            playSfx("boost");
             api.emitHud();
           } else if (plat.invuln <= 0) {
             api.triggerDeath(true);
@@ -139,40 +576,216 @@
         }
       }
 
-      if (Math.hypot(plat.x - (S.finishPos.x + 0.5), plat.y - (S.finishPos.y + 0.5)) < 0.65) {
-        api.burst(plat.x, plat.y, "#4B9F78");
+      // Smooth following camera
+      updateCamera(S, api, dt, false);
+
+      // Goal check
+      if (Math.hypot(plat.x - (S.finishPos.x + 0.5), plat.y - (S.finishPos.y + 0.5)) < 0.68) {
+        emitBurst(S, api, plat.x, plat.y, "#4B9F78");
+        playSfx("win");
         api.triggerWin();
       }
     },
 
-    drawBackground(S, api, ctx, layout, colors) {
-      const grad = ctx.createLinearGradient(0, 0, 0, S.canvas.height);
+    drawBackground(S, api, ctx, layout, colors, ts) {
+      const cw = S.canvas.width;
+      const ch = S.canvas.height;
+      const grad = ctx.createLinearGradient(0, 0, 0, ch);
       grad.addColorStop(0, "#DFF3FF");
       grad.addColorStop(1, colors.floorA);
       ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, S.canvas.width, S.canvas.height);
+      ctx.fillRect(0, 0, cw, ch);
+
+      const camX = S.platCam ? S.platCam.x : 0;
+
+      // Soft parallax clouds
+      ctx.save();
+      ctx.fillStyle = "rgba(255, 255, 255, 0.62)";
+      const drift = (ts || 0) * 0.008;
+      for (let i = 0; i < 4; i++) {
+        const span = cw + 180;
+        const cx = (((i * 210 + drift - camX * 0.22) % span) + span) % span - 90;
+        const cy = 44 + (i % 2) * 34;
+        const r = 18 + (i % 3) * 5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.arc(cx + r * 0.9, cy - 4, r * 0.85, 0, Math.PI * 2);
+        ctx.arc(cx + r * 1.7, cy + 2, r * 0.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Gentle distant rolling hills for depth & scrolling cue
+      ctx.globalAlpha = 0.1;
+      ctx.fillStyle = colors.wallTop;
+      const hillShift = -(camX * 0.35) % 240;
+      ctx.beginPath();
+      ctx.moveTo(0, ch);
+      for (let hx = hillShift - 240; hx <= cw + 240; hx += 240) {
+        ctx.quadraticCurveTo(hx + 120, ch - 95, hx + 240, ch - 26);
+      }
+      ctx.lineTo(cw, ch);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
     },
 
-    drawActors(S, api, ctx, layout, colors) {
+    drawUnderTiles(S, api, ctx, layout) {
+      if (!S.platCam) updateCamera(S, api, 0, true);
+      const cam = S.platCam;
+      if (!cam) return;
+
+      // Apply camera transform around game.js's tile loop and our drawActors
+      ctx.save();
+      ctx.translate(cam.offX, cam.offY);
+      ctx.scale(cam.zoom, cam.zoom);
+      ctx.translate(-layout.offX, -layout.offY);
+      cam.pushed = true;
+    },
+
+    drawActors(S, api, ctx, layout, colors, ts) {
       const { tile, offX, offY } = layout;
+      const plat = S.plat;
+
+      // Grounded shadow beneath hero (helps judge landings on ledges)
+      if (plat) {
+        let shadowY = null;
+        const col = Math.floor(plat.x);
+        const startRow = Math.floor(plat.y + HERO_HH);
+        for (let r = startRow; r < S.playGrid.length; r++) {
+          if (S.playGrid[r]?.[col] === "#") {
+            shadowY = r;
+            break;
+          }
+        }
+        if (shadowY !== null) {
+          const dist = Math.max(0, shadowY - (plat.y + HERO_HH));
+          const alpha = clamp(0.24 - dist * 0.04, 0.04, 0.24);
+          const rx = tile * clamp(0.3 - dist * 0.025, 0.14, 0.3);
+          ctx.save();
+          ctx.fillStyle = `rgba(35, 34, 43, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.ellipse(offX + plat.x * tile, offY + shadowY * tile + 1, rx, tile * 0.07, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // Dust puffs
+      S.platDust.forEach(d => {
+        const alpha = clamp(d.life / d.maxLife, 0, 1) * 0.55;
+        ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(offX + d.x * tile, offY + d.y * tile, d.r * tile, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Patrol foes (live + squashed animation)
       S.platFoes.forEach(f => {
-        if (!f.alive) return;
+        if (!f.alive && f.squashed <= 0) return;
         const fx = offX + f.x * tile;
         const fy = offY + f.y * tile;
-        ctx.fillStyle = colors.foeCol;
-        ctx.beginPath();
-        ctx.arc(fx, fy, tile * 0.3, 0, Math.PI * 2);
-        ctx.fill();
-        api.drawEmoji(S.sprites.foe || "👾", fx, fy, tile * 0.46);
+        ctx.save();
+        if (!f.alive) {
+          const t = clamp(f.squashed / 0.36, 0, 1);
+          ctx.globalAlpha = t;
+          ctx.translate(fx, fy + tile * 0.22);
+          ctx.scale(1.38, 0.32);
+          ctx.fillStyle = colors.foeCol;
+          ctx.beginPath();
+          ctx.arc(0, 0, tile * 0.3, 0, Math.PI * 2);
+          ctx.fill();
+          api.drawEmoji(S.sprites.foe || "👾", 0, 0, tile * 0.46);
+        } else {
+          const hop = Math.abs(Math.sin(f.bobPhase)) * tile * 0.06;
+          ctx.translate(fx, fy - hop);
+          ctx.scale(f.dir < 0 ? -1 : 1, 1);
+          ctx.fillStyle = colors.foeCol;
+          ctx.beginPath();
+          ctx.arc(0, 0, tile * 0.3, 0, Math.PI * 2);
+          ctx.fill();
+          api.drawEmoji(S.sprites.foe || "👾", 0, 0, tile * 0.46);
+        }
+        ctx.restore();
       });
-      const px = offX + S.plat.x * tile;
-      const py = offY + S.plat.y * tile;
-      if (S.plat.invuln <= 0 || Math.floor(S.plat.invuln * 12) % 2 === 0) {
-        ctx.fillStyle = colors.heroCol;
+
+      // Bouncing collected coins
+      S.platCoinPops.forEach(c => {
+        const t = clamp(c.life / c.maxLife, 0, 1);
+        const cx = offX + c.x * tile;
+        const cy = offY + c.y * tile;
+        const spinScale = Math.max(0.28, Math.abs(Math.cos(c.spin)));
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, t * 1.6);
+        ctx.translate(cx, cy);
+        ctx.scale(spinScale, 1);
+        ctx.fillStyle = "rgba(229, 169, 60, 0.38)";
         ctx.beginPath();
-        ctx.arc(px, py, tile * 0.32, 0, Math.PI * 2);
+        ctx.arc(0, 0, tile * 0.3, 0, Math.PI * 2);
         ctx.fill();
-        api.drawEmoji(S.sprites.hero || "🐸", px, py, tile * 0.5);
+        api.drawEmoji(S.sprites.coin || "⭐", 0, 0, tile * 0.46);
+        ctx.restore();
+      });
+
+      // Hero (drawn via api.drawHero so custom kid doodle sprites work seamlessly)
+      if (plat) {
+        const px = offX + plat.x * tile;
+        const py = offY + plat.y * tile;
+        if (plat.invuln <= 0 || Math.floor(plat.invuln * 12) % 2 === 0) {
+          const walkBob = plat.onGround && Math.abs(plat.vx) > 0.6 ? Math.abs(Math.sin(plat.walkPhase)) * tile * 0.06 : 0;
+          const tilt = clamp(plat.vx * 0.025, -0.14, 0.14);
+          ctx.save();
+          ctx.translate(px, py - walkBob);
+          ctx.scale(plat.face * plat.squashX, plat.squashY);
+          if (!S.heroImage) {
+            ctx.fillStyle = colors.heroCol;
+            ctx.beginPath();
+            ctx.arc(0, 0, tile * 0.32, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (typeof api.drawHero === "function") {
+            api.drawHero(0, 0, S.heroImage ? tile * 0.72 : tile * 0.54, tilt * plat.face);
+          } else {
+            api.drawEmoji(S.sprites.hero || "🐸", 0, 0, tile * 0.5);
+          }
+          ctx.restore();
+        }
+      }
+
+      // Restore camera transform before game.js draws screen-space particles, popups & overlays
+      const cam = S.platCam;
+      if (cam && cam.pushed) {
+        ctx.restore();
+        cam.pushed = false;
+      }
+
+      // Off-screen goal indicator pill for wide/scrolling levels (drawn in screen space)
+      if (cam && (cam.scrollingX || cam.scrollingY) && S.finishPos) {
+        const goalScreenX = cam.offX + (S.finishPos.x + 0.5) * cam.viewTile;
+        const goalScreenY = cam.offY + (S.finishPos.y + 0.5) * cam.viewTile;
+        const cw = S.canvas.width;
+        const ch = S.canvas.height;
+        if (goalScreenX > cw + 6 || goalScreenX < -6) {
+          const onRight = goalScreenX > cw + 6;
+          const ix = onRight ? cw - 34 : 34;
+          const iy = clamp(goalScreenY, 34, ch - 34);
+          const pulse = 1 + Math.sin((ts || 0) / 220) * 0.06;
+          ctx.save();
+          ctx.translate(ix, iy);
+          ctx.scale(pulse, pulse);
+          ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+          ctx.strokeStyle = colors.sageCol;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(-24, -14, 48, 28, 14);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#23222B";
+          ctx.font = "700 13px 'DM Sans', sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(onRight ? `${S.sprites.goal || "🚩"} →` : `← ${S.sprites.goal || "🚩"}`, 0, 1);
+          ctx.restore();
+        }
       }
     }
   };
