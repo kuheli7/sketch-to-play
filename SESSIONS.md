@@ -299,11 +299,15 @@ Each run is **one merge round plus one item from step 3**. The runner waits abou
 10. **Optional, only when everything else is done:** `POST /api/tts` for a 🔊 Listen button. Check the gemini-api-dev skill for the right TTS model.
 
 ## Prompt for Chat 7: UI
-**The user's design is your target: `docs/design/ui-target.png` (8 phone screens).** Open it before you start. Everything you build or restyle should match it:
+**The user's design is your target: everything in `docs/design/`.** Open it before you start.
+- `ui-target.png`: all 8 screens together.
+- `1-home.png` to `5-play.png` and `7-templates.png`: one large image per screen.
+- `6-...-later.png` and `8-...-later.png`: not tonight.
+- `mascot-laptop.png`: the mascot with a transparent background. Copy it into `public/img/` and use it on the Generating screen, and anywhere else it helps. Everything you build or restyle should match it:
 - a soft lavender background, translucent white rounded cards with soft shadows
 - one deep-purple pill button per screen as the main action, bold dark-purple headings, small sparkle accents
 - simple line icons (inline SVG, no icon library), and a small cat-face logo next to "Sketch-to-Play"
-- You may crop the mascot pictures from the PNG into `public/img/` if they come out clean. Otherwise use a simple SVG or leave them out.
+- For mascot pictures other than mascot-laptop.png, use any extra transparent mascot images that appear in `docs/design/`. Otherwise use a simple SVG or leave them out.
 - Keep the text contrast readable.
 - Keep every existing element id that `app.js` uses, and every `data-testid`.
 
