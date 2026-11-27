@@ -9,7 +9,8 @@
   const CHASE_GRACE_SEC = 2.0;
   const COIN_COMBO_WINDOW_SEC = 2.5;
   const COIN_COMBO_SEMITONES = [0, 2, 4, 7, 9, 12, 14, 16];
-  const RESPAWN_SHIELD_SEC = 0.85;
+  const RESPAWN_SHIELD_SEC = 1.0;
+  const FOE_RESPAWN_GRACE_SEC = 0.65;
   const REPEAT_STEP_MIN_MS = 118;
   const HOLD_WALK_INITIAL_SEC = 0.21;
   const HOLD_WALK_INTERVAL_SEC = 0.128;
@@ -19,6 +20,29 @@
     up: [0, -1],
     down: [0, 1]
   };
+
+  function hasClearLineOfSight(grid, ax, ay, bx, by) {
+    if (ax !== bx && ay !== by) return false;
+    if (ax === bx) {
+      const step = by > ay ? 1 : -1;
+      for (let y = ay + step; y !== by; y += step) {
+        if (grid[y]?.[ax] === "#") return false;
+      }
+      return true;
+    }
+    const step = bx > ax ? 1 : -1;
+    for (let x = ax + step; x !== bx; x += step) {
+      if (grid[ay]?.[x] === "#") return false;
+    }
+    return true;
+  }
+
+  function isFoeTooCloseToStart(grid, fx, fy, startPos) {
+    const man = Math.abs(fx - startPos.x) + Math.abs(fy - startPos.y);
+    if (man <= 2) return true;
+    if (man <= 3 && hasClearLineOfSight(grid, startPos.x, startPos.y, fx, fy)) return true;
+    return false;
+  }
 
   function isStageActionBtnVisible() {
     if (typeof document === "undefined") return false;
@@ -296,6 +320,13 @@
     S.player.dashCooldown = DASH_COOLDOWN_SEC;
     S.player.lastActionReady = false;
     S.player.dashTrail.push(...trail);
+    S.player.dashRibbon = {
+      fromX: startX + 0.5,
+      fromY: startY + 0.5,
+      toX: S.player.x + 0.5,
+      toY: S.player.y + 0.5,
+      alpha: 0.72
+    };
     api.burst(S.player.x + 0.5, S.player.y + 0.5, "#8368AE");
     api.pop(
       S.player.x + 0.5,
@@ -454,6 +485,76 @@
           f.min = lx;
           f.max = rx;
         }
+
+        // Prevent patrol lanes from camping the tile directly adjacent to Start P when there is room
+        if (f.axis === "x" && f.y === S.startPos.y) {
+          if (f.min === S.startPos.x + 1 && f.max > f.min) f.min++;
+          if (f.max === S.startPos.x - 1 && f.max > f.min) f.max--;
+        } else if (f.axis === "y" && f.x === S.startPos.x) {
+          if (f.min === S.startPos.y + 1 && f.max > f.min) f.min++;
+          if (f.max === S.startPos.y - 1 && f.max > f.min) f.max--;
+        }
+      });
+
+      // Relocate any foe that spawned dangerously close to P (manhattan <= 2 or clear line-of-sight <= 3)
+      // to the safest open tile along its patrol lane (or farther along the maze) so kids never get spawn-camped
+      const usedSpawns = new Set(S.foes.map(f => `${f.x},${f.y}`));
+      S.foes.forEach(f => {
+        if (f.axis === "x") {
+          f.x = Math.max(f.min, Math.min(f.max, f.x));
+        } else {
+          f.y = Math.max(f.min, Math.min(f.max, f.y));
+        }
+        if (isFoeTooCloseToStart(S.playGrid, f.x, f.y, S.startPos)) {
+          usedSpawns.delete(`${f.x},${f.y}`);
+          let best = { x: f.x, y: f.y, dist: Math.abs(f.x - S.startPos.x) + Math.abs(f.y - S.startPos.y) };
+          if (f.axis === "x") {
+            for (let cx = f.min; cx <= f.max; cx++) {
+              if (usedSpawns.has(`${cx},${f.y}`)) continue;
+              if (cx === S.finishPos.x && f.y === S.finishPos.y) continue;
+              const d = Math.abs(cx - S.startPos.x) + Math.abs(f.y - S.startPos.y);
+              if (d > best.dist) best = { x: cx, y: f.y, dist: d };
+            }
+          } else {
+            for (let cy = f.min; cy <= f.max; cy++) {
+              if (usedSpawns.has(`${f.x},${cy}`)) continue;
+              if (f.x === S.finishPos.x && cy === S.finishPos.y) continue;
+              const d = Math.abs(f.x - S.startPos.x) + Math.abs(cy - S.startPos.y);
+              if (d > best.dist) best = { x: f.x, y: cy, dist: d };
+            }
+          }
+          // If still within manhattan <= 2 in chase mode, scan reachable interior floor tiles for a fair spawn
+          if (best.dist <= 2 && S.mode === "chase") {
+            const distFromP = computeBfsDistances(S.playGrid, S.startPos.x, S.startPos.y);
+            for (let ry = 1; ry < S.playGrid.length - 1; ry++) {
+              for (let rx = 1; rx < S.playGrid[0].length - 1; rx++) {
+                if (S.playGrid[ry][rx] === "#") continue;
+                if (rx === S.finishPos.x && ry === S.finishPos.y) continue;
+                if (usedSpawns.has(`${rx},${ry}`)) continue;
+                const d = distFromP[ry][rx];
+                if (d < 900 && d >= 4 && d <= 8 && d > best.dist) {
+                  best = { x: rx, y: ry, dist: d };
+                }
+              }
+            }
+          }
+          f.x = best.x;
+          f.y = best.y;
+          usedSpawns.add(`${f.x},${f.y}`);
+        }
+        // Start patrolling away from P if possible
+        if (f.axis === "x" && f.y === S.startPos.y) {
+          f.dir = f.x >= S.startPos.x ? 1 : -1;
+        } else if (f.axis === "y" && f.x === S.startPos.x) {
+          f.dir = f.y >= S.startPos.y ? 1 : -1;
+        }
+        f.spawnX = f.x;
+        f.spawnY = f.y;
+        f.vx = f.x;
+        f.vy = f.y;
+        f.nextX = f.x;
+        f.nextY = f.y;
+        f.spawnDir = f.dir;
       });
 
       const spLen = api.bfsShortestLen(S.playGrid, S.startPos, S.finishPos);
@@ -463,6 +564,7 @@
       S.rushLastTickSec = 6;
       S.rushFlash = null;
       S.chaseGrace = S.mode === "chase" ? CHASE_GRACE_SEC : 0;
+      S.foeRespawnGrace = 0;
       S.chaseBeat = 0;
       S.chaseMinDist = 99;
       S.lockShake = 0;
@@ -506,6 +608,7 @@
         dashCooldown: 0,
         dashReadyPulse: 0,
         dashTrail: [],
+        dashRibbon: null,
         lastActionReady: true,
         invulnTimer: 0,
         lastStepTs: 0,
@@ -547,21 +650,25 @@
       if (S.mode === "chase") {
         S.chaseGrace = CHASE_GRACE_SEC;
         S.chaseMinDist = 99;
-        // Prevent unfair spawn camping by returning nearby chasers to their spawn tiles
+      }
+      if (respawn) {
+        // Reset ALL maze foes to their safe initial spawn tiles so foes can never spawn-camp P
+        S.foeRespawnGrace = FOE_RESPAWN_GRACE_SEC;
         S.foes.forEach(f => {
-          const d = Math.abs(f.x - S.startPos.x) + Math.abs(f.y - S.startPos.y);
-          if (d <= 2 && f.spawnX !== undefined && f.spawnY !== undefined) {
+          if (f.spawnX !== undefined && f.spawnY !== undefined) {
+            const moved = f.x !== f.spawnX || f.y !== f.spawnY;
             f.x = f.spawnX;
             f.y = f.spawnY;
             f.vx = f.spawnX;
             f.vy = f.spawnY;
             f.nextX = f.spawnX;
             f.nextY = f.spawnY;
-            api.burst(f.x + 0.5, f.y + 0.5, "#DE6B7D");
+            if (f.spawnDir !== undefined) f.dir = f.spawnDir;
+            if (moved) {
+              api.burst(f.x + 0.5, f.y + 0.5, "#CF6D7E");
+            }
           }
         });
-      }
-      if (respawn) {
         S.player.x = S.startPos.x;
         S.player.y = S.startPos.y;
         S.player.vx = S.startPos.x;
@@ -726,6 +833,8 @@
         return;
       }
 
+      if ((S.foeRespawnGrace || 0) > 0) return;
+
       S.foes.forEach(f => {
         if (f.max > f.min) {
           if (f.axis === "x") {
@@ -765,24 +874,33 @@
         }
       }
 
-      // Brief post-respawn invulnerability shield & Treasure badge shimmer
+      // Brief post-respawn invulnerability shield, foe grace & Treasure badge shimmer
       if ((S.player.invulnTimer || 0) > 0) {
         S.player.invulnTimer = Math.max(0, S.player.invulnTimer - dt);
+      }
+      if ((S.foeRespawnGrace || 0) > 0) {
+        S.foeRespawnGrace = Math.max(0, S.foeRespawnGrace - dt);
       }
       if ((S.treasureBadgePulse || 0) > 0) {
         S.treasureBadgePulse = Math.max(0, S.treasureBadgePulse - dt * 3.0);
       }
 
-      // Smooth held-key continuous walking on desktop (eliminates sluggish OS repeat delay & diagonal drop)
+      // Smooth held-key continuous walking on desktop with Pac-Man corner-turn assist:
+      // prefers the newest held direction that is open so pre-holding a turn glides right into the corridor
       if (!S.finished && S.heldOrder?.length) {
         let activeDir = null;
+        let fallbackDir = null;
         for (let i = S.heldOrder.length - 1; i >= 0; i--) {
           const d = S.heldOrder[i];
-          if (S.held[d] && DIR_VECTORS[d]) {
+          const vec = S.held[d] && DIR_VECTORS[d];
+          if (!vec) continue;
+          if (!fallbackDir) fallbackDir = d;
+          if (!api.isWallAt(S.player.x + vec[0], S.player.y + vec[1])) {
             activeDir = d;
             break;
           }
         }
+        activeDir = activeDir || fallbackDir;
         if (activeDir) {
           S.player.holdWalkTimer = Math.max(0, (S.player.holdWalkTimer || 0) - dt);
           if (
@@ -839,12 +957,16 @@
         S.stepDust = S.stepDust.filter(d => d.life > 0);
       }
 
-      // Decay dash ghost trail
+      // Decay dash ghost trail & speed ribbon
       if (S.player.dashTrail?.length) {
         S.player.dashTrail.forEach(t => {
           t.alpha -= dt * 2.6;
         });
         S.player.dashTrail = S.player.dashTrail.filter(t => t.alpha > 0);
+      }
+      if (S.player.dashRibbon) {
+        S.player.dashRibbon.alpha -= dt * 2.8;
+        if (S.player.dashRibbon.alpha <= 0) S.player.dashRibbon = null;
       }
 
       // Handle queued Dash action (Space / #actionBtn)
@@ -1127,7 +1249,23 @@
     drawActors(S, api, ctx, layout, colors, ts) {
       const { tile, offX, offY } = layout;
 
-      // Dash ghost trail
+      // Dash speed ribbon + ghost trail
+      if (S.player.dashRibbon) {
+        const rb = S.player.dashRibbon;
+        const ribbonCol = colors.isDefaultTheme
+          ? "#8D75BF"
+          : colors.wallTopLight || colors.wallTop || "#8D75BF";
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, rb.alpha * 0.42);
+        ctx.strokeStyle = ribbonCol;
+        ctx.lineWidth = Math.max(8, tile * 0.34);
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(offX + rb.fromX * tile, offY + rb.fromY * tile);
+        ctx.lineTo(offX + rb.toX * tile, offY + rb.toY * tile);
+        ctx.stroke();
+        ctx.restore();
+      }
       if (S.player.dashTrail?.length) {
         S.player.dashTrail.forEach(t => {
           ctx.save();
@@ -1335,22 +1473,26 @@
       // Directional mini-arrow chevron so kids immediately see which way Dash will launch
       if (S.canvas.id !== "lensCanvas" && (S.player.faceX || S.player.faceY)) {
         const ang = Math.atan2(S.player.faceY || 0, S.player.faceX || 0);
-        const orbit = tile * 0.4;
-        const dashCol = colors.isDefaultTheme ? "#7A5FA8" : colors.wallTop || "#7A5FA8";
+        const orbit = tile * 0.41;
+        const dashCol = colors.isDarkFloor
+          ? colors.wallTopLight || "#B5C5F0"
+          : colors.isDefaultTheme
+            ? "#7A5FA8"
+            : colors.wallTop || "#7A5FA8";
         const ready = (S.player.dashCooldown || 0) <= 0;
-        const sz = Math.max(3.5, tile * 0.095);
+        const sz = Math.max(4, tile * 0.105);
         ctx.save();
         ctx.translate(px + Math.cos(ang) * orbit, py + Math.sin(ang) * orbit);
         ctx.rotate(ang);
-        ctx.globalAlpha = ready ? 0.94 : 0.42;
+        ctx.globalAlpha = ready ? 0.96 : 0.46;
         ctx.fillStyle = dashCol;
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
+        ctx.lineWidth = 1.9;
         ctx.lineJoin = "round";
         ctx.beginPath();
         ctx.moveTo(sz, 0);
-        ctx.lineTo(-sz * 0.65, -sz * 0.75);
-        ctx.lineTo(-sz * 0.65, sz * 0.75);
+        ctx.lineTo(-sz * 0.65, -sz * 0.78);
+        ctx.lineTo(-sz * 0.65, sz * 0.78);
         ctx.closePath();
         ctx.stroke();
         ctx.fill();

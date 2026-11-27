@@ -99,7 +99,14 @@
   }
   if (typeof document !== "undefined" && document.addEventListener) {
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && unlocked && !muted && audioCtx && audioCtx.state === "suspended") {
+      if (
+        !document.hidden &&
+        unlocked &&
+        !muted &&
+        audioCtx &&
+        audioCtx.state !== "running" &&
+        audioCtx.state !== "closed"
+      ) {
         audioCtx.resume().catch(() => {});
       }
     });
@@ -123,8 +130,9 @@
     env.gain.linearRampToValueAtTime(peakGain, t0 + Math.min(0.014, dur * 0.25));
     env.gain.exponentialRampToValueAtTime(0.0001, t1);
 
+    let filter = null;
     if (filterFreq && typeof ctx.createBiquadFilter === "function") {
-      const filter = ctx.createBiquadFilter();
+      filter = ctx.createBiquadFilter();
       filter.type = "lowpass";
       filter.frequency.setValueAtTime(filterFreq, t0);
       osc.connect(filter);
@@ -134,6 +142,15 @@
     }
 
     env.connect(masterNode);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        if (filter) filter.disconnect();
+        env.disconnect();
+      } catch {
+        // Ignore already-disconnected nodes
+      }
+    };
     osc.start(t0);
     osc.stop(t1 + 0.015);
   }
@@ -176,6 +193,10 @@
       tone(ctx, { type: "triangle", freqStart: 987.77 * s, freqEnd: 987.77 * s, start: 0, dur: 0.075, gain: 0.72 });
       tone(ctx, { type: "sine", freqStart: 1318.51 * s, freqEnd: 1318.51 * s, start: 0.06, dur: 0.17, gain: 0.82 });
       tone(ctx, { type: "sine", freqStart: 1975.53 * s, freqEnd: 1975.53 * s, start: 0.065, dur: 0.11, gain: 0.22 });
+      if (baseMult >= 1.45) {
+        // Extra crystalline shimmer overtone for 4x+ combo streaks
+        tone(ctx, { type: "sine", freqStart: 2637.02 * Math.min(1.5, s * 0.75), freqEnd: 2637.02 * Math.min(1.5, s * 0.75), start: 0.095, dur: 0.12, gain: 0.16 });
+      }
     },
     jump(ctx, pitchMult = null) {
       const p = pitchMult ?? 1;
@@ -235,6 +256,33 @@
     }
   };
 
+  const SOUND_ALIASES = {
+    dash: "boost",
+    turbo: "boost",
+    checkpoint: "boost",
+    powerup: "boost",
+    unlock: "boost",
+    stomp: "jump",
+    bounce: "jump",
+    flap: "jump",
+    shoot: "laser",
+    fire: "laser",
+    zap: "laser",
+    hit: "hurt",
+    crash: "hurt",
+    lose: "hurt",
+    oof: "hurt",
+    victory: "win",
+    clear: "win",
+    tap: "click",
+    bump: "click",
+    ding: "coin",
+    star: "coin",
+    key: "coin",
+    pearl: "coin",
+    gem: "coin"
+  };
+
   function runSynthSafe(ctx, synth, pitchMult, volMult = 1) {
     const prevVol = activeVolMult;
     activeVolMult = volMult;
@@ -282,7 +330,8 @@
     play(name, opts) {
       if (muted || !unlocked || typeof name !== "string") return;
       if (typeof document !== "undefined" && document.hidden) return;
-      const key = name.trim().toLowerCase();
+      const rawKey = name.trim().toLowerCase();
+      const key = SOUNDS[rawKey] ? rawKey : SOUND_ALIASES[rawKey] || rawKey;
       const synth = SOUNDS[key];
       if (!synth) return;
       const now = nowMs();

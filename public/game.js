@@ -190,6 +190,9 @@
       backdropAlpha: 0,
       backdropExternal: false,
       hasBackdrop: false,
+      paletteOriginTheme: null,
+      lastPaletteRef: null,
+      ignoreStalePalette: false,
       particles: [],
       confetti: [],
       popups: [],
@@ -707,6 +710,20 @@
 
     function loadLevel(levelObj) {
       const isNewLevel = levelObj !== S.currentLevelObj;
+      const nextTheme = (levelObj?.theme || "pastel").toLowerCase();
+      const nextPal = levelObj?.palette || null;
+      if (isNewLevel) {
+        S.paletteOriginTheme = nextTheme;
+        S.lastPaletteRef = nextPal;
+        S.ignoreStalePalette = false;
+      } else if (nextPal !== S.lastPaletteRef) {
+        S.paletteOriginTheme = nextTheme;
+        S.lastPaletteRef = nextPal;
+        S.ignoreStalePalette = false;
+      } else if (nextTheme !== S.paletteOriginTheme && nextPal) {
+        // Coach changed level.theme (e.g. pastel -> lava) without issuing a new level.palette
+        S.ignoreStalePalette = true;
+      }
       S.currentLevelObj = levelObj;
       if (isNewLevel) {
         backdropToken++;
@@ -1044,7 +1061,9 @@
       const pal = S.currentLevelObj?.palette;
 
       // Honor Gemini's optional muted level.palette ({ bg, surface, accent, ink }) unless user switched swatch
+      // or Coach updated level.theme without replacing the old level.palette
       if (
+        !S.ignoreStalePalette &&
         pal &&
         typeof pal === "object" &&
         swatch === levelSwatch &&
@@ -1277,15 +1296,42 @@
       }
     }
 
+    function isHtmlWinSheetVisible() {
+      if (canvas.id === "lensCanvas") return false;
+      const ws = document.getElementById("winSheet");
+      if (!ws || !ws.classList.contains("show")) return false;
+      const r = ws.getBoundingClientRect();
+      return r.width >= 1 && r.height >= 1;
+    }
+
+    function canResumeFromCanvasTap() {
+      if (!S.paused || S.finished || S.silentPause || S.awaitingFirstMove || !S.hasActivePlay) return false;
+      if (canvas.id === "lensCanvas") return false;
+      const screen3 = document.getElementById("screen3");
+      if (screen3 && screen3.classList.contains("coach-open")) return false;
+      const qrModal = document.getElementById("qrModal");
+      if (qrModal && qrModal.classList.contains("open")) return false;
+      if (isHtmlWinSheetVisible()) return false;
+      const stageStart = document.getElementById("stageStartOverlay");
+      if (stageStart && !stageStart.hidden) {
+        const sr = stageStart.getBoundingClientRect();
+        if (sr.width >= 1 && sr.height >= 1) return false;
+      }
+      return true;
+    }
+
     function drawWinOverlay(dt) {
       const w = S.winData;
       if (!w) return;
       w.t = Math.min(1, w.t + dt * 2.8);
       const ease = 1 - Math.pow(1 - w.t, 3);
+      const htmlSheetActive = isHtmlWinSheetVisible();
 
       // Soft celebration veil
       ctx.save();
-      ctx.fillStyle = `rgba(247, 244, 251, ${(0.58 * ease).toFixed(3)})`;
+      ctx.fillStyle = htmlSheetActive
+        ? `rgba(247, 244, 251, ${(0.24 * ease).toFixed(3)})`
+        : `rgba(247, 244, 251, ${(0.58 * ease).toFixed(3)})`;
       ctx.fillRect(0, 0, viewW, viewH);
 
       // Update & draw confetti
@@ -1304,6 +1350,13 @@
         ctx.fillRect(-c.size / 2, -c.size * 0.35, c.size, c.size * 0.7);
         ctx.restore();
       });
+
+      // If Chat 7's HTML #winSheet is already displayed over the canvas, keep the confetti alive
+      // without drawing a duplicate white card behind it.
+      if (htmlSheetActive) {
+        ctx.restore();
+        return;
+      }
 
       // Centered celebration card (scales cleanly on compact phone canvases too)
       const cardW = Math.min(340, Math.max(240, viewW - 32));
@@ -1386,10 +1439,17 @@
       if (!l) return;
       l.t = Math.min(1, l.t + dt * 3.0);
       const ease = 1 - Math.pow(1 - l.t, 3);
+      const htmlSheetActive = isHtmlWinSheetVisible();
 
       ctx.save();
-      ctx.fillStyle = `rgba(251, 240, 242, ${(0.54 * ease).toFixed(3)})`;
+      ctx.fillStyle = htmlSheetActive
+        ? `rgba(251, 240, 242, ${(0.22 * ease).toFixed(3)})`
+        : `rgba(251, 240, 242, ${(0.54 * ease).toFixed(3)})`;
       ctx.fillRect(0, 0, viewW, viewH);
+      if (htmlSheetActive) {
+        ctx.restore();
+        return;
+      }
 
       const cardW = Math.min(320, Math.max(230, viewW - 32));
       const cardH = 136;
@@ -1436,12 +1496,13 @@
     }
 
     function drawPausedOverlay() {
+      const tappable = canResumeFromCanvasTap();
       ctx.save();
       ctx.fillStyle = "rgba(247, 244, 251, 0.34)";
       ctx.fillRect(0, 0, viewW, viewH);
 
-      const pillW = 132;
-      const pillH = 38;
+      const pillW = tappable ? 176 : 132;
+      const pillH = tappable ? 50 : 38;
       const cx = viewW / 2;
       const cy = viewH / 2;
 
@@ -1450,7 +1511,7 @@
       ctx.shadowOffsetY = 4;
       ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
       ctx.beginPath();
-      ctx.roundRect(cx - pillW / 2, cy - pillH / 2, pillW, pillH, 19);
+      ctx.roundRect(cx - pillW / 2, cy - pillH / 2, pillW, pillH, tappable ? 22 : 19);
       ctx.fill();
       ctx.shadowColor = "transparent";
 
@@ -1462,7 +1523,14 @@
       ctx.font = "700 14px 'DM Sans', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("⏸ Paused", cx, cy + 0.5);
+      if (tappable) {
+        ctx.fillText("⏸ Paused", cx, cy - 8);
+        ctx.fillStyle = "#7A5FA8";
+        ctx.font = "700 11px 'DM Sans', sans-serif";
+        ctx.fillText("▶ Tap to resume", cx, cy + 10);
+      } else {
+        ctx.fillText("⏸ Paused", cx, cy + 0.5);
+      }
       ctx.restore();
     }
 
@@ -1889,7 +1957,13 @@
     // Touch swipe, continuous drag-to-trace, tap-to-step (maze) & canvas tap/aim (60fps modes)
     let touchOrigin = null;
     function onPointerDown(e) {
-      if (S.paused) return;
+      if (S.paused) {
+        if (canResumeFromCanvasTap()) {
+          global.SketchSFX?.play("click");
+          resume();
+        }
+        return;
+      }
       const r = canvas.getBoundingClientRect();
       const cx = ((e.clientX - r.left) / Math.max(1, r.width)) * viewW;
       const cy = ((e.clientY - r.top) / Math.max(1, r.height)) * viewH;
