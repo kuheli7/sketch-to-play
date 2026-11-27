@@ -55,6 +55,20 @@
         to { opacity: 1; transform: translateY(0); }
       }
 
+      @keyframes spShake {
+        0%, 100% { transform: translateX(0); }
+        25% { transform: translateX(-5px); }
+        55% { transform: translateX(5px); }
+        80% { transform: translateX(-3px); }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .sp-overlay,
+        .sp-paper-card.sp-warn {
+          animation: none !important;
+        }
+      }
+
       .sp-shell {
         width: 100%;
         max-width: 660px;
@@ -217,6 +231,7 @@
       .sp-paper-card.sp-warn {
         border-color: #DE6B7D;
         box-shadow: 0 0 0 3px rgba(222, 107, 125, 0.28), 0 12px 28px rgba(67, 45, 128, 0.16);
+        animation: spShake 0.26s ease;
       }
 
       .sp-stage {
@@ -254,14 +269,20 @@
 
       .sp-notice {
         min-height: 18px;
-        font-size: 0.79rem;
+        font-size: 0.78rem;
         font-weight: 700;
         color: #B73E56;
         text-align: center;
+        line-height: 1.25;
       }
 
       .sp-notice.sp-info {
         color: #552D9C;
+      }
+
+      .sp-notice.sp-tip {
+        color: #675498;
+        font-weight: 600;
       }
 
       .sp-tools-row {
@@ -328,23 +349,25 @@
         width: 100%;
         max-width: 440px;
         display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 10px;
+        grid-template-columns: 0.9fr 0.85fr 1.25fr;
+        gap: 8px;
       }
 
       .sp-pill-btn {
         height: 46px;
+        padding: 0 10px;
         border-radius: 999px;
         border: 1px solid rgba(114, 88, 179, 0.15);
         background: rgba(255, 255, 255, 0.94);
         color: #291B54;
         font-family: inherit;
-        font-size: 0.92rem;
+        font-size: 0.86rem;
         font-weight: 700;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 8px;
+        gap: 6px;
+        white-space: nowrap;
         cursor: pointer;
         box-shadow: 0 8px 18px -12px rgba(67, 45, 128, 0.28);
         transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
@@ -418,7 +441,7 @@
         .sp-legend { padding: 3px 6px; gap: 2px 3px; }
         .sp-legend-btn { font-size: 0.68rem; padding: 2px 6px; }
         .sp-tool-btn { height: 50px; border-radius: 16px; }
-        .sp-pill-btn { height: 43px; font-size: 0.88rem; }
+        .sp-pill-btn { height: 43px; font-size: 0.8rem; padding: 0 7px; gap: 5px; }
         .sp-done-btn { height: 52px; font-size: 1rem; }
       }
 
@@ -430,6 +453,45 @@
         .sp-tool-btn { height: 46px; }
         .sp-pill-btn { height: 40px; }
         .sp-done-btn { height: 48px; }
+      }
+
+      /* Landscape phone layout (e.g. 844x390): paper on the left, compact tools & Generate CTA on the right */
+      @media (max-height: 520px) and (min-width: 560px) {
+        .sp-overlay { padding: 6px 12px; }
+        .sp-shell {
+          max-width: 920px;
+          display: grid;
+          grid-template-columns: minmax(260px, 1.15fr) minmax(240px, 0.85fr);
+          grid-template-rows: auto auto auto auto auto auto;
+          column-gap: 14px;
+          row-gap: 6px;
+          align-items: center;
+          align-content: center;
+        }
+        .sp-topbar { grid-column: 1 / -1; grid-row: 1; }
+        .sp-header { display: none; }
+        .sp-paper-card {
+          grid-column: 1;
+          grid-row: 2 / 7;
+          width: min(100%, calc(78vh * 4 / 3), 480px);
+          justify-self: center;
+          padding: 6px;
+          border-radius: 18px;
+        }
+        .sp-legend { grid-column: 2; grid-row: 2; justify-self: stretch; padding: 3px 6px; gap: 2px 3px; }
+        .sp-legend-btn { font-size: 0.68rem; padding: 2px 6px; }
+        .sp-tools-row { grid-column: 2; grid-row: 3; max-width: none; gap: 7px; }
+        .sp-tool-btn { height: 44px; border-radius: 14px; }
+        .sp-secondary-row { grid-column: 2; grid-row: 4; max-width: none; gap: 6px; }
+        .sp-pill-btn { height: 38px; font-size: 0.77rem; padding: 0 7px; gap: 4px; }
+        .sp-done-btn { grid-column: 2; grid-row: 5; max-width: none; height: 46px; font-size: 0.94rem; }
+        .sp-notice {
+          grid-column: 2;
+          grid-row: 6;
+          min-height: 16px;
+          font-size: 0.72rem;
+          text-align: center;
+        }
       }
     `;
     document.head.appendChild(style);
@@ -453,7 +515,160 @@
     </svg>`;
   }
 
-  function drawNotebookPaper(ctx, showGrid) {
+  const HERO_TIP = "Tip: doodle your own hero next to P!";
+  const INK_HINTS = {
+    "#2A214A": "Walls ink — draw walls, ledges, or track edges!",
+    "#D48A18": "Coins ink — draw circles (O) for coins!",
+    "#D93E53": "Foe ink — draw X for enemies!",
+    "#1877B5": "Start ink — write P & doodle your hero next to it!",
+    "#268757": "Goal ink — write F where players win!"
+  };
+  const STENCIL_GUIDES = [
+    { key: "blank", label: "Blank", hint: "" },
+    { key: "track", label: "Track", hint: "Trace guide: Race Track (stays off your final photo)" },
+    { key: "ledges", label: "Ledges", hint: "Trace guide: Jump Ledges (stays off your final photo)" },
+    { key: "space", label: "Space", hint: "Trace guide: Space Arena (stays off your final photo)" },
+    { key: "maze", label: "Maze", hint: "Trace guide: Maze Path (stays off your final photo)" }
+  ];
+
+  function drawGuideStamp(ctx, type, x, y) {
+    ctx.save();
+    ctx.setLineDash([]);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    if (type === "P") {
+      ctx.fillStyle = "rgba(24, 119, 181, 0.34)";
+      ctx.font = "800 34px 'Plus Jakarta Sans', 'DM Sans', sans-serif";
+      ctx.fillText("P", x, y);
+      // Tiny cute dotted hero-face doodle cue next to P to encourage custom hero cutouts
+      ctx.strokeStyle = "rgba(24, 119, 181, 0.28)";
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(x + 42, y - 2, 16, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(24, 119, 181, 0.30)";
+      ctx.beginPath();
+      ctx.arc(x + 37, y - 5, 2.2, 0, Math.PI * 2);
+      ctx.arc(x + 47, y - 5, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x + 42, y, 6, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+    } else if (type === "F") {
+      ctx.fillStyle = "rgba(38, 135, 87, 0.34)";
+      ctx.font = "800 34px 'Plus Jakarta Sans', 'DM Sans', sans-serif";
+      ctx.fillText("F", x, y);
+    } else if (type === "o") {
+      ctx.strokeStyle = "rgba(212, 138, 24, 0.36)";
+      ctx.lineWidth = 4.5;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.arc(x, y, 16, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (type === "x") {
+      ctx.strokeStyle = "rgba(217, 62, 83, 0.34)";
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x - 13, y - 13);
+      ctx.lineTo(x + 13, y + 13);
+      ctx.moveTo(x + 13, y - 13);
+      ctx.lineTo(x - 13, y + 13);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawStarterStencil(ctx, guideKey) {
+    if (!guideKey || guideKey === "blank") return;
+    ctx.save();
+    ctx.strokeStyle = "rgba(104, 78, 174, 0.25)";
+    ctx.lineWidth = 10;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.setLineDash([14, 12]);
+
+    if (guideKey === "track") {
+      // Wide oval race circuit with an inner island and smooth corners
+      ctx.beginPath();
+      ctx.roundRect(168, 86, 720, 548, 148);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.roundRect(334, 240, 388, 240, 88);
+      ctx.stroke();
+      drawGuideStamp(ctx, "P", 244, 520);
+      drawGuideStamp(ctx, "F", 528, 560);
+      drawGuideStamp(ctx, "o", 268, 200);
+      drawGuideStamp(ctx, "o", 528, 160);
+      drawGuideStamp(ctx, "o", 790, 210);
+      drawGuideStamp(ctx, "x", 792, 456);
+    } else if (guideKey === "ledges") {
+      // Side-view platformer: solid ground floor + stepped floating ledges (within 3-up / 4-across reach)
+      ctx.beginPath();
+      // Ground floor
+      ctx.moveTo(164, 608);
+      ctx.lineTo(892, 608);
+      // Stepped floating ledges climbing left -> right
+      ctx.moveTo(270, 492);
+      ctx.lineTo(445, 492);
+      ctx.moveTo(475, 378);
+      ctx.lineTo(665, 378);
+      ctx.moveTo(240, 272);
+      ctx.lineTo(420, 272);
+      ctx.moveTo(645, 256);
+      ctx.lineTo(868, 256);
+      ctx.stroke();
+      drawGuideStamp(ctx, "P", 210, 558);
+      drawGuideStamp(ctx, "F", 815, 206);
+      drawGuideStamp(ctx, "o", 358, 444);
+      drawGuideStamp(ctx, "o", 570, 330);
+      drawGuideStamp(ctx, "o", 330, 224);
+      drawGuideStamp(ctx, "x", 640, 562);
+    } else if (guideKey === "space") {
+      // Open space arena with 4 asteroid cover clusters (no boxed maze corridors)
+      const rocks = [
+        [360, 248, 48],
+        [680, 248, 52],
+        [360, 480, 52],
+        [680, 480, 48]
+      ];
+      for (const [rx, ry, rr] of rocks) {
+        ctx.beginPath();
+        ctx.arc(rx, ry, rr, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      drawGuideStamp(ctx, "P", 218, 360);
+      drawGuideStamp(ctx, "F", 834, 360);
+      drawGuideStamp(ctx, "o", 520, 152);
+      drawGuideStamp(ctx, "o", 520, 568);
+      drawGuideStamp(ctx, "x", 520, 360);
+      drawGuideStamp(ctx, "x", 760, 170);
+      drawGuideStamp(ctx, "x", 760, 550);
+    } else if (guideKey === "maze") {
+      // Classic winding maze outline with clear open pathways
+      ctx.beginPath();
+      ctx.roundRect(172, 92, 712, 536, 18);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(392, 92);
+      ctx.lineTo(392, 420);
+      ctx.lineTo(540, 420);
+      ctx.moveTo(656, 628);
+      ctx.lineTo(656, 268);
+      ctx.lineTo(516, 268);
+      ctx.stroke();
+      drawGuideStamp(ctx, "P", 242, 182);
+      drawGuideStamp(ctx, "F", 796, 542);
+      drawGuideStamp(ctx, "o", 526, 180);
+      drawGuideStamp(ctx, "o", 282, 530);
+      drawGuideStamp(ctx, "x", 526, 528);
+    }
+    ctx.restore();
+  }
+
+  function drawNotebookPaper(ctx, showGrid, guideKey) {
     ctx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
@@ -503,6 +718,8 @@
       ctx.stroke();
     }
     ctx.restore();
+
+    drawStarterStencil(ctx, guideKey);
   }
 
   function renderStroke(ctx, stroke, forExport) {
@@ -618,6 +835,7 @@
     let tool = "pen";
     let inkColor = DEFAULT_INK;
     let showGrid = true;
+    let guideIdx = 0;
     let strokes = [];
     let redoStack = [];
     let currentStroke = null;
@@ -655,7 +873,7 @@
             <h2 class="sp-title">Sketch Your Game</h2>
             ${sparkleSvg()}
           </div>
-          <p class="sp-subtitle">Draw walls, paths, objects, and a goal.</p>
+          <p class="sp-subtitle">Draw a track, ledges, space arena, or maze.</p>
         </div>
 
         <div class="sp-legend" aria-label="Symbol guide and marker ink colors">
@@ -684,7 +902,7 @@
           </div>
         </div>
 
-        <div class="sp-notice" data-role="notice" aria-live="polite"></div>
+        <div class="sp-notice sp-tip" data-role="notice" aria-live="polite">${HERO_TIP}</div>
 
         <div class="sp-tools-row" role="toolbar" aria-label="Drawing tools">
           <button type="button" class="sp-tool-btn active" data-tool="pen" data-testid="sketchpad-tool-pen" aria-label="Marker pen" title="Pen (P)">
@@ -708,12 +926,16 @@
 
         <div class="sp-secondary-row">
           <button type="button" class="sp-pill-btn" data-action="clear" data-testid="sketchpad-clear" disabled>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
             <span>Clear</span>
           </button>
           <button type="button" class="sp-pill-btn active" data-action="grid" data-testid="sketchpad-grid" aria-pressed="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 12h18"/><path d="M12 3v18"/></svg>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 12h18"/><path d="M12 3v18"/></svg>
             <span>Grid</span>
+          </button>
+          <button type="button" class="sp-pill-btn" data-action="guide" data-testid="sketchpad-guide" aria-pressed="false" title="Cycle faint tracing guide (T)">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/></svg>
+            <span data-role="guide-label">Guide: Blank</span>
           </button>
         </div>
 
@@ -738,6 +960,8 @@
     const undoBtn = overlay.querySelector('[data-action="undo"]');
     const clearBtn = overlay.querySelector('[data-action="clear"]');
     const gridBtn = overlay.querySelector('[data-action="grid"]');
+    const guideBtn = overlay.querySelector('[data-action="guide"]');
+    const guideLabelEl = overlay.querySelector('[data-role="guide-label"]');
     const doneBtn = overlay.querySelector('[data-action="done"]');
     const inkDotEl = overlay.querySelector('[data-role="ink-dot"]');
     const toolBtns = Array.from(overlay.querySelectorAll("[data-tool]"));
@@ -760,19 +984,28 @@
         clearTimeout(noticeTimer);
         noticeTimer = null;
       }
-      noticeEl.textContent = msg || "";
-      noticeEl.classList.toggle("sp-info", Boolean(msg && isInfo));
-      paperCard.classList.toggle("sp-warn", Boolean(msg && !isInfo));
-      if (msg && isInfo) {
+      if (!msg) {
+        noticeEl.textContent = HERO_TIP;
+        noticeEl.classList.remove("sp-info");
+        noticeEl.classList.add("sp-tip");
+        paperCard.classList.remove("sp-warn");
+        return;
+      }
+      noticeEl.textContent = msg;
+      noticeEl.classList.remove("sp-tip");
+      noticeEl.classList.toggle("sp-info", Boolean(isInfo));
+      paperCard.classList.toggle("sp-warn", !isInfo);
+      if (isInfo) {
         noticeTimer = setTimeout(() => {
-          noticeEl.textContent = "";
+          noticeEl.textContent = HERO_TIP;
           noticeEl.classList.remove("sp-info");
+          noticeEl.classList.add("sp-tip");
         }, 3200);
       }
     }
 
     function redrawPaper() {
-      drawNotebookPaper(bgCtx, showGrid);
+      drawNotebookPaper(bgCtx, showGrid, STENCIL_GUIDES[guideIdx].key);
     }
 
     function redrawAllStrokes() {
@@ -786,6 +1019,18 @@
 
     function setTool(nextTool) {
       tool = nextTool;
+      // Wall Box tool always uses crisp dark wall ink so kids tapping Coins -> Box still draw walls
+      if (tool === "rect" && inkColor !== DEFAULT_INK) {
+        inkColor = DEFAULT_INK;
+        legendBtns.forEach(btn => {
+          const isActive = btn.dataset.ink === inkColor;
+          btn.classList.toggle("active", isActive);
+          btn.setAttribute("aria-pressed", String(isActive));
+        });
+        if (inkDotEl) {
+          inkDotEl.style.background = inkColor;
+        }
+      }
       toolBtns.forEach(btn => {
         const isActive = btn.dataset.tool === tool;
         btn.classList.toggle("active", isActive);
@@ -806,6 +1051,9 @@
       if (inkDotEl) {
         inkDotEl.style.background = inkColor;
       }
+      if (INK_HINTS[inkColor]) {
+        setNotice(INK_HINTS[inkColor], true);
+      }
       // Symbol colors (Coins, Foe, P, F) always switch to Pen so kids draw symbols instead of boxes;
       // Walls keeps Box if Box was chosen, or switches Eraser back to Pen.
       if (tool === "eraser" || (tool === "rect" && inkColor !== DEFAULT_INK)) {
@@ -823,6 +1071,24 @@
         x: Math.max(0, Math.min(LOGICAL_W, x)),
         y: Math.max(0, Math.min(LOGICAL_H, y))
       };
+    }
+
+    function drawPenCursor(pt) {
+      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      if (!pt || tool !== "pen") return;
+      previewCtx.save();
+      previewCtx.fillStyle = inkColor || DEFAULT_INK;
+      previewCtx.globalAlpha = 0.28;
+      previewCtx.beginPath();
+      previewCtx.arc(pt.x, pt.y, PEN_WIDTH * 0.5, 0, Math.PI * 2);
+      previewCtx.fill();
+      previewCtx.globalAlpha = 0.82;
+      previewCtx.strokeStyle = inkColor || DEFAULT_INK;
+      previewCtx.lineWidth = 2;
+      previewCtx.beginPath();
+      previewCtx.arc(pt.x, pt.y, PEN_WIDTH * 0.5 + 1.5, 0, Math.PI * 2);
+      previewCtx.stroke();
+      previewCtx.restore();
     }
 
     function drawEraserRing(pt) {
@@ -881,6 +1147,8 @@
 
     function onPointerDown(e) {
       if (e.button !== undefined && e.button !== 0) return;
+      // Palm / multi-touch rejection: ignore secondary touches while a stroke is active
+      if (activePointerId !== null) return;
       e.preventDefault();
       setNotice("");
       activePointerId = e.pointerId;
@@ -923,8 +1191,9 @@
     function onPointerMove(e) {
       const pt = clientToLogical(e.clientX, e.clientY);
       if (!currentStroke) {
-        if (tool === "eraser" && e.pointerType !== "touch") {
-          drawEraserRing(pt);
+        if (e.pointerType !== "touch") {
+          if (tool === "eraser") drawEraserRing(pt);
+          else if (tool === "pen") drawPenCursor(pt);
         }
         return;
       }
@@ -935,26 +1204,35 @@
         currentStroke.x1 = pt.x;
         currentStroke.y1 = pt.y;
         drawRectPreview(currentStroke);
-      } else if (currentStroke.tool === "eraser") {
-        const pts = currentStroke.points;
-        const prev = pts[pts.length - 1];
-        if (Math.hypot(pt.x - prev.x, pt.y - prev.y) < 2.2) return;
-        pts.push(pt);
-        eraseSegmentLive(prev, pt);
-        drawEraserRing(pt);
       } else {
-        const pts = currentStroke.points;
-        const prev = pts[pts.length - 1];
-        if (Math.hypot(pt.x - prev.x, pt.y - prev.y) < 2.2) return;
-        pts.push(pt);
-        // Zero-lag live stroke preview on separate overlay canvas (never replays full history per frame)
-        previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
-        renderStroke(previewCtx, currentStroke, false);
+        const samples = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : null;
+        const events = samples && samples.length > 0 ? samples : [e];
+        let added = false;
+        let lastPt = pt;
+        for (const ev of events) {
+          const sp = clientToLogical(ev.clientX, ev.clientY);
+          const pts = currentStroke.points;
+          const prev = pts[pts.length - 1];
+          if (Math.hypot(sp.x - prev.x, sp.y - prev.y) < 2.2) continue;
+          pts.push(sp);
+          added = true;
+          lastPt = sp;
+          if (currentStroke.tool === "eraser") {
+            eraseSegmentLive(prev, sp);
+          }
+        }
+        if (currentStroke.tool === "eraser") {
+          drawEraserRing(lastPt);
+        } else if (added) {
+          // Zero-lag live stroke preview on separate overlay canvas (never replays full history per frame)
+          previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+          renderStroke(previewCtx, currentStroke, false);
+        }
       }
     }
 
     function onPointerLeave() {
-      if (!currentStroke && tool === "eraser") {
+      if (!currentStroke && (tool === "eraser" || tool === "pen")) {
         previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       }
     }
@@ -1013,6 +1291,20 @@
       gridBtn.classList.toggle("active", showGrid);
       gridBtn.setAttribute("aria-pressed", String(showGrid));
       redrawPaper();
+      playClick();
+    }
+
+    function handleCycleGuide() {
+      guideIdx = (guideIdx + 1) % STENCIL_GUIDES.length;
+      const g = STENCIL_GUIDES[guideIdx];
+      const isActive = g.key !== "blank";
+      guideBtn.classList.toggle("active", isActive);
+      guideBtn.setAttribute("aria-pressed", String(isActive));
+      if (guideLabelEl) {
+        guideLabelEl.textContent = `Guide: ${g.label}`;
+      }
+      redrawPaper();
+      setNotice(g.hint || "", true);
       playClick();
     }
 
@@ -1085,6 +1377,9 @@
         if (k === "g") {
           e.stopPropagation();
           handleToggleGrid();
+        } else if (k === "t") {
+          e.stopPropagation();
+          handleCycleGuide();
         } else if (k === "p") {
           e.stopPropagation();
           setTool("pen");
@@ -1115,12 +1410,17 @@
       }
     }
 
+    function onWindowBlur() {
+      if (currentStroke) finishStroke(null);
+    }
+
     drawCanvas.addEventListener("pointerdown", onPointerDown);
     drawCanvas.addEventListener("pointermove", onPointerMove);
     drawCanvas.addEventListener("pointerleave", onPointerLeave);
     drawCanvas.addEventListener("pointerup", finishStroke);
     drawCanvas.addEventListener("pointercancel", finishStroke);
     window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("blur", onWindowBlur);
 
     toolBtns.forEach(btn => {
       btn.addEventListener("click", () => setTool(btn.dataset.tool));
@@ -1131,6 +1431,7 @@
     undoBtn.addEventListener("click", handleUndo);
     clearBtn.addEventListener("click", handleClear);
     gridBtn.addEventListener("click", handleToggleGrid);
+    guideBtn.addEventListener("click", handleCycleGuide);
     doneBtn.addEventListener("click", handleDone);
     overlay.querySelector('[data-action="cancel"]').addEventListener("click", () => {
       playClick();
@@ -1155,6 +1456,7 @@
         drawCanvas.removeEventListener("pointerup", finishStroke);
         drawCanvas.removeEventListener("pointercancel", finishStroke);
         window.removeEventListener("keydown", onKeyDown, true);
+        window.removeEventListener("blur", onWindowBlur);
         document.body.style.overflow = prevOverflow;
         overlay.remove();
         if (prevFocus && typeof prevFocus.focus === "function" && document.contains(prevFocus)) {

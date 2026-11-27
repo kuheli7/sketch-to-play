@@ -15,10 +15,30 @@
       if (err?.name === "AbortError") {
         throw new Error("That took too long — please try again!");
       }
+      if (
+        err instanceof TypeError ||
+        /failed to fetch|networkerror|load failed/i.test(String(err?.message || ""))
+      ) {
+        throw new Error("Looks like the internet hiccuped — check your connection and try again!");
+      }
       throw err;
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  async function friendlyHttpError(res, fallbackMsg) {
+    const err = await res.json().catch(() => ({}));
+    if (err && typeof err.error === "string" && err.error.trim()) {
+      return err.error.trim();
+    }
+    if (res.status === 429) {
+      return "Whoa, slow down a sec! Try again in a few seconds.";
+    }
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      return "The game studio is waking up — please tap try again!";
+    }
+    return fallbackMsg;
   }
 
   function audioFilename(blob) {
@@ -89,8 +109,7 @@
 
     const res = await fetchWithTimeout("/api/level", { method: "POST", body: fd }, 75000);
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || "Could not build level");
+      throw new Error(await friendlyHttpError(res, "Could not build level"));
     }
     return res.json();
   }
@@ -106,8 +125,7 @@
       50000
     );
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || "Could not adapt level");
+      throw new Error(await friendlyHttpError(res, "Could not adapt level"));
     }
     return res.json();
   }
@@ -123,8 +141,7 @@
       12000
     );
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || "Could not validate grid");
+      throw new Error(await friendlyHttpError(res, "Could not validate grid"));
     }
     return res.json();
   }
@@ -166,10 +183,22 @@
   }
 
   async function fetchSamples() {
-    const res = await fetchWithTimeout("/api/samples", {}, 12000);
-    if (!res.ok) throw new Error("Failed to fetch samples");
-    const data = await res.json();
-    return data.samples || [];
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetchWithTimeout("/api/samples", {}, 12000);
+        if (res.ok) {
+          const data = await res.json();
+          return data.samples || [];
+        }
+        if (attempt === 1 || (res.status >= 400 && res.status < 500 && res.status !== 429)) {
+          throw new Error(await friendlyHttpError(res, "Failed to fetch samples"));
+        }
+      } catch (err) {
+        if (attempt === 1) throw err;
+      }
+      await new Promise(r => setTimeout(r, 450));
+    }
+    return [];
   }
 
   function bytesToBase64Url(bytes) {
@@ -237,12 +266,13 @@
     if (!raw) return "";
     const hashPos = raw.indexOf("#");
     if (hashPos > 0) raw = raw.slice(hashPos);
+    if (/^(lvlz|lvl)(=|%3d)/i.test(raw)) raw = "#" + raw;
     if (raw.startsWith("#lvlz%3D") || raw.startsWith("#lvlz%3d")) {
       raw = "#lvlz=" + raw.slice(8);
     } else if (raw.startsWith("#lvl%3D") || raw.startsWith("#lvl%3d")) {
       raw = "#lvl=" + raw.slice(7);
     }
-    return raw;
+    return raw.replace(/[.,;!?)]+$/, "");
   }
 
   function compactSprites(sprites) {
@@ -257,9 +287,52 @@
     return Object.keys(out).length ? out : null;
   }
 
+  function compactPhysics(physics) {
+    if (!physics || typeof physics !== "object") return null;
+    const keys = ["speed", "drift", "gravity", "jumpForce", "fireRate", "laps"];
+    const out = {};
+    for (const k of keys) {
+      const n = Number(physics[k]);
+      if (Number.isFinite(n) && n !== 1) out[k] = n;
+    }
+    return Object.keys(out).length ? out : null;
+  }
+
+  function sanitizeSharedPhysics(ph) {
+    if (!ph || typeof ph !== "object") return null;
+    const clamp = (v, lo, hi) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Number(Math.max(lo, Math.min(hi, n)).toFixed(2)) : 1;
+    };
+    const lapsRaw = Number(ph.laps);
+    const laps = Number.isFinite(lapsRaw) ? Math.max(1, Math.min(3, Math.round(lapsRaw))) : 1;
+    return {
+      speed: clamp(ph.speed, 0.5, 2.0),
+      drift: clamp(ph.drift, 0.5, 2.0),
+      gravity: clamp(ph.gravity, 0.5, 2.0),
+      jumpForce: clamp(ph.jumpForce, 0.5, 2.0),
+      fireRate: clamp(ph.fireRate, 0.5, 2.0),
+      laps
+    };
+  }
+
+  function sanitizeSharedSprites(sp) {
+    const base = { hero: "🦊", coin: "🪙", foe: "👾", goal: "🏁" };
+    if (!sp || typeof sp !== "object") return base;
+    for (const k of ["hero", "coin", "foe", "goal", "coinLabel", "foeLabel"]) {
+      if (typeof sp[k] === "string" && sp[k].trim()) {
+        base[k] = sp[k].trim().slice(0, 24);
+      }
+    }
+    return base;
+  }
+
   function buildCompactSharePayload(level, { maxUncompressedCustomChars = Infinity } = {}) {
-    const hasCustom = Boolean(level.gameMode === "custom" && level.customGame?.code);
-    const includeCustom = hasCustom && level.customGame.code.length <= maxUncompressedCustomChars;
+    const rawCode = level.gameMode === "custom" && typeof level.customGame?.code === "string"
+      ? level.customGame.code.replace(/\r\n?/g, "\n").trim()
+      : "";
+    const hasCustom = Boolean(rawCode);
+    const includeCustom = hasCustom && rawCode.length <= maxUncompressedCustomChars;
     const mode = level.gameMode === "custom" && !includeCustom
       ? level.fallbackGenre || "racer"
       : level.gameMode || "quest";
@@ -271,14 +344,17 @@
     if (level.twist) compact.tw = String(level.twist).slice(0, 140);
     if (level.palette && typeof level.palette === "object") compact.pa = level.palette;
     if (mode !== "quest") compact.m = mode;
-    if (level.fallbackGenre && level.fallbackGenre !== "quest") compact.fg = level.fallbackGenre;
-    if (level.physics && Object.values(level.physics).some(v => v !== 1)) compact.ph = level.physics;
+    if (mode === "custom" && level.fallbackGenre && level.fallbackGenre !== "quest") compact.fg = level.fallbackGenre;
+    const ph = compactPhysics(level.physics);
+    if (ph) compact.ph = ph;
     const sp = compactSprites(level.sprites);
     if (sp) compact.sp = sp;
     if (includeCustom) {
-      const cg = { code: String(level.customGame.code) };
-      if (level.customGame.genreLabel) cg.genreLabel = String(level.customGame.genreLabel).slice(0, 40);
-      if (level.customGame.controlsHint) cg.controlsHint = String(level.customGame.controlsHint).slice(0, 120);
+      const cg = { code: rawCode };
+      const gl = String(level.customGame.genreLabel || "").trim().slice(0, 40);
+      const ch = String(level.customGame.controlsHint || "").trim().slice(0, 120);
+      if (gl && gl !== "Custom Arcade") cg.genreLabel = gl;
+      if (ch && ch !== "Arrow keys / WASD + Action / Tap") cg.controlsHint = ch;
       compact.cg = cg;
     }
     if (typeof level.difficultyScale === "number" && level.difficultyScale !== 1) {
@@ -308,6 +384,12 @@
     if (!obj.g.every(row => typeof row === "string" && row.length >= 5 && row.length <= 30)) {
       return null;
     }
+    const cleanGrid = obj.g.map(row => {
+      const safe = row.replace(/[^#.oxPF]/g, ".");
+      if (safe.length === width) return safe;
+      if (safe.length > width) return safe.slice(0, width);
+      return safe + ".".repeat(width - safe.length);
+    });
 
     const mode = ALLOWED_SHARED_MODES.has(obj.m) ? obj.m : "quest";
     const fallbackGenre = ALLOWED_SHARED_MODES.has(obj.fg) && obj.fg !== "custom" ? obj.fg : "quest";
@@ -319,24 +401,23 @@
         code: obj.cg.code
       };
     }
-    const cleanPalette = sanitizeSharedPalette(obj.pa);
+    const cleanPalette = sanitizeSharedPalette(obj.pa || obj.pal);
+    const rawTheme = typeof obj.th === "string" ? obj.th.trim().toLowerCase() : "";
+    const cleanTheme = /^[a-z0-9-]{1,24}$/.test(rawTheme) ? rawTheme : "pastel";
 
     return {
       title: String(obj.t || "Shared Sketch Game").slice(0, 60),
       story: String(obj.s || "A friend sent you this hand-drawn game!").slice(0, 360),
-      theme: typeof obj.th === "string" && obj.th ? obj.th.slice(0, 24) : "pastel",
+      theme: cleanTheme,
       ...(typeof obj.tw === "string" && obj.tw ? { twist: obj.tw.slice(0, 140) } : {}),
       ...(cleanPalette ? { palette: cleanPalette } : {}),
       gameMode: mode === "custom" && !customGame ? fallbackGenre : mode,
       fallbackGenre,
-      physics: obj.ph && typeof obj.ph === "object" ? obj.ph : null,
-      sprites: Object.assign(
-        { hero: "🦊", coin: "🪙", foe: "👾", goal: "🏁" },
-        obj.sp && typeof obj.sp === "object" ? obj.sp : {}
-      ),
+      physics: sanitizeSharedPhysics(obj.ph),
+      sprites: sanitizeSharedSprites(obj.sp),
       customGame,
       difficultyScale: typeof obj.ds === "number" && isFinite(obj.ds) ? Math.max(0.5, Math.min(2.0, obj.ds)) : 1.0,
-      grid: obj.g,
+      grid: cleanGrid,
       source: "shared"
     };
   }
