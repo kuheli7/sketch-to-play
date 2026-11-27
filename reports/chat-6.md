@@ -1,10 +1,17 @@
 # Chat 6 Report (`s6-gemini` — Gemini Backend, Solver & Server Contracts)
 
-Last updated: Run 10 (2026-11-28 ~04:17 IST)
+Last updated: Run 10 (2026-11-28 ~04:30 IST)
 
 ## Done
 
-### Run 10 — 4-Frame Custom Arcade VM Pre-Flight (Frame-0 Win / NaN / Blank-Canvas Guards), Genre Disambiguation, Zero Soft-Lock Blaster/Chase Solver & Coach Sprite Swaps
+### Run 10 — Critique-0254 Fixes (All 4 Chat 6 Items), 4-Frame Custom Arcade VM Pre-Flight, Genre Disambiguation, Zero Soft-Lock Blaster/Chase Solver & Coach Sprite Swaps
+
+0. **All 4 Chat 6 Items from `reviews/critique-0254.md` Fixed & Live-Verified (`lib/gemini.js`, `lib/grid.js`)**
+   - **Issue #1 (`heroBox`/`goalBox` no longer crops plain `'P'`/`'F'` letters):** Removed `(or P)` and `(or F)` from `LEVEL_PROPERTIES` and `boxGuidance` in `lib/gemini.js`, instructing Gemini to return `heroBox`/`goalBox` ONLY for actual illustrated character/creature/car/spaceship/flag/castle doodles and `[]` for plain `'P'`/`'F'` markers. Live-verified on `samples/3-simple-box-sketch.png` and `samples/2-kid-rough-doodle.png` (`heroBox: null`, `goalBox: null`, crisp themed emoji hero in `desktop-live-play.png` instead of a floating cropped letter `'P'`).
+   - **Issue #2 (No 4-way maze confidence split in `gemini-decision-1`):** Collapsed `routeSketchWithDecision` `best_engine.criteria` to the **5 visually distinct genres** (`racer`, `platformer`, `blaster`, `custom`, `quest`) unless the prompt (or audio clip) asks for `treasure`/`chase`/`rush` variants. Live-verified on `samples/3-simple-box-sketch.png`: routed cleanly to `quest` at **`0.96` confidence** on fast `gemini-4-hydrogen` in **`9.2s`** (down from `0.52` split / `16.3s` false Neon escalation).
+   - **Issue #7 (Obby / Lava-Floor Platformer Basins + Safe-Landing Solver):** Added explicit obby/lava/pit guidance to `genreGuidance.platformer` in `lib/gemini.js`, updated `isStandable()` in `lib/grid.js` to exclude `'x'` hazard tiles, and updated `repairPlatformerLevel()` so wide lava basins (`>4` tiles) rise safe `'#'` island stepping stones instead of nudging `'x'` onto landing cells. Live-verified on `"lava floor obby parkour where I jump across floating clouds to rescue a puppy"` → *Cloud Hop Lava Rescue* (`solvable: true`, elevated start platform, floating cloud ledges, and an **11-tile bottom lava basin** `####xxxxxxxxxxx#`).
+   - **Issue #8 (Zero Maze Spawn-Camping):** Expanded `validateGrid` spawn-safety in `lib/grid.js` to clear foes within `manhattan <= 2` of `P`, plus any unobstructed same-row/column maze foe within distance `<= 4` of `P` (`quest`/`treasure`/`chase`/`rush`).
+   - **How to test:** `node lib/chat6-unit.test.js` (Section 13 covers all 4 critique fixes), `npm test`, and `npm run smoke -- --port 8086 --live`.
 
 1. **4-Frame Isolated VM Pre-Flight Guards for Custom Games (`lib/gemini.js`, `server.js`)**
    - Upgraded `smokeTestArcadeCode()` in `lib/gemini.js` from 3 frames to **4 frames** (adding a `dt=0.05` mobile max-dt idle frame) and added 3 high-signal silent-bug detectors before custom code ever reaches the browser:
@@ -33,9 +40,9 @@ Last updated: Run 10 (2026-11-28 ~04:17 IST)
    - **How to test:** `node lib/chat6-unit.test.js` (covers sealed-UFO blaster unsealing, sealed-chaser unsealing, 2-story solid-divider platformer convergence, and Coach sprite emoji swaps).
 
 4. **Run 10 Verification & Live Browser Smoke**
-   - `node --check lib/gemini.js lib/grid.js server.js config.js` & `node lib/chat6-unit.test.js`: all unit, solver, 4-frame VM pre-flight, disambiguation, failover & HTTP endpoint tests passed.
-   - `npm test` (`scripts/verify-core.js`): all unit & live Gemini checks passed (`2-kid-rough-doodle.png` → `quest 0.97`, `0` fixes, `0` walls opened, `hasHeroBox: true`, `12.3s`; Drift Racer `12.6s`; live Brick Breaker custom `3,374` chars passed 4-frame VM test on attempt 1 in `15.7s`; stateful Coach adapt `7.5s`).
-   - `npm run smoke -- --port 8086 --live`: **0 errors** across desktop (`1280×800`), phone (`390×844`), all **11 samples**, `print.html`, and live upload; visually inspected `desktop-live-screen2.png`, `desktop-live-play.png`, `desktop-star-blaster-play.png`, and `phone-fruit-catcher-play.png` (confirmed accurate live sketch trace + custom hero cutout, crisp Space Blaster starfield, and clean 390px phone stage layout).
+   - `node --check lib/gemini.js lib/grid.js server.js config.js` & `node lib/chat6-unit.test.js`: all unit, solver, 4-frame VM pre-flight, disambiguation, Critique-0254, failover & HTTP endpoint tests passed.
+   - `npm test` (`scripts/verify-core.js`): all unit & live Gemini checks passed (`2-kid-rough-doodle.png` → `quest 0.97`, `0` fixes, `0` walls opened, `hasHeroBox: false`, `14.4s`; Drift Racer `9.4s`; live Brick Breaker custom `3,176` chars passed 4-frame VM test on attempt 1 in `18.3s`; stateful Coach adapt `11.0s`).
+   - `npm run smoke -- --port 8086 --live`: **0 errors** across desktop (`1280×800`), phone (`390×844`), all **11 samples**, `print.html`, and live upload; visually inspected `desktop-live-screen2.png` (`Maze Quest · 98% confidence`, `Solver verified: 22-step path · 0 walls opened`), `desktop-live-play.png` (confirmed themed emoji hero instead of cropped letter `'P'`), `desktop-star-blaster-play.png`, and `phone-fruit-catcher-play.png`.
 
 ### Run 9 — Server-Side 3-Frame Custom Arcade VM Smoke Test, Runtime Self-Healing, 2025–26 Youth Genre Routing & Backdrop Polish
 
@@ -350,6 +357,8 @@ Last updated: Run 10 (2026-11-28 ~04:17 IST)
 - **Additive `decision.selfHealed` and `verification.checks` sandbox proof (Run 9):** Recorded `"Custom ArcadeSDK 3-frame sandbox test passed"` (and self-healing notice when repaired) in `verification.checks` and optional `decision.selfHealed: true` so judges can see custom-code runtime verification right in `/api/level` and `/api/adapt` responses with zero breaking API changes.
 - **4-frame VM silent-bug guards & zero soft-lock blaster solver (Run 10):** Extended `smokeTestArcadeCode` with a 4th mobile high-dt frame (`dt=0.05`) plus frame-0 `sdk.win()`, non-finite `NaN` coordinate, and zero-draw blank-canvas detection (still allowing minimal `sdk.clear(...)` unit stubs), and added 0-1 BFS target unsealing for `blaster` (and sealed-pocket unsealing for `chase`) in `lib/grid.js` so no locked warp gate can ever soft-lock from a walled-off UFO.
 - **Additive Coach sprite emoji swaps & keyword disambiguation (Run 10):** Made `heroEmoji`/`coinEmoji`/`foeEmoji`/`goalEmoji` optional in `ADAPT_SCHEMA` (omitted from `/api/adapt` response unless changed, sanitized via `sanitizeSpriteEmoji`) and tightened `catch`/`bounce` regexes in `inferKeywordMode` so platformer/racer ideas never misroute into `custom`.
+- **Critique-0254 Decision 1 5-genre collapse & `heroBox` doodle-only rule (Run 10):** Collapsed `best_engine.criteria` to 5 distinct genres (`racer`, `platformer`, `blaster`, `custom`, `quest`) unless text/audio asks for `treasure`/`chase`/`rush`, eliminating 4-way maze probability splits on photo uploads, and excluded plain `'P'`/`'F'` markers from `heroBox`/`goalBox` so only true character/goal doodles become sprite cutouts.
+- **Lava-basin platformer reachability & maze spawn-camp clearance (Run 10):** Excluded `'x'` from `isStandable()` in `lib/grid.js` (rising solid `'#'` islands out of wide `>4`-tile lava pits during repair) and extended maze spawn clearance to `manhattan <= 2` plus unobstructed same-row/col line-of-sight `<= 4` tiles.
 
 ## Requests for other chats
 
