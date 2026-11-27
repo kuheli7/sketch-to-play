@@ -178,7 +178,7 @@
           <div class="section-head">
             <div class="section-head-left">
               <h2>Play a Game World</h2>
-              <span class="sticker-count-pill" id="homeStickerPill" hidden>🏅 0 stickers</span>
+              <button type="button" class="sticker-count-pill" id="homeStickerPill" data-testid="sticker-album-btn" title="Open your local Sticker Album">🏅 Stickers</button>
             </div>
             <button type="button" class="view-all-btn" id="moreModesBtn" data-testid="more-modes">
               View All →
@@ -447,6 +447,10 @@
             </div>
           </div>
 
+          <div class="custom-mode-banner" id="customModeBanner" hidden>
+            🪄 <strong>Custom Arcade game ready!</strong> Tap <strong>Play Game</strong> to jump in, or tap any <em>Remix my sketch</em> chip above to play this layout in another engine.
+          </div>
+
           <div class="underlay-bar" id="underlayBar" hidden>
             <label for="underlayRange">Photo trace overlay</label>
             <input type="range" id="underlayRange" min="0" max="65" value="20" />
@@ -569,6 +573,7 @@
                 <img src="/img/mascot-laptop.png" alt="" id="stageStartMascotImg" data-mascot-pose="waving" />
               </div>
               <span class="stage-start-mode" id="stageStartMode">Drift Racer</span>
+              <div class="stage-start-best" id="stageStartBest" hidden></div>
               <h2 class="stage-start-title" id="stageStartTitle">Turbo Paper Speedway</h2>
               <p class="stage-start-story" id="stageStartStory"></p>
               <div class="stage-start-twist" id="stageStartTwist" hidden></div>
@@ -578,6 +583,7 @@
                   <span class="listen-icon" aria-hidden="true">🔊</span>
                   <span class="listen-label" id="stageListenLabel">Listen</span>
                 </button>
+                <div class="stage-start-controls" id="stageStartControls"></div>
               </div>
             </div>
           </div>
@@ -596,6 +602,7 @@
             <div class="win-actions">
               <button class="primary-pill" type="button" id="winReplayBtn">Play Again</button>
               <button class="ghost-btn" type="button" id="winHarderBtn">Make Harder</button>
+              <button class="ghost-btn" type="button" id="winShareBtn">📤 Challenge a Friend</button>
               <button class="ghost-btn" type="button" id="winAdaptBtn" data-testid="coach-win-adapt">✨ Coach: Adapt My Game</button>
               <button class="ghost-btn" type="button" id="winTrailerBtn" hidden>🎬 Make a trailer</button>
               <button class="ghost-btn stage-only-win" type="button" id="winExitBtn">Exit</button>
@@ -622,6 +629,7 @@
             </div>
             <div class="coach-head-right">
               <span class="info-chip speed" id="coachModeTag">Original</span>
+              <button class="icon-pill stage-coach-restart" type="button" id="coachRestartBtn" title="Restart Level" aria-label="Restart level">↻</button>
               <button class="icon-pill coach-drawer-close" type="button" id="coachDrawerCloseBtn" aria-label="Close Coach">✕</button>
             </div>
           </div>
@@ -692,6 +700,22 @@
       </ul>
       <div class="modal-actions">
         <button class="primary-pill" type="button" id="closeTrustBtn">Got it!</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="stickersModal" role="dialog" aria-labelledby="stickersModalTitle">
+    <div class="modal-panel stickers-modal-panel">
+      <div class="trust-modal-head">
+        <span class="mascot-badge trust-mascot"><img src="/img/mascot-laptop.png" alt="" data-mascot-pose="cheering" /></span>
+        <div>
+          <h2 id="stickersModalTitle">Your Sticker Album</h2>
+          <p class="modal-sub stickers-sub" id="stickersModalSub">Saved only on this device — zero login needed!</p>
+        </div>
+      </div>
+      <div class="sticker-grid" id="stickerGrid"></div>
+      <div class="modal-actions">
+        <button class="primary-pill" type="button" id="closeStickersBtn">Keep Playing!</button>
       </div>
     </div>
   </div>

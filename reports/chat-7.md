@@ -1,8 +1,33 @@
 # Chat 7 Report — UI (`s7-ui`)
 
-Last updated: 2026-11-28 (Run 5, ~03:35 IST)
+Last updated: 2026-11-28 (Run 6, ~04:10 IST)
 
 ## Done
+
+### Run 6 — Real Gameplay Sample Screenshots, Interactive Sticker Album, Create Header/Scroll Fix, Screen 2 Custom Clarity & Stage/Win Polish
+1. **Real Gameplay Screenshot Thumbnails on Home Sample Cards (`public/img/sample-*.jpg`, `public/app.js`, `public/style.css`)**
+   - Captured clean, crisp real gameplay thumbnails of all 8 sample worlds (`public/img/sample-turbo-drift.jpg`, `sample-sky-jumper.jpg`, `sample-star-blaster.jpg`, `sample-flappy-dragon.jpg`, `sample-sunlit-courtyard.jpg`, `sample-pearl-reef.jpg`, `sample-space-tag.jpg`, `sample-dino-dash.jpg` — 17–77 KB JPEGs cropped directly to the live 2.5D game canvas/iframe), directly completing the 02:50 user request for Home sample cards with real screenshots across game genres.
+   - Rendered full-bleed 16:10 thumbnails inside `.sample-thumb` (eager-loaded for the 4 featured non-maze cards, lazy-loaded for extra cards behind `View All →`) with subtle hover zoom, a floating `▶` play chip, an automatic `onerror` fallback to `buildSampleMiniSvg(...)`, and a `🏆 0:14` personal-best corner tag whenever the player has cleared that world.
+   - Replaced redundant duplicate labels (`Drift Racer / DRIFT RACER`) with engaging genre subtitles (`Turbo Speedway · 2 Laps`, `Cloud Hop · Jump & Stomp`, `Nebula Arena · Lasers`, `Candy Dragon · Any-Game`, `Notebook Quest · Classic`, `Coral Reef · Key & Lock`, `Starlight · Monster Tag`, `Volcano · Beat the Clock`).
+   - **How to test:** Open Home on desktop (`1280×800`) and phone (`390×844`) — verify all 4 featured real gameplay screenshots load immediately (`naturalWidth > 0`) and click `View All →` to verify the remaining 4 worlds. Inspected `test-results/desktop-landing.png`, `test-results/phone-landing.png`, `test-results/verify-run6-desktop-home.png`, and `test-results/verify-run6-phone-home.png`.
+
+2. **Interactive Local Sticker Album Modal & Home Header/Daily Pill Polish (`public/index.html`, `public/style.css`, `public/app.js`)**
+   - Turned `#homeStickerPill` (`data-testid="sticker-album-btn"`) into an interactive button opening `#stickersModal` (`Your Sticker Album`) showing all 5 local stickers (*First Clear*, *Zero-Death Hero*, *All Coins*, *Speed Runner*, *Sketch Remixer*) in a symmetrical 2-column grid (full-color gold border when earned, dashed card with unlock hint when locked, zero login/cloud) plus `Escape` dismissal.
+   - Fixed `.daily-challenge-pill` wrapping `Try →` onto a lonely second line on desktop (`dcHeight = 35px`, single crisp pill on desktop; clean centered wrap on `<= 640px`).
+   - Added `white-space: nowrap; flex-shrink: 0;` on `.view-all-btn` so `View All →` never wraps its arrow onto a second line on 390px phone screens.
+   - **How to test:** Click `🏅 0/5 stickers` on Home → verify 5 balanced sticker tiles render and `Escape` closes `#stickersModal`. Inspected `test-results/verify-run6-desktop-stickers.png` and `test-results/verify-run6-phone-home.png`.
+
+3. **Create Screen Sticky-Header Overlap & Input Scroll Fix + Screen 2 Custom Arcade Banner (`public/index.html`, `public/style.css`, `public/app.js`)**
+   - Changed `.topbar` from `position: sticky` to `position: relative` so focusing `#ideaInput` on Screen Create never slides the top navigation pill across the `Draw a Sketch` card.
+   - Updated `.idea-example-chip` click handler to call `focus({ preventScroll: true })`, `setSelectionRange(0, 0)`, and `scrollLeft = 0` so the beginning of long example ideas (`"A cozy fruit catcher..."`) stays clearly visible.
+   - Added `#customModeBanner` inside Screen 2's `.editor-card` when `gameMode === "custom"` (`"🪄 Custom Arcade game ready! Tap Play Game to jump in, or tap any Remix my sketch chip above to play this layout in another engine."`) and tightened Screen 2 mobile (`<= 640px`) heading/mode-picker spacing.
+   - **How to test:** Open Create → click `🍓 Fruit Catcher` → confirm zero topbar overlap (`overlap: false`) and `scrollLeft === 0`; open Flappy Arcade → verify `#customModeBanner` appears on Screen 2. Inspected `test-results/verify-run6-desktop-create.png` and `test-results/verify-run6-desktop-flappy-review.png`.
+
+4. **Stage Start Personal Best + Controls Hint, Victory Challenge-a-Friend Share & Mobile Coach Restart (`public/index.html`, `public/style.css`, `public/app.js`)**
+   - Added `#stageStartBest` (`🏆 Personal Best: 0:14 · ⭐⭐⭐`) and `#stageStartControls` (device-aware keyboard vs touch hint or custom game `controlsHint`) to `#stageStartOverlay`.
+   - Added `📤 Challenge a Friend` (`#winShareBtn`) right on `#winSheet` (opens `#qrModal` directly with `"Can your friend beat your M:SS run?"`) and a celebratory pop animation (`.win-sheet.show.is-win`) on victory.
+   - Added a compact `↻` Restart icon button (`#coachRestartBtn`, `.stage-coach-restart`) inside the mobile Stage Coach drawer header (`<= 640px`) so phone players always have 1-tap Restart without crowding the top-right Stage toolbar.
+   - **How to test:** `node --check public/app.js`, `MEDIA_MOCK=1 node test-results/verify-run6.mjs` (**ALL RUN 6 CHECKS PASSED, 0 errors**), and `MEDIA_MOCK=1 npm run smoke -- --port 8087` (**ALL SMOKE CHECKS PASSED, 0 errors** across all 8 samples on desktop `1280×800` and phone `390×844` + `print.html`). Inspected `test-results/verify-run6-desktop-stage-start.png` and `test-results/verify-run6-phone-stage-coach.png`.
 
 ### Run 5 — Chat 9 Media & 3D Diorama Wiring, 02:50 Non-Maze Variety + Mascot Badges + Remix Chips & Chat 10 Research Features
 1. **Chat 9 Media, Hero Intro Video & Live Three.js 3D Diorama (`public/index.html`, `public/style.css`, `public/app.js`)**
@@ -154,6 +179,9 @@ Last updated: 2026-11-28 (Run 5, ~03:35 IST)
 
 ## Decisions
 
+- **Real gameplay canvas screenshots in `public/img/sample-*.jpg` (with SVG fallback):** Captured real native 2.5D gameplay frames for all 8 sample worlds (eager-loaded on the 4 featured Home cards, lazy-loaded for the extra 4 behind `View All →`) so the Home screen immediately shows rich, distinct game worlds instead of diagram boxes, while preserving `buildSampleMiniSvg` as an automatic `onerror` fallback and keeping `public/img/mascot-*.png` untouched for Chat 9.
+- **Non-sticky `.topbar` on desktop:** Switching `.topbar` from `position: sticky` to `position: relative` eliminated a visual overlap bug where clicking an idea chip focused `#ideaInput` and caused the floating topbar to cover `Draw a Sketch` on Create.
+- **Mobile Stage Restart inside Coach drawer (`#coachRestartBtn`):** Kept the 390px phone Stage top-right toolbar at 4 crisp circular buttons (Mute, Coach, Share, Exit) with zero HUD overlap while giving phone players 1-tap Restart inside the slide-up Coach drawer header.
 - **Mascot stays visible alongside Home Hero Video:** Rather than hiding `mascot-laptop.png` when `/media/hero.mp4` loads, perched the mascot inside a soft white round badge with sparkles on the bottom-right corner of the video frame so both Chat 9's looping intro clip and the user's favorite cat-fairy mascot shine together.
 - **Zero-404 pose upgrade hook (`resolveMascotPoseUrl`):** Chat 9 hasn't committed `public/img/mascot-<pose>.png` yet, so all mascot badges render `/img/mascot-laptop.png` cleanly today with zero 404 console errors and automatically switch to pose-specific PNGs as soon as `window.SketchMedia.mascotPoses` advertises them (or when Chat 7 updates the URLs once merged).
 - **Non-maze featured Home row (`turbo-drift`, `sky-jumper`, `star-blaster`, `flappy-dragon`):** Matches `lib/grid.js`'s new sample order and directly answers the 02:50 user feedback ("less maze, more variety") while preserving 100% compatibility with `scripts/smoke.mjs` (which expands `[data-testid="more-modes"]` and tests all 8 samples).
@@ -173,7 +201,7 @@ Last updated: 2026-11-28 (Run 5, ~03:35 IST)
 
 ## Problems
 
-- None! `node --check public/app.js`, `MEDIA_MOCK=1 node test-results/verify-run5.mjs`, and `MEDIA_MOCK=1 npm run smoke -- --port 8087` all passed with **0 errors**, and all browsers/servers exited cleanly.
-- **Next run (Run 6) ideas:**
-  1. Check `SESSIONS.md` for any newly triaged critic (`s11-critic`) requests and wire Chat 9's new mascot pose PNGs once merged.
-  2. Polish Screen 2 mobile layout and add a live canvas snapshot thumbnail option or extra visual sparkle to the Win/Lose + Sticker collection popover.
+- None! `node --check public/app.js`, `MEDIA_MOCK=1 node test-results/verify-run6.mjs`, and `MEDIA_MOCK=1 npm run smoke -- --port 8087` all passed with **0 errors**, and all browsers/servers exited cleanly.
+- **Next run (Run 7) ideas:**
+  1. Check `SESSIONS.md` for newly merged Chat 9 mascot pose PNGs (`public/img/mascot-*.png`) and any triaged critic (`s11-critic`) requests.
+  2. Test a live upload (`npm run smoke -- --port 8087 --live`) after the next merge round to visually verify live `/api/art` backdrops + hero doodle cutouts + Gemini 4 Neon escalation end-to-end.

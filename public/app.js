@@ -77,14 +77,14 @@
   ];
 
   const TEMPLATE_STYLE = {
-    "turbo-drift": { tint: "tint-pink", wall: "#EC8AB5", cat: "racing" },
-    "sky-jumper": { tint: "tint-blue", wall: "#7E9AE8", cat: "platformer" },
-    "star-blaster": { tint: "tint-lav", wall: "#7A69D4", cat: "arcade" },
-    "flappy-dragon": { tint: "tint-cream", wall: "#EE9F58", cat: "arcade" },
-    "sunlit-courtyard": { tint: "tint-lav", wall: "#966AD8", cat: "maze" },
-    "pearl-reef": { tint: "tint-aqua", wall: "#5AA3C2", cat: "maze" },
-    "space-tag": { tint: "tint-pink", wall: "#8E63C4", cat: "maze" },
-    "dino-dash": { tint: "tint-peach", wall: "#E48668", cat: "maze" }
+    "turbo-drift": { tint: "tint-pink", wall: "#EC8AB5", cat: "racing", thumb: "/img/sample-turbo-drift.jpg", subtitle: "Turbo Speedway · 2 Laps" },
+    "sky-jumper": { tint: "tint-blue", wall: "#7E9AE8", cat: "platformer", thumb: "/img/sample-sky-jumper.jpg", subtitle: "Cloud Hop · Jump & Stomp" },
+    "star-blaster": { tint: "tint-lav", wall: "#7A69D4", cat: "arcade", thumb: "/img/sample-star-blaster.jpg", subtitle: "Nebula Arena · Lasers" },
+    "flappy-dragon": { tint: "tint-cream", wall: "#EE9F58", cat: "arcade", thumb: "/img/sample-flappy-dragon.jpg", subtitle: "Candy Dragon · Any-Game" },
+    "sunlit-courtyard": { tint: "tint-lav", wall: "#966AD8", cat: "maze", thumb: "/img/sample-sunlit-courtyard.jpg", subtitle: "Notebook Quest · Classic" },
+    "pearl-reef": { tint: "tint-aqua", wall: "#5AA3C2", cat: "maze", thumb: "/img/sample-pearl-reef.jpg", subtitle: "Coral Reef · Key & Lock" },
+    "space-tag": { tint: "tint-pink", wall: "#8E63C4", cat: "maze", thumb: "/img/sample-space-tag.jpg", subtitle: "Starlight · Monster Tag" },
+    "dino-dash": { tint: "tint-peach", wall: "#E48668", cat: "maze", thumb: "/img/sample-dino-dash.jpg", subtitle: "Volcano · Beat the Clock" }
   };
 
   // Deterministic Daily Sketch Challenges (Research #1 — varied, mostly non-maze)
@@ -111,6 +111,14 @@
     all_coins: "🪙 All Coins",
     speed_runner: "⚡ Speed Runner",
     remixer: "🎨 Sketch Remixer"
+  };
+
+  const STICKER_HINTS = {
+    first_clear: "Clear any game world from start to goal.",
+    zero_death: "Finish a level with zero deaths.",
+    all_coins: "Collect every coin or star in a run.",
+    speed_runner: "Clear a level in 20 seconds or less.",
+    remixer: "Remix a sketch into a new game genre."
   };
 
   let activeScreen = "screen1";
@@ -225,18 +233,78 @@
     return `L${(h >>> 0).toString(36)}`;
   }
 
+  function formatShortTime(sec) {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  }
+
   function syncHomeStickerPill() {
     const pill = $("homeStickerPill");
     if (!pill) return;
     const rec = loadLocalRecords();
     const count = rec.stickers.length;
+    const total = Object.keys(STICKER_DEFS).length;
+    pill.hidden = false;
+    pill.classList.toggle("has-earned", count > 0);
     if (count > 0) {
-      pill.textContent = `🏅 ${count}/${Object.keys(STICKER_DEFS).length} stickers`;
+      pill.textContent = `🏅 ${count}/${total} stickers`;
       pill.title = rec.stickers.map(id => STICKER_DEFS[id] || id).join(" · ");
-      pill.hidden = false;
     } else {
-      pill.hidden = true;
+      pill.textContent = `🏅 0/${total} stickers`;
+      pill.title = "Open your local Sticker Album";
     }
+  }
+
+  function syncSampleBestBadges() {
+    const rec = loadLocalRecords();
+    document.querySelectorAll("#sampleGrid .sample-card").forEach(card => {
+      const sample = samples.find(s => s.id === card.dataset.sampleId);
+      if (!sample) return;
+      const best = rec.bests[computeLevelKey(sample)];
+      const thumb = card.querySelector(".sample-thumb");
+      if (!thumb) return;
+      let tag = thumb.querySelector(".sample-best-tag");
+      if (best && typeof best.bestTime === "number") {
+        if (!tag) {
+          tag = document.createElement("span");
+          tag.className = "sample-best-tag";
+          thumb.appendChild(tag);
+        }
+        tag.textContent = `🏆 ${formatShortTime(best.bestTime)}`;
+      } else if (tag) {
+        tag.remove();
+      }
+    });
+  }
+
+  function openStickersModal() {
+    const modal = $("stickersModal");
+    const grid = $("stickerGrid");
+    const sub = $("stickersModalSub");
+    if (!modal || !grid) return;
+    const rec = loadLocalRecords();
+    const unlockedSet = new Set(rec.stickers);
+    const total = Object.keys(STICKER_DEFS).length;
+    const bestCount = Object.keys(rec.bests || {}).length;
+    if (sub) {
+      sub.textContent = `${unlockedSet.size}/${total} stickers earned · ${bestCount} level best${bestCount === 1 ? "" : "s"} saved locally (no login!).`;
+    }
+    grid.innerHTML = Object.entries(STICKER_DEFS)
+      .map(([id, label]) => {
+        const unlocked = unlockedSet.has(id);
+        return `
+          <div class="sticker-tile ${unlocked ? "unlocked" : ""}">
+            <span class="sticker-tile-name">${unlocked ? label : `🔒 ${label.replace(/^[^\s]+\s+/, "")}`}</span>
+            <span class="sticker-tile-hint">${unlocked ? "Unlocked! Awesome job!" : STICKER_HINTS[id]}</span>
+          </div>
+        `;
+      })
+      .join("");
+    modal.classList.add("open");
+  }
+
+  function closeStickersModal() {
+    $("stickersModal")?.classList.remove("open");
   }
 
   function unlockSticker(id) {
@@ -524,9 +592,16 @@
       sfxClick();
       const idea = btn.dataset.idea || "";
       const mode = btn.dataset.mode || "auto";
-      if ($("ideaInput")) {
-        $("ideaInput").value = idea;
-        $("ideaInput").focus();
+      const inp = $("ideaInput");
+      if (inp) {
+        inp.value = idea;
+        try {
+          inp.focus({ preventScroll: true });
+          inp.setSelectionRange(0, 0);
+        } catch {
+          inp.focus();
+        }
+        inp.scrollLeft = 0;
       }
       preferredMode = mode;
       $("modePills")?.querySelectorAll(".mode-pill").forEach(b => {
@@ -535,7 +610,7 @@
     });
   });
 
-  // Parent & Teacher Trust Modal (Research #3)
+  // Parent & Teacher Trust Modal (Research #3) & Local Sticker Album Modal (Research #2)
   function closeTrustModal() {
     $("trustModal")?.classList.remove("open");
   }
@@ -549,6 +624,18 @@
   });
   $("trustModal")?.addEventListener("click", e => {
     if (e.target === $("trustModal")) closeTrustModal();
+  });
+
+  $("homeStickerPill")?.addEventListener("click", () => {
+    sfxClick();
+    openStickersModal();
+  });
+  $("closeStickersBtn")?.addEventListener("click", () => {
+    sfxClick();
+    closeStickersModal();
+  });
+  $("stickersModal")?.addEventListener("click", e => {
+    if (e.target === $("stickersModal")) closeStickersModal();
   });
 
   window.addEventListener("pointerup", () => {
@@ -1301,8 +1388,14 @@
 
     const gridEl = $("sampleGrid");
     gridEl.innerHTML = "";
+    const rec = loadLocalRecords();
     ordered.forEach((s, idx) => {
       const style = TEMPLATE_STYLE[s.id] || { tint: "tint-lav", wall: "#9266CC", cat: "maze" };
+      const best = rec.bests[computeLevelKey(s)];
+      const bestHtml = best && typeof best.bestTime === "number"
+        ? `<span class="sample-best-tag">🏆 ${formatShortTime(best.bestTime)}</span>`
+        : "";
+      const subtitle = style.subtitle || T.modeLabels[s.gameMode] || s.gameMode;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = `sample-card ${style.tint} ${idx >= 4 ? "sample-extra" : ""}`;
@@ -1310,11 +1403,24 @@
       btn.dataset.sampleId = s.id || s.gameMode || "sample";
       btn.dataset.sampleMode = s.gameMode || "quest";
       btn.dataset.category = style.cat;
+      const loadingAttr = idx < 4 ? "eager" : "lazy";
+      const thumbHtml = style.thumb
+        ? `<div class="sample-thumb"><img src="${style.thumb}" alt="${s.title || s.name}" loading="${loadingAttr}" decoding="async" />${bestHtml}<span class="sample-play-chip" aria-hidden="true">▶</span></div>`
+        : `<div class="sample-thumb">${buildSampleMiniSvg(s.grid, style.wall, s.gameMode)}${bestHtml}<span class="sample-play-chip" aria-hidden="true">▶</span></div>`;
       btn.innerHTML = `
-        ${buildSampleMiniSvg(s.grid, style.wall, s.gameMode)}
+        ${thumbHtml}
         <div class="sample-name">${s.name}</div>
-        <div class="sample-mode-tag">${T.modeLabels[s.gameMode] || s.gameMode}</div>
+        <div class="sample-mode-tag">${subtitle}</div>
       `;
+      const img = btn.querySelector(".sample-thumb img");
+      if (img) {
+        img.addEventListener("error", () => {
+          const wrap = btn.querySelector(".sample-thumb");
+          if (wrap) {
+            wrap.innerHTML = `${buildSampleMiniSvg(s.grid, style.wall, s.gameMode)}${bestHtml}<span class="sample-play-chip" aria-hidden="true">▶</span>`;
+          }
+        }, { once: true });
+      }
       btn.addEventListener("click", () => {
         sfxClick();
         acceptLevel({ ...s, source: "sample", buildMs: 0, fixes: [] }, null);
@@ -1566,6 +1672,10 @@
       const isActive = target === gm || (target === "quest" && isMazeFamily);
       btn.classList.toggle("active", isActive);
     });
+    const customBanner = $("customModeBanner");
+    if (customBanner) {
+      customBanner.hidden = gm !== "custom";
+    }
   }
 
   // Render editGrid as a clean white-paper sketch PNG blob when remixing into Custom Any-Game
@@ -1803,6 +1913,7 @@
         <span class="hud-chip time">⏱️ ${stats.timeSec}s</span>
       `;
       const recRes = recordLevelWin(currentLevel, stats);
+      syncSampleBestBadges();
       const recRow = $("winRecordRow");
       if (recRow) {
         const pills = [];
@@ -1814,7 +1925,7 @@
         recRow.hidden = pills.length === 0;
       }
       syncWinTrailerUi();
-      $("winSheet").classList.add("show");
+      $("winSheet").classList.add("show", "is-win");
     },
     onLoss: stats => {
       try { game?.pause?.({ silent: true }); } catch {}
@@ -1832,6 +1943,7 @@
         $("winRecordRow").hidden = true;
       }
       syncWinTrailerUi();
+      $("winSheet").classList.remove("is-win");
       $("winSheet").classList.add("show");
     }
   });
@@ -2296,6 +2408,28 @@
     if (stageListenBtn) {
       stageListenBtn.hidden = !storyText && !level?.title;
     }
+    const bestEl = $("stageStartBest");
+    if (bestEl) {
+      const best = loadLocalRecords().bests[computeLevelKey(level)];
+      if (best && typeof best.bestTime === "number") {
+        bestEl.textContent = `🏆 Personal Best: ${formatShortTime(best.bestTime)} · ${"⭐".repeat(best.bestStars || 3)}`;
+        bestEl.hidden = false;
+      } else {
+        bestEl.hidden = true;
+        bestEl.textContent = "";
+      }
+    }
+    const ctrlEl = $("stageStartControls");
+    if (ctrlEl) {
+      const isTouch = Boolean(window.matchMedia?.("(pointer: coarse)")?.matches || window.innerWidth <= 640);
+      if (gm === "custom" && level?.customGame?.controlsHint) {
+        ctrlEl.textContent = level.customGame.controlsHint;
+      } else if (isTouch) {
+        ctrlEl.textContent = `Use the D-pad + ${T.actionLabels[gm] || "Action"} button`;
+      } else {
+        ctrlEl.textContent = `Arrow keys / WASD · Space for ${(T.actionLabels[gm] || "Action").replace(/^[^\s]+\s+/, "")}`;
+      }
+    }
     stageWaitingToStart = true;
     overlay.hidden = false;
     try { game?.pause?.({ silent: true }); } catch {}
@@ -2447,6 +2581,19 @@
     exitGameStage();
   });
   $("winHarderBtn")?.addEventListener("click", () => runAdapt("harder"));
+  $("winShareBtn")?.addEventListener("click", () => {
+    $("shareBtn")?.click();
+  });
+  $("coachRestartBtn")?.addEventListener("click", () => {
+    sfxClick();
+    closeCoachDrawer(true);
+    $("winSheet").classList.remove("show", "is-win");
+    stageWaitingToStart = false;
+    if ($("stageStartOverlay")) $("stageStartOverlay").hidden = true;
+    game.restart();
+    try { game?.resume?.(); } catch {}
+    sendArcadeStartSignal();
+  });
   $("stageCoachToggleBtn")?.addEventListener("click", () => {
     if ($("screen3")?.classList.contains("coach-open")) closeCoachDrawer();
     else openCoachDrawer();
@@ -2627,6 +2774,10 @@
 
   window.addEventListener("keydown", e => {
     if (e.key === "Escape") {
+      if ($("stickersModal")?.classList.contains("open")) {
+        closeStickersModal();
+        return;
+      }
       if ($("trustModal")?.classList.contains("open")) {
         closeTrustModal();
         return;
