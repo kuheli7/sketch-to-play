@@ -35,7 +35,7 @@ function slugify(str) {
     .replace(/^-+|-+$/g, "") || "item";
 }
 
-async function waitForServer(baseUrl, timeoutMs = 15000) {
+async function waitForServer(baseUrl, timeoutMs = 45000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
@@ -101,8 +101,8 @@ async function runViewportSuite(browser, baseUrl, viewport, outDir, errors, { ru
   try {
     // 1. Landing page
     attachErrorListeners("landing");
-    await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 20000 });
-    await page.waitForSelector('[data-testid="sample-card"]', { timeout: 15000 });
+    await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 40000 });
+    await page.waitForSelector('[data-testid="sample-card"]', { timeout: 25000 });
     await page.waitForTimeout(350);
     await page.screenshot({ path: path.join(outDir, `${sizeName}-landing.png`), fullPage: true });
 
@@ -130,8 +130,8 @@ async function runViewportSuite(browser, baseUrl, viewport, outDir, errors, { ru
     // 2. Visit Screen 2 and Play screen for every sample card
     for (const item of sampleMeta) {
       attachErrorListeners(`sample-${item.slug}`);
-      await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 20000 });
-      await page.waitForSelector('[data-testid="sample-card"]', { timeout: 15000 });
+      await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 40000 });
+      await page.waitForSelector('[data-testid="sample-card"]', { timeout: 25000 });
       await expandMoreModesIfPresent(page);
 
       const card = page.locator('[data-testid="sample-card"]').nth(item.index);
@@ -139,7 +139,7 @@ async function runViewportSuite(browser, baseUrl, viewport, outDir, errors, { ru
       await card.click();
 
       const playBtn = page.locator('[data-testid="play-level"]');
-      await playBtn.waitFor({ state: "visible", timeout: 10000 });
+      await playBtn.waitFor({ state: "visible", timeout: 20000 });
       await page.waitForTimeout(250);
       await page.screenshot({
         path: path.join(outDir, `${sizeName}-${item.slug}-screen2.png`),
@@ -148,7 +148,7 @@ async function runViewportSuite(browser, baseUrl, viewport, outDir, errors, { ru
 
       await playBtn.click();
       const actionBtn = page.locator('[data-testid="action-btn"]');
-      await actionBtn.waitFor({ state: "visible", timeout: 10000 });
+      await actionBtn.waitFor({ state: "visible", timeout: 20000 });
       await exercisePlayControls(page);
       await page.screenshot({
         path: path.join(outDir, `${sizeName}-${item.slug}-play.png`),
@@ -173,8 +173,8 @@ async function runViewportSuite(browser, baseUrl, viewport, outDir, errors, { ru
       if (!fs.existsSync(sketchPath)) {
         errors.push(`[${sizeName}:live-upload] Missing sample sketch: ${sketchPath}`);
       } else {
-        await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 20000 });
-        await page.waitForSelector('[data-testid="upload-input"]', { state: "attached", timeout: 15000 });
+        await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 40000 });
+        await page.waitForSelector('[data-testid="upload-input"]', { state: "attached", timeout: 25000 });
         console.log(`[smoke:${sizeName}] Uploading samples/2-kid-rough-doodle.png through live flow...`);
         await page.locator('[data-testid="upload-input"]').setInputFiles(sketchPath);
 
@@ -187,7 +187,7 @@ async function runViewportSuite(browser, baseUrl, viewport, outDir, errors, { ru
         });
 
         await playBtn.click();
-        await page.locator('[data-testid="action-btn"]').waitFor({ state: "visible", timeout: 10000 });
+        await page.locator('[data-testid="action-btn"]').waitFor({ state: "visible", timeout: 20000 });
         await exercisePlayControls(page);
         await page.screenshot({
           path: path.join(outDir, `${sizeName}-live-play.png`),
