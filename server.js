@@ -8,13 +8,22 @@ import { validateGrid, adaptGridFallback, SAMPLE_LEVELS } from "./lib/grid.js";
 import {
   generateLevelFromSketch,
   adaptLevelWithCoach,
-  transcribeIdeaAudio
+  transcribeIdeaAudio,
+  synthesizeSpeech,
+  sanitizeBoundingBox,
+  safeErrorMessage
 } from "./lib/gemini.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 
 app.use(express.json({ limit: "15mb" }));
+app.use((err, _req, res, next) => {
+  if (err && (err.type === "entity.parse.failed" || err instanceof SyntaxError)) {
+    return res.status(400).json({ error: "Invalid JSON payload." });
+  }
+  return next(err);
+});
 app.use(express.static(path.join(__dirname, "public")));
 app.use("/samples", express.static(path.join(__dirname, "samples")));
 
@@ -89,8 +98,18 @@ function clampPhysics(raw = {}) {
   };
 }
 
-function tunePhysicsFallback(raw, targetDifficulty) {
+function tunePhysicsFallback(raw, targetDifficulty, request = "") {
   const base = clampPhysics(raw);
+  const req = String(request || "").toLowerCase();
+  if (/\b(faster|speed\s*up|turbo|quicker|zoom)\b/.test(req)) {
+    return clampPhysics({ ...base, speed: base.speed * 1.18, fireRate: base.fireRate * 1.1 });
+  }
+  if (/\b(slower|slow\s*down|chill|calm)\b/.test(req)) {
+    return clampPhysics({ ...base, speed: base.speed * 0.85 });
+  }
+  if (/\b(higher\s*jump|moon|low\s*gravity|floaty|bouncy)\b/.test(req)) {
+    return clampPhysics({ ...base, gravity: base.gravity * 0.8, jumpForce: base.jumpForce * 1.16 });
+  }
   if (targetDifficulty === "easier") {
     return clampPhysics({
       ...base,
@@ -100,6 +119,9 @@ function tunePhysicsFallback(raw, targetDifficulty) {
       fireRate: base.fireRate * 1.15
     });
   }
+  if (targetDifficulty === "balanced") {
+    return base;
+  }
   return clampPhysics({
     ...base,
     speed: base.speed * 1.12,
@@ -108,10 +130,24 @@ function tunePhysicsFallback(raw, targetDifficulty) {
   });
 }
 
-function pickSampleFallback(preferredMode, note) {
+function inferThemeFromRequest(request = "") {
+  const req = String(request || "").toLowerCase();
+  if (!req) return null;
+  if (/\b(lava|volcano|magma|fire)\b/.test(req)) return "lava";
+  if (/\b(space|galaxy|star|moon|alien|nebula)\b/.test(req)) return "space";
+  if (/\b(ocean|sea|water|underwater|reef|shark)\b/.test(req)) return "ocean";
+  if (/\b(jungle|forest|dino|swamp)\b/.test(req)) return "jungle";
+  if (/\b(castle|knight|dungeon|dragon)\b/.test(req)) return "castle";
+  if (/\b(candy|sweet|cake|sugar|rainbow)\b/.test(req)) return "candy";
+  return null;
+}
+
+function pickSampleFallback(preferredMode, note, decision = null) {
   const sample =
     SAMPLE_LEVELS.find(s => s.gameMode === preferredMode) || SAMPLE_LEVELS[0];
-  const validated = validateGrid(sample.grid, { gameMode: sample.gameMode });
+  const validated = validateGrid(sample.grid, {
+    gameMode: sample.gameMode === "custom" ? sample.fallbackGenre || "quest" : sample.gameMode
+  });
   return {
     title: sample.title,
     story: sample.story,
@@ -122,10 +158,13 @@ function pickSampleFallback(preferredMode, note) {
     sprites: sample.sprites,
     grid: validated.grid,
     fixes: validated.fixes,
+    verification: validated.verification,
+    heroBox: null,
+    goalBox: null,
     sketchNotes: sample.sketchNotes,
     voiceSummary: "",
     customGame: sample.customGame || null,
-    decision: null,
+    decision,
     interactionId: null,
     stats: validated.stats,
     source: "sample",
@@ -135,12 +174,49 @@ function pickSampleFallback(preferredMode, note) {
   };
 }
 
-app.get("/healthz", (_req, res) => {
+app.get(["/health", "/healthz"], (_req, res) => {
   res.status(200).type("text/plain").send("ok");
 });
 
 app.get("/api/samples", (_req, res) => {
   res.json({ samples: SAMPLE_LEVELS });
+});
+
+app.post("/api/validate", (req, res) => {
+  const { grid, mode, gameMode, fallbackGenre } = req.body || {};
+  const rawMode = mode || gameMode || "quest";
+  const safeMode = CONFIG.ALLOWED_MODES.includes(rawMode) ? rawMode : "quest";
+  const gridMode =
+    safeMode === "custom"
+      ? CONFIG.BUILT_IN_ENGINES.includes(fallbackGenre)
+        ? fallbackGenre
+        : "quest"
+      : safeMode;
+
+  const validated = validateGrid(grid, { gameMode: gridMode });
+  if (!validated.ok) {
+    return res.status(400).json({ error: "Invalid grid provided for validation." });
+  }
+
+  const normalizedInput =
+    typeof grid === "string"
+      ? grid.split(/\r?\n/).map(s => s.trimEnd()).filter(Boolean)
+      : Array.isArray(grid)
+        ? grid
+        : null;
+  const changed =
+    !normalizedInput ||
+    normalizedInput.length !== validated.grid.length ||
+    normalizedInput.some((row, idx) => row !== validated.grid[idx]);
+
+  return res.json({
+    ok: true,
+    grid: validated.grid,
+    verification: validated.verification,
+    changed,
+    fixes: validated.fixes,
+    stats: validated.stats
+  });
 });
 
 app.post(
@@ -200,7 +276,7 @@ app.post(
 
     const tStart = Date.now();
     try {
-      const { data, decision, interactionId, model } = await generateLevelFromSketch({
+      const { unusablePhoto, data, decision, interactionId, model } = await generateLevelFromSketch({
         imageBuffer,
         imageMimeType,
         audioBuffer,
@@ -208,6 +284,16 @@ app.post(
         userPrompt,
         preferredMode
       });
+
+      if (unusablePhoto || !data) {
+        const fb = pickSampleFallback(
+          preferredMode === "auto" ? "quest" : preferredMode,
+          decision?.photoTip || "We couldn't clearly see a drawing in that photo — try brighter light or Draw Here!",
+          decision || null
+        );
+        fb.buildMs = Date.now() - tStart;
+        return res.json(fb);
+      }
 
       const fallbackGenre = CONFIG.BUILT_IN_ENGINES.includes(data.fallbackGenre)
         ? data.fallbackGenre
@@ -243,20 +329,27 @@ app.post(
         return res.json(
           pickSampleFallback(
             chosenMode,
-            "Gemini had trouble tracing that sketch, so we loaded a sample game you can tweak!"
+            "Gemini had trouble tracing that sketch, so we loaded a sample game you can tweak!",
+            decision || null
           )
         );
       }
 
+      const heroBox = imageBuffer ? sanitizeBoundingBox(data.heroBox) : null;
+      const goalBox = imageBuffer ? sanitizeBoundingBox(data.goalBox) : null;
       const buildMs = Date.now() - tStart;
       console.log(
         JSON.stringify({
           severity: "INFO",
           event: "api_level",
           source: "gemini",
+          keySlot: decision?.keySlot || "primary",
           model,
           chosenMode,
+          escalated: Boolean(decision?.escalated),
           fixesCount: validated.fixes.length,
+          wallsOpened: validated.verification?.wallsOpened || 0,
+          hasHeroBox: Boolean(heroBox),
           hasCustomGame: Boolean(customGame),
           buildMs
         })
@@ -281,6 +374,9 @@ app.post(
         },
         grid: validated.grid,
         fixes: validated.fixes,
+        verification: validated.verification,
+        heroBox,
+        goalBox,
         sketchNotes: String(data.sketchNotes || "").slice(0, 200),
         voiceSummary: String(data.voiceSummary || userPrompt || "").slice(0, 240),
         customGame,
@@ -290,14 +386,29 @@ app.post(
         source: "gemini",
         model,
         buildMs,
-        note: null
+        note: decision?.unusablePhoto ? decision.photoTip : null
       });
     } catch (err) {
+      if (err?.code === "KID_SAFETY_BLOCKED") {
+        console.warn(
+          JSON.stringify({
+            severity: "WARNING",
+            event: "api_level_kid_safety_blocked"
+          })
+        );
+        const safeFb = pickSampleFallback(
+          preferredMode === "auto" ? "quest" : preferredMode,
+          "Let's keep it kid-friendly! Here's a fun game instead. Try a different idea.",
+          err.decision || { kidSafe: false }
+        );
+        safeFb.buildMs = Date.now() - tStart;
+        return res.json(safeFb);
+      }
       console.error(
         JSON.stringify({
           severity: "WARNING",
           event: "api_level_fallback",
-          error: String(err?.message || err)
+          error: safeErrorMessage(err)
         })
       );
       return res.json(
@@ -320,16 +431,23 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
     won = false,
     requestedMode = "auto",
     gameMode = "quest",
+    fallbackGenre = "quest",
     title = "My Game",
     previousInteractionId = null,
     physics = null,
-    customGame = null
+    customGame = null,
+    request = ""
   } = req.body || {};
 
   const safeMode = CONFIG.ALLOWED_MODES.includes(gameMode) ? gameMode : "quest";
-  const baseCheck = validateGrid(grid, {
-    gameMode: safeMode === "custom" ? "quest" : safeMode
-  });
+  const gridMode =
+    safeMode === "custom"
+      ? CONFIG.BUILT_IN_ENGINES.includes(fallbackGenre)
+        ? fallbackGenre
+        : "quest"
+      : safeMode;
+  const cleanRequest = String(request || "").trim().slice(0, CONFIG.MAX_PROMPT_CHARS);
+  const baseCheck = validateGrid(grid, { gameMode: gridMode });
   if (!baseCheck.ok) {
     return res.status(400).json({ error: "Invalid grid provided for adaptation." });
   }
@@ -340,20 +458,22 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
   const tStart = Date.now();
 
   try {
-    const { data, customGame: adaptedCustom, target, interactionId, model } = await adaptLevelWithCoach({
-      grid: origGrid,
-      deaths: Number(deaths) || 0,
-      timeSec: Number(timeSec) || 0,
-      coins: Number(coins) || 0,
-      totalCoins: Number(totalCoins) || 0,
-      won: Boolean(won),
-      requestedMode,
-      gameMode: safeMode,
-      title: String(title || "My Game").slice(0, 40),
-      previousInteractionId: typeof previousInteractionId === "string" ? previousInteractionId : null,
-      physics,
-      customGame
-    });
+    const { data, customGame: adaptedCustom, target, interactionId, model, keySlot } =
+      await adaptLevelWithCoach({
+        grid: origGrid,
+        deaths: Number(deaths) || 0,
+        timeSec: Number(timeSec) || 0,
+        coins: Number(coins) || 0,
+        totalCoins: Number(totalCoins) || 0,
+        won: Boolean(won),
+        requestedMode,
+        gameMode: safeMode,
+        title: String(title || "My Game").slice(0, 40),
+        previousInteractionId: typeof previousInteractionId === "string" ? previousInteractionId : null,
+        physics,
+        customGame,
+        request: cleanRequest
+      });
 
     let candidate = Array.isArray(data.grid) ? data.grid : [];
     const sameShape =
@@ -365,9 +485,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       const pinned = candidate.map(r => [...r.replace(/[PF]/g, ".")]);
       if (origP) pinned[origP.y][origP.x] = "P";
       if (origF) pinned[origF.y][origF.x] = "F";
-      validated = validateGrid(pinned.map(r => r.join("")), {
-        gameMode: safeMode === "custom" ? "quest" : safeMode
-      });
+      validated = validateGrid(pinned.map(r => r.join("")), { gameMode: gridMode });
     }
 
     if (!validated || !validated.ok) {
@@ -380,40 +498,70 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
 
     const change = data.difficultyChange || target;
     const difficultyScale = change === "easier" ? 0.8 : change === "harder" ? 1.22 : 1.0;
+    const nextTheme = CONFIG.ALLOWED_THEMES.includes(data.theme) ? data.theme : undefined;
+    const buildMs = Date.now() - tStart;
+
+    console.log(
+      JSON.stringify({
+        severity: "INFO",
+        event: "api_adapt",
+        source: "gemini",
+        keySlot: keySlot || "primary",
+        model,
+        gameMode: safeMode,
+        difficultyChange: change,
+        hasRequest: Boolean(cleanRequest),
+        hasThemeChange: Boolean(nextTheme),
+        buildMs
+      })
+    );
 
     return res.json({
       grid: validated.grid,
       physics: clampPhysics(data.physics || physics),
+      ...(nextTheme ? { theme: nextTheme } : {}),
       customGame: adaptedCustom || (safeMode === "custom" ? customGame : null),
       difficultyScale,
       interactionId,
       hint: String(data.hint || "Keep going — watch the rhythm!").slice(0, 120),
       difficultyChange: change,
       fixes: validated.fixes,
+      verification: validated.verification,
       stats: validated.stats,
+      decision: { keySlot: keySlot || "primary", model, modelUsed: model },
       source: "gemini",
       model,
-      buildMs: Date.now() - tStart
+      buildMs
     });
   } catch (err) {
-    console.warn(`[api/adapt] fallback triggered: ${err?.message || err}`);
+    console.warn(`[api/adapt] fallback triggered: ${safeErrorMessage(err)}`);
     const target =
       requestedMode === "easier" || requestedMode === "harder"
         ? requestedMode
-        : deaths >= 3 || !won
-          ? "easier"
-          : "harder";
-    const fb = adaptGridFallback(origGrid, target, safeMode === "custom" ? "quest" : safeMode);
-    const difficultyScale = target === "easier" ? 0.8 : 1.22;
+        : cleanRequest
+          ? "balanced"
+          : deaths >= 3 || !won
+            ? "easier"
+            : "harder";
+    const fbTarget = target === "balanced" ? (/\b(hard|more\s+foe|enemy|lava|trap)\b/i.test(cleanRequest) ? "harder" : "easier") : target;
+    const fb = adaptGridFallback(origGrid, fbTarget, gridMode, cleanRequest);
+    const fbValidated = validateGrid(fb.grid, { gameMode: gridMode });
+    const nextTheme = inferThemeFromRequest(cleanRequest);
+    const difficultyScale = target === "easier" ? 0.8 : target === "harder" ? 1.22 : 1.0;
     return res.json({
-      grid: fb.grid,
-      physics: tunePhysicsFallback(physics, target),
+      grid: fbValidated.ok ? fbValidated.grid : fb.grid,
+      physics: tunePhysicsFallback(physics, target, cleanRequest),
+      ...(nextTheme ? { theme: nextTheme } : {}),
       customGame: safeMode === "custom" ? customGame : null,
       difficultyScale,
       interactionId: null,
-      hint: fb.hint,
+      hint: cleanRequest
+        ? `Coach applied a quick remix for "${cleanRequest.slice(0, 50)}"!`
+        : fb.hint,
       difficultyChange: target,
-      fixes: [],
+      fixes: fbValidated.fixes || [],
+      verification: fbValidated.verification,
+      stats: fbValidated.stats,
       source: "fallback",
       model: "local-coach",
       buildMs: Date.now() - tStart
@@ -452,13 +600,50 @@ app.post(
     }
     try {
       const result = await transcribeIdeaAudio({ audioBuffer, audioMimeType });
-      return res.json({ text: result.text, model: result.model, source: "gemini" });
+      return res.json({
+        text: result.text,
+        model: result.model,
+        keySlot: result.keySlot || "primary",
+        source: "gemini"
+      });
     } catch (err) {
-      console.warn(`[api/voice] failed: ${err?.message || err}`);
+      console.warn(`[api/voice] failed: ${safeErrorMessage(err)}`);
       return res.json({ text: "", source: "fallback" });
     }
   }
 );
+
+app.post("/api/tts", apiRateLimit, async (req, res) => {
+  const text = String(req.body?.text || "").trim().slice(0, CONFIG.MAX_TTS_CHARS);
+  if (!text) {
+    return res.status(400).json({ error: "Please provide text to read aloud." });
+  }
+  const style = typeof req.body?.style === "string" ? req.body.style : undefined;
+  const voice = typeof req.body?.voice === "string" ? req.body.voice : undefined;
+  const wantsJson = req.body?.format === "json";
+
+  try {
+    const result = await synthesizeSpeech({ text, style, voice });
+    if (wantsJson) {
+      return res.json({
+        audioBase64: result.audioBuffer.toString("base64"),
+        mimeType: result.mimeType,
+        model: result.model,
+        keySlot: result.keySlot,
+        source: "gemini"
+      });
+    }
+    res.set("X-TTS-Model", result.model);
+    res.set("X-Key-Slot", result.keySlot);
+    return res.status(200).type(result.mimeType).send(result.audioBuffer);
+  } catch (err) {
+    console.warn(`[api/tts] failed: ${safeErrorMessage(err)}`);
+    return res.status(503).json({
+      error: "Voice narration is busy right now — try again in a moment!",
+      source: "fallback"
+    });
+  }
+});
 
 app.get("/print.html", (_req, res) => {
   res.sendFile(path.join(__dirname, "public", "print.html"));
