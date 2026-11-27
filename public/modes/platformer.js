@@ -31,237 +31,238 @@
   const MAX_FALL_SPEED = 15.5;
   const CAM_EDGE_PAD = 10;
 
+  // Soft, muted low-saturation storybook palettes (harmonizes with full-screen stage & generated backdrops)
   const SKY_PALETTES = {
     pastel: {
-      top: "#DDD3FF",
-      horizon: "#FDF7FF",
-      sun: "#FFE79B",
-      sunGlow: "rgba(255, 231, 155, 0.36)",
-      cloud: "rgba(255, 255, 255, 0.86)",
+      top: "#DFDAF0",
+      horizon: "#F6F3FA",
+      sun: "#F2E2B6",
+      sunGlow: "rgba(242, 226, 182, 0.3)",
+      cloud: "rgba(255, 255, 255, 0.78)",
       stars: false,
-      grid: "rgba(124, 116, 189, 0.032)",
-      hillBack: "rgba(176, 158, 240, 0.26)",
-      hillFront: "rgba(244, 198, 224, 0.34)",
-      shrub: "rgba(156, 134, 226, 0.28)",
-      soil: "#927AE0",
-      soilDark: "#715BC0",
-      soilSpeck: "rgba(255, 255, 255, 0.16)",
-      cap: "#EFE8FF",
-      capHighlight: "#FFFFFF",
-      capShade: "#C5B6F2",
-      ledgeBody: "#8F78DE",
-      ledgeShade: "#6E58BD",
-      accentBloom: "#FF9EC4"
+      grid: "rgba(120, 112, 162, 0.028)",
+      hillBack: "rgba(166, 156, 206, 0.24)",
+      hillFront: "rgba(214, 192, 208, 0.3)",
+      shrub: "rgba(154, 144, 194, 0.24)",
+      soil: "#8D80B4",
+      soilDark: "#6E6294",
+      soilSpeck: "rgba(255, 255, 255, 0.14)",
+      cap: "#DDD6EC",
+      capHighlight: "#F4F1FA",
+      capShade: "#B8AED2",
+      ledgeBody: "#9589BC",
+      ledgeShade: "#75699A",
+      accentBloom: "#D9A6B8"
     },
     moss: {
-      top: "#B2E6FF",
-      horizon: "#F2FBFF",
-      sun: "#FFE680",
-      sunGlow: "rgba(255, 230, 128, 0.44)",
-      cloud: "rgba(255, 255, 255, 0.88)",
+      top: "#C7DFEA",
+      horizon: "#EFF5F5",
+      sun: "#F2E2AD",
+      sunGlow: "rgba(242, 226, 173, 0.34)",
+      cloud: "rgba(255, 255, 255, 0.8)",
       stars: false,
-      grid: "rgba(75, 159, 120, 0.028)",
-      hillBack: "rgba(116, 204, 156, 0.28)",
-      hillFront: "rgba(146, 222, 168, 0.4)",
-      shrub: "rgba(78, 178, 114, 0.3)",
-      soil: "#A67449",
-      soilDark: "#825634",
-      soilSpeck: "rgba(255, 234, 206, 0.22)",
-      cap: "#4AB86E",
-      capHighlight: "#7AE096",
-      capShade: "#339153",
-      ledgeBody: "#B27E51",
-      ledgeShade: "#885B37",
-      accentBloom: "#FFF099"
+      grid: "rgba(92, 134, 114, 0.025)",
+      hillBack: "rgba(138, 178, 154, 0.26)",
+      hillFront: "rgba(164, 198, 172, 0.34)",
+      shrub: "rgba(112, 158, 128, 0.28)",
+      soil: "#9B7B62",
+      soilDark: "#7C5F49",
+      soilSpeck: "rgba(248, 236, 220, 0.18)",
+      cap: "#6B9E7C",
+      capHighlight: "#95C0A2",
+      capShade: "#507D60",
+      ledgeBody: "#A3836A",
+      ledgeShade: "#81654E",
+      accentBloom: "#EBDCA4"
     },
     jungle: {
-      top: "#B2E6FF",
-      horizon: "#F2FBFF",
-      sun: "#FFE680",
-      sunGlow: "rgba(255, 230, 128, 0.44)",
-      cloud: "rgba(255, 255, 255, 0.88)",
+      top: "#C6DFE6",
+      horizon: "#EEF5F2",
+      sun: "#F0DFAA",
+      sunGlow: "rgba(240, 223, 170, 0.34)",
+      cloud: "rgba(255, 255, 255, 0.8)",
       stars: false,
-      grid: "rgba(75, 159, 120, 0.028)",
-      hillBack: "rgba(116, 204, 156, 0.28)",
-      hillFront: "rgba(146, 222, 168, 0.4)",
-      shrub: "rgba(78, 178, 114, 0.3)",
-      soil: "#A67449",
-      soilDark: "#825634",
-      soilSpeck: "rgba(255, 234, 206, 0.22)",
-      cap: "#4AB86E",
-      capHighlight: "#7AE096",
-      capShade: "#339153",
-      ledgeBody: "#B27E51",
-      ledgeShade: "#885B37",
-      accentBloom: "#FFD670"
+      grid: "rgba(86, 130, 108, 0.025)",
+      hillBack: "rgba(128, 170, 146, 0.26)",
+      hillFront: "rgba(154, 190, 162, 0.34)",
+      shrub: "rgba(102, 148, 120, 0.28)",
+      soil: "#92745D",
+      soilDark: "#735844",
+      soilSpeck: "rgba(244, 232, 216, 0.18)",
+      cap: "#5F9472",
+      capHighlight: "#89B898",
+      capShade: "#467356",
+      ledgeBody: "#9A7C64",
+      ledgeShade: "#7A5F4A",
+      accentBloom: "#E8CF96"
     },
     terracotta: {
-      top: "#FFD8B8",
-      horizon: "#FFF6EC",
-      sun: "#FFCA6B",
-      sunGlow: "rgba(255, 198, 102, 0.44)",
-      cloud: "rgba(255, 250, 244, 0.84)",
+      top: "#EAD8C9",
+      horizon: "#F8F2EB",
+      sun: "#EED29E",
+      sunGlow: "rgba(238, 210, 158, 0.34)",
+      cloud: "rgba(255, 252, 247, 0.78)",
       stars: false,
-      grid: "rgba(214, 122, 86, 0.028)",
-      hillBack: "rgba(232, 152, 114, 0.26)",
-      hillFront: "rgba(247, 192, 148, 0.36)",
-      shrub: "rgba(216, 126, 86, 0.28)",
-      soil: "#C76D4B",
-      soilDark: "#9E4F33",
-      soilSpeck: "rgba(255, 224, 196, 0.22)",
-      cap: "#F2A65A",
-      capHighlight: "#FFD093",
-      capShade: "#CE7E3A",
-      ledgeBody: "#CF7755",
-      ledgeShade: "#A25437",
-      accentBloom: "#FFE9B5"
+      grid: "rgba(168, 122, 98, 0.025)",
+      hillBack: "rgba(198, 152, 128, 0.24)",
+      hillFront: "rgba(218, 180, 154, 0.32)",
+      shrub: "rgba(182, 132, 108, 0.25)",
+      soil: "#AF755D",
+      soilDark: "#8B5843",
+      soilSpeck: "rgba(248, 232, 216, 0.18)",
+      cap: "#D4A074",
+      capHighlight: "#E8C09B",
+      capShade: "#B07F56",
+      ledgeBody: "#B67D65",
+      ledgeShade: "#905D48",
+      accentBloom: "#EDE0BE"
     },
     lava: {
-      top: "#FFD4BA",
-      horizon: "#FFF3EA",
-      sun: "#FFB45E",
-      sunGlow: "rgba(255, 166, 84, 0.42)",
-      cloud: "rgba(255, 244, 236, 0.76)",
+      top: "#E4CFC4",
+      horizon: "#F6EFEA",
+      sun: "#E8BE92",
+      sunGlow: "rgba(232, 190, 146, 0.32)",
+      cloud: "rgba(252, 246, 242, 0.7)",
       stars: false,
-      grid: "rgba(214, 102, 76, 0.028)",
-      hillBack: "rgba(226, 128, 102, 0.26)",
-      hillFront: "rgba(245, 172, 138, 0.34)",
-      shrub: "rgba(204, 98, 72, 0.28)",
-      soil: "#7B4B4A",
-      soilDark: "#5A3333",
-      soilSpeck: "rgba(255, 178, 120, 0.24)",
-      cap: "#E8714A",
-      capHighlight: "#FFA076",
-      capShade: "#BA4E2E",
-      ledgeBody: "#885552",
-      ledgeShade: "#623937",
-      accentBloom: "#FFD082"
+      grid: "rgba(156, 104, 92, 0.025)",
+      hillBack: "rgba(182, 134, 122, 0.24)",
+      hillFront: "rgba(206, 162, 146, 0.3)",
+      shrub: "rgba(164, 112, 98, 0.24)",
+      soil: "#795A5A",
+      soilDark: "#5B4142",
+      soilSpeck: "rgba(242, 206, 182, 0.2)",
+      cap: "#C77D64",
+      capHighlight: "#DF9E87",
+      capShade: "#9E5E48",
+      ledgeBody: "#846463",
+      ledgeShade: "#634848",
+      accentBloom: "#E8C496"
     },
     coastal: {
-      top: "#B4E9FC",
-      horizon: "#F2FCFF",
-      sun: "#FFF099",
-      sunGlow: "rgba(255, 240, 153, 0.46)",
-      cloud: "rgba(255, 255, 255, 0.88)",
+      top: "#C7DFE8",
+      horizon: "#F0F6F9",
+      sun: "#F2E6B8",
+      sunGlow: "rgba(242, 230, 184, 0.34)",
+      cloud: "rgba(255, 255, 255, 0.8)",
       stars: false,
-      grid: "rgba(59, 163, 199, 0.028)",
-      hillBack: "rgba(96, 194, 224, 0.26)",
-      hillFront: "rgba(154, 226, 242, 0.36)",
-      shrub: "rgba(58, 178, 196, 0.26)",
-      soil: "#D4A36E",
-      soilDark: "#AE7E4C",
-      soilSpeck: "rgba(255, 244, 220, 0.24)",
-      cap: "#3EC4D4",
-      capHighlight: "#7FE4EE",
-      capShade: "#2699AA",
-      ledgeBody: "#DBA974",
-      ledgeShade: "#B2814F",
-      accentBloom: "#FFF7CC"
+      grid: "rgba(92, 142, 162, 0.025)",
+      hillBack: "rgba(136, 178, 194, 0.24)",
+      hillFront: "rgba(170, 204, 214, 0.32)",
+      shrub: "rgba(112, 162, 174, 0.24)",
+      soil: "#B89A7A",
+      soilDark: "#967B5D",
+      soilSpeck: "rgba(250, 242, 228, 0.2)",
+      cap: "#6CAAB5",
+      capHighlight: "#98CCD5",
+      capShade: "#508791",
+      ledgeBody: "#C0A282",
+      ledgeShade: "#9A7E60",
+      accentBloom: "#EFE8CA"
     },
     ocean: {
-      top: "#B4E9FC",
-      horizon: "#F2FCFF",
-      sun: "#FFF099",
-      sunGlow: "rgba(255, 240, 153, 0.46)",
-      cloud: "rgba(255, 255, 255, 0.88)",
+      top: "#C7DFE8",
+      horizon: "#F0F6F9",
+      sun: "#F2E6B8",
+      sunGlow: "rgba(242, 230, 184, 0.34)",
+      cloud: "rgba(255, 255, 255, 0.8)",
       stars: false,
-      grid: "rgba(59, 163, 199, 0.028)",
-      hillBack: "rgba(96, 194, 224, 0.26)",
-      hillFront: "rgba(154, 226, 242, 0.36)",
-      shrub: "rgba(58, 178, 196, 0.26)",
-      soil: "#D4A36E",
-      soilDark: "#AE7E4C",
-      soilSpeck: "rgba(255, 244, 220, 0.24)",
-      cap: "#3EC4D4",
-      capHighlight: "#7FE4EE",
-      capShade: "#2699AA",
-      ledgeBody: "#DBA974",
-      ledgeShade: "#B2814F",
-      accentBloom: "#FFF7CC"
+      grid: "rgba(92, 142, 162, 0.025)",
+      hillBack: "rgba(136, 178, 194, 0.24)",
+      hillFront: "rgba(170, 204, 214, 0.32)",
+      shrub: "rgba(112, 162, 174, 0.24)",
+      soil: "#B89A7A",
+      soilDark: "#967B5D",
+      soilSpeck: "rgba(250, 242, 228, 0.2)",
+      cap: "#6CAAB5",
+      capHighlight: "#98CCD5",
+      capShade: "#508791",
+      ledgeBody: "#C0A282",
+      ledgeShade: "#9A7E60",
+      accentBloom: "#EFE8CA"
     },
     candy: {
-      top: "#FFD9EE",
-      horizon: "#FFF8FC",
-      sun: "#FFF0A6",
-      sunGlow: "rgba(255, 236, 166, 0.46)",
-      cloud: "rgba(255, 255, 255, 0.9)",
+      top: "#ECDCE6",
+      horizon: "#FAF4F8",
+      sun: "#F2E6BC",
+      sunGlow: "rgba(242, 230, 188, 0.34)",
+      cloud: "rgba(255, 255, 255, 0.82)",
       stars: false,
-      grid: "rgba(217, 101, 146, 0.028)",
-      hillBack: "rgba(238, 154, 198, 0.26)",
-      hillFront: "rgba(252, 202, 228, 0.36)",
-      shrub: "rgba(226, 120, 174, 0.26)",
-      soil: "#DE86AE",
-      soilDark: "#BA648C",
-      soilSpeck: "rgba(255, 244, 250, 0.26)",
-      cap: "#FFF0F7",
-      capHighlight: "#FFFFFF",
-      capShade: "#F3BDD8",
-      ledgeBody: "#E390B6",
-      ledgeShade: "#BD6A92",
-      accentBloom: "#FF85B8"
+      grid: "rgba(170, 118, 142, 0.025)",
+      hillBack: "rgba(204, 164, 186, 0.24)",
+      hillFront: "rgba(224, 192, 210, 0.32)",
+      shrub: "rgba(188, 142, 168, 0.24)",
+      soil: "#BD8AA2",
+      soilDark: "#9B6D83",
+      soilSpeck: "rgba(252, 242, 248, 0.22)",
+      cap: "#F0E2EA",
+      capHighlight: "#FCF7FA",
+      capShade: "#D4B8C8",
+      ledgeBody: "#C492A9",
+      ledgeShade: "#A07288",
+      accentBloom: "#DC9BB6"
     },
     lantern: {
-      top: "#C5B9F2",
-      horizon: "#EFEBFF",
-      sun: "#FFF5C2",
-      sunGlow: "rgba(255, 245, 194, 0.4)",
-      cloud: "rgba(255, 255, 255, 0.58)",
+      top: "#CBC4E0",
+      horizon: "#EEEBF6",
+      sun: "#F3EBC8",
+      sunGlow: "rgba(243, 235, 200, 0.32)",
+      cloud: "rgba(255, 255, 255, 0.52)",
       stars: true,
-      grid: "rgba(124, 116, 189, 0.032)",
-      hillBack: "rgba(116, 106, 186, 0.28)",
-      hillFront: "rgba(156, 144, 214, 0.34)",
-      shrub: "rgba(122, 108, 196, 0.3)",
-      soil: "#5E548E",
-      soilDark: "#453C70",
-      soilSpeck: "rgba(220, 212, 255, 0.2)",
-      cap: "#9E91DF",
-      capHighlight: "#CCC3FF",
-      capShade: "#7A6EC2",
-      ledgeBody: "#685D9B",
-      ledgeShade: "#4B4278",
-      accentBloom: "#FFF3B0"
+      grid: "rgba(118, 112, 158, 0.028)",
+      hillBack: "rgba(128, 122, 170, 0.26)",
+      hillFront: "rgba(160, 152, 196, 0.32)",
+      shrub: "rgba(124, 116, 168, 0.26)",
+      soil: "#666088",
+      soilDark: "#4E486C",
+      soilSpeck: "rgba(226, 222, 244, 0.16)",
+      cap: "#968EC0",
+      capHighlight: "#BBB5DC",
+      capShade: "#756DA0",
+      ledgeBody: "#6F6892",
+      ledgeShade: "#544E74",
+      accentBloom: "#ECE2B8"
     },
     space: {
-      top: "#C0B6F0",
-      horizon: "#ECE8FF",
-      sun: "#FFF5C2",
-      sunGlow: "rgba(255, 245, 194, 0.4)",
-      cloud: "rgba(255, 255, 255, 0.54)",
+      top: "#C5C3DC",
+      horizon: "#ECECF5",
+      sun: "#F2EAC6",
+      sunGlow: "rgba(242, 234, 198, 0.32)",
+      cloud: "rgba(255, 255, 255, 0.48)",
       stars: true,
-      grid: "rgba(124, 116, 189, 0.032)",
-      hillBack: "rgba(108, 100, 182, 0.28)",
-      hillFront: "rgba(148, 138, 212, 0.34)",
-      shrub: "rgba(112, 102, 192, 0.3)",
-      soil: "#58508A",
-      soilDark: "#3F386B",
-      soilSpeck: "rgba(216, 210, 255, 0.22)",
-      cap: "#8E84DE",
-      capHighlight: "#C0B8FF",
-      capShade: "#6E64BE",
-      ledgeBody: "#645B98",
-      ledgeShade: "#463F73",
-      accentBloom: "#9EE7FF"
+      grid: "rgba(112, 114, 156, 0.028)",
+      hillBack: "rgba(120, 122, 168, 0.26)",
+      hillFront: "rgba(152, 152, 194, 0.32)",
+      shrub: "rgba(116, 118, 164, 0.26)",
+      soil: "#5F5E84",
+      soilDark: "#474669",
+      soilSpeck: "rgba(220, 222, 244, 0.18)",
+      cap: "#8A8BC0",
+      capHighlight: "#B2B4DC",
+      capShade: "#6B6CA0",
+      ledgeBody: "#68678F",
+      ledgeShade: "#4D4C70",
+      accentBloom: "#B8DCE8"
     },
     castle: {
-      top: "#CBC2F0",
-      horizon: "#F1EEFF",
-      sun: "#FFF2BC",
-      sunGlow: "rgba(255, 242, 188, 0.4)",
-      cloud: "rgba(255, 255, 255, 0.6)",
+      top: "#CFCBDC",
+      horizon: "#F0EEF4",
+      sun: "#F2E8C2",
+      sunGlow: "rgba(242, 232, 194, 0.32)",
+      cloud: "rgba(255, 255, 255, 0.54)",
       stars: true,
-      grid: "rgba(124, 116, 189, 0.032)",
-      hillBack: "rgba(126, 116, 188, 0.28)",
-      hillFront: "rgba(166, 156, 218, 0.34)",
-      shrub: "rgba(126, 114, 192, 0.3)",
-      soil: "#6B6194",
-      soilDark: "#4F4775",
-      soilSpeck: "rgba(230, 224, 255, 0.2)",
-      cap: "#A69AD9",
-      capHighlight: "#D4CCFA",
-      capShade: "#8276B8",
-      ledgeBody: "#746A9F",
-      ledgeShade: "#564E7E",
-      accentBloom: "#FFE6A7"
+      grid: "rgba(120, 114, 154, 0.028)",
+      hillBack: "rgba(134, 128, 168, 0.26)",
+      hillFront: "rgba(166, 160, 194, 0.32)",
+      shrub: "rgba(130, 124, 164, 0.26)",
+      soil: "#716B8C",
+      soilDark: "#575170",
+      soilSpeck: "rgba(232, 228, 244, 0.16)",
+      cap: "#9E97BE",
+      capHighlight: "#C2BCD9",
+      capShade: "#7E779E",
+      ledgeBody: "#7A7496",
+      ledgeShade: "#5E5878",
+      accentBloom: "#EAE0BA"
     }
   };
 
@@ -281,6 +282,26 @@
         ? document.body.getAttribute("data-swatch")
         : null;
     return (bodySwatch || S.currentLevelObj?.theme || "moss").toLowerCase();
+  }
+
+  function hasActiveBackdrop(S, api) {
+    if (typeof api?.hasBackdrop === "function" && api.hasBackdrop()) return true;
+    const img = S?.backdrop || S?.backdropImage || S?.bgImage || S?.backdropCanvas;
+    if (!img) return false;
+    const w = img.naturalWidth !== undefined ? img.naturalWidth : img.width;
+    const h = img.naturalHeight !== undefined ? img.naturalHeight : img.height;
+    return w > 0 && h > 0;
+  }
+
+  function getLogicalCanvasDims(S, layout) {
+    const rows = S.playGrid.length || 7;
+    const cols = (S.playGrid[0] && S.playGrid[0].length) || 12;
+    if (layout && layout.tile > 0 && Number.isFinite(layout.offX) && Number.isFinite(layout.offY)) {
+      const lw = Math.round(layout.offX * 2 + cols * layout.tile);
+      const lh = Math.round(layout.offY * 2 + rows * layout.tile);
+      if (lw > 0 && lh > 0) return { cw: lw, ch: lh };
+    }
+    return { cw: S.canvas?.width || 640, ch: S.canvas?.height || 420 };
   }
 
   function getPhysicsParams(physics = {}) {
@@ -406,19 +427,19 @@
   function computeCameraMetrics(S, layout) {
     const rows = S.playGrid.length || 7;
     const cols = (S.playGrid[0] && S.playGrid[0].length) || 12;
-    const cw = S.canvas.width || 640;
-    const ch = S.canvas.height || 420;
+    const { cw, ch } = getLogicalCanvasDims(S, layout);
     const pad = 14;
 
-    // Only zoom/scroll when the level is too wide or tall to render at comfortable tile size (>= 36px)
-    const minComfortTile = 36;
+    // Only zoom/scroll when the level is too wide or tall to render at comfortable tile size (>= 36px at 420p, scaled for full-screen stage)
+    const minComfortTile = Math.max(36, Math.round(ch * 0.085));
+    const maxComfortTile = Math.max(46, Math.round(ch * 0.11));
     let viewTile = layout.tile;
     if (layout.tile < minComfortTile) {
       const fitYTile = Math.floor((ch - pad * 2) / rows);
-      const minReadableTile = Math.min(40, Math.floor((ch - pad * 2) / Math.min(rows, 10)));
+      const minReadableTile = Math.min(maxComfortTile - 6, Math.floor((ch - pad * 2) / Math.min(rows, 10)));
       viewTile = Math.max(
         layout.tile,
-        Math.min(46, Math.max(fitYTile, minReadableTile))
+        Math.min(maxComfortTile, Math.max(fitYTile, minReadableTile))
       );
     }
 
@@ -663,10 +684,11 @@
     const isIslandBottom = hasTop && !hasBottom;
     const isFloatingUnderside = isThinFloating || isIslandBottom;
 
-    // Seamless full-bleed ground & edge-connected ledges (no floating maze box!)
-    const bleedLeft = x === 0 ? 160 : 0;
-    const bleedRight = x === cols - 1 ? 160 : 0;
-    const bleedBottom = isBottomGround ? 140 : 0;
+    // Seamless full-bleed ground & edge-connected ledges (scales generously for full-screen stages!)
+    const bleedEdge = Math.max(240, tile * 8);
+    const bleedLeft = x === 0 ? bleedEdge : 0;
+    const bleedRight = x === cols - 1 ? bleedEdge : 0;
+    const bleedBottom = isBottomGround ? Math.max(200, tile * 6) : 0;
     const overlapL = hasLeft && x > 0 ? 0.6 : 0;
     const overlapR = hasRight && x < cols - 1 ? 0.6 : 0;
     const overlapT = hasTop ? 0.6 : 0;
@@ -851,16 +873,16 @@
     ctx.save();
     ctx.translate(cx, cy);
 
-    // Soft warm glow halo
-    ctx.fillStyle = "rgba(246, 185, 42, 0.26)";
+      // Soft warm muted gold glow halo
+    ctx.fillStyle = "rgba(222, 182, 84, 0.24)";
     ctx.beginPath();
-    ctx.arc(0, 0, r * 1.48, 0, Math.PI * 2);
+    ctx.arc(0, 0, r * 1.44, 0, Math.PI * 2);
     ctx.fill();
 
     if (useCustomEmoji) {
       // Crisp glowing medallion framing custom Gemini collectible emoji (e.g. 🍓, 💎, 🫧)
-      ctx.fillStyle = "rgba(255, 253, 240, 0.92)";
-      ctx.strokeStyle = "#D48A18";
+      ctx.fillStyle = "rgba(252, 249, 240, 0.92)";
+      ctx.strokeStyle = "#B88636";
       ctx.lineWidth = Math.max(1.8, tile * 0.05);
       ctx.beginPath();
       ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
@@ -868,39 +890,39 @@
       ctx.stroke();
       api.drawEmoji(coinSprite, 0, 1, tile * 0.44);
     } else {
-      // High-contrast spinning golden platformer coin with crisp amber rim
+      // Muted warm-gold spinning platformer coin with crisp bronze-amber rim
       ctx.scale(spin, 1);
 
       // Subtle 3D rim edge
-      ctx.fillStyle = "#B86E0A";
+      ctx.fillStyle = "#A37228";
       ctx.beginPath();
       ctx.arc(0, 1.8, r, 0, Math.PI * 2);
       ctx.fill();
 
-      // Rich gold coin face gradient
+      // Warm storybook gold face gradient (muted, not neon yellow)
       const coinGrad = ctx.createLinearGradient(-r, -r, r, r);
-      coinGrad.addColorStop(0, "#FFF08A");
-      coinGrad.addColorStop(0.5, "#FFD044");
-      coinGrad.addColorStop(1, "#ECA01C");
+      coinGrad.addColorStop(0, "#F6E3A1");
+      coinGrad.addColorStop(0.5, "#E4BE5E");
+      coinGrad.addColorStop(1, "#C9963A");
       ctx.fillStyle = coinGrad;
       ctx.beginPath();
       ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
 
-      // Crisp outer amber contour for bright-sky contrast
-      ctx.strokeStyle = "#C2760E";
+      // Crisp outer bronze contour for bright-sky & painted-backdrop contrast
+      ctx.strokeStyle = "#A8772A";
       ctx.lineWidth = Math.max(1.5, tile * 0.045);
       ctx.stroke();
 
-      // Bright inner bevel ring
-      ctx.strokeStyle = "rgba(255, 251, 224, 0.85)";
+      // Soft inner bevel ring
+      ctx.strokeStyle = "rgba(255, 250, 232, 0.82)";
       ctx.lineWidth = Math.max(1.4, tile * 0.042);
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
       ctx.stroke();
 
       // Embossed center star (for ⭐) or classic coin shine slot (for 🪙)
-      ctx.fillStyle = "#FFF9DB";
+      ctx.fillStyle = "#FBF5DC";
       if (coinSprite === "⭐") {
         drawStarPath(ctx, r * 0.44, r * 0.2);
         ctx.fill();
@@ -977,11 +999,11 @@
     ctx.lineTo(poleX, topY);
     ctx.stroke();
 
-    // Waving pennant flag with crisp contour
+    // Waving muted-rose pennant flag with crisp contour
     const flagW = tile * 0.56;
     const flagH = tile * 0.35;
-    ctx.fillStyle = "#E84D6A";
-    ctx.strokeStyle = "#B8304B";
+    ctx.fillStyle = "#CE6879";
+    ctx.strokeStyle = "#A34B5B";
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.moveTo(poleX + 1, topY + tile * 0.04);
@@ -992,14 +1014,14 @@
     ctx.stroke();
 
     // Crisp cream star dot on pennant
-    ctx.fillStyle = "#FFF7D6";
+    ctx.fillStyle = "#FBF5DC";
     ctx.beginPath();
     ctx.arc(poleX + flagW * 0.36, topY + flagH * 0.52 + wave * 0.35, Math.max(2.2, tile * 0.065), 0, Math.PI * 2);
     ctx.fill();
 
-    // Golden finial orb on top of pole
-    ctx.fillStyle = "#FFD152";
-    ctx.strokeStyle = "#C2760E";
+    // Warm muted-gold finial orb on top of pole
+    ctx.fillStyle = "#E4BE5E";
+    ctx.strokeStyle = "#A8772A";
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.arc(poleX, topY, Math.max(3.6, tile * 0.105), 0, Math.PI * 2);
@@ -1019,8 +1041,8 @@
     if (!cam || (!cam.scrollingX && !cam.scrollingY) || !S.finishPos) return;
     const goalScreenX = cam.offX + (S.finishPos.x + 0.5) * cam.viewTile;
     const goalScreenY = cam.offY + (S.finishPos.y + 0.5) * cam.viewTile;
-    const cw = S.canvas.width;
-    const ch = S.canvas.height;
+    const cw = cam.cw || S.canvas.width;
+    const ch = cam.ch || S.canvas.height;
     const margin = 14;
 
     const offRight = goalScreenX > cw + margin;
@@ -1538,8 +1560,12 @@
     },
 
     drawBackground(S, api, ctx, layout, colors, ts) {
-      const cw = S.canvas.width;
-      const ch = S.canvas.height;
+      // Leave background transparent when a generated painted backdrop is active so the world art shows behind ledges!
+      if (hasActiveBackdrop(S, api)) {
+        return;
+      }
+
+      const { cw, ch } = getLogicalCanvasDims(S, layout);
       const swatch = getActiveSwatch(S);
       const pal = SKY_PALETTES[swatch] || SKY_PALETTES.moss;
 
@@ -1689,7 +1715,8 @@
     },
 
     drawUnderTiles(S, api, ctx, layout) {
-      if (!S.platCam || S.platCam.cw !== S.canvas.width || S.platCam.ch !== S.canvas.height) {
+      const { cw, ch } = getLogicalCanvasDims(S, layout);
+      if (!S.platCam || S.platCam.cw !== cw || S.platCam.ch !== ch) {
         updateCamera(S, api, 0, true);
       }
       const cam = S.platCam;
@@ -1837,8 +1864,8 @@
           ctx.globalAlpha = t;
           ctx.translate(fx, fy + tile * 0.22);
           ctx.scale(1.42, 0.3);
-          ctx.fillStyle = "#FFE5EA";
-          ctx.strokeStyle = "#E04B66";
+          ctx.fillStyle = "#F7EAEC";
+          ctx.strokeStyle = "#C66374";
           ctx.lineWidth = Math.max(2, tile * 0.06);
           ctx.beginPath();
           ctx.arc(0, 0, tile * 0.31, 0, Math.PI * 2);
@@ -1847,7 +1874,7 @@
           api.drawEmoji(S.sprites.foe || "👾", 0, 1, tile * 0.5);
         } else {
           // Subtle foe ground shadow
-          ctx.fillStyle = "rgba(35, 34, 43, 0.18)";
+          ctx.fillStyle = "rgba(35, 34, 43, 0.16)";
           ctx.beginPath();
           ctx.ellipse(fx, fy + tile * (FOE_HH + 0.01), tile * 0.25, tile * 0.055, 0, 0, Math.PI * 2);
           ctx.fill();
@@ -1858,15 +1885,15 @@
           ctx.scale(f.dir < 0 ? -1 : 1, 1);
 
           // Tiny animated feet for playful side-view platformer character
-          ctx.fillStyle = "#C93B56";
+          ctx.fillStyle = "#AD5364";
           ctx.beginPath();
           ctx.ellipse(-tile * 0.11 + waddle, tile * 0.28, tile * 0.08, tile * 0.045, 0, 0, Math.PI * 2);
           ctx.ellipse(tile * 0.11 - waddle, tile * 0.28, tile * 0.08, tile * 0.045, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          // Crisp high-contrast sticker badge so dark foe emojis (like 👾) pop on every theme
-          ctx.fillStyle = "rgba(255, 241, 245, 0.94)";
-          ctx.strokeStyle = "#E04B66";
+          // Crisp muted-rose sticker badge so dark foe emojis (like 👾) pop on every theme & backdrop
+          ctx.fillStyle = "rgba(250, 242, 244, 0.92)";
+          ctx.strokeStyle = "#C66374";
           ctx.lineWidth = Math.max(2, tile * 0.06);
           ctx.beginPath();
           ctx.arc(0, 0, tile * 0.31, 0, Math.PI * 2);
@@ -1888,14 +1915,14 @@
         ctx.globalAlpha = Math.min(1, t * 1.6);
         ctx.translate(cx, cy);
         ctx.scale(spinScale, 1);
-        ctx.fillStyle = "#FFD152";
-        ctx.strokeStyle = "#C2760E";
+        ctx.fillStyle = "#E4BE5E";
+        ctx.strokeStyle = "#A8772A";
         ctx.lineWidth = Math.max(1.5, tile * 0.045);
         ctx.beginPath();
         ctx.arc(0, 0, r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = "#FFF9DB";
+        ctx.fillStyle = "#FBF5DC";
         drawStarPath(ctx, r * 0.48, r * 0.22);
         ctx.fill();
         ctx.restore();
