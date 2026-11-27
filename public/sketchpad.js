@@ -29,6 +29,7 @@
         position: fixed;
         inset: 0;
         z-index: 9999;
+        outline: none;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -94,11 +95,11 @@
         align-items: center;
         justify-content: center;
         gap: 8px;
-        font-family: "Fraunces", "DM Sans", Georgia, serif;
-        font-weight: 700;
+        font-family: "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif;
+        font-weight: 800;
         font-size: 1.08rem;
         color: #291B54;
-        letter-spacing: -0.01em;
+        letter-spacing: -0.02em;
       }
 
       .sp-header {
@@ -115,12 +116,12 @@
 
       .sp-title {
         margin: 0;
-        font-family: "Fraunces", "DM Sans", Georgia, serif;
-        font-weight: 700;
-        font-size: clamp(1.48rem, 4.8vw, 1.96rem);
+        font-family: "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif;
+        font-weight: 800;
+        font-size: clamp(1.5rem, 4.8vw, 1.98rem);
         line-height: 1.1;
         color: #291B54;
-        letter-spacing: -0.02em;
+        letter-spacing: -0.025em;
       }
 
       .sp-sparkle {
@@ -169,7 +170,7 @@
         transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
       }
 
-      .sp-legend-btn:hover {
+      .sp-legend-btn:not(.active):hover {
         background: rgba(124, 92, 198, 0.09);
       }
 
@@ -177,9 +178,10 @@
         transform: scale(0.95);
       }
 
-      .sp-legend-btn.active {
-        background: rgba(124, 92, 198, 0.14);
-        border-color: rgba(107, 63, 184, 0.34);
+      .sp-legend-btn.active,
+      .sp-legend-btn.active:hover {
+        background: rgba(124, 92, 198, 0.16);
+        border-color: rgba(107, 63, 184, 0.36);
         color: #291B54;
       }
 
@@ -287,7 +289,7 @@
         font-family: inherit;
       }
 
-      .sp-tool-btn:hover:not(:disabled) {
+      .sp-tool-btn:not(.active):hover:not(:disabled) {
         background: #FFFFFF;
         transform: translateY(-1px);
       }
@@ -301,18 +303,25 @@
         cursor: not-allowed;
       }
 
-      .sp-tool-btn.active {
-        background: linear-gradient(180deg, #835AC0 0%, #5B3596 100%);
+      .sp-tool-btn.active,
+      .sp-tool-btn.active:hover:not(:disabled) {
+        background-color: #6B36D6;
+        background-image: linear-gradient(180deg, #835AC0 0%, #5B3596 100%);
         border-color: #542F8C;
         color: #FFFFFF;
         box-shadow: 0 10px 22px -8px rgba(91, 53, 150, 0.55);
+      }
+
+      .sp-tool-btn.active:hover:not(:disabled) {
+        filter: brightness(1.04);
+        transform: translateY(-1px);
       }
 
       .sp-tool-lbl {
         font-size: 0.66rem;
         font-weight: 700;
         letter-spacing: 0.01em;
-        opacity: 0.88;
+        opacity: 0.92;
       }
 
       .sp-secondary-row {
@@ -341,7 +350,7 @@
         transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
       }
 
-      .sp-pill-btn:hover:not(:disabled) { background: #FFFFFF; }
+      .sp-pill-btn:not(.active):hover:not(:disabled) { background: #FFFFFF; }
       .sp-pill-btn:active:not(:disabled) { transform: scale(0.98); }
       .sp-pill-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
@@ -358,11 +367,11 @@
         position: absolute;
         top: 6px;
         right: 7px;
-        width: 9px;
-        height: 9px;
+        width: 10px;
+        height: 10px;
         border-radius: 999px;
-        border: 1.5px solid #FFFFFF;
-        box-shadow: 0 1px 3px rgba(41, 27, 84, 0.35);
+        border: 2px solid #FFFFFF;
+        box-shadow: 0 1px 4px rgba(41, 27, 84, 0.4);
         pointer-events: none;
       }
 
@@ -370,9 +379,10 @@
         position: relative;
       }
 
-      .sp-pill-btn.active {
+      .sp-pill-btn.active,
+      .sp-pill-btn.active:hover:not(:disabled) {
         background: #EAE0FA;
-        border-color: rgba(107, 63, 184, 0.30);
+        border-color: rgba(107, 63, 184, 0.34);
         color: #5A2FA6;
       }
 
@@ -410,6 +420,16 @@
         .sp-tool-btn { height: 50px; border-radius: 16px; }
         .sp-pill-btn { height: 43px; font-size: 0.88rem; }
         .sp-done-btn { height: 52px; font-size: 1rem; }
+      }
+
+      @media (max-height: 700px) {
+        .sp-shell { gap: 6px; padding: 0 0 4px; }
+        .sp-paper-card { width: min(100%, calc(42vh * 4 / 3), 500px); padding: 6px; }
+        .sp-subtitle { margin-top: 2px; font-size: 0.82rem; }
+        .sp-notice { min-height: 14px; font-size: 0.74rem; }
+        .sp-tool-btn { height: 46px; }
+        .sp-pill-btn { height: 40px; }
+        .sp-done-btn { height: 48px; }
       }
     `;
     document.head.appendChild(style);
@@ -599,6 +619,7 @@
     let inkColor = DEFAULT_INK;
     let showGrid = true;
     let strokes = [];
+    let redoStack = [];
     let currentStroke = null;
     let activePointerId = null;
     let settled = false;
@@ -610,6 +631,7 @@
 
     const overlay = document.createElement("div");
     overlay.className = "sp-overlay";
+    overlay.tabIndex = -1;
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-modal", "true");
     overlay.setAttribute("aria-label", "Sketch Your Game drawing pad");
@@ -765,7 +787,9 @@
     function setTool(nextTool) {
       tool = nextTool;
       toolBtns.forEach(btn => {
-        btn.classList.toggle("active", btn.dataset.tool === tool);
+        const isActive = btn.dataset.tool === tool;
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-pressed", String(isActive));
       });
       stage.classList.toggle("sp-cursor-eraser", tool === "eraser");
       previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
@@ -775,7 +799,9 @@
     function setInkColor(color) {
       inkColor = color || DEFAULT_INK;
       legendBtns.forEach(btn => {
-        btn.classList.toggle("active", btn.dataset.ink === inkColor);
+        const isActive = btn.dataset.ink === inkColor;
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-pressed", String(isActive));
       });
       if (inkDotEl) {
         inkDotEl.style.background = inkColor;
@@ -942,6 +968,7 @@
       }
       previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       strokes.push(currentStroke);
+      redoStack = [];
       if (currentStroke.tool !== "eraser") {
         renderStroke(drawCtx, currentStroke, false);
       }
@@ -954,7 +981,18 @@
       cancelInFlightStroke();
       if (strokes.length === 0) return;
       const removed = strokes.pop();
+      redoStack.push(removed);
       setNotice(removed.tool === "clear" ? "Drawing restored!" : "", true);
+      redrawAllStrokes();
+      playClick();
+    }
+
+    function handleRedo() {
+      cancelInFlightStroke();
+      if (redoStack.length === 0) return;
+      const restored = redoStack.pop();
+      strokes.push(restored);
+      setNotice("", true);
       redrawAllStrokes();
       playClick();
     }
@@ -964,6 +1002,7 @@
       const visible = getActiveStrokes(strokes);
       if (visible.length === 0) return;
       strokes.push({ tool: "clear" });
+      redoStack = [];
       redrawAllStrokes();
       setNotice("Cleared — tap Undo to bring it back", true);
       playClick();
@@ -1035,7 +1074,12 @@
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         e.stopPropagation();
-        handleUndo();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        e.stopPropagation();
+        handleRedo();
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
         const k = e.key.toLowerCase();
         if (k === "g") {
@@ -1061,6 +1105,11 @@
           k === "s" ||
           k === "d"
         ) {
+          const activeEl = document.activeElement;
+          const isOwnButton = activeEl && overlay.contains(activeEl) && activeEl.tagName === "BUTTON";
+          if (e.key === " " ? !isOwnButton : e.key.startsWith("Arrow")) {
+            e.preventDefault();
+          }
           e.stopPropagation();
         }
       }
@@ -1090,6 +1139,11 @@
 
     redrawPaper();
     redrawAllStrokes();
+
+    // Move keyboard focus inside the modal so Space/Enter can never re-trigger background buttons
+    try {
+      overlay.focus({ preventScroll: true });
+    } catch {}
 
     activeSession = {
       onDone,

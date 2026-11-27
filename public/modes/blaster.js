@@ -22,7 +22,80 @@
     return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
   }
 
-  function drawAsteroidRock(ctx, cx, cy, baseR, seedX, seedY, isOuterPebble) {
+  const SPACE_PALETTES = {
+    default: {
+      sky: ["#0A0820", "#141036", "#0B112B"],
+      neb1: ["rgba(148, 82, 232, 0.26)", "rgba(96, 56, 178, 0.10)"],
+      neb2: ["rgba(44, 186, 232, 0.22)", "rgba(38, 118, 184, 0.08)"],
+      neb3: "rgba(244, 146, 186, 0.10)",
+      rock: ["#756BA1", "#4F4678", "#2A234A"],
+      pebble: ["#4B4472", "#241E42"],
+      rim: "rgba(196, 186, 245, 0.36)",
+      pebbleRim: "rgba(155, 142, 214, 0.25)",
+      border: "rgba(92, 232, 255, 0.24)",
+      bracket: "rgba(116, 238, 255, 0.62)"
+    },
+    lava: {
+      sky: ["#180A16", "#2A1120", "#160C1F"],
+      neb1: ["rgba(240, 102, 58, 0.25)", "rgba(180, 56, 42, 0.09)"],
+      neb2: ["rgba(246, 168, 56, 0.18)", "rgba(176, 86, 38, 0.07)"],
+      neb3: "rgba(232, 84, 128, 0.10)",
+      rock: ["#8D666E", "#63434E", "#35212C"],
+      pebble: ["#5B404A", "#2C1B24"],
+      rim: "rgba(248, 186, 152, 0.34)",
+      pebbleRim: "rgba(214, 142, 126, 0.24)",
+      border: "rgba(255, 166, 92, 0.26)",
+      bracket: "rgba(255, 188, 112, 0.65)"
+    },
+    moss: {
+      sky: ["#08161A", "#0E2528", "#0A1826"],
+      neb1: ["rgba(56, 212, 148, 0.22)", "rgba(34, 136, 102, 0.08)"],
+      neb2: ["rgba(52, 188, 224, 0.18)", "rgba(32, 116, 152, 0.07)"],
+      neb3: "rgba(168, 236, 118, 0.09)",
+      rock: ["#5C8684", "#3C6064", "#1F363D"],
+      pebble: ["#3C5B60", "#1C3036"],
+      rim: "rgba(156, 232, 206, 0.34)",
+      pebbleRim: "rgba(128, 198, 178, 0.24)",
+      border: "rgba(92, 240, 184, 0.24)",
+      bracket: "rgba(118, 248, 198, 0.62)"
+    },
+    ocean: {
+      sky: ["#071226", "#0D2140", "#0A1632"],
+      neb1: ["rgba(56, 182, 244, 0.26)", "rgba(36, 116, 192, 0.09)"],
+      neb2: ["rgba(116, 132, 246, 0.20)", "rgba(62, 82, 184, 0.08)"],
+      neb3: "rgba(104, 236, 228, 0.10)",
+      rock: ["#6283AA", "#415D82", "#223452"],
+      pebble: ["#3F5A7D", "#1E2E47"],
+      rim: "rgba(168, 218, 252, 0.36)",
+      pebbleRim: "rgba(136, 186, 228, 0.25)",
+      border: "rgba(98, 224, 255, 0.26)",
+      bracket: "rgba(126, 238, 255, 0.65)"
+    },
+    candy: {
+      sky: ["#170B28", "#261240", "#161034"],
+      neb1: ["rgba(244, 108, 184, 0.25)", "rgba(176, 62, 138, 0.09)"],
+      neb2: ["rgba(112, 196, 255, 0.20)", "rgba(76, 118, 212, 0.08)"],
+      neb3: "rgba(255, 208, 126, 0.10)",
+      rock: ["#8D6BA8", "#654782", "#37234F"],
+      pebble: ["#5B4275", "#2E1E42"],
+      rim: "rgba(248, 196, 236, 0.36)",
+      pebbleRim: "rgba(208, 152, 202, 0.25)",
+      border: "rgba(255, 146, 212, 0.26)",
+      bracket: "rgba(255, 174, 226, 0.65)"
+    }
+  };
+
+  function getSpacePalette(S) {
+    const raw = (S.currentLevelObj?.theme || document.body?.dataset?.swatch || "").toLowerCase();
+    if (raw === "lava" || raw === "terracotta") return SPACE_PALETTES.lava;
+    if (raw === "moss" || raw === "jungle") return SPACE_PALETTES.moss;
+    if (raw === "ocean" || raw === "coastal") return SPACE_PALETTES.ocean;
+    if (raw === "candy") return SPACE_PALETTES.candy;
+    return SPACE_PALETTES.default;
+  }
+
+  function drawAsteroidRock(ctx, cx, cy, baseR, seedX, seedY, isOuterPebble, pal) {
+    const palette = pal || SPACE_PALETTES.default;
     const sides = isOuterPebble ? 7 : 9;
     const pts = [];
     for (let i = 0; i < sides; i++) {
@@ -61,19 +134,19 @@
     // Faceted 3D asteroid gradient
     const grad = ctx.createLinearGradient(cx - baseR, cy - baseR, cx + baseR, cy + baseR);
     if (isOuterPebble) {
-      grad.addColorStop(0, "#4B4472");
-      grad.addColorStop(1, "#241E42");
+      grad.addColorStop(0, palette.pebble[0]);
+      grad.addColorStop(1, palette.pebble[1]);
     } else {
-      grad.addColorStop(0, "#756BA1");
-      grad.addColorStop(0.52, "#4F4678");
-      grad.addColorStop(1, "#2A234A");
+      grad.addColorStop(0, palette.rock[0]);
+      grad.addColorStop(0.52, palette.rock[1]);
+      grad.addColorStop(1, palette.rock[2]);
     }
     ctx.fillStyle = grad;
     traceRock(0, 0, 1);
     ctx.fill();
 
     // Subtle moonlight rim outline
-    ctx.strokeStyle = isOuterPebble ? "rgba(155, 142, 214, 0.25)" : "rgba(196, 186, 245, 0.36)";
+    ctx.strokeStyle = isOuterPebble ? palette.pebbleRim : palette.rim;
     ctx.lineWidth = isOuterPebble ? 1.1 : 1.6;
     ctx.stroke();
 
@@ -338,6 +411,7 @@
     }
 
     S.ship.muzzleFlash = 0.08;
+    S.ship.recoil = 0.14;
     const baseCd = S.ship.rapidTimer > 0 ? 0.13 : hasSpread ? 0.22 : 0.25;
     S.ship.fireCd = baseCd / Math.max(0.6, S.physics.fireRate);
     sfx("laser");
@@ -368,6 +442,8 @@
         rapidTimer: 0,
         spreadTimer: 0,
         muzzleFlash: 0,
+        recoil: 0,
+        moving: false,
         hitFlash: 0,
         invuln: 0
       };
@@ -450,6 +526,7 @@
       if (ship.spreadTimer > 0) ship.spreadTimer -= dt;
       if (ship.fireCd > 0) ship.fireCd -= dt;
       if (ship.muzzleFlash > 0) ship.muzzleFlash -= dt;
+      if (ship.recoil > 0) ship.recoil = Math.max(0, ship.recoil - dt * 1.4);
       if (ship.hitFlash > 0) ship.hitFlash -= dt;
       if (S.blasterTrailCd > 0) S.blasterTrailCd -= dt;
       if (S.blasterStreakTimer > 0) {
@@ -492,8 +569,9 @@
       if (!api.rectHitsWall(nx, ship.y, hw, hw)) ship.x = nx;
       const ny = ship.y + (my ? (my / Math.hypot(mx, my)) * spd * dt : 0);
       if (!api.rectHitsWall(ship.x, ny, hw, hw)) ship.y = ny;
+      ship.moving = isMoving && Math.hypot(ship.x - prevX, ship.y - prevY) > 0.002;
 
-      if (isMoving && Math.hypot(ship.x - prevX, ship.y - prevY) > 0.005 && S.blasterTrailCd <= 0) {
+      if (ship.moving && S.blasterTrailCd <= 0) {
         S.blasterTrailCd = 0.055;
         S.blasterTrails = S.blasterTrails || [];
         S.blasterTrails.push({
@@ -558,6 +636,17 @@
         b.y += b.vy * dt;
         if (b.life <= 0 || api.isWallAt(b.x, b.y)) {
           api.burst(b.x, b.y, b.powered ? "#F4B63D" : "#3BA3C7");
+          if (b.life > 0) {
+            S.blasterHitRings.push({
+              x: b.x,
+              y: b.y,
+              r: 0.08,
+              maxR: 0.34,
+              life: 0.14,
+              maxLife: 0.14,
+              color: b.powered ? "#FFD56B" : "#5CEEFF"
+            });
+          }
           return false;
         }
         for (const f of S.blasterFoes) {
@@ -639,7 +728,12 @@
         const fnx = f.x + f.dirX * foeSpd * dt;
         const fny = f.y + f.dirY * foeSpd * dt;
         f.turnTimer = (f.turnTimer || 1.8) - dt;
-        if (api.rectHitsWall(fnx, fny, 0.3, 0.3) || f.turnTimer <= 0) {
+        const canAggro = S.blasterPlayerActed || S.blasterElapsed >= 3.0;
+        const tooClosePreInput =
+          !canAggro &&
+          Math.hypot(fnx - ship.x, fny - ship.y) < 1.85 &&
+          Math.hypot(fnx - ship.x, fny - ship.y) < Math.hypot(f.x - ship.x, f.y - ship.y);
+        if (api.rectHitsWall(fnx, fny, 0.3, 0.3) || f.turnTimer <= 0 || tooClosePreInput) {
           const [dx, dy] = pickOpenDirection(api, f);
           f.dirX = dx;
           f.dirY = dy;
@@ -652,7 +746,6 @@
         // Charge-up telegraph before firing so shots are readable & dodgeable.
         // Hold opening enemy fire until the player acts (or after 3.0s grace) so no one dies before touching controls.
         const maxFoeBullets = (S.blasterWaveIndex || 0) > 0 ? 5 : 4;
-        const canAggro = S.blasterPlayerActed || S.blasterElapsed >= 3.0;
         if (f.chargeTimer > 0) {
           f.chargeTimer -= dt;
           if (f.chargeTimer <= 0) {
@@ -735,33 +828,34 @@
       const { tile, offX, offY } = layout;
       const rows = S.playGrid.length;
       const cols = S.playGrid[0].length;
+      const pal = getSpacePalette(S);
 
       ctx.save();
       // Deep cosmic space gradient across the full canvas (no grid/maze floor!)
       const bgGrad = ctx.createLinearGradient(0, 0, w, h);
-      bgGrad.addColorStop(0, "#0A0820");
-      bgGrad.addColorStop(0.5, "#141036");
-      bgGrad.addColorStop(1, "#0B112B");
+      bgGrad.addColorStop(0, pal.sky[0]);
+      bgGrad.addColorStop(0.5, pal.sky[1]);
+      bgGrad.addColorStop(1, pal.sky[2]);
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, w, h);
 
-      // Luminous cosmic nebula clouds
+      // Luminous cosmic nebula clouds (respects level theme while always staying deep space)
       const neb1 = ctx.createRadialGradient(w * 0.18, h * 0.24, 10, w * 0.18, h * 0.24, w * 0.42);
-      neb1.addColorStop(0, "rgba(148, 82, 232, 0.26)");
-      neb1.addColorStop(0.55, "rgba(96, 56, 178, 0.10)");
+      neb1.addColorStop(0, pal.neb1[0]);
+      neb1.addColorStop(0.55, pal.neb1[1]);
       neb1.addColorStop(1, "rgba(14, 12, 40, 0)");
       ctx.fillStyle = neb1;
       ctx.fillRect(0, 0, w, h);
 
       const neb2 = ctx.createRadialGradient(w * 0.84, h * 0.76, 10, w * 0.84, h * 0.76, w * 0.4);
-      neb2.addColorStop(0, "rgba(44, 186, 232, 0.22)");
-      neb2.addColorStop(0.55, "rgba(38, 118, 184, 0.08)");
+      neb2.addColorStop(0, pal.neb2[0]);
+      neb2.addColorStop(0.55, pal.neb2[1]);
       neb2.addColorStop(1, "rgba(14, 12, 40, 0)");
       ctx.fillStyle = neb2;
       ctx.fillRect(0, 0, w, h);
 
       const neb3 = ctx.createRadialGradient(w * 0.56, h * 0.18, 8, w * 0.56, h * 0.18, w * 0.26);
-      neb3.addColorStop(0, "rgba(244, 146, 186, 0.10)");
+      neb3.addColorStop(0, pal.neb3);
       neb3.addColorStop(1, "rgba(244, 146, 186, 0)");
       ctx.fillStyle = neb3;
       ctx.fillRect(0, 0, w, h);
@@ -803,6 +897,31 @@
         }
       }
 
+      // Occasional gentle shooting star across the deep-space background
+      const cycleSec = 5.2;
+      const cycleIdx = Math.floor(ts / (cycleSec * 1000));
+      const cyclePhase = (ts % (cycleSec * 1000)) / 1000;
+      if (cyclePhase < 0.72) {
+        const t = cyclePhase / 0.72;
+        const startX = w * (0.25 + hash2(cycleIdx, 4, 51) * 0.65);
+        const startY = h * (0.08 + hash2(cycleIdx, 5, 67) * 0.38);
+        const headX = startX - t * 150;
+        const headY = startY + t * 58;
+        const tailX = headX + 36;
+        const tailY = headY - 14;
+        const alpha = Math.sin(t * Math.PI) * 0.52;
+        const sg = ctx.createLinearGradient(headX, headY, tailX, tailY);
+        sg.addColorStop(0, `rgba(255, 252, 235, ${alpha.toFixed(3)})`);
+        sg.addColorStop(1, "rgba(180, 224, 255, 0)");
+        ctx.strokeStyle = sg;
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(headX, headY);
+        ctx.lineTo(tailX, tailY);
+        ctx.stroke();
+      }
+
       // Subtle sci-fi holographic arena perimeter around playable space (replaces grey maze border box)
       if (cols > 2 && rows > 2) {
         const ax = offX + tile;
@@ -810,7 +929,7 @@
         const aw = (cols - 2) * tile;
         const ah = (rows - 2) * tile;
 
-        ctx.strokeStyle = "rgba(92, 232, 255, 0.24)";
+        ctx.strokeStyle = pal.border;
         ctx.lineWidth = 1.6;
         ctx.setLineDash([8, 6]);
         ctx.beginPath();
@@ -820,7 +939,7 @@
 
         // Glowing corner scanner brackets
         const br = Math.min(18, tile * 0.48);
-        ctx.strokeStyle = "rgba(116, 238, 255, 0.62)";
+        ctx.strokeStyle = pal.bracket;
         ctx.lineWidth = 2.4;
         ctx.lineCap = "round";
         const corners = [
@@ -867,6 +986,7 @@
 
       // Replace ALL square wall blocks with organic space asteroids (no maze border box!)
       if (ch === "#") {
+        const pal = getSpacePalette(S);
         const isBorder = x === 0 || y === 0 || x === cols - 1 || y === rows - 1;
         if (isBorder) {
           // Sparse small floating space rocks outside the energy perimeter for an open asteroid-belt feel
@@ -875,14 +995,14 @@
             const jx = (hash2(x, y, 307) - 0.5) * tile * 0.24;
             const jy = (hash2(x, y, 313) - 0.5) * tile * 0.24;
             const r = tile * (isCorner ? 0.28 : 0.16 + hash2(x, y, 319) * 0.12);
-            drawAsteroidRock(ctx, cx + jx, cy + jy, r, x, y, true);
+            drawAsteroidRock(ctx, cx + jx, cy + jy, r, x, y, true, pal);
           }
           return true;
         }
 
         // Interior cover asteroid rock (sized to match cover collision cleanly)
         const baseR = tile * 0.48;
-        drawAsteroidRock(ctx, cx, cy, baseR, x, y, false);
+        drawAsteroidRock(ctx, cx, cy, baseR, x, y, false, pal);
         return true;
       }
 
@@ -1062,11 +1182,12 @@
         ctx.restore();
       });
 
-      // Foes (with warp-in portal, charge telegraph, hit flash, Commander aura, and HP pips)
-      S.blasterFoes.forEach(f => {
+      // Foes (with warp-in portal, hover bob, neon aura, charge telegraph, hit flash, Commander shield, and HP pips)
+      S.blasterFoes.forEach((f, idx) => {
         if (!f.alive) return;
+        const bob = f.warpTimer > 0 ? 0 : Math.sin(ts / 250 + idx * 1.7) * 2.2;
         const fx = offX + (f.x + (f.recoilX || 0)) * tile;
-        const fy = offY + (f.y + (f.recoilY || 0)) * tile;
+        const fy = offY + (f.y + (f.recoilY || 0)) * tile + bob;
 
         if (f.warpTimer > 0) {
           const progress = 1 - f.warpTimer / 0.85;
@@ -1085,14 +1206,25 @@
           return;
         }
 
-        const baseRad = tile * (f.isCommander ? 0.39 : 0.32);
+        const baseRad = tile * (f.isCommander ? 0.39 : 0.33);
+
+        // Luminous neon UFO underglow aura
+        ctx.save();
+        const foeAura = ctx.createRadialGradient(fx, fy, baseRad * 0.35, fx, fy, baseRad * 1.65);
+        foeAura.addColorStop(0, f.isCommander ? "rgba(182, 102, 255, 0.44)" : "rgba(248, 86, 126, 0.38)");
+        foeAura.addColorStop(1, "rgba(248, 86, 126, 0)");
+        ctx.fillStyle = foeAura;
+        ctx.beginPath();
+        ctx.arc(fx, fy, baseRad * 1.65, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
 
         // Rotating gold shield ring for Wave 2 Commander mini-boss
         if (f.isCommander) {
           ctx.save();
           ctx.translate(fx, fy);
           ctx.rotate(ts / 650);
-          ctx.strokeStyle = "rgba(244, 182, 61, 0.85)";
+          ctx.strokeStyle = "rgba(244, 182, 61, 0.88)";
           ctx.lineWidth = 2.2;
           ctx.setLineDash([7, 5]);
           ctx.beginPath();
@@ -1101,10 +1233,20 @@
           ctx.restore();
         }
 
-        // Telegraph ring before UFO shoots
+        // Telegraph ring + subtle aiming sightline before UFO shoots
         if (f.chargeTimer > 0) {
           const pct = f.chargeTimer / 0.42;
+          const aimToShip = Math.atan2(S.ship.y - f.y, S.ship.x - f.x);
           ctx.save();
+          ctx.strokeStyle = "rgba(255, 116, 86, 0.42)";
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(fx + Math.cos(aimToShip) * baseRad, fy + Math.sin(aimToShip) * baseRad);
+          ctx.lineTo(fx + Math.cos(aimToShip) * tile * 1.45, fy + Math.sin(aimToShip) * tile * 1.45);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
           ctx.strokeStyle = "#FF6B4A";
           ctx.lineWidth = 2.8;
           ctx.globalAlpha = 0.92;
@@ -1114,17 +1256,16 @@
           ctx.restore();
         }
 
-        // Foe body disc + hit flash
+        // Translucent energy-shielded UFO pod + hit flash
         ctx.save();
-        ctx.fillStyle = f.flash > 0 ? "#FFFFFF" : f.isCommander ? "#7A3EB1" : colors.foeCol;
+        ctx.fillStyle =
+          f.flash > 0 ? "#FFFFFF" : f.isCommander ? "rgba(122, 62, 177, 0.82)" : "rgba(226, 76, 112, 0.34)";
+        ctx.strokeStyle = f.flash > 0 ? "#FFFFFF" : f.isCommander ? "#F4B63D" : "rgba(255, 126, 152, 0.85)";
+        ctx.lineWidth = f.isCommander ? 2.5 : 2;
         ctx.beginPath();
         ctx.arc(fx, fy, f.flash > 0 ? baseRad * 1.14 : baseRad, 0, Math.PI * 2);
         ctx.fill();
-        if (f.isCommander && f.flash <= 0) {
-          ctx.strokeStyle = "#F4B63D";
-          ctx.lineWidth = 2.5;
-          ctx.stroke();
-        }
+        ctx.stroke();
         ctx.restore();
 
         api.drawEmoji(S.sprites.foe || "🛸", fx, fy, tile * (f.isCommander ? 0.56 : 0.48));
@@ -1213,8 +1354,9 @@
 
       // Player ship (uses api.drawHero so kid's doodle cutout renders automatically!)
       const ship = S.ship;
-      const sx = offX + ship.x * tile;
-      const sy = offY + ship.y * tile;
+      const recoilOffset = (ship.recoil || 0) * tile * 0.42;
+      const sx = offX + ship.x * tile - ship.faceX * recoilOffset;
+      const sy = offY + ship.y * tile - ship.faceY * recoilOffset;
       const aimAng = Math.atan2(ship.faceY, ship.faceX);
 
       // Emerald Warp-Gate guide chevron once all foes are defeated
@@ -1227,7 +1369,7 @@
           ctx.save();
           ctx.translate(sx, sy);
           ctx.rotate(gAng);
-          ctx.fillStyle = "#4B9F78";
+          ctx.fillStyle = "#38E8A5";
           ctx.beginPath();
           ctx.moveTo(tile * 0.68 + bob, 0);
           ctx.lineTo(tile * 0.52 + bob, -tile * 0.13);
@@ -1239,15 +1381,48 @@
       }
 
       if (ship.invuln <= 0 || Math.floor(ship.invuln * 12) % 2 === 0) {
-        // Active power-up duration ring
+        // Animated plasma thruster flame plume behind ship while moving
+        if (ship.moving) {
+          const flicker = 0.82 + Math.sin(ts / 45) * 0.24;
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(aimAng + Math.PI);
+          ctx.fillStyle = ship.spreadTimer > 0 ? "rgba(76, 232, 255, 0.8)" : "rgba(255, 196, 72, 0.85)";
+          ctx.beginPath();
+          ctx.moveTo(tile * 0.3, -tile * 0.12);
+          ctx.lineTo(tile * (0.58 * flicker), 0);
+          ctx.lineTo(tile * 0.3, tile * 0.12);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = "#FFFFFF";
+          ctx.beginPath();
+          ctx.moveTo(tile * 0.3, -tile * 0.055);
+          ctx.lineTo(tile * (0.45 * flicker), 0);
+          ctx.lineTo(tile * 0.3, tile * 0.055);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Active power-up duration ring + orbiting energy sparks
         if (ship.spreadTimer > 0 || ship.rapidTimer > 0) {
           const pct = ship.spreadTimer > 0 ? ship.spreadTimer / 8.0 : ship.rapidTimer / 6.0;
+          const ringCol = ship.spreadTimer > 0 ? "#4CE8FF" : "#FFD56B";
           ctx.save();
-          ctx.strokeStyle = ship.spreadTimer > 0 ? "#3BA3C7" : "#F4B63D";
+          ctx.strokeStyle = ringCol;
           ctx.lineWidth = 3.2;
           ctx.beginPath();
           ctx.arc(sx, sy, tile * 0.44, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, pct)));
           ctx.stroke();
+
+          // Orbiting tiny energy sparks
+          for (let k = 0; k < 2; k++) {
+            const oa = ts / 240 + k * Math.PI;
+            ctx.fillStyle = "#FFFFFF";
+            ctx.beginPath();
+            ctx.arc(sx + Math.cos(oa) * tile * 0.48, sy + Math.sin(oa) * tile * 0.48, 2.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
           ctx.restore();
         }
 
@@ -1316,70 +1491,70 @@
 
       // Crisp top status pill (vector indicator dot + wave/foe count + active power-up)
       const totalWaves = (S.blasterWavePlan || []).length;
-      if (totalWaves > 0) {
-        const waveNum = Math.min(totalWaves, (S.blasterWaveIndex || 0) + 1);
-        const label =
-          S.foesRemaining > 0
+      const waveNum = totalWaves > 0 ? Math.min(totalWaves, (S.blasterWaveIndex || 0) + 1) : 0;
+      const label =
+        totalWaves === 0
+          ? "SECTOR CLEAR  •  ENTER GATE"
+          : S.foesRemaining > 0
             ? `WAVE ${waveNum}/${totalWaves}  •  ${S.foesRemaining} LEFT`
             : "ALL CLEAR  •  ENTER GATE";
-        ctx.save();
-        ctx.font = "700 11.5px 'DM Sans', sans-serif";
-        const textW = ctx.measureText(label).width;
-        const pillW = textW + 32;
-        const pillH = 24;
-        const px = Math.max(10, offX + 4);
-        const py = offY >= 30 ? Math.max(6, Math.round((offY - pillH) / 2)) : Math.max(6, offY + 4);
+      ctx.save();
+      ctx.font = "700 11.5px 'DM Sans', sans-serif";
+      const textW = ctx.measureText(label).width;
+      const pillW = textW + 32;
+      const pillH = 24;
+      const px = Math.max(10, offX + 4);
+      const py = offY >= 30 ? Math.max(6, Math.round((offY - pillH) / 2)) : 8;
 
-        ctx.fillStyle = S.foesRemaining > 0 ? "rgba(18, 14, 46, 0.86)" : "rgba(30, 128, 88, 0.92)";
-        ctx.strokeStyle = S.foesRemaining > 0 ? "rgba(142, 126, 245, 0.45)" : "rgba(140, 245, 198, 0.55)";
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.roundRect(px, py, pillW, pillH, 12);
-        ctx.fill();
-        ctx.stroke();
+      ctx.fillStyle = S.foesRemaining > 0 ? "rgba(18, 14, 46, 0.86)" : "rgba(30, 128, 88, 0.92)";
+      ctx.strokeStyle = S.foesRemaining > 0 ? "rgba(142, 126, 245, 0.45)" : "rgba(140, 245, 198, 0.55)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(px, py, pillW, pillH, 12);
+      ctx.fill();
+      ctx.stroke();
 
-        // Crisp vector status dot inside pill (no clipped Windows emoji)
-        ctx.fillStyle = S.foesRemaining > 0 ? "#F06E82" : "#B8F5D4";
-        ctx.beginPath();
-        ctx.arc(px + 13, py + pillH / 2, 4, 0, Math.PI * 2);
-        ctx.fill();
+      // Crisp vector status dot inside pill (no clipped Windows emoji)
+      ctx.fillStyle = S.foesRemaining > 0 ? "#F06E82" : "#B8F5D4";
+      ctx.beginPath();
+      ctx.arc(px + 13, py + pillH / 2, 4, 0, Math.PI * 2);
+      ctx.fill();
 
-        ctx.fillStyle = "#FFFFFF";
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        ctx.fillText(label, px + 22, py + pillH / 2 + 0.5);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, px + 22, py + pillH / 2 + 0.5);
 
-        if (ship.spreadTimer > 0 || ship.rapidTimer > 0) {
-          const both = ship.spreadTimer > 0 && ship.rapidTimer > 0;
-          const pText = both
-            ? `3× RAPID ${Math.ceil(Math.max(ship.spreadTimer, ship.rapidTimer))}s`
+      if (ship.spreadTimer > 0 || ship.rapidTimer > 0) {
+        const both = ship.spreadTimer > 0 && ship.rapidTimer > 0;
+        const pText = both
+          ? `3× RAPID ${Math.ceil(Math.max(ship.spreadTimer, ship.rapidTimer))}s`
+          : ship.spreadTimer > 0
+            ? `3× LASER ${Math.ceil(ship.spreadTimer)}s`
+            : `RAPID ${Math.ceil(ship.rapidTimer)}s`;
+        const pw = ctx.measureText(pText).width + 20;
+        const ppx = px + pillW + 8;
+        if (ppx + pw <= S.canvas.width - 10) {
+          ctx.fillStyle = both
+            ? "rgba(107, 63, 184, 0.95)"
             : ship.spreadTimer > 0
-              ? `3× LASER ${Math.ceil(ship.spreadTimer)}s`
-              : `RAPID ${Math.ceil(ship.rapidTimer)}s`;
-          const pw = ctx.measureText(pText).width + 20;
-          const ppx = px + pillW + 8;
-          if (ppx + pw <= S.canvas.width - 10) {
-            ctx.fillStyle = both
-              ? "rgba(107, 63, 184, 0.95)"
-              : ship.spreadTimer > 0
-                ? "rgba(46, 142, 194, 0.95)"
-                : "rgba(218, 152, 34, 0.96)";
-            ctx.beginPath();
-            ctx.roundRect(ppx, py, pw, pillH, 12);
-            ctx.fill();
-            ctx.fillStyle = "#FFFFFF";
-            ctx.fillText(pText, ppx + 10, py + pillH / 2 + 0.5);
-          }
+              ? "rgba(46, 142, 194, 0.95)"
+              : "rgba(218, 152, 34, 0.96)";
+          ctx.beginPath();
+          ctx.roundRect(ppx, py, pw, pillH, 12);
+          ctx.fill();
+          ctx.fillStyle = "#FFFFFF";
+          ctx.fillText(pText, ppx + 10, py + pillH / 2 + 0.5);
         }
-        ctx.restore();
       }
+      ctx.restore();
 
       // Animated wave-start banner
       if (S.blasterWaveBanner && S.blasterWaveBanner.timer > 0) {
         const alpha = Math.min(1, S.blasterWaveBanner.timer * 1.4);
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.font = "700 20px 'Fraunces', 'DM Sans', sans-serif";
+        ctx.font = "800 20px 'Plus Jakarta Sans', 'DM Sans', sans-serif";
         const tw = ctx.measureText(S.blasterWaveBanner.text).width;
         const hasSub = Boolean(S.blasterWaveBanner.sub);
         const bw = Math.max(tw + 40, hasSub ? 190 : 0);

@@ -81,8 +81,14 @@
   }
 
   function parseBox(box) {
-    if (!Array.isArray(box) || box.length !== 4) return null;
-    const nums = box.map(v => Number(v));
+    let raw = null;
+    if (Array.isArray(box) && box.length === 4) {
+      raw = box;
+    } else if (box && typeof box === "object" && "ymin" in box && "xmin" in box && "ymax" in box && "xmax" in box) {
+      raw = [box.ymin, box.xmin, box.ymax, box.xmax];
+    }
+    if (!raw) return null;
+    const nums = raw.map(v => Number(v));
     if (nums.some(n => !Number.isFinite(n))) return null;
     const ymin = Math.max(0, Math.min(1000, nums[0]));
     const xmin = Math.max(0, Math.min(1000, nums[1]));
@@ -230,18 +236,20 @@
         const span = highThresh - lowThresh;
 
         const darkness = Math.max(0, pluma - luma);
-        const chroma = Math.max(r, g, b) - Math.min(r, g, b);
         const dr = r - pr;
         const dg = g - pg;
         const db = b - pb;
+        // Measure chroma RELATIVE to the local paper tint so warm indoor tungsten lighting
+        // or cool fluorescent paper casts strip cleanly to transparent while colorful inks stay crisp.
+        const relChroma = Math.max(dr, dg, db) - Math.min(dr, dg, db);
         const colorDist = Math.sqrt(dr * dr + dg * dg + db * db);
 
-        // Dampen faint pastel notebook ruled/margin lines that are nearly as bright as paper,
-        // while keeping vivid marker/crayon strokes (gold coins, red X, blue P, green F) crisp.
-        const paleLineWeight = darkness < 22 ? 0.45 + 0.55 * (darkness / 22) : 1;
+        // Dampen faint pastel notebook ruled/margin lines that are nearly as bright as paper
+        // and low in relative chroma, while keeping vivid bright markers (gold eyes/coins) crisp.
+        const paleLineWeight = darkness < 22 && relChroma < 48 ? 0.45 + 0.55 * (darkness / 22) : 1;
         const inkScore = Math.max(
           darkness * 1.18,
-          chroma * 0.92 * paleLineWeight,
+          relChroma * 0.92 * paleLineWeight,
           colorDist * 0.68 * paleLineWeight
         );
 
