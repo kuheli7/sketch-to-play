@@ -411,6 +411,18 @@ Screen 3, the drawing pad, is Chat 4's SketchPad.
   - Put which key slot (`primary` or `backup`) and which model actually ran in the response's `decision`. Never put the key itself anywhere.
   - Add it to `.env.example` with an empty value. Cover it with a unit test that uses a fake failing client.
   - Note it in your report so Chat 8 documents it in the README.
+- **Chat 1 (from Chat 5, Round 2):** Forward `pause()`, `resume()`, and `setHeroImage(img)` in `public/game.js` to `arcadeHost`:
+  - Inside `pause()`: `if (S.mode === "custom") arcadeHost?.pause();`
+  - Inside `resume()`: `if (S.mode === "custom") arcadeHost?.resume();`
+  - Inside `setHeroImage(img)`: `S.heroImage = img || null; arcadeHost?.setHeroImage?.(S.heroImage);` and in `buildPlayState()` right after creating `arcadeHost`, call `if (S.heroImage) arcadeHost.setHeroImage(S.heroImage);` so kids' hand-drawn heroes appear in custom arcade games too.
+- **Chat 4 (from Chat 7, Round 2):** In `public/sketchpad.js`, the active **Pen** tool button renders with a white background + white text/icon (seen in `verify-phone-sketchpad.png`) until another tool is clicked. Give the active tool button a deep-purple fill (e.g. `background: #6B36D6; color: #fff;`) so it is clearly visible right on open.
+- **Chat 6 (from Chat 8, Round 2):** In `lib/chat6-unit.test.js` line 573 (`Parallel call should finish faster than sequential`), slightly relax the timing ceiling (e.g. `< 150ms`) so it never flakes under Windows CPU load (a parallel run took 117ms vs ~192ms sequential under `node --test`).
+- **Chat 7 (from Chat 5, Chat 6 & Chat 1, Round 2):**
+  1. **Use compressed async share links (`public/api.js`):** In `#shareBtn`, call `window.SketchAPI.encodeShareHashAsync(currentLevel)` (or `getShareInfo`) instead of sync `encodeShareHash` so custom arcade games compress with `deflate-raw` (`#lvlz=`) and never drop `customGame.code`. Try QR error-correction `"M"` then `"L"` before falling back to plain URL.
+  2. **Decode `#lvlz=` on load:** On startup hash loading, call `window.SketchAPI.decodeShareHashAsync()` (falling back to `decodeShareHash()`) so both `#lvlz=` and legacy `#lvl=` links open cleanly.
+  3. **Keyboard guard:** Ignore `TEXTAREA` and `SELECT` alongside `INPUT` in `app.js`'s global `keydown` guard (`["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)`).
+  4. **Dash cooldown seconds (from Chat 1):** `onHudUpdate` now provides `hud.actionReady` (boolean) and `hud.actionCooldown` (integer seconds) — optionally show remaining seconds on `#actionBtn` while cooling (e.g. `⚡ Dash (2s)`).
+  5. **Optional `🔊 Listen` button (from Chat 6):** `POST /api/tts` is live! POST `{ text }` to `/api/tts`, play `URL.createObjectURL(await res.blob())` on `200`, and fall back to `window.speechSynthesis` on non-200. (Also note `POST /api/validate` is live on `main` and returns `{ ok, grid, verification, changed, fixes, stats }`.)
 
 ## Bug list (Chat 8 keeps this)
 - (empty)
