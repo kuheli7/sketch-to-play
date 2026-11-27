@@ -370,6 +370,7 @@
               <span class="decision-safe" id="decisionSafeBadge">✓ Kid-safe</span>
             </div>
             <div class="decision-badges" id="geminiMetaChips"></div>
+            <div class="decision-twist" id="decisionTwist" hidden></div>
             <div class="solver-banner" id="solverBadge">
               <span class="solver-icon" aria-hidden="true">✓</span>
               <span id="solverBadgeText">Solver verified</span>
@@ -437,6 +438,15 @@
       <!-- Atmospheric Full-Screen Stage Backdrop (only visible in .stage-mode) -->
       <div class="stage-backdrop" id="stageBackdrop" aria-hidden="true">
         <img class="stage-backdrop-img" id="stageBackdropImg" alt="" hidden />
+        <div class="stage-ambient-layer" id="stageAmbientLayer">
+          <span class="stage-mote m1"></span>
+          <span class="stage-mote m2"></span>
+          <span class="stage-mote m3"></span>
+          <span class="stage-mote m4"></span>
+          <span class="stage-mote m5"></span>
+          <span class="stage-mote m6"></span>
+        </div>
+        <div class="stage-scene3d" id="stageScene3d"></div>
         <div class="stage-backdrop-scrim"></div>
       </div>
 
@@ -521,7 +531,13 @@
               <h2 class="stage-start-title" id="stageStartTitle">Sunny Notebook Quest</h2>
               <p class="stage-start-story" id="stageStartStory"></p>
               <div class="stage-start-twist" id="stageStartTwist" hidden></div>
-              <div class="stage-start-prompt">Tap or press any key to start</div>
+              <div class="stage-start-actions">
+                <div class="stage-start-prompt">Tap or press any key to start</div>
+                <button class="stage-listen-btn" type="button" id="stageListenBtn" title="Hear the story read aloud" aria-label="Listen to story">
+                  <span class="listen-icon" aria-hidden="true">🔊</span>
+                  <span class="listen-label" id="stageListenLabel">Listen</span>
+                </button>
+              </div>
             </div>
           </div>
 

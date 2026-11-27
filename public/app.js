@@ -117,6 +117,10 @@
   let stageUsedNativeFullscreen = false;
   let stageHistoryPushed = false;
   let backdropReqSeq = 0;
+  let currentStageBackdropImg = null;
+  let stageScene3dMounted = false;
+  let scene3dLoadPromise = null;
+  let stageParallaxRaf = null;
 
   // Muted atmospheric world palettes for the Full-Screen Game Stage
   const STAGE_THEMES = {
@@ -1260,6 +1264,18 @@
       chips.innerHTML += `<span class="info-chip">✓ ${f}</span>`;
     });
 
+    const twistEl = $("decisionTwist");
+    if (twistEl) {
+      const twist = String(currentLevel.twist || "").trim();
+      if (twist) {
+        twistEl.textContent = `✨ Creative twist: ${twist}`;
+        twistEl.hidden = false;
+      } else {
+        twistEl.hidden = true;
+        twistEl.textContent = "";
+      }
+    }
+
     // Solver Verified Badge (Item 3)
     let ver = currentLevel.verification;
     if (!ver) {
@@ -1453,26 +1469,30 @@
 
   // Optional Item 10: Gemini TTS Story Narration ("🔊 Listen" via POST /api/tts)
   function setListenUi(state) {
-    const btn = $("listenStoryBtn");
-    const lbl = $("listenStoryLabel");
-    if (!btn) return;
-    const icon = btn.querySelector(".listen-icon");
-    if (state === "loading") {
-      btn.disabled = true;
-      btn.classList.remove("is-speaking");
-      if (icon) icon.textContent = "⏳";
-      if (lbl) lbl.textContent = "Loading…";
-    } else if (state === "speaking") {
-      btn.disabled = false;
-      btn.classList.add("is-speaking");
-      if (icon) icon.textContent = "⏹";
-      if (lbl) lbl.textContent = "Stop";
-    } else {
-      btn.disabled = false;
-      btn.classList.remove("is-speaking");
-      if (icon) icon.textContent = "🔊";
-      if (lbl) lbl.textContent = "Listen";
-    }
+    const pairs = [
+      [$("listenStoryBtn"), $("listenStoryLabel")],
+      [$("stageListenBtn"), $("stageListenLabel")]
+    ];
+    pairs.forEach(([btn, lbl]) => {
+      if (!btn) return;
+      const icon = btn.querySelector(".listen-icon");
+      if (state === "loading") {
+        btn.disabled = true;
+        btn.classList.remove("is-speaking");
+        if (icon) icon.textContent = "⏳";
+        if (lbl) lbl.textContent = "Loading…";
+      } else if (state === "speaking") {
+        btn.disabled = false;
+        btn.classList.add("is-speaking");
+        if (icon) icon.textContent = "⏹";
+        if (lbl) lbl.textContent = "Stop";
+      } else {
+        btn.disabled = false;
+        btn.classList.remove("is-speaking");
+        if (icon) icon.textContent = "🔊";
+        if (lbl) lbl.textContent = "Listen";
+      }
+    });
   }
 
   function stopStoryNarration() {
@@ -1622,7 +1642,50 @@
     toggleStoryNarration();
   });
 
-  // Full-Screen Game Stage helpers (02:20 high-priority request)
+  $("stageListenBtn")?.addEventListener("pointerdown", e => {
+    e.stopPropagation();
+  });
+  $("stageListenBtn")?.addEventListener("click", e => {
+    e.stopPropagation();
+    blurActiveButton();
+    toggleStoryNarration();
+  });
+
+  // Full-Screen Game Stage helpers (02:20 & 02:35 high-priority requests)
+  function normalizeHex(hex) {
+    if (typeof hex !== "string") return null;
+    const h = hex.trim();
+    if (/^#[0-9a-f]{6}$/i.test(h)) return h;
+    if (/^#[0-9a-f]{3}$/i.test(h)) {
+      return `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}`;
+    }
+    return null;
+  }
+
+  function hexToRgb(hex) {
+    const norm = normalizeHex(hex);
+    if (!norm) return null;
+    const n = parseInt(norm.slice(1), 16);
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  }
+
+  function relativeLuminance(rgb) {
+    if (!rgb) return 0.1;
+    const toLin = c => {
+      const s = c / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * toLin(rgb.r) + 0.7152 * toLin(rgb.g) + 0.0722 * toLin(rgb.b);
+  }
+
+  function shadeHex(hex, factor = 0.78) {
+    const rgb = hexToRgb(hex);
+    if (!rgb) return hex;
+    const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
+    const toHex = v => clamp(v).toString(16).padStart(2, "0");
+    return `#${toHex(rgb.r * factor)}${toHex(rgb.g * factor)}${toHex(rgb.b * factor)}`;
+  }
+
   function resolveStagePalette(level) {
     const textHint = `${level?.title || ""} ${level?.story || ""} ${level?.customGame?.genreLabel || ""}`.toLowerCase();
     const themeKey =
@@ -1632,23 +1695,37 @@
     const base = STAGE_THEMES[themeKey] || STAGE_THEMES.pastel;
     const p = level?.palette;
     if (p && typeof p === "object") {
+      const bg = normalizeHex(p.bg) || base.bg;
+      const bg2 = normalizeHex(p.surface) || shadeHex(bg, 1.12);
+      const accent = normalizeHex(p.accent) || base.accent;
+      const bgRgb = hexToRgb(bg);
+      const accentRgb = hexToRgb(accent);
+      const isLight = relativeLuminance(bgRgb) > 0.45;
+      const pInk = normalizeHex(p.ink);
+      const pInkLum = pInk ? relativeLuminance(hexToRgb(pInk)) : null;
+      let ink = isLight ? "#2B2145" : "#F6F3FF";
+      if (pInk && ((isLight && pInkLum < 0.35) || (!isLight && pInkLum > 0.55))) {
+        ink = pInk;
+      }
       return {
-        bg: p.bg || base.bg,
-        bg2: p.surface || base.bg2,
-        surface: base.surface,
-        accent: p.accent || base.accent,
-        accentDeep: base.accentDeep,
-        ink: p.ink || base.ink,
-        glow: base.glow
+        bg,
+        bg2,
+        surface: isLight ? "rgba(255, 255, 255, 0.78)" : base.surface,
+        accent,
+        accentDeep: shadeHex(accent, 0.78),
+        ink,
+        glow: accentRgb ? `rgba(${accentRgb.r}, ${accentRgb.g}, ${accentRgb.b}, 0.34)` : base.glow,
+        isLight
       };
     }
-    return base;
+    return { ...base, isLight: false };
   }
 
   function applyStagePalette(level) {
     const s3 = $("screen3");
     if (!s3) return;
     const pal = resolveStagePalette(level);
+    s3.classList.toggle("stage-light", Boolean(pal.isLight));
     s3.style.setProperty("--stage-bg", pal.bg);
     s3.style.setProperty("--stage-bg-2", pal.bg2);
     s3.style.setProperty("--stage-surface", pal.surface);
@@ -1658,8 +1735,84 @@
     s3.style.setProperty("--stage-glow", pal.glow);
   }
 
+  // Lazy loader & mount lifecycle for Chat 9's 3D Diorama (02:35 request)
+  function ensureScene3DLoaded() {
+    if (window.SketchScene3D?.mount) return Promise.resolve(window.SketchScene3D);
+    if (scene3dLoadPromise) return scene3dLoadPromise;
+    const url =
+      window.SketchMedia?.scene3dUrl ||
+      (window.SketchMedia?.available?.scene3d ? "/scene3d.js" : null);
+    if (!url) return Promise.resolve(null);
+    scene3dLoadPromise = new Promise(resolve => {
+      const s = document.createElement("script");
+      if (window.SketchMedia?.scene3dModule) s.type = "module";
+      s.src = url;
+      s.async = true;
+      s.onload = () => resolve(window.SketchScene3D || null);
+      s.onerror = () => resolve(null);
+      document.head.appendChild(s);
+    });
+    return scene3dLoadPromise;
+  }
+
+  function unmountStageScene3D() {
+    const backdrop = $("stageBackdrop");
+    const el = $("stageScene3d");
+    if (stageScene3dMounted) {
+      try {
+        window.SketchScene3D?.unmount?.();
+      } catch {}
+      stageScene3dMounted = false;
+    }
+    if (el) el.innerHTML = "";
+    backdrop?.classList.remove("has-3d");
+  }
+
+  function mountStageScene3D(image = currentStageBackdropImg) {
+    if (!inStageMode || !currentLevel) return;
+    const el = $("stageScene3d");
+    const backdrop = $("stageBackdrop");
+    if (!el) return;
+    const levelRef = currentLevel;
+    const pal = resolveStagePalette(levelRef);
+    const paletteArg = {
+      bg: pal.bg,
+      surface: pal.bg2,
+      accent: pal.accent,
+      ink: pal.ink
+    };
+
+    ensureScene3DLoaded()
+      .then(scene3d => {
+        if (!inStageMode || currentLevel !== levelRef || !scene3d?.mount) return;
+        if (stageScene3dMounted && typeof scene3d.setImage === "function") {
+          try {
+            scene3d.setImage(image || null, paletteArg);
+            backdrop?.classList.add("has-3d");
+            return;
+          } catch {}
+        }
+        if (stageScene3dMounted) {
+          try { scene3d.unmount?.(); } catch {}
+          stageScene3dMounted = false;
+        }
+        try {
+          const mounted = scene3d.mount(el, { image: image || null, palette: paletteArg });
+          if (mounted !== false) {
+            stageScene3dMounted = true;
+            backdrop?.classList.add("has-3d");
+          }
+        } catch {
+          stageScene3dMounted = false;
+          backdrop?.classList.remove("has-3d");
+        }
+      })
+      .catch(() => {});
+  }
+
   function loadStageBackdropAsync(level) {
     const reqId = ++backdropReqSeq;
+    currentStageBackdropImg = null;
     const bgImg = $("stageBackdropImg");
     if (bgImg) {
       bgImg.classList.remove("loaded");
@@ -1672,12 +1825,16 @@
       .then(() => window.SketchMedia.backdrop(level))
       .then(img => {
         if (reqId !== backdropReqSeq || !img || currentLevel !== level) return;
+        currentStageBackdropImg = img;
         if (bgImg && img.src) {
           bgImg.src = img.src;
           bgImg.hidden = false;
           requestAnimationFrame(() => bgImg.classList.add("loaded"));
         }
         try { game?.setBackdrop?.(img); } catch {}
+        if (inStageMode) {
+          mountStageScene3D(img);
+        }
       })
       .catch(() => {});
   }
@@ -1687,9 +1844,50 @@
     if (iframe?.contentWindow) {
       try {
         iframe.contentWindow.postMessage({ type: "start" }, "*");
+        iframe.contentWindow.postMessage({ type: "arcade:resume" }, "*");
       } catch {}
     }
   }
+
+  function sendArcadePauseSignal() {
+    const iframe = document.querySelector("#screen3 iframe.arcade-frame");
+    if (iframe?.contentWindow) {
+      try {
+        iframe.contentWindow.postMessage({ type: "arcade:pause" }, "*");
+      } catch {}
+    }
+  }
+
+  // Keep custom arcade iframes synchronized with the Stage Start screen
+  window.addEventListener("message", ev => {
+    if (activeScreen !== "screen3" || !inStageMode) return;
+    const iframe = document.querySelector("#screen3 iframe.arcade-frame");
+    if (!iframe || ev.source !== iframe.contentWindow) return;
+    if (ev.data?.type === "arcade:ready") {
+      if (stageWaitingToStart) {
+        sendArcadePauseSignal();
+      } else {
+        sendArcadeStartSignal();
+      }
+    }
+  });
+
+  // Gentle pointer parallax for CSS depth fallback when SketchScene3D is not mounted
+  const reducedMotionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  window.addEventListener("pointermove", e => {
+    if (!inStageMode || stageScene3dMounted || reducedMotionQuery?.matches) return;
+    if (stageParallaxRaf) return;
+    const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * -18;
+    const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * -14;
+    stageParallaxRaf = requestAnimationFrame(() => {
+      stageParallaxRaf = null;
+      const s3 = $("screen3");
+      if (s3 && inStageMode) {
+        s3.style.setProperty("--stage-px", `${nx.toFixed(1)}px`);
+        s3.style.setProperty("--stage-py", `${ny.toFixed(1)}px`);
+      }
+    });
+  }, { passive: true });
 
   function showStageStartOverlay(level) {
     const overlay = $("stageStartOverlay");
@@ -1716,9 +1914,14 @@
         twistEl.textContent = "";
       }
     }
+    const stageListenBtn = $("stageListenBtn");
+    if (stageListenBtn) {
+      stageListenBtn.hidden = !storyText && !level?.title;
+    }
     stageWaitingToStart = true;
     overlay.hidden = false;
     try { game?.pause?.(); } catch {}
+    sendArcadePauseSignal();
   }
 
   function dismissStageStart() {
@@ -1798,6 +2001,7 @@
     requestAnimationFrame(() => {
       try { game?.resize?.(); } catch {}
     });
+    mountStageScene3D(currentStageBackdropImg);
   }
 
   function exitGameStage({ fromPopstate = false, fromFullscreenExit = false, skipHistoryBack = false } = {}) {
@@ -1808,10 +2012,12 @@
     const overlay = $("stageStartOverlay");
     if (overlay) overlay.hidden = true;
     closeCoachDrawer(true);
+    unmountStageScene3D();
     try { game?.pause?.(); } catch {}
 
     document.body.classList.remove("is-stage-mode");
     s3?.classList.remove("stage-mode");
+    s3?.classList.remove("stage-light");
 
     if (!fromFullscreenExit && document.fullscreenElement === s3) {
       stageUsedNativeFullscreen = false;
@@ -2090,6 +2296,7 @@
     };
     btn.addEventListener("pointerdown", e => {
       e.preventDefault();
+      if (stageWaitingToStart) dismissStageStart();
       stopRepeat();
       if (isActiveMaze()) {
         const dx = Number(btn.dataset.dx);
@@ -2120,6 +2327,7 @@
   const actionBtn = $("actionBtn");
   actionBtn.addEventListener("pointerdown", e => {
     e.preventDefault();
+    if (stageWaitingToStart) dismissStageStart();
     game.setInput("action", true);
   });
   const releaseAction = () => game.setInput("action", false);
@@ -2312,9 +2520,15 @@
     const wrap = $("heroVideoWrap");
     const vid = $("heroVideo");
     const stage = wrap?.closest?.(".mascot-stage");
-    if (!wrap || !vid || !window.SketchMedia?.heroVideoUrl) return;
-    if (window.SketchMedia.heroPosterUrl) vid.poster = window.SketchMedia.heroPosterUrl;
-    vid.src = window.SketchMedia.heroVideoUrl;
+    const videoUrl =
+      window.SketchMedia?.heroVideoUrl ||
+      (window.SketchMedia?.available?.heroVideo ? "/media/hero.mp4" : null);
+    if (!wrap || !vid || !videoUrl) return;
+    const posterUrl =
+      window.SketchMedia?.heroPosterUrl ||
+      (window.SketchMedia?.available?.heroVideo ? "/media/hero.jpg" : null);
+    if (posterUrl) vid.poster = posterUrl;
+    vid.src = videoUrl;
     vid.addEventListener("error", () => {
       wrap.hidden = true;
       stage?.classList.remove("has-video");
@@ -2326,17 +2540,35 @@
     }, { once: true });
   }
 
-  (async () => {
-    initHomeHeroVideo();
+  let lastLoadedShareHash = "";
+
+  async function loadSharedHashIfPresent() {
+    const rawHash = window.location.hash || "";
+    if (!rawHash || rawHash === lastLoadedShareHash) return false;
+    if (!rawHash.startsWith("#lvl=") && !rawHash.startsWith("#lvlz=") && !rawHash.startsWith("#lvl%3D") && !rawHash.startsWith("#lvlz%3D")) {
+      return false;
+    }
     const decodeFn = window.SketchAPI.decodeShareHashAsync || window.SketchAPI.decodeShareHash;
-    const [shared] = await Promise.all([
-      Promise.resolve().then(() => decodeFn()).catch(() => null),
-      loadSamples()
-    ]);
+    const shared = await Promise.resolve().then(() => decodeFn(rawHash)).catch(() => null);
     if (shared && Array.isArray(shared.grid)) {
+      lastLoadedShareHash = rawHash;
       acceptLevel(shared, null);
       goStep(3);
       toast("Loaded shared game!");
+      return true;
     }
+    return false;
+  }
+
+  window.addEventListener("hashchange", () => {
+    loadSharedHashIfPresent();
+  });
+
+  (async () => {
+    initHomeHeroVideo();
+    await Promise.all([
+      loadSharedHashIfPresent(),
+      loadSamples()
+    ]);
   })();
 })();
