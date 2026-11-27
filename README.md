@@ -4,6 +4,8 @@
 
 Built for the **Gemini 4 Sprints** hackathon (Gaming theme). Sketch-to-Play turns hand-drawn paper sketches into playable **Drift Racers**, **Side-View Platformers**, **Space Blasters**, **Classic Mazes**, or **Custom Any-Game Arcade Remixes** (like Flappy Bird or Brick Breaker) in seconds — complete with calibrated routing, an AI story, and an adaptive AI Game Coach.
 
+- **Live Public Demo (Cloud Run `asia-south1`):** https://sketch-to-play-rjbvglni7q-el.a.run.app
+
 ---
 
 ## How to Play (Drawing Legend)
