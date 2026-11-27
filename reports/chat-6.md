@@ -1,8 +1,34 @@
 # Chat 6 Report (`s6-gemini` — Gemini Backend, Solver & Server Contracts)
 
-Last updated: Run 2 (2026-11-28 ~01:47 IST)
+Last updated: Run 4 (2026-11-28 ~02:12 IST)
 
 ## Done
+
+### Run 4 — Multimodal Audio Routing, Calibrated Coach Safety Gate, Solver & Resilience Polish
+
+1. **Multimodal `gemini-decision-1` Audio Routing & Calibrated Kid-Safety (`lib/gemini.js`)**
+   - Wired optional `audioBuffer` and `audioMimeType` directly into `routeSketchWithDecision` (both parallel and sequential branches) so voice-only and sketch+voice submissions are routed AND kid-safety-gated natively by `gemini-decision-1` in a single pass instead of bypassing Decision 1 when `userPrompt` is empty (verified live: 832ms on WAV clip → `best_engine: custom (0.95)`, `kidSafe: 0.94`).
+   - Refined `KID_SAFE_INSTRUCTIONS` to distinguish cartoon/arcade action (space lasers, ghosts, pirates, lava, slimes = SAFE) from real-world violence/stabbing/gore/hate (NOT safe), and calibrated `KID_SAFE_THRESHOLD` to `0.45` after live calibration showed benign cartoon-action prompts score `0.96–0.99` while unsafe prompts score `0.01`.
+   - Added `inferFallbackMode(userPrompt)` so backup-key mode (`GEMINI_API_KEY_BACKUP`, where Decision 1 is skipped) routes `treasure`, `chase`, and `rush` prompts cleanly in addition to `custom`, `racer`, `platformer`, and `blaster`.
+   - **How to test:** `node lib/chat6-unit.test.js` (verifies audio block forwarding & unsafe voice-only block) and live `POST /api/level` with unsafe prompt (740ms → `source: "sample"`, `decision.kidSafe: false`, friendly kid-safe note).
+
+2. **Parallel Coach Safety Gate, Row-Width Salvage, Bounding Box & Sandbox Hardening (`lib/gemini.js`, `server.js`)**
+   - Added `checkCoachRequestSafety(request)` running in parallel with `adaptLevelWithCoach` whenever a free-text Coach `request` is submitted on the primary key: adds 0ms latency to safe adaptations and short-circuits unsafe Coach requests in ~360ms (`source: "safety-gate"`, `decision.kidSafe: false`, unchanged verified grid & physics, friendly kid-safe hint).
+   - Added ±1 char row-width salvage in `POST /api/adapt` so minor single-character LLM typos on one row normalize cleanly to exact `origGrid` dimensions instead of throwing away Gemini's adaptation for `local-coach`.
+   - Upgraded `sanitizeBoundingBox` to auto-rescue `0..1` normalized float coordinates (`* 1000`) and tightened max box area rejection to `650×650` so whole-maze boxes are never passed to `SketchDoodle.cutout`. Suppressed `heroBox`/`goalBox` in `POST /api/level` whenever `decision.unusablePhoto` is true.
+   - Expanded `FORBIDDEN_ARCADE_PATTERNS` to also block `document.write`, `localStorage`, `sessionStorage`, `indexedDB`, `navigator.sendBeacon`, `window.open`, `location.href`, and `top.location`, and reinforced custom-game spawn grace guidance (`>= 140px` foe spacing + 1.0s opening grace period) in `buildLevelPrompts`.
+   - **How to test:** `node lib/chat6-unit.test.js` and live `POST /api/adapt` (unsafe request blocked in 360ms; safe `"switch to space theme and add more coins"` succeeded in 6.9s with `theme: "space"`, `coins: 10`, `solvable: true`).
+
+3. **Grid Solver Edge Cases (`lib/grid.js`)**
+   - Added space-separated grid collapsing in `toCharMatrix` (`"# . P . o . F #"` → `"#.P.o.F#"`) so spaced model/user grids never become swiss-cheese walls.
+   - Raised `repairPlatformerLevel` iteration cap from `12` to `28` (guaranteeing convergence on max-size `25×25` tall platformer towers) and gently nudged `o`/`x` tiles up 1 row when sitting on a planned stepping stone.
+   - Updated `validateGrid` to prefer already-reachable floor tiles (`collectFloorCandidates`) when auto-placing `treasure` coins, `blaster` targets, and newly added `chase` chasers (auto-spawns 1–2 chasers if `gameMode === "chase"` has 0 foes) without carving sealed pockets.
+   - **How to test:** `node lib/chat6-unit.test.js` (covers space-separated grids, `25×25` tall platformer tower, `chase` auto-spawning, and `treasure` pocket preservation).
+
+4. **Run 4 Verification & Live Smoke**
+   - `node lib/chat6-unit.test.js`: all unit & fake-client HTTP/failover tests passed.
+   - `npm test` (`scripts/verify-core.js`): all unit & live Gemini checks passed (including live `gemini-4-neon` escalation on `2-kid-rough-doodle.png` in 15.8s and live `previous_interaction_id` self-healing on Custom Arcade `Brick Breaker`).
+   - `npm run smoke -- --port 8086 --live`: 0 console/page errors across desktop (`1280×800`), phone (`390×844`), all 8 samples, `print.html`, and live upload; inspected `desktop-live-screen2.png`, `desktop-live-play.png`, `phone-landing.png`, and `desktop-sky-jumper-play.png` (live Neon conversion of `2-kid-rough-doodle.png` matched walls, coins, foe, P, and F accurately).
 
 ### Run 2 — Hardening, Edge-Case Fixes & Live Accuracy Verification
 
@@ -109,6 +135,9 @@ Last updated: Run 2 (2026-11-28 ~01:47 IST)
 - **Decision 1 timeout tuning (Run 2):** Raised `DECISION_TIMEOUT_MS` from `6500` to `9000` ms after observing a single transient 6.5s timeout during live smoke testing (normal latency is 400–1,650ms).
 - **Kid-safety fallback payload (Run 2):** On kid-safety rejection, `/api/level` returns `200` with a kid-friendly starter sample, `decision.kidSafe: false`, and an explicit kid-safe message so the UI never crashes and judges see the safety gate clearly on Screen 2.
 - **TTS LRU cache (Run 2):** Added a 24-entry in-memory LRU cache to `synthesizeSpeech` so repeated narrations of sample/level stories are instant and preserve quota.
+- **Kid-safety calibration threshold (Run 4):** Empirically calibrated `gemini-decision-1` `is_kid_safe` scores across benign cartoon-action kid prompts (`0.96–0.99`) vs unsafe violent prompts (`0.01`), raising the threshold from `0.25` to `0.45` and extending the same parallel Decision 1 safety gate to Coach free-text `request` inputs in `/api/adapt` and voice-only audio clips in `/api/level`.
+- **Whole-maze bounding-box cutoff (Run 4):** Tightened `sanitizeBoundingBox` max area from `920×920` to `650×650` and added `0..1` float rescue so `SketchDoodle.cutout` always receives tight character/goal crops and never a full-maze rectangle.
+- **Chase mode zero-foe guard (Run 4):** Auto-spawned 1–2 chasers on already-reachable floor tiles (distance `>= 3` from `P`) when `gameMode === "chase"` has 0 foes so switching to Monster Tag on Screen 2 always produces a playable chase.
 
 ## Requests for other chats
 

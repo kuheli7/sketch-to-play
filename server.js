@@ -335,8 +335,8 @@ app.post(
         );
       }
 
-      const heroBox = imageBuffer ? sanitizeBoundingBox(data.heroBox) : null;
-      const goalBox = imageBuffer ? sanitizeBoundingBox(data.goalBox) : null;
+      const heroBox = imageBuffer && !decision?.unusablePhoto ? sanitizeBoundingBox(data.heroBox) : null;
+      const goalBox = imageBuffer && !decision?.unusablePhoto ? sanitizeBoundingBox(data.goalBox) : null;
       const buildMs = Date.now() - tStart;
       console.log(
         JSON.stringify({
@@ -476,13 +476,19 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       });
 
     let candidate = Array.isArray(data.grid) ? data.grid : [];
-    const sameShape =
+    const expectedCols = origGrid[0].length;
+    const salvageableShape =
       candidate.length === origGrid.length &&
-      candidate.every(r => typeof r === "string" && r.length === origGrid[0].length);
+      candidate.every(r => typeof r === "string" && Math.abs(r.length - expectedCols) <= 1);
 
     let validated;
-    if (sameShape) {
-      const pinned = candidate.map(r => [...r.replace(/[PF]/g, ".")]);
+    if (salvageableShape) {
+      const normalizedRows = candidate.map(r => {
+        if (r.length === expectedCols) return r;
+        if (r.length < expectedCols) return r + "#".repeat(expectedCols - r.length);
+        return r.slice(0, expectedCols - 1) + "#";
+      });
+      const pinned = normalizedRows.map(r => [...r.replace(/[PF]/g, ".")]);
       if (origP) pinned[origP.y][origP.x] = "P";
       if (origF) pinned[origF.y][origF.x] = "F";
       validated = validateGrid(pinned.map(r => r.join("")), { gameMode: gridMode });
@@ -534,6 +540,30 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       buildMs
     });
   } catch (err) {
+    if (err?.code === "KID_SAFETY_BLOCKED") {
+      console.warn(
+        JSON.stringify({
+          severity: "WARNING",
+          event: "api_adapt_kid_safety_blocked"
+        })
+      );
+      return res.json({
+        grid: origGrid,
+        physics: clampPhysics(physics),
+        customGame: safeMode === "custom" ? customGame : null,
+        difficultyScale: 1.0,
+        interactionId: typeof previousInteractionId === "string" ? previousInteractionId : null,
+        hint: "Let's keep it kid-friendly! Try asking for lava, space, turbo speed, or extra coins.",
+        difficultyChange: "balanced",
+        fixes: [],
+        verification: baseCheck.verification,
+        stats: baseCheck.stats,
+        decision: { ...(err.decision || {}), kidSafe: false },
+        source: "safety-gate",
+        model: CONFIG.DECISION_MODEL,
+        buildMs: Date.now() - tStart
+      });
+    }
     console.warn(`[api/adapt] fallback triggered: ${safeErrorMessage(err)}`);
     const target =
       requestedMode === "easier" || requestedMode === "harder"
