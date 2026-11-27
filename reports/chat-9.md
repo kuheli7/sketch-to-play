@@ -42,9 +42,19 @@ Last updated: 2026-11-28 (Run 1, ~02:36 IST)
    - **Live test result (video call #3 of 3 tonight):** Started in 3.4 s, cleared all server memory before polling to prove statelessness, completed in ~16 s, streamed 1.46 MB `video/mp4` (`200 OK`).
    - **How to test:** With `MEDIA_MOCK=1`, `POST /api/trailer` returns `{ status: "completed", url: "/media/hero.mp4" }`. Live: `POST /api/trailer` with `{ title, story, theme, gameMode, artDataUrl }` returns `{ id, status: "in_progress" }`, poll `GET /api/trailer/:id` until `{ status: "completed", url }`, then load `url` in a `<video>` element.
 
-5. **Verification completed:**
+5. **3D Storybook Diorama (`public/scene3d.js`, `public/vendor/three.module.min.js`, `public/vendor/LICENSE`) — 02:35 user request:**
+   - Vendored official Three.js `0.169.0` (`build/three.module.min.js`, 687 KB single self-contained ESM bundle) + MIT `LICENSE` into `public/vendor/` via `npm pack three@0.169.0` (zero changes to `package.json` or `package-lock.json`).
+   - Built `public/scene3d.js` exposing `window.SketchScene3D = { mount(el, { image, palette }), unmount() }`.
+   - Lazy-loads `/vendor/three.module.min.js` only when `mount()` is first called (zero 3D download on Home/Create/Review).
+   - Renders a gently curved cyclorama backdrop (smooth gradient immediately, then cross-fades generated art texture when `image` arrives or when `mount()` is called again on the same container), framed by extruded 3D pastel paper-doodle cutouts (clouds, stars, diamonds) around the perimeter wings (auto-adapted for portrait phone vs. landscape desktop) and soft drifting glow particles at multiple depths.
+   - Smooth camera breathing sway + damped pointer parallax (`pointermove`) + mobile tilt parallax (`deviceorientation`).
+   - Performance & accessibility: pauses automatically on `visibilitychange`, caps mobile/coarse-pointer viewports to 30 fps (`dpr <= 1.5`), honours `prefers-reduced-motion` (renders one static diorama frame and stops RAF), always prepends with `pointer-events: none; z-index: 0` so it never covers or blocks the game, and falls back cleanly to a flat gradient + `<img>` if WebGL is missing.
+   - **How to test:** Load `/scene3d.js` in the browser and call `await window.SketchScene3D.mount(stageEl, { image, palette })` → mounts WebGL diorama (`{ mode: "webgl" }`), reacts to pointer movement, unmounts cleanly with `window.SketchScene3D.unmount()`. With WebGL disabled, falls back cleanly to `{ mode: "flat" }`.
+
+6. **Verification completed:**
    - Unit & mock tests (`MEDIA_MOCK=1`, primary→fallback model chain, cache hit, missing key fail-soft, stateless trailer poll + HTTP Range `206` + 1-per-visitor lock + 20/hr cap): **ALL PASSED**.
    - Real Chrome browser test of `public/media.js` (`SketchMedia.available`, `backdrop`, client cache hit, `trailer`, static `/media/hero.jpg` & `/media/hero.mp4`): **0 console/page errors**.
+   - Real Chrome WebGL test of `public/scene3d.js` (desktop 1280×800 + portrait phone 390×844 + `prefers-reduced-motion: reduce` + no-WebGL flat fallback + clean `unmount()`): **0 console/page errors**, visually inspected screenshots.
    - `npm run smoke -- --port 8089` (desktop 1280×800 + phone 390×844 across all 8 samples + `print.html`): **0 errors**, visually inspected screenshots.
    - `npm test` (`scripts/verify-core.js`): passed.
 
@@ -54,13 +64,16 @@ Last updated: 2026-11-28 (Run 1, ~02:36 IST)
 - **`resolution: "360p"` at `6s` for `public/media/hero.mp4`:** A `720p` 6 s clip weighed 3.27 MB (slightly over the 3 MB cap, with no local `ffmpeg` to re-encode), while `360p` (640×360) weighed **1.92 MB** with crisp watercolor animation and fast mobile loading.
 - **Stateless `/api/trailer/:id/video` with HTTP `Range` support:** Rather than returning multi-MB base64 strings in poll JSON, `GET /api/trailer/:id` returns `{ status: "completed", url: "/api/trailer/<id>/video" }`, and the video endpoint fetches statelessly via `interactions.get(id)` and handles `Range` (`206`) for iOS Safari `<video>` playback.
 - **Primary-key auth latch (`primaryKeyAuthFailed`):** If a live media call hits a 401/403 key auth error (`isKeyAuthError`), `lib/media.js` latches off live media for the process lifetime so `/api/media/status` immediately reports `{ art: false, trailer: false }` and `/api/art` / `/api/trailer` fail soft in 0 ms.
+- **Vendored `three@0.169.0` (`three.module.min.js`, 687 KB):** Latest `three@0.187.0` removed the minified single-file build and split into unminified `three.module.js` + `three.core.js` (~2.1 MB). `three@0.169.0` provides the official self-contained `build/three.module.min.js` + `LICENSE` requested in `SESSIONS.md` with zero sibling-file dependency and 3× smaller download.
+- **In-place `mount()` texture update:** Calling `window.SketchScene3D.mount(stageEl, { image: null, palette })` immediately when the stage opens and calling `mount(stageEl, { image: img, palette })` again when `SketchMedia.backdrop(level)` resolves updates the backdrop texture smoothly in-place without recreating the WebGL context.
 - **Live quota used tonight:** 3 live image calls (budget ~20) + 3 live video calls (budget 3: initial 720p hero test, final 360p hero.mp4, and 1 live stateless trailer verification). All remaining tests use `MEDIA_MOCK=1`.
 
 ## Requests for other chats
 
 - **Chat 7 (`public/index.html`, `public/app.js`):**
-  - Add `<script src="/media.js"></script>` in `public/index.html` (e.g. right after `<script src="/api.js"></script>`). Calling `window.SketchMedia?.backdrop?.(level)` and `window.SketchMedia?.trailer?.(level)` is safe even before/without the script.
+  - Add `<script src="/media.js"></script>` and `<script src="/scene3d.js"></script>` in `public/index.html` (e.g. right after `<script src="/api.js"></script>`). Neither blocks page load (`/vendor/three.module.min.js` is only fetched lazily when `SketchScene3D.mount(...)` runs).
   - Pre-rendered Home intro media is ready at `/media/hero.mp4` (1.92 MB, 6 s, 640×360, muted looping) and `/media/hero.jpg` (matching frame-0 poster).
+  - In the full-screen stage: call `window.SketchScene3D?.mount?.(stageEl, { image: null, palette })` on open, then when `await window.SketchMedia?.backdrop?.(level)` resolves, call `window.SketchScene3D?.mount?.(stageEl, { image: img, palette })` to cross-fade the painted world onto the 3D curved backdrop; call `window.SketchScene3D?.unmount?.()` on stage exit.
   - For the optional Win/Lose "🎬 Make a trailer" button, check `window.SketchMedia?.available?.trailer` and call `await window.SketchMedia?.trailer?.(level, { onProgress })` on click — it resolves `{ url }` (playable directly in `<video src={url} controls autoplay loop playsinline>`) or `null` if unavailable.
 - **Chat 8 (`README.md`):**
   - Suggested bullet for **"How it uses Gemini 4"**:
