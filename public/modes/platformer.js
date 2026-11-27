@@ -37,11 +37,12 @@
       horizon: "#FDF7FF",
       sun: "#FFE79B",
       sunGlow: "rgba(255, 231, 155, 0.36)",
-      cloud: "rgba(255, 255, 255, 0.84)",
+      cloud: "rgba(255, 255, 255, 0.86)",
       stars: false,
-      grid: "rgba(124, 116, 189, 0.035)",
-      hillBack: "rgba(176, 158, 240, 0.22)",
-      hillFront: "rgba(244, 200, 224, 0.28)",
+      grid: "rgba(124, 116, 189, 0.032)",
+      hillBack: "rgba(176, 158, 240, 0.26)",
+      hillFront: "rgba(244, 198, 224, 0.34)",
+      shrub: "rgba(156, 134, 226, 0.28)",
       soil: "#927AE0",
       soilDark: "#715BC0",
       soilSpeck: "rgba(255, 255, 255, 0.16)",
@@ -49,75 +50,83 @@
       capHighlight: "#FFFFFF",
       capShade: "#C5B6F2",
       ledgeBody: "#8F78DE",
-      ledgeShade: "#6E58BD"
+      ledgeShade: "#6E58BD",
+      accentBloom: "#FF9EC4"
     },
     moss: {
-      top: "#BAE9FF",
+      top: "#B2E6FF",
       horizon: "#F2FBFF",
       sun: "#FFE680",
-      sunGlow: "rgba(255, 230, 128, 0.42)",
-      cloud: "rgba(255, 255, 255, 0.86)",
+      sunGlow: "rgba(255, 230, 128, 0.44)",
+      cloud: "rgba(255, 255, 255, 0.88)",
       stars: false,
-      grid: "rgba(75, 159, 120, 0.03)",
-      hillBack: "rgba(116, 204, 156, 0.24)",
-      hillFront: "rgba(154, 224, 174, 0.34)",
+      grid: "rgba(75, 159, 120, 0.028)",
+      hillBack: "rgba(116, 204, 156, 0.28)",
+      hillFront: "rgba(146, 222, 168, 0.4)",
+      shrub: "rgba(78, 178, 114, 0.3)",
       soil: "#A67449",
       soilDark: "#825634",
-      soilSpeck: "rgba(255, 234, 206, 0.2)",
+      soilSpeck: "rgba(255, 234, 206, 0.22)",
       cap: "#4AB86E",
       capHighlight: "#7AE096",
       capShade: "#339153",
       ledgeBody: "#B27E51",
-      ledgeShade: "#885B37"
+      ledgeShade: "#885B37",
+      accentBloom: "#FFF099"
     },
     jungle: {
-      top: "#BAE9FF",
+      top: "#B2E6FF",
       horizon: "#F2FBFF",
       sun: "#FFE680",
-      sunGlow: "rgba(255, 230, 128, 0.42)",
-      cloud: "rgba(255, 255, 255, 0.86)",
+      sunGlow: "rgba(255, 230, 128, 0.44)",
+      cloud: "rgba(255, 255, 255, 0.88)",
       stars: false,
-      grid: "rgba(75, 159, 120, 0.03)",
-      hillBack: "rgba(116, 204, 156, 0.24)",
-      hillFront: "rgba(154, 224, 174, 0.34)",
+      grid: "rgba(75, 159, 120, 0.028)",
+      hillBack: "rgba(116, 204, 156, 0.28)",
+      hillFront: "rgba(146, 222, 168, 0.4)",
+      shrub: "rgba(78, 178, 114, 0.3)",
       soil: "#A67449",
       soilDark: "#825634",
-      soilSpeck: "rgba(255, 234, 206, 0.2)",
+      soilSpeck: "rgba(255, 234, 206, 0.22)",
       cap: "#4AB86E",
       capHighlight: "#7AE096",
       capShade: "#339153",
       ledgeBody: "#B27E51",
-      ledgeShade: "#885B37"
+      ledgeShade: "#885B37",
+      accentBloom: "#FFD670"
     },
     terracotta: {
       top: "#FFD8B8",
       horizon: "#FFF6EC",
       sun: "#FFCA6B",
-      sunGlow: "rgba(255, 198, 102, 0.42)",
-      cloud: "rgba(255, 250, 244, 0.8)",
+      sunGlow: "rgba(255, 198, 102, 0.44)",
+      cloud: "rgba(255, 250, 244, 0.84)",
       stars: false,
-      grid: "rgba(214, 122, 86, 0.03)",
-      hillBack: "rgba(232, 152, 114, 0.22)",
-      hillFront: "rgba(247, 192, 148, 0.3)",
+      grid: "rgba(214, 122, 86, 0.028)",
+      hillBack: "rgba(232, 152, 114, 0.26)",
+      hillFront: "rgba(247, 192, 148, 0.36)",
+      shrub: "rgba(216, 126, 86, 0.28)",
       soil: "#C76D4B",
       soilDark: "#9E4F33",
-      soilSpeck: "rgba(255, 224, 196, 0.2)",
+      soilSpeck: "rgba(255, 224, 196, 0.22)",
       cap: "#F2A65A",
       capHighlight: "#FFD093",
       capShade: "#CE7E3A",
       ledgeBody: "#CF7755",
-      ledgeShade: "#A25437"
+      ledgeShade: "#A25437",
+      accentBloom: "#FFE9B5"
     },
     lava: {
       top: "#FFD4BA",
       horizon: "#FFF3EA",
       sun: "#FFB45E",
-      sunGlow: "rgba(255, 166, 84, 0.4)",
-      cloud: "rgba(255, 244, 236, 0.72)",
+      sunGlow: "rgba(255, 166, 84, 0.42)",
+      cloud: "rgba(255, 244, 236, 0.76)",
       stars: false,
-      grid: "rgba(214, 102, 76, 0.03)",
-      hillBack: "rgba(226, 128, 102, 0.22)",
-      hillFront: "rgba(245, 172, 138, 0.28)",
+      grid: "rgba(214, 102, 76, 0.028)",
+      hillBack: "rgba(226, 128, 102, 0.26)",
+      hillFront: "rgba(245, 172, 138, 0.34)",
+      shrub: "rgba(204, 98, 72, 0.28)",
       soil: "#7B4B4A",
       soilDark: "#5A3333",
       soilSpeck: "rgba(255, 178, 120, 0.24)",
@@ -125,18 +134,20 @@
       capHighlight: "#FFA076",
       capShade: "#BA4E2E",
       ledgeBody: "#885552",
-      ledgeShade: "#623937"
+      ledgeShade: "#623937",
+      accentBloom: "#FFD082"
     },
     coastal: {
-      top: "#B8ECFC",
+      top: "#B4E9FC",
       horizon: "#F2FCFF",
       sun: "#FFF099",
-      sunGlow: "rgba(255, 240, 153, 0.44)",
-      cloud: "rgba(255, 255, 255, 0.86)",
+      sunGlow: "rgba(255, 240, 153, 0.46)",
+      cloud: "rgba(255, 255, 255, 0.88)",
       stars: false,
-      grid: "rgba(59, 163, 199, 0.03)",
-      hillBack: "rgba(96, 194, 224, 0.22)",
-      hillFront: "rgba(154, 226, 242, 0.32)",
+      grid: "rgba(59, 163, 199, 0.028)",
+      hillBack: "rgba(96, 194, 224, 0.26)",
+      hillFront: "rgba(154, 226, 242, 0.36)",
+      shrub: "rgba(58, 178, 196, 0.26)",
       soil: "#D4A36E",
       soilDark: "#AE7E4C",
       soilSpeck: "rgba(255, 244, 220, 0.24)",
@@ -144,18 +155,20 @@
       capHighlight: "#7FE4EE",
       capShade: "#2699AA",
       ledgeBody: "#DBA974",
-      ledgeShade: "#B2814F"
+      ledgeShade: "#B2814F",
+      accentBloom: "#FFF7CC"
     },
     ocean: {
-      top: "#B8ECFC",
+      top: "#B4E9FC",
       horizon: "#F2FCFF",
       sun: "#FFF099",
-      sunGlow: "rgba(255, 240, 153, 0.44)",
-      cloud: "rgba(255, 255, 255, 0.86)",
+      sunGlow: "rgba(255, 240, 153, 0.46)",
+      cloud: "rgba(255, 255, 255, 0.88)",
       stars: false,
-      grid: "rgba(59, 163, 199, 0.03)",
-      hillBack: "rgba(96, 194, 224, 0.22)",
-      hillFront: "rgba(154, 226, 242, 0.32)",
+      grid: "rgba(59, 163, 199, 0.028)",
+      hillBack: "rgba(96, 194, 224, 0.26)",
+      hillFront: "rgba(154, 226, 242, 0.36)",
+      shrub: "rgba(58, 178, 196, 0.26)",
       soil: "#D4A36E",
       soilDark: "#AE7E4C",
       soilSpeck: "rgba(255, 244, 220, 0.24)",
@@ -163,18 +176,20 @@
       capHighlight: "#7FE4EE",
       capShade: "#2699AA",
       ledgeBody: "#DBA974",
-      ledgeShade: "#B2814F"
+      ledgeShade: "#B2814F",
+      accentBloom: "#FFF7CC"
     },
     candy: {
       top: "#FFD9EE",
       horizon: "#FFF8FC",
       sun: "#FFF0A6",
-      sunGlow: "rgba(255, 236, 166, 0.44)",
-      cloud: "rgba(255, 255, 255, 0.88)",
+      sunGlow: "rgba(255, 236, 166, 0.46)",
+      cloud: "rgba(255, 255, 255, 0.9)",
       stars: false,
-      grid: "rgba(217, 101, 146, 0.03)",
-      hillBack: "rgba(238, 154, 198, 0.22)",
-      hillFront: "rgba(252, 202, 228, 0.32)",
+      grid: "rgba(217, 101, 146, 0.028)",
+      hillBack: "rgba(238, 154, 198, 0.26)",
+      hillFront: "rgba(252, 202, 228, 0.36)",
+      shrub: "rgba(226, 120, 174, 0.26)",
       soil: "#DE86AE",
       soilDark: "#BA648C",
       soilSpeck: "rgba(255, 244, 250, 0.26)",
@@ -182,18 +197,20 @@
       capHighlight: "#FFFFFF",
       capShade: "#F3BDD8",
       ledgeBody: "#E390B6",
-      ledgeShade: "#BD6A92"
+      ledgeShade: "#BD6A92",
+      accentBloom: "#FF85B8"
     },
     lantern: {
-      top: "#C9BFF4",
+      top: "#C5B9F2",
       horizon: "#EFEBFF",
       sun: "#FFF5C2",
-      sunGlow: "rgba(255, 245, 194, 0.38)",
-      cloud: "rgba(255, 255, 255, 0.56)",
+      sunGlow: "rgba(255, 245, 194, 0.4)",
+      cloud: "rgba(255, 255, 255, 0.58)",
       stars: true,
-      grid: "rgba(124, 116, 189, 0.035)",
-      hillBack: "rgba(116, 106, 186, 0.24)",
-      hillFront: "rgba(156, 144, 214, 0.28)",
+      grid: "rgba(124, 116, 189, 0.032)",
+      hillBack: "rgba(116, 106, 186, 0.28)",
+      hillFront: "rgba(156, 144, 214, 0.34)",
+      shrub: "rgba(122, 108, 196, 0.3)",
       soil: "#5E548E",
       soilDark: "#453C70",
       soilSpeck: "rgba(220, 212, 255, 0.2)",
@@ -201,18 +218,20 @@
       capHighlight: "#CCC3FF",
       capShade: "#7A6EC2",
       ledgeBody: "#685D9B",
-      ledgeShade: "#4B4278"
+      ledgeShade: "#4B4278",
+      accentBloom: "#FFF3B0"
     },
     space: {
-      top: "#C4BAF2",
+      top: "#C0B6F0",
       horizon: "#ECE8FF",
       sun: "#FFF5C2",
-      sunGlow: "rgba(255, 245, 194, 0.38)",
-      cloud: "rgba(255, 255, 255, 0.52)",
+      sunGlow: "rgba(255, 245, 194, 0.4)",
+      cloud: "rgba(255, 255, 255, 0.54)",
       stars: true,
-      grid: "rgba(124, 116, 189, 0.035)",
-      hillBack: "rgba(108, 100, 182, 0.24)",
-      hillFront: "rgba(148, 138, 212, 0.28)",
+      grid: "rgba(124, 116, 189, 0.032)",
+      hillBack: "rgba(108, 100, 182, 0.28)",
+      hillFront: "rgba(148, 138, 212, 0.34)",
+      shrub: "rgba(112, 102, 192, 0.3)",
       soil: "#58508A",
       soilDark: "#3F386B",
       soilSpeck: "rgba(216, 210, 255, 0.22)",
@@ -220,18 +239,20 @@
       capHighlight: "#C0B8FF",
       capShade: "#6E64BE",
       ledgeBody: "#645B98",
-      ledgeShade: "#463F73"
+      ledgeShade: "#463F73",
+      accentBloom: "#9EE7FF"
     },
     castle: {
-      top: "#CFC6F2",
+      top: "#CBC2F0",
       horizon: "#F1EEFF",
       sun: "#FFF2BC",
-      sunGlow: "rgba(255, 242, 188, 0.38)",
-      cloud: "rgba(255, 255, 255, 0.58)",
+      sunGlow: "rgba(255, 242, 188, 0.4)",
+      cloud: "rgba(255, 255, 255, 0.6)",
       stars: true,
-      grid: "rgba(124, 116, 189, 0.035)",
-      hillBack: "rgba(126, 116, 188, 0.24)",
-      hillFront: "rgba(166, 156, 218, 0.28)",
+      grid: "rgba(124, 116, 189, 0.032)",
+      hillBack: "rgba(126, 116, 188, 0.28)",
+      hillFront: "rgba(166, 156, 218, 0.34)",
+      shrub: "rgba(126, 114, 192, 0.3)",
       soil: "#6B6194",
       soilDark: "#4F4775",
       soilSpeck: "rgba(230, 224, 255, 0.2)",
@@ -239,7 +260,8 @@
       capHighlight: "#D4CCFA",
       capShade: "#8276B8",
       ledgeBody: "#746A9F",
-      ledgeShade: "#564E7E"
+      ledgeShade: "#564E7E",
+      accentBloom: "#FFE6A7"
     }
   };
 
@@ -637,7 +659,9 @@
     const hasBottom = isBottomGround || isVisiblePlatformTile(grid, x, y + 1);
     const hasLeft = x === 0 ? true : isVisiblePlatformTile(grid, x - 1, y);
     const hasRight = x === cols - 1 ? true : isVisiblePlatformTile(grid, x + 1, y);
-    const isFloatingLedge = !hasBottom;
+    const isThinFloating = !hasTop && !hasBottom;
+    const isIslandBottom = hasTop && !hasBottom;
+    const isFloatingUnderside = isThinFloating || isIslandBottom;
 
     // Seamless full-bleed ground & edge-connected ledges (no floating maze box!)
     const bleedLeft = x === 0 ? 160 : 0;
@@ -645,15 +669,20 @@
     const bleedBottom = isBottomGround ? 140 : 0;
     const overlapL = hasLeft && x > 0 ? 0.6 : 0;
     const overlapR = hasRight && x < cols - 1 ? 0.6 : 0;
+    const overlapT = hasTop ? 0.6 : 0;
     const overlapB = hasBottom && !isBottomGround ? 0.6 : 0;
 
     const rx = px - bleedLeft - overlapL;
-    const ry = py - bumpLift;
+    const ry = py - bumpLift - overlapT;
     const rw = tile + bleedLeft + bleedRight + overlapL + overlapR;
-    const rh = isFloatingLedge ? tile * 0.74 : tile + bleedBottom + overlapB;
+    const rh = isThinFloating
+      ? tile * 0.74
+      : isIslandBottom
+        ? tile * 0.86 + overlapT
+        : tile + bleedBottom + overlapT + overlapB;
 
     const rOuter = Math.max(6, Math.round(tile * 0.24));
-    const rBottom = isFloatingLedge ? Math.max(7, Math.round(tile * 0.28)) : rOuter;
+    const rBottom = isFloatingUnderside ? Math.max(7, Math.round(tile * 0.28)) : rOuter;
     const radii = [
       !hasTop && !hasLeft ? rOuter : 0,
       !hasTop && !hasRight ? rOuter : 0,
@@ -663,8 +692,8 @@
 
     ctx.save();
 
-    // Soft floating drop shadow beneath mid-air ledges
-    if (isFloatingLedge) {
+    // Soft floating drop shadow beneath mid-air ledges & islands
+    if (isFloatingUnderside) {
       ctx.fillStyle = "rgba(42, 36, 72, 0.13)";
       ctx.beginPath();
       ctx.roundRect(rx + (hasLeft ? 0 : 3), ry + rh - 2, rw - (hasLeft ? 0 : 3) - (hasRight ? 0 : 3), Math.max(6, tile * 0.18), [
@@ -676,16 +705,16 @@
       ctx.fill();
     }
 
-    // Main earth / platform body
-    ctx.fillStyle = isFloatingLedge ? pal.ledgeBody : pal.soil;
+    // Main earth / platform body (multi-row islands use uniform soil to avoid color seams)
+    ctx.fillStyle = isThinFloating ? pal.ledgeBody : pal.soil;
     ctx.beginPath();
     ctx.roundRect(rx, ry, rw, rh, radii);
     ctx.fill();
 
-    // Bottom depth shade on floating ledges or underside edges
-    if (isFloatingLedge) {
+    // Bottom depth shade on floating ledges, island undersides, or deep earth
+    if (isFloatingUnderside) {
       const shadeH = Math.max(5, tile * 0.18);
-      ctx.fillStyle = pal.ledgeShade;
+      ctx.fillStyle = isThinFloating ? pal.ledgeShade : pal.soilDark;
       ctx.beginPath();
       ctx.roundRect(rx, ry + rh - shadeH, rw, shadeH, [
         0,
@@ -694,31 +723,30 @@
         !hasLeft ? rBottom : 0
       ]);
       ctx.fill();
-    } else if (!isBottomGround) {
-      // Subtle deeper soil gradient for raised earth mounds
+    } else if (!isBottomGround && !isVisiblePlatformTile(grid, x, y + 1)) {
       ctx.fillStyle = pal.soilDark;
       ctx.globalAlpha = 0.25;
       ctx.fillRect(rx, ry + tile * 0.55, rw, tile * 0.45 + overlapB);
       ctx.globalAlpha = 1;
-    } else {
+    } else if (isBottomGround) {
       // Deeper lower earth band on bottom ground
       ctx.fillStyle = pal.soilDark;
-      ctx.globalAlpha = 0.35;
-      ctx.fillRect(rx, ry + tile * 0.62, rw, rh - tile * 0.62);
+      ctx.globalAlpha = 0.34;
+      ctx.fillRect(rx, py - bumpLift + tile * 0.62, rw, rh - tile * 0.62);
       ctx.globalAlpha = 1;
     }
 
     // Subtle organic pebble / stone specks inside soil/platform body (deterministic per tile)
     const hash = (x * 37 + y * 73) % 11;
     ctx.fillStyle = pal.soilSpeck;
-    const speckY = isFloatingLedge ? ry + rh * 0.6 : ry + tile * 0.58;
+    const speckY = isThinFloating ? ry + rh * 0.6 : py - bumpLift + tile * 0.56;
     const speckX = px + tile * (0.26 + (hash % 5) * 0.12);
     ctx.beginPath();
     ctx.ellipse(speckX, speckY, tile * 0.1, tile * 0.055, 0.2, 0, Math.PI * 2);
     ctx.fill();
-    if (hash % 2 === 0 && !isFloatingLedge) {
+    if (hash % 2 === 0 && !isThinFloating) {
       ctx.beginPath();
-      ctx.ellipse(px + tile * 0.72, ry + tile * 0.78, tile * 0.075, tile * 0.045, -0.15, 0, Math.PI * 2);
+      ctx.ellipse(px + tile * 0.72, py - bumpLift + tile * 0.78, tile * 0.075, tile * 0.045, -0.15, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -729,6 +757,7 @@
       const capOverR = hasRight ? 0 : 1.5;
       const capX = rx - capOverL;
       const capW = rw + capOverL + capOverR;
+      const capY = py - bumpLift;
       const capRadii = [
         !hasLeft ? rOuter : 0,
         !hasRight ? rOuter : 0,
@@ -739,13 +768,13 @@
       // Subtle underside shadow right below turf lip
       ctx.fillStyle = pal.capShade;
       ctx.beginPath();
-      ctx.roundRect(capX, ry + 2, capW, capH, capRadii);
+      ctx.roundRect(capX, capY + 2, capW, capH, capRadii);
       ctx.fill();
 
       // Main vibrant turf / frosting cap
       ctx.fillStyle = pal.cap;
       ctx.beginPath();
-      ctx.roundRect(capX, ry, capW, capH - 1.5, capRadii);
+      ctx.roundRect(capX, capY, capW, capH - 1.5, capRadii);
       ctx.fill();
 
       // Crisp sunny top sheen highlight
@@ -754,7 +783,7 @@
       ctx.beginPath();
       ctx.roundRect(
         capX + (hasLeft ? 0 : 4),
-        ry + 1.5,
+        capY + 1.5,
         Math.max(4, capW - (hasLeft ? 0 : 4) - (hasRight ? 0 : 4)),
         Math.max(2.2, capH * 0.28),
         3
@@ -766,125 +795,221 @@
       ctx.fillStyle = pal.cap;
       const dipR = Math.max(3, tile * 0.095);
       ctx.beginPath();
-      ctx.arc(px + tile * 0.28, ry + capH - 2, dipR, 0, Math.PI);
-      ctx.arc(px + tile * 0.72, ry + capH - 2, dipR * 0.85, 0, Math.PI);
+      ctx.arc(px + tile * 0.28, capY + capH - 2, dipR, 0, Math.PI);
+      ctx.arc(px + tile * 0.72, capY + capH - 2, dipR * 0.85, 0, Math.PI);
       ctx.fill();
 
-      // Occasional tiny decorative grass blade / sparkle sprout on open ledges
-      if ((x + y) % 3 === 1 && !hasTop) {
-        ctx.fillStyle = pal.cap;
-        ctx.beginPath();
-        ctx.moveTo(px + tile * 0.34, ry + 1);
-        ctx.lineTo(px + tile * 0.39, ry - Math.max(3, tile * 0.1));
-        ctx.lineTo(px + tile * 0.44, ry + 1);
-        ctx.closePath();
-        ctx.fill();
+      // Occasional tiny decorative grass blade / storybook wildflower on open ledges
+      const aboveCh = y > 0 ? grid[y - 1]?.[x] : ".";
+      if (aboveCh === "." || aboveCh === "P") {
+        if ((x + y) % 3 === 1) {
+          ctx.fillStyle = pal.cap;
+          ctx.beginPath();
+          ctx.moveTo(px + tile * 0.34, capY + 1);
+          ctx.lineTo(px + tile * 0.39, capY - Math.max(3, tile * 0.1));
+          ctx.lineTo(px + tile * 0.44, capY + 1);
+          ctx.closePath();
+          ctx.fill();
+        }
+        if (hash === 2 || hash === 7) {
+          const fx = px + tile * (hash === 2 ? 0.68 : 0.22);
+          ctx.fillStyle = pal.capShade;
+          ctx.fillRect(fx - 0.8, capY - Math.max(3, tile * 0.09), 1.6, Math.max(3, tile * 0.09));
+          ctx.fillStyle = pal.accentBloom || "#FFF099";
+          ctx.beginPath();
+          ctx.arc(fx, capY - Math.max(3.5, tile * 0.11), Math.max(2, tile * 0.055), 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
 
     ctx.restore();
   }
 
-  function drawPlatformCoin(ctx, x, px, py, tile, ts) {
-    const spin = Math.max(0.32, Math.abs(Math.cos((ts || 0) / 310 + x * 0.85)));
+  function drawStarPath(ctx, rOuter, rInner) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+      const r = i % 2 === 0 ? rOuter : rInner;
+      const sx = Math.cos(ang) * r;
+      const sy = Math.sin(ang) * r;
+      if (i === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    }
+    ctx.closePath();
+  }
+
+  function drawPlatformCoin(S, api, ctx, x, px, py, tile, ts) {
+    const spin = Math.max(0.36, Math.abs(Math.cos((ts || 0) / 310 + x * 0.85)));
     const bob = Math.sin((ts || 0) / 240 + x * 0.9) * Math.max(2, tile * 0.065);
     const cx = px + tile / 2;
     const cy = py + tile / 2 + bob;
-    const r = tile * 0.25;
+    const r = tile * 0.27;
+    const coinSprite = S.sprites?.coin;
+    const useCustomEmoji = Boolean(coinSprite && coinSprite !== "⭐" && coinSprite !== "🪙");
 
     ctx.save();
     ctx.translate(cx, cy);
-    // Soft warm glow
-    ctx.fillStyle = "rgba(246, 195, 67, 0.24)";
+
+    // Soft warm glow halo
+    ctx.fillStyle = "rgba(246, 185, 42, 0.26)";
     ctx.beginPath();
-    ctx.arc(0, 0, r * 1.45, 0, Math.PI * 2);
+    ctx.arc(0, 0, r * 1.48, 0, Math.PI * 2);
     ctx.fill();
 
-    // Spinning golden coin disc
-    ctx.scale(spin, 1);
-    ctx.fillStyle = "#E09720";
-    ctx.beginPath();
-    ctx.arc(0, 1.2, r, 0, Math.PI * 2);
-    ctx.fill();
+    if (useCustomEmoji) {
+      // Crisp glowing medallion framing custom Gemini collectible emoji (e.g. 🍓, 💎, 🫧)
+      ctx.fillStyle = "rgba(255, 253, 240, 0.92)";
+      ctx.strokeStyle = "#D48A18";
+      ctx.lineWidth = Math.max(1.8, tile * 0.05);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      api.drawEmoji(coinSprite, 0, 1, tile * 0.44);
+    } else {
+      // High-contrast spinning golden platformer coin with crisp amber rim
+      ctx.scale(spin, 1);
 
-    ctx.fillStyle = "#FFD152";
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fill();
+      // Subtle 3D rim edge
+      ctx.fillStyle = "#B86E0A";
+      ctx.beginPath();
+      ctx.arc(0, 1.8, r, 0, Math.PI * 2);
+      ctx.fill();
 
-    ctx.strokeStyle = "#FFF3BF";
-    ctx.lineWidth = Math.max(1.6, tile * 0.05);
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
-    ctx.stroke();
+      // Rich gold coin face gradient
+      const coinGrad = ctx.createLinearGradient(-r, -r, r, r);
+      coinGrad.addColorStop(0, "#FFF08A");
+      coinGrad.addColorStop(0.5, "#FFD044");
+      coinGrad.addColorStop(1, "#ECA01C");
+      ctx.fillStyle = coinGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
 
-    // Center shine slot
-    ctx.fillStyle = "#FFF7D6";
-    ctx.beginPath();
-    ctx.roundRect(-r * 0.16, -r * 0.38, r * 0.32, r * 0.76, r * 0.16);
-    ctx.fill();
+      // Crisp outer amber contour for bright-sky contrast
+      ctx.strokeStyle = "#C2760E";
+      ctx.lineWidth = Math.max(1.5, tile * 0.045);
+      ctx.stroke();
+
+      // Bright inner bevel ring
+      ctx.strokeStyle = "rgba(255, 251, 224, 0.85)";
+      ctx.lineWidth = Math.max(1.4, tile * 0.042);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Embossed center star (for ⭐) or classic coin shine slot (for 🪙)
+      ctx.fillStyle = "#FFF9DB";
+      if (coinSprite === "⭐") {
+        drawStarPath(ctx, r * 0.44, r * 0.2);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.roundRect(-r * 0.16, -r * 0.4, r * 0.32, r * 0.8, r * 0.16);
+        ctx.fill();
+      }
+    }
+
+    // Subtle twinkling corner glint
+    const glint = Math.sin((ts || 0) / 280 + x * 1.9);
+    if (glint > 0.45) {
+      ctx.restore();
+      ctx.save();
+      ctx.translate(cx + r * 0.72, cy - r * 0.72);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+      const gs = Math.max(2.2, tile * 0.075) * ((glint - 0.45) / 0.55);
+      ctx.beginPath();
+      ctx.moveTo(0, -gs);
+      ctx.lineTo(gs * 0.32, -gs * 0.32);
+      ctx.lineTo(gs, 0);
+      ctx.lineTo(gs * 0.32, gs * 0.32);
+      ctx.lineTo(0, gs);
+      ctx.lineTo(-gs * 0.32, gs * 0.32);
+      ctx.lineTo(-gs, 0);
+      ctx.lineTo(-gs * 0.32, -gs * 0.32);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.restore();
   }
 
-  function drawGoalFlagpole(S, api, ctx, px, py, tile, ts) {
+  function drawGoalFlagpole(S, api, ctx, x, y, px, py, tile, ts) {
     const poleX = px + tile * 0.34;
     const baseY = py + tile;
     const topY = py + tile * 0.12;
     const wave = Math.sin((ts || 0) / 220) * tile * 0.06;
+    const hasFloorBelow = y + 1 < S.playGrid.length && S.playGrid[y + 1]?.[x] === "#";
 
     ctx.save();
-    // Ground pedestal cap
-    ctx.fillStyle = "#6B628A";
-    ctx.beginPath();
-    ctx.roundRect(poleX - tile * 0.16, baseY - tile * 0.1, tile * 0.32, tile * 0.11, 3);
-    ctx.fill();
+    if (hasFloorBelow) {
+      // Ground pedestal cap planted cleanly on the ledge
+      ctx.fillStyle = "#5D547E";
+      ctx.beginPath();
+      ctx.roundRect(poleX - tile * 0.17, baseY - tile * 0.1, tile * 0.34, tile * 0.11, 3);
+      ctx.fill();
+    } else {
+      // Cute floating cloud podium if an edited/custom level places Goal in mid-air
+      ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
+      ctx.strokeStyle = "rgba(124, 116, 189, 0.25)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(poleX - tile * 0.14, baseY - tile * 0.08, tile * 0.11, 0, Math.PI * 2);
+      ctx.arc(poleX, baseY - tile * 0.11, tile * 0.13, 0, Math.PI * 2);
+      ctx.arc(poleX + tile * 0.15, baseY - tile * 0.08, tile * 0.11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
 
-    // Sleek flagpole shaft
-    ctx.strokeStyle = "#FFFFFF";
-    ctx.lineWidth = Math.max(3, tile * 0.095);
+    // Crisp outline + sleek flagpole shaft
+    ctx.strokeStyle = "rgba(62, 54, 96, 0.28)";
+    ctx.lineWidth = Math.max(4.4, tile * 0.13);
     ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(poleX, baseY - tile * 0.08);
     ctx.lineTo(poleX, topY);
     ctx.stroke();
 
-    ctx.strokeStyle = "#B8B0D4";
-    ctx.lineWidth = Math.max(1.2, tile * 0.035);
+    ctx.strokeStyle = "#FFFFFF";
+    ctx.lineWidth = Math.max(2.8, tile * 0.09);
     ctx.beginPath();
-    ctx.moveTo(poleX + 1, baseY - tile * 0.08);
-    ctx.lineTo(poleX + 1, topY);
+    ctx.moveTo(poleX, baseY - tile * 0.08);
+    ctx.lineTo(poleX, topY);
     ctx.stroke();
 
-    // Waving pennant flag
-    const flagW = tile * 0.54;
-    const flagH = tile * 0.34;
-    ctx.fillStyle = "#E85D75";
+    // Waving pennant flag with crisp contour
+    const flagW = tile * 0.56;
+    const flagH = tile * 0.35;
+    ctx.fillStyle = "#E84D6A";
+    ctx.strokeStyle = "#B8304B";
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.moveTo(poleX + 1, topY + tile * 0.04);
     ctx.quadraticCurveTo(poleX + flagW * 0.5, topY + wave, poleX + flagW, topY + flagH * 0.48 + wave * 0.7);
     ctx.quadraticCurveTo(poleX + flagW * 0.5, topY + flagH + wave * 0.5, poleX + 1, topY + flagH + tile * 0.04);
     ctx.closePath();
     ctx.fill();
+    ctx.stroke();
 
     // Crisp cream star dot on pennant
     ctx.fillStyle = "#FFF7D6";
     ctx.beginPath();
-    ctx.arc(poleX + flagW * 0.38, topY + flagH * 0.52 + wave * 0.35, Math.max(2.2, tile * 0.065), 0, Math.PI * 2);
+    ctx.arc(poleX + flagW * 0.36, topY + flagH * 0.52 + wave * 0.35, Math.max(2.2, tile * 0.065), 0, Math.PI * 2);
     ctx.fill();
 
     // Golden finial orb on top of pole
-    ctx.fillStyle = "#F6C343";
-    ctx.strokeStyle = "#D98F1E";
+    ctx.fillStyle = "#FFD152";
+    ctx.strokeStyle = "#C2760E";
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.arc(poleX, topY, Math.max(3.5, tile * 0.1), 0, Math.PI * 2);
+    ctx.arc(poleX, topY, Math.max(3.6, tile * 0.105), 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
     // If a custom non-flag goal emoji was specified by Gemini (e.g. 🏰, 🥚), display it gently beside the pole
     const gEmoji = S.sprites?.goal;
     if (gEmoji && gEmoji !== "🚩" && gEmoji !== "🏁") {
-      api.drawEmoji(gEmoji, px + tile * 0.62, py + tile * 0.6, tile * 0.42);
+      api.drawEmoji(gEmoji, px + tile * 0.64, py + tile * 0.62, tile * 0.44);
     }
 
     ctx.restore();
@@ -944,6 +1069,16 @@
 
   global.SketchModes.platformer = {
     init(S, api, spawnedFoes) {
+      // Rectangularize any ragged short rows (e.g. unpadded sample/shared levels) with '#' so edges never trap the hero
+      if (Array.isArray(S.playGrid) && S.playGrid.length > 0) {
+        const maxCols = S.playGrid.reduce((m, row) => Math.max(m, row.length), 0);
+        for (let r = 0; r < S.playGrid.length; r++) {
+          while (S.playGrid[r].length < maxCols) {
+            S.playGrid[r].push("#");
+          }
+        }
+      }
+
       const spawnTile = findGroundedSpawn(S.playGrid, S.startPos.x, S.startPos.y);
       const spawnX = spawnTile.col + 0.5;
       const spawnY = spawnTile.row + 1 - HERO_HH - 0.002;
@@ -1265,27 +1400,28 @@
           if (!nudged) {
             const ceilRow = Math.floor(ny - HERO_HH);
             const hitCol = Math.floor(plat.x);
-            spawnDust(S, plat.x, ceilRow + 1.02, 2, 0.9);
-            if (ceilRow >= 0 && S.playGrid[ceilRow]?.[hitCol] === "#") {
+            const hitVisibleBlock = isVisiblePlatformTile(S.playGrid, hitCol, ceilRow);
+            if (hitVisibleBlock) {
+              spawnDust(S, plat.x, ceilRow + 1.02, 2, 0.9);
               spawnBlockBump(S, hitCol, ceilRow);
-            }
-            let bumpedReward = false;
-            if (ceilRow > 0 && S.playGrid[ceilRow - 1]?.[hitCol] === "o") {
-              bumpedReward = collectCoinAt(S, api, hitCol, ceilRow - 1, true) || bumpedReward;
-            }
-            // Classic Mario bump: knock out any patrol foe standing directly on top of the bumped block!
-            if (ceilRow > 0) {
-              for (const f of S.platFoes) {
-                if (!f.alive) continue;
-                const onBumpedCol = Math.abs(f.x - (hitCol + 0.5)) < 0.72;
-                const onBumpedRow = Math.abs((f.y + FOE_HH) - ceilRow) < 0.35;
-                if (onBumpedCol && onBumpedRow) {
-                  defeatFoe(S, api, f, "BUMP KO!", true);
-                  bumpedReward = true;
+              let bumpedReward = false;
+              if (ceilRow > 0 && S.playGrid[ceilRow - 1]?.[hitCol] === "o") {
+                bumpedReward = collectCoinAt(S, api, hitCol, ceilRow - 1, true) || bumpedReward;
+              }
+              // Classic Mario bump: knock out any patrol foe standing directly on top of the bumped block!
+              if (ceilRow > 0) {
+                for (const f of S.platFoes) {
+                  if (!f.alive) continue;
+                  const onBumpedCol = Math.abs(f.x - (hitCol + 0.5)) < 0.72;
+                  const onBumpedRow = Math.abs((f.y + FOE_HH) - ceilRow) < 0.35;
+                  if (onBumpedCol && onBumpedRow) {
+                    defeatFoe(S, api, f, "BUMP KO!", true);
+                    bumpedReward = true;
+                  }
                 }
               }
+              if (!bumpedReward) playSfx("click");
             }
-            if (!bumpedReward) playSfx("click");
             plat.y = Math.ceil(ny - HERO_HH) + HERO_HH + 0.002;
             plat.vy = 0;
           }
@@ -1407,49 +1543,77 @@
       const swatch = getActiveSwatch(S);
       const pal = SKY_PALETTES[swatch] || SKY_PALETTES.moss;
 
-      // Open storybook sky gradient (no maze floor!)
-      const grad = ctx.createLinearGradient(0, 0, 0, ch);
+      // Open storybook sky gradient (overdrawn 24px so screen shake never shows white canvas edges)
+      const grad = ctx.createLinearGradient(0, -24, 0, ch + 24);
       grad.addColorStop(0, pal.top);
       grad.addColorStop(0.76, pal.horizon || colors.floorA);
       grad.addColorStop(1, pal.horizon || colors.floorA);
       ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, cw, ch);
+      ctx.fillRect(-24, -24, cw + 48, ch + 48);
 
       const camX = S.platCam ? S.platCam.x : 0;
       const camY = S.platCam ? S.platCam.y : 0;
+      const cols = (S.playGrid[0] && S.playGrid[0].length) || 16;
+      const goalOnRight = !S.finishPos || S.finishPos.x >= cols * 0.5;
 
       ctx.save();
 
-      // Glowing pastel sun (or crescent moon on twilight/space/lantern themes)
-      const orbX = cw * 0.84 - clamp(camX * 0.04, -30, 30);
-      const orbY = 54 - clamp(camY * 0.04, -14, 14);
+      // Glowing pastel sun (or crescent moon on twilight/space/lantern themes) placed opposite the Goal for clean contrast
+      const orbBaseX = goalOnRight ? cw * 0.14 : cw * 0.85;
+      const orbX = orbBaseX - clamp(camX * 0.04, -24, 24);
+      const orbY = 56 - clamp(camY * 0.04, -14, 14);
       ctx.fillStyle = pal.sunGlow || "rgba(255, 232, 140, 0.36)";
       ctx.beginPath();
-      ctx.arc(orbX, orbY, 34, 0, Math.PI * 2);
+      ctx.arc(orbX, orbY, 38, 0, Math.PI * 2);
       ctx.fill();
+
+      if (!pal.stars) {
+        // Gentle sunny outer corona ring
+        ctx.fillStyle = pal.sunGlow || "rgba(255, 232, 140, 0.24)";
+        ctx.globalAlpha = 0.5;
+        ctx.beginPath();
+        ctx.arc(orbX, orbY, 50 + Math.sin((ts || 0) / 900) * 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
 
       ctx.fillStyle = pal.sun || "#FFE680";
       ctx.beginPath();
-      ctx.arc(orbX, orbY, 20, 0, Math.PI * 2);
+      ctx.arc(orbX, orbY, 21, 0, Math.PI * 2);
       ctx.fill();
       if (pal.stars) {
         // Carve a charming crescent moon
         ctx.fillStyle = pal.top;
         ctx.beginPath();
-        ctx.arc(orbX + 8, orbY - 5, 16, 0, Math.PI * 2);
+        ctx.arc(orbX + 8, orbY - 5, 16.5, 0, Math.PI * 2);
         ctx.fill();
       }
 
       // Twinkling stars on twilight/space/lantern themes
       if (pal.stars) {
-        for (let i = 0; i < 18; i++) {
+        for (let i = 0; i < 20; i++) {
           const sx = (((i * 97 + 41 - camX * 0.08) % cw) + cw) % cw;
-          const sy = 18 + ((i * 53) % Math.max(90, Math.floor(ch * 0.52)));
-          const twinkle = 0.35 + 0.55 * Math.abs(Math.sin((ts || 0) / 520 + i * 1.3));
+          const sy = 18 + ((i * 53) % Math.max(96, Math.floor(ch * 0.54)));
+          const twinkle = 0.35 + 0.6 * Math.abs(Math.sin((ts || 0) / 520 + i * 1.3));
           ctx.fillStyle = `rgba(255, 252, 230, ${twinkle.toFixed(3)})`;
-          ctx.beginPath();
-          ctx.arc(sx, sy, i % 3 === 0 ? 2.4 : 1.5, 0, Math.PI * 2);
-          ctx.fill();
+          if (i % 5 === 0) {
+            const sr = 3.8 * twinkle;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy - sr);
+            ctx.lineTo(sx + sr * 0.3, sy - sr * 0.3);
+            ctx.lineTo(sx + sr, sy);
+            ctx.lineTo(sx + sr * 0.3, sy + sr * 0.3);
+            ctx.lineTo(sx, sy + sr);
+            ctx.lineTo(sx - sr * 0.3, sy + sr * 0.3);
+            ctx.lineTo(sx - sr, sy);
+            ctx.lineTo(sx - sr * 0.3, sy - sr * 0.3);
+            ctx.closePath();
+            ctx.fill();
+          } else {
+            ctx.beginPath();
+            ctx.arc(sx, sy, i % 3 === 0 ? 2.2 : 1.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
       }
 
@@ -1457,9 +1621,9 @@
       ctx.fillStyle = pal.cloud;
       const drift = (ts || 0) * 0.008;
       for (let i = 0; i < 5; i++) {
-        const span = cw + 200;
-        const cx = (((i * 195 + drift - camX * 0.2) % span) + span) % span - 100;
-        const cy = 36 + (i % 3) * 28 - clamp(camY * 0.07, -16, 16);
+        const span = cw + 220;
+        const cx = (((i * 195 + 80 + drift - camX * 0.2) % span) + span) % span - 110;
+        const cy = 40 + (i % 3) * 30 - clamp(camY * 0.07, -16, 16);
         const r = 16 + (i % 3) * 5;
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -1468,35 +1632,47 @@
         ctx.fill();
       }
 
-      // Distant soft mountain / hill silhouettes (two-tone parallax layers)
-      ctx.fillStyle = pal.hillBack || "rgba(124, 116, 189, 0.16)";
+      // Distant soft mountain / hill silhouettes (raised so they frame the horizon cleanly above the ground!)
+      ctx.fillStyle = pal.hillBack || "rgba(124, 116, 189, 0.18)";
       const backShift = -(camX * 0.22) % 300;
       ctx.beginPath();
-      ctx.moveTo(0, ch);
-      for (let hx = backShift - 300; hx <= cw + 300; hx += 300) {
-        ctx.quadraticCurveTo(hx + 150, ch - 135, hx + 300, ch - 46);
+      ctx.moveTo(-24, ch + 24);
+      for (let hx = backShift - 300; hx <= cw + 324; hx += 300) {
+        ctx.quadraticCurveTo(hx + 150, ch - 168, hx + 300, ch - 68);
       }
-      ctx.lineTo(cw, ch);
+      ctx.lineTo(cw + 24, ch + 24);
       ctx.closePath();
       ctx.fill();
 
-      ctx.fillStyle = pal.hillFront || "rgba(248, 212, 228, 0.24)";
+      ctx.fillStyle = pal.hillFront || "rgba(248, 212, 228, 0.26)";
       const hillShift = -(camX * 0.36) % 240;
       ctx.beginPath();
-      ctx.moveTo(0, ch);
-      for (let hx = hillShift - 240; hx <= cw + 240; hx += 240) {
-        ctx.quadraticCurveTo(hx + 120, ch - 94, hx + 240, ch - 28);
+      ctx.moveTo(-24, ch + 24);
+      for (let hx = hillShift - 240; hx <= cw + 264; hx += 240) {
+        ctx.quadraticCurveTo(hx + 120, ch - 122, hx + 240, ch - 52);
       }
-      ctx.lineTo(cw, ch);
+      ctx.lineTo(cw + 24, ch + 24);
       ctx.closePath();
       ctx.fill();
+
+      // Subtle distant horizon bush / ridge puffs along the front hills
+      ctx.fillStyle = pal.shrub || pal.hillBack || "rgba(116, 204, 156, 0.24)";
+      const bushShift = -(camX * 0.44) % 190;
+      for (let bx = bushShift - 190; bx <= cw + 210; bx += 190) {
+        const by = ch - 76;
+        ctx.beginPath();
+        ctx.arc(bx + 42, by, 14, 0, Math.PI * 2);
+        ctx.arc(bx + 56, by - 5, 17, 0, Math.PI * 2);
+        ctx.arc(bx + 72, by + 1, 13, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       // Whisper-faint notebook paper lines (subtle storybook cue without maze grid feel)
       const gridStep = S.platCam?.viewTile || layout.tile || 36;
       if (gridStep >= 18) {
         const ox = (((S.platCam ? S.platCam.offX : layout.offX) % gridStep) + gridStep) % gridStep;
         const oy = (((S.platCam ? S.platCam.offY : layout.offY) % gridStep) + gridStep) % gridStep;
-        ctx.strokeStyle = pal.grid || "rgba(124, 116, 189, 0.035)";
+        ctx.strokeStyle = pal.grid || "rgba(124, 116, 189, 0.032)";
         ctx.lineWidth = 1;
         ctx.beginPath();
         for (let gx = ox; gx < cw; gx += gridStep) {
@@ -1536,11 +1712,11 @@
         return true;
       }
       if (ch === "o") {
-        drawPlatformCoin(ctx, x, px, py, tile, ts);
+        drawPlatformCoin(S, api, ctx, x, px, py, tile, ts);
         return true;
       }
       if (ch === "F") {
-        drawGoalFlagpole(S, api, ctx, px, py, tile, ts);
+        drawGoalFlagpole(S, api, ctx, x, y, px, py, tile, ts);
         return true;
       }
       return false;
@@ -1650,7 +1826,7 @@
         ctx.fill();
       });
 
-      // Patrol foes (grounded shadow + live hop + squashed stomp animation)
+      // Patrol foes (grounded shadow + high-contrast coral danger badge + animated waddle feet + squashed stomp)
       S.platFoes.forEach(f => {
         if (!f.alive && f.squashed <= 0) return;
         const fx = offX + f.x * tile;
@@ -1660,30 +1836,43 @@
           const t = clamp(f.squashed / 0.38, 0, 1);
           ctx.globalAlpha = t;
           ctx.translate(fx, fy + tile * 0.22);
-          ctx.scale(1.4, 0.3);
-          ctx.fillStyle = colors.foeCol;
+          ctx.scale(1.42, 0.3);
+          ctx.fillStyle = "#FFE5EA";
+          ctx.strokeStyle = "#E04B66";
+          ctx.lineWidth = Math.max(2, tile * 0.06);
           ctx.beginPath();
-          ctx.arc(0, 0, tile * 0.3, 0, Math.PI * 2);
+          ctx.arc(0, 0, tile * 0.31, 0, Math.PI * 2);
           ctx.fill();
-          api.drawEmoji(S.sprites.foe || "👾", 0, 0, tile * 0.46);
+          ctx.stroke();
+          api.drawEmoji(S.sprites.foe || "👾", 0, 1, tile * 0.5);
         } else {
           // Subtle foe ground shadow
-          ctx.fillStyle = "rgba(35, 34, 43, 0.16)";
+          ctx.fillStyle = "rgba(35, 34, 43, 0.18)";
           ctx.beginPath();
-          ctx.ellipse(fx, fy + tile * (FOE_HH + 0.01), tile * 0.24, tile * 0.055, 0, 0, Math.PI * 2);
+          ctx.ellipse(fx, fy + tile * (FOE_HH + 0.01), tile * 0.25, tile * 0.055, 0, 0, Math.PI * 2);
           ctx.fill();
 
           const hop = Math.abs(Math.sin(f.bobPhase)) * tile * 0.06;
+          const waddle = Math.sin(f.bobPhase * 1.4) * tile * 0.06;
           ctx.translate(fx, fy - hop);
           ctx.scale(f.dir < 0 ? -1 : 1, 1);
-          ctx.fillStyle = colors.foeCol;
+
+          // Tiny animated feet for playful side-view platformer character
+          ctx.fillStyle = "#C93B56";
           ctx.beginPath();
-          ctx.arc(0, 0, tile * 0.3, 0, Math.PI * 2);
+          ctx.ellipse(-tile * 0.11 + waddle, tile * 0.28, tile * 0.08, tile * 0.045, 0, 0, Math.PI * 2);
+          ctx.ellipse(tile * 0.11 - waddle, tile * 0.28, tile * 0.08, tile * 0.045, 0, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
-          ctx.lineWidth = Math.max(1.4, tile * 0.04);
+
+          // Crisp high-contrast sticker badge so dark foe emojis (like 👾) pop on every theme
+          ctx.fillStyle = "rgba(255, 241, 245, 0.94)";
+          ctx.strokeStyle = "#E04B66";
+          ctx.lineWidth = Math.max(2, tile * 0.06);
+          ctx.beginPath();
+          ctx.arc(0, 0, tile * 0.31, 0, Math.PI * 2);
+          ctx.fill();
           ctx.stroke();
-          api.drawEmoji(S.sprites.foe || "👾", 0, 0, tile * 0.46);
+          api.drawEmoji(S.sprites.foe || "👾", 0, 1, tile * 0.5);
         }
         ctx.restore();
       });
@@ -1693,16 +1882,22 @@
         const t = clamp(c.life / c.maxLife, 0, 1);
         const cx = offX + c.x * tile;
         const cy = offY + c.y * tile;
-        const spinScale = Math.max(0.28, Math.abs(Math.cos(c.spin)));
+        const spinScale = Math.max(0.32, Math.abs(Math.cos(c.spin)));
+        const r = tile * 0.26;
         ctx.save();
         ctx.globalAlpha = Math.min(1, t * 1.6);
         ctx.translate(cx, cy);
         ctx.scale(spinScale, 1);
-        ctx.fillStyle = "rgba(229, 169, 60, 0.38)";
+        ctx.fillStyle = "#FFD152";
+        ctx.strokeStyle = "#C2760E";
+        ctx.lineWidth = Math.max(1.5, tile * 0.045);
         ctx.beginPath();
-        ctx.arc(0, 0, tile * 0.3, 0, Math.PI * 2);
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
         ctx.fill();
-        api.drawEmoji(S.sprites.coin || "⭐", 0, 0, tile * 0.46);
+        ctx.stroke();
+        ctx.fillStyle = "#FFF9DB";
+        drawStarPath(ctx, r * 0.48, r * 0.22);
+        ctx.fill();
         ctx.restore();
       });
 
@@ -1716,23 +1911,46 @@
         const sx = plat.squashX * (1 - airStretchY * 0.65);
         const sy = plat.squashY * (1 + airStretchY);
         const tilt = clamp(plat.vx * 0.025, -0.14, 0.14);
+
+        // Subtle twin sparkle wings when airborne with double-jump still available
+        if (!plat.onGround && plat.jumpsLeft > 0) {
+          const flutter = Math.sin((ts || 0) / 90) * tile * 0.035;
+          ctx.save();
+          ctx.globalAlpha = blinkDim ? 0.25 : 0.72;
+          ctx.fillStyle = "#FFFFFF";
+          ctx.strokeStyle = "rgba(124, 116, 189, 0.45)";
+          ctx.lineWidth = 1.2;
+          for (const side of [-1, 1]) {
+            ctx.beginPath();
+            ctx.ellipse(px + side * tile * 0.37, py + tile * 0.04 + flutter, tile * 0.1, tile * 0.055, side * -0.35, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
         ctx.save();
         if (blinkDim) ctx.globalAlpha = 0.42;
         ctx.translate(px, py - walkBob);
         ctx.scale(plat.face * sx, sy);
         if (!S.heroImage) {
-          ctx.fillStyle = colors.heroCol;
+          // Clean cream-white sticker badge + theme accent ring so hero emojis (🐸, 🦊, 🦕) stay vivid on every swatch
+          ctx.shadowColor = "rgba(35, 34, 43, 0.18)";
+          ctx.shadowBlur = 6;
+          ctx.shadowOffsetY = 2;
+          ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
           ctx.beginPath();
-          ctx.arc(0, 0, tile * 0.32, 0, Math.PI * 2);
+          ctx.arc(0, 0, tile * 0.34, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
-          ctx.lineWidth = Math.max(1.8, tile * 0.05);
+          ctx.shadowColor = "transparent";
+          ctx.strokeStyle = colors.heroCol;
+          ctx.lineWidth = Math.max(2.2, tile * 0.065);
           ctx.stroke();
         }
         if (typeof api.drawHero === "function") {
-          api.drawHero(0, 0, S.heroImage ? tile * 0.72 : tile * 0.54, tilt * plat.face);
+          api.drawHero(0, 1, S.heroImage ? tile * 0.78 : tile * 0.6, tilt * plat.face);
         } else {
-          api.drawEmoji(S.sprites.hero || "🐸", 0, 0, tile * 0.5);
+          api.drawEmoji(S.sprites.hero || "🐸", 0, 1, tile * 0.56);
         }
         ctx.restore();
       }
