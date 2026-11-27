@@ -1919,13 +1919,19 @@
     },
 
     drawBackground(S, api, ctx, layout, colors, ts) {
-      // Leave background transparent when a generated painted backdrop is active so the world art shows behind ledges!
+      // Leave background transparent when a generated painted backdrop is active (smoothly cross-fading with Chat 1's backdropAlpha!)
+      let skyFadeAlpha = 1;
       if (hasActiveBackdrop(S, api)) {
-        return;
+        const bdAlpha = typeof S.backdropAlpha === "number" ? clamp(S.backdropAlpha, 0, 1) : 1;
+        if (bdAlpha >= 0.98) return;
+        skyFadeAlpha = 1 - bdAlpha;
       }
 
       const { cw, ch } = getLogicalCanvasDims(S, layout);
       const pal = resolvePlatformPalette(S);
+
+      ctx.save();
+      if (skyFadeAlpha < 1) ctx.globalAlpha = skyFadeAlpha;
 
       // Open storybook sky gradient (overdrawn 24px so screen shake never shows white canvas edges)
       const grad = ctx.createLinearGradient(0, -24, 0, ch + 24);
@@ -1939,16 +1945,17 @@
       const camY = S.platCam ? S.platCam.y : 0;
       const cols = (S.playGrid[0] && S.playGrid[0].length) || 16;
       const goalOnRight = !S.finishPos || S.finishPos.x >= cols * 0.5;
+      const bgScale = clamp(ch / 420, 0.52, 1.35);
 
       ctx.save();
 
       // Glowing pastel sun (or crescent moon on twilight/space/lantern themes) placed opposite the Goal for clean contrast
       const orbBaseX = goalOnRight ? cw * 0.14 : cw * 0.85;
       const orbX = orbBaseX - clamp(camX * 0.04, -24, 24);
-      const orbY = 56 - clamp(camY * 0.04, -14, 14);
+      const orbY = 54 * bgScale - clamp(camY * 0.04, -14 * bgScale, 14 * bgScale);
       ctx.fillStyle = pal.sunGlow || "rgba(255, 232, 140, 0.36)";
       ctx.beginPath();
-      ctx.arc(orbX, orbY, 38, 0, Math.PI * 2);
+      ctx.arc(orbX, orbY, 36 * bgScale, 0, Math.PI * 2);
       ctx.fill();
 
       if (!pal.stars) {
@@ -1956,20 +1963,20 @@
         ctx.fillStyle = pal.sunGlow || "rgba(255, 232, 140, 0.24)";
         ctx.globalAlpha = 0.5;
         ctx.beginPath();
-        ctx.arc(orbX, orbY, 50 + Math.sin((ts || 0) / 900) * 3, 0, Math.PI * 2);
+        ctx.arc(orbX, orbY, (48 + Math.sin((ts || 0) / 900) * 3) * bgScale, 0, Math.PI * 2);
         ctx.fill();
         ctx.globalAlpha = 1;
       }
 
       ctx.fillStyle = pal.sun || "#FFE680";
       ctx.beginPath();
-      ctx.arc(orbX, orbY, 21, 0, Math.PI * 2);
+      ctx.arc(orbX, orbY, 20 * bgScale, 0, Math.PI * 2);
       ctx.fill();
       if (pal.stars) {
         // Carve a charming crescent moon
         ctx.fillStyle = pal.top;
         ctx.beginPath();
-        ctx.arc(orbX + 8, orbY - 5, 16.5, 0, Math.PI * 2);
+        ctx.arc(orbX + 7.5 * bgScale, orbY - 4.8 * bgScale, 15.8 * bgScale, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -1977,11 +1984,11 @@
       if (pal.stars) {
         for (let i = 0; i < 20; i++) {
           const sx = (((i * 97 + 41 - camX * 0.08) % cw) + cw) % cw;
-          const sy = 18 + ((i * 53) % Math.max(96, Math.floor(ch * 0.54)));
+          const sy = 16 * bgScale + ((i * 53) % Math.max(64, Math.floor(ch * 0.54)));
           const twinkle = 0.35 + 0.6 * Math.abs(Math.sin((ts || 0) / 520 + i * 1.3));
           ctx.fillStyle = `rgba(255, 252, 230, ${twinkle.toFixed(3)})`;
           if (i % 5 === 0) {
-            const sr = 3.8 * twinkle;
+            const sr = 3.8 * bgScale * twinkle;
             ctx.beginPath();
             ctx.moveTo(sx, sy - sr);
             ctx.lineTo(sx + sr * 0.3, sy - sr * 0.3);
@@ -1995,45 +2002,48 @@
             ctx.fill();
           } else {
             ctx.beginPath();
-            ctx.arc(sx, sy, i % 3 === 0 ? 2.2 : 1.4, 0, Math.PI * 2);
+            ctx.arc(sx, sy, (i % 3 === 0 ? 2.2 : 1.4) * bgScale, 0, Math.PI * 2);
             ctx.fill();
           }
         }
       }
 
-      // Fluffy parallax clouds
+      // Fluffy parallax clouds (proportionally scaled for both phones and wide stages)
       ctx.fillStyle = pal.cloud;
-      const drift = (ts || 0) * 0.008;
+      const drift = (ts || 0) * 0.008 * bgScale;
+      const cloudPad = 110 * bgScale;
       for (let i = 0; i < 5; i++) {
-        const span = cw + 220;
-        const cx = (((i * 195 + 80 + drift - camX * 0.2) % span) + span) % span - 110;
-        const cy = 40 + (i % 3) * 30 - clamp(camY * 0.07, -16, 16);
-        const r = 16 + (i % 3) * 5;
+        const span = cw + cloudPad * 2;
+        const cx = (((i * 195 * bgScale + 80 * bgScale + drift - camX * 0.2) % span) + span) % span - cloudPad;
+        const cy = (38 + (i % 3) * 28) * bgScale - clamp(camY * 0.07, -14 * bgScale, 14 * bgScale);
+        const r = (15 + (i % 3) * 4.5) * bgScale;
         ctx.beginPath();
         ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.arc(cx + r * 0.9, cy - 5, r * 0.88, 0, Math.PI * 2);
-        ctx.arc(cx + r * 1.75, cy + 1, r * 0.74, 0, Math.PI * 2);
+        ctx.arc(cx + r * 0.9, cy - 5 * bgScale, r * 0.88, 0, Math.PI * 2);
+        ctx.arc(cx + r * 1.75, cy + 1 * bgScale, r * 0.74, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Distant soft mountain / hill silhouettes (raised so they frame the horizon cleanly above the ground!)
+      // Distant soft mountain / hill silhouettes (scaled with viewport height so phones & stages stay balanced!)
       ctx.fillStyle = pal.hillBack || "rgba(124, 116, 189, 0.18)";
-      const backShift = -(camX * 0.22) % 300;
+      const backStep = Math.max(150, Math.round(300 * bgScale));
+      const backShift = -(camX * 0.22) % backStep;
       ctx.beginPath();
       ctx.moveTo(-24, ch + 24);
-      for (let hx = backShift - 300; hx <= cw + 324; hx += 300) {
-        ctx.quadraticCurveTo(hx + 150, ch - 168, hx + 300, ch - 68);
+      for (let hx = backShift - backStep; hx <= cw + backStep + 24; hx += backStep) {
+        ctx.quadraticCurveTo(hx + backStep * 0.5, ch - 160 * bgScale, hx + backStep, ch - 66 * bgScale);
       }
       ctx.lineTo(cw + 24, ch + 24);
       ctx.closePath();
       ctx.fill();
 
       ctx.fillStyle = pal.hillFront || "rgba(248, 212, 228, 0.26)";
-      const hillShift = -(camX * 0.36) % 240;
+      const hillStep = Math.max(120, Math.round(240 * bgScale));
+      const hillShift = -(camX * 0.36) % hillStep;
       ctx.beginPath();
       ctx.moveTo(-24, ch + 24);
-      for (let hx = hillShift - 240; hx <= cw + 264; hx += 240) {
-        ctx.quadraticCurveTo(hx + 120, ch - 122, hx + 240, ch - 52);
+      for (let hx = hillShift - hillStep; hx <= cw + hillStep + 24; hx += hillStep) {
+        ctx.quadraticCurveTo(hx + hillStep * 0.5, ch - 118 * bgScale, hx + hillStep, ch - 50 * bgScale);
       }
       ctx.lineTo(cw + 24, ch + 24);
       ctx.closePath();
@@ -2041,13 +2051,14 @@
 
       // Subtle distant horizon bush / ridge puffs along the front hills
       ctx.fillStyle = pal.shrub || pal.hillBack || "rgba(116, 204, 156, 0.24)";
-      const bushShift = -(camX * 0.44) % 190;
-      for (let bx = bushShift - 190; bx <= cw + 210; bx += 190) {
-        const by = ch - 76;
+      const bushStep = Math.max(96, Math.round(190 * bgScale));
+      const bushShift = -(camX * 0.44) % bushStep;
+      for (let bx = bushShift - bushStep; bx <= cw + bushStep + 20; bx += bushStep) {
+        const by = ch - 72 * bgScale;
         ctx.beginPath();
-        ctx.arc(bx + 42, by, 14, 0, Math.PI * 2);
-        ctx.arc(bx + 56, by - 5, 17, 0, Math.PI * 2);
-        ctx.arc(bx + 72, by + 1, 13, 0, Math.PI * 2);
+        ctx.arc(bx + 42 * bgScale, by, 13 * bgScale, 0, Math.PI * 2);
+        ctx.arc(bx + 56 * bgScale, by - 5 * bgScale, 16 * bgScale, 0, Math.PI * 2);
+        ctx.arc(bx + 72 * bgScale, by + 1 * bgScale, 12 * bgScale, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -2069,6 +2080,7 @@
         }
         ctx.stroke();
       }
+      ctx.restore();
       ctx.restore();
     },
 
