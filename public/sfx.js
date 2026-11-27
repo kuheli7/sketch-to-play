@@ -7,13 +7,24 @@
   const STORAGE_KEY = "sketch-to-play:muted";
   const MASTER_GAIN = 0.18;
   const DEBOUNCE_MS = 55;
+  const COIN_DEBOUNCE_MS = 30;
   const RESUME_PLAY_WINDOW_MS = 220;
+  const COIN_STREAK_WINDOW_MS = 2500;
+  const COIN_STREAK_SEMITONES = [0, 2, 4, 7, 9, 12, 14, 16];
 
   let audioCtx = null;
   let masterNode = null;
   let unlocked = false;
   let muted = false;
+  let coinStreak = 0;
+  let lastCoinTs = 0;
   const lastPlayed = Object.create(null);
+
+  function nowMs() {
+    return typeof performance !== "undefined" && typeof performance.now === "function"
+      ? performance.now()
+      : Date.now();
+  }
 
   try {
     muted = global.localStorage?.getItem(STORAGE_KEY) === "1";
@@ -23,10 +34,15 @@
 
   function ensureContext() {
     if (audioCtx) {
-      if (unlocked && audioCtx.state !== "running" && typeof audioCtx.resume === "function") {
-        audioCtx.resume().catch(() => {});
+      if (audioCtx.state === "closed") {
+        audioCtx = null;
+        masterNode = null;
+      } else {
+        if (unlocked && audioCtx.state !== "running" && typeof audioCtx.resume === "function") {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
       }
-      return audioCtx;
     }
     const Ctor = global.AudioContext || global.webkitAudioContext;
     if (!Ctor) return null;
@@ -117,19 +133,42 @@
     return freq * (1 + (Math.random() * 2 - 1) * spread);
   }
 
+  function resolvePitch(opts) {
+    const raw =
+      typeof opts === "number"
+        ? opts
+        : opts && typeof opts === "object" && typeof opts.pitch === "number"
+          ? opts.pitch
+          : null;
+    if (raw === null || !Number.isFinite(raw) || raw <= 0) return null;
+    return Math.max(0.5, Math.min(2.5, raw));
+  }
+
   const SOUNDS = {
-    coin(ctx) {
-      const s = jitter(1, 0.014);
+    coin(ctx, pitchMult = null) {
+      const now = nowMs();
+      let baseMult = pitchMult;
+      if (baseMult === null) {
+        if (lastCoinTs && now - lastCoinTs <= COIN_STREAK_WINDOW_MS) {
+          coinStreak = Math.min(COIN_STREAK_SEMITONES.length - 1, coinStreak + 1);
+        } else {
+          coinStreak = 0;
+        }
+        baseMult = Math.pow(2, COIN_STREAK_SEMITONES[coinStreak] / 12);
+      }
+      lastCoinTs = now;
+      const s = jitter(baseMult, 0.01);
       tone(ctx, { type: "triangle", freqStart: 987.77 * s, freqEnd: 987.77 * s, start: 0, dur: 0.075, gain: 0.72 });
       tone(ctx, { type: "sine", freqStart: 1318.51 * s, freqEnd: 1318.51 * s, start: 0.06, dur: 0.17, gain: 0.82 });
       tone(ctx, { type: "sine", freqStart: 1975.53 * s, freqEnd: 1975.53 * s, start: 0.065, dur: 0.11, gain: 0.22 });
     },
-    jump(ctx) {
-      tone(ctx, { type: "triangle", freqStart: 240, freqEnd: 560, start: 0, dur: 0.135, gain: 0.78 });
-      tone(ctx, { type: "sine", freqStart: 360, freqEnd: 720, start: 0.02, dur: 0.1, gain: 0.25 });
+    jump(ctx, pitchMult = null) {
+      const p = pitchMult ?? 1;
+      tone(ctx, { type: "triangle", freqStart: 240 * p, freqEnd: 560 * p, start: 0, dur: 0.135, gain: 0.78 });
+      tone(ctx, { type: "sine", freqStart: 360 * p, freqEnd: 720 * p, start: 0.02, dur: 0.1, gain: 0.25 });
     },
-    laser(ctx) {
-      const s = jitter(1, 0.025);
+    laser(ctx, pitchMult = null) {
+      const s = jitter(pitchMult ?? 1, 0.025);
       tone(ctx, {
         type: "sawtooth",
         freqStart: 900 * s,
@@ -141,46 +180,49 @@
       });
       tone(ctx, { type: "sine", freqStart: 640 * s, freqEnd: 190 * s, start: 0.008, dur: 0.085, gain: 0.36 });
     },
-    hurt(ctx) {
+    hurt(ctx, pitchMult = null) {
+      const p = pitchMult ?? 1;
       tone(ctx, {
         type: "sawtooth",
-        freqStart: 245,
-        freqEnd: 105,
+        freqStart: 245 * p,
+        freqEnd: 105 * p,
         start: 0,
         dur: 0.16,
         gain: 0.44,
         filterFreq: 880
       });
-      tone(ctx, { type: "triangle", freqStart: 175, freqEnd: 82, start: 0.04, dur: 0.18, gain: 0.62 });
+      tone(ctx, { type: "triangle", freqStart: 175 * p, freqEnd: 82 * p, start: 0.04, dur: 0.18, gain: 0.62 });
     },
-    boost(ctx) {
-      tone(ctx, { type: "triangle", freqStart: 330, freqEnd: 780, start: 0, dur: 0.15, gain: 0.62 });
-      tone(ctx, { type: "sine", freqStart: 495, freqEnd: 1046.5, start: 0.04, dur: 0.17, gain: 0.52 });
+    boost(ctx, pitchMult = null) {
+      const p = pitchMult ?? 1;
+      tone(ctx, { type: "triangle", freqStart: 330 * p, freqEnd: 780 * p, start: 0, dur: 0.15, gain: 0.62 });
+      tone(ctx, { type: "sine", freqStart: 495 * p, freqEnd: 1046.5 * p, start: 0.04, dur: 0.17, gain: 0.52 });
     },
-    win(ctx) {
+    win(ctx, pitchMult = null) {
+      const p = pitchMult ?? 1;
       const notes = [523.25, 659.25, 783.99, 1046.5];
       notes.forEach((f, i) => {
         tone(ctx, {
           type: "triangle",
-          freqStart: f,
-          freqEnd: f,
+          freqStart: f * p,
+          freqEnd: f * p,
           start: i * 0.088,
           dur: i === 3 ? 0.3 : 0.12,
           gain: 0.72
         });
       });
-      tone(ctx, { type: "sine", freqStart: 783.99, freqEnd: 1046.5, start: 0.26, dur: 0.28, gain: 0.4 });
-      tone(ctx, { type: "sine", freqStart: 1567.98, freqEnd: 1567.98, start: 0.28, dur: 0.22, gain: 0.2 });
+      tone(ctx, { type: "sine", freqStart: 783.99 * p, freqEnd: 1046.5 * p, start: 0.26, dur: 0.28, gain: 0.4 });
+      tone(ctx, { type: "sine", freqStart: 1567.98 * p, freqEnd: 1567.98 * p, start: 0.28, dur: 0.22, gain: 0.2 });
     },
-    click(ctx) {
-      const s = jitter(1, 0.02);
+    click(ctx, pitchMult = null) {
+      const s = jitter(pitchMult ?? 1, 0.02);
       tone(ctx, { type: "sine", freqStart: 580 * s, freqEnd: 350 * s, start: 0, dur: 0.038, gain: 0.4 });
     }
   };
 
-  function runSynthSafe(ctx, synth) {
+  function runSynthSafe(ctx, synth, pitchMult) {
     try {
-      synth(ctx);
+      synth(ctx, pitchMult);
     } catch {
       // Never break gameplay on audio hiccups
     }
@@ -214,24 +256,32 @@
     unlock() {
       unlockFromGesture();
     },
-    play(name) {
+    resetCoinStreak() {
+      coinStreak = 0;
+      lastCoinTs = 0;
+    },
+    play(name, opts) {
       if (muted || !unlocked || typeof name !== "string") return;
-      const synth = SOUNDS[name];
+      if (typeof document !== "undefined" && document.hidden) return;
+      const key = name.trim().toLowerCase();
+      const synth = SOUNDS[key];
       if (!synth) return;
-      const now = performance.now();
-      if (lastPlayed[name] && now - lastPlayed[name] < DEBOUNCE_MS) return;
-      lastPlayed[name] = now;
+      const now = nowMs();
+      const debounce = key === "coin" ? COIN_DEBOUNCE_MS : DEBOUNCE_MS;
+      if (lastPlayed[key] && now - lastPlayed[key] < debounce) return;
+      lastPlayed[key] = now;
+      const pitchMult = resolvePitch(opts);
       const ctx = ensureContext();
       if (!ctx) return;
       if (ctx.state === "running") {
-        runSynthSafe(ctx, synth);
+        runSynthSafe(ctx, synth, pitchMult);
       } else if (typeof ctx.resume === "function") {
         const requestedAt = now;
         ctx
           .resume()
           .then(() => {
-            if (!muted && ctx.state === "running" && performance.now() - requestedAt < RESUME_PLAY_WINDOW_MS) {
-              runSynthSafe(ctx, synth);
+            if (!muted && ctx.state === "running" && nowMs() - requestedAt < RESUME_PLAY_WINDOW_MS) {
+              runSynthSafe(ctx, synth, pitchMult);
             }
           })
           .catch(() => {});
