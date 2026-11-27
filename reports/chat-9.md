@@ -1,10 +1,20 @@
 # Chat 9 Report — Generated Art, Video & 3D Diorama (`s9-media`)
 
-Last updated: 2026-11-28 (Run 2, ~03:13 IST)
+Last updated: 2026-11-28 (Run 2, ~03:21 IST)
 
 ## Done
 
-### Run 2 Polish, Resilience & Visual Upgrades (~02:50–03:13 IST)
+### Run 2 Polish, Resilience, Visual Upgrades & 02:50 Mascot Poses (~02:50–03:21 IST)
+
+0. **5 Transparent Mascot Pose PNGs (`scripts/make-mascots.mjs`, `public/img/mascot-*.png`) — 02:50 user request:**
+   - Built reusable one-time generator `scripts/make-mascots.mjs` using `docs/design/mascot-laptop.png` as the visual reference with `gemini-nano-banana-2.1` + headless Chrome edge-seeded pure-white flood-fill (`minC >= 242 && sat <= 14`) with 1 px fringe softening, auto-trim, and `<= 384px` PNG export.
+   - Generated, visually inspected, and committed all 5 consistent transparent fairy-cat mascot stickers:
+     - `public/img/mascot-cheering.png` (154.5 KB, 352×384) — jumping/cheering with raised paws & golden stars (Win card / celebration)
+     - `public/img/mascot-thinking.png` (154.1 KB, 359×384) — full-body tilted head, paw on chin, golden sparkle (Coach drawer / Generating / Review)
+     - `public/img/mascot-waving.png` (142.9 KB, 370×384) — friendly full-body wave (Home / Start screen)
+     - `public/img/mascot-sad.png` (148.5 KB, 384×295) — adorable puppy-cat eyes retry pose (Lose card / Bad photo tip)
+     - `public/img/mascot-pencil.png` (171.6 KB, 377×384) — full-body hugging a chunky purple-and-gold pencil (Create / Draw screen)
+   - **How to test:** Open `/img/mascot-cheering.png`, `/img/mascot-thinking.png`, `/img/mascot-waving.png`, `/img/mascot-sad.png`, and `/img/mascot-pencil.png` in a browser on both light lavender and dark backgrounds; confirm crisp transparency and consistent character art. Re-generate any pose optionally with `node scripts/make-mascots.mjs --only=<pose> --force`.
 
 1. **Hardened `lib/media.js` trailer streaming, URI fallback & quota guards:**
    - Added a bounded read-through byte cache (`trailerVideoCache`, max 3 entries, 5-minute TTL) for `GET /api/trailer/:id/video` so multi-request browser `<video>` HTTP `Range` scrubbing/looping doesn't re-fetch the MP4 from Gemini on every chunk, while staying **100% stateless** across Cloud Run instances (cache miss fetches directly via `client.interactions.get(id)`).
@@ -31,9 +41,10 @@ Last updated: 2026-11-28 (Run 2, ~03:13 IST)
    - Aligned `--resolution` default in `scripts/make-media.mjs` to `"360p"` everywhere so regeneration stays under the 3 MB video cap.
    - **How to test:** Open `/media/hero.jpg` (147.6 KB, 1280×720) and `/media/hero.mp4` (1.92 MB, 640×360, 6.04 s) in Chrome and confirm smooth muted looping playback with matching frame-0 poster.
 
-5. **Run 2 Verification (0 live Gemini media quota spent in Run 2):**
+5. **Run 2 Verification:**
    - Backend unit + mock tests (`lib/media.js`): **ALL PASSED**.
    - Real Chrome tests (`public/media.js`, `public/scene3d.js` across desktop pastel, ultrawide `1920×720`, phone portrait `390×844`, dark space theme, `webglcontextlost`, and `hero.mp4` playback): **ALL PASSED, 0 console/page errors**; visually inspected all screenshots.
+   - Visually inspected all 5 generated mascot PNGs (regenerated `thinking` and `pencil` with full-body closed outlines so transparency flood-fill stayed 100% outside the character).
    - `npm test` (`scripts/verify-core.js`): **ALL PASSED**.
    - `npm run smoke -- --port 8089` (desktop `1280×800` + phone `390×844` across all 8 samples + `print.html`): **ALL PASSED, 0 errors**; visually inspected screenshots.
 
@@ -52,11 +63,19 @@ Last updated: 2026-11-28 (Run 2, ~03:13 IST)
 - **Run 2 — Read-through trailer byte cache (max 3 entries, 5 min TTL):** Keeps Cloud Run 100% stateless across instances (misses fetch directly from Gemini via the interaction ID) while avoiding redundant multi-MB Gemini fetches during browser `<video>` HTTP `Range` probing and looping.
 - **Run 2 — Preserve art on palette-only `SketchScene3D.mount(el, { palette })`:** Only replaces or clears the backdrop texture when the `image` property is explicitly provided in `opts`, so live theme-swatch switches in the full-screen stage never wipe out generated art.
 - **Run 1 — `image_size: "512"` on `gemini-3.1-flash-lite-image`, `resolution: "360p"` on `hero.mp4`, vendored `three@0.169.0`:** Keeps backdrops under ~250 KB, `hero.mp4` under 3 MB (1.92 MB), and Three.js as a single 687 KB ESM file with MIT `LICENSE`.
-- **Live quota used tonight (cumulative):** 3 live image calls (budget ~20) + 3 live video calls (budget 3). Zero live media calls spent in Run 2.
+- **Run 2 — True transparent PNG cutouts for all 5 mascot poses (`<= 384px`):** Used `gemini-nano-banana-2.1` (`mime_type: "image/jpeg"` — API rejects `image/png` on `response_format`) on pure `#FFFFFF` with `docs/design/mascot-laptop.png` as reference, then applied border-seeded neutral-white flood-fill (`minC >= 242 && maxC - minC <= 14`) so warm cream fur is never touched while outer background becomes cleanly transparent on any light or dark UI surface.
+- **Live quota used tonight (cumulative):** 10 live image calls (3 in Run 1 + 7 in Run 2 for the 5 mascot poses including 2 full-body refinements, within ~20 budget) + 3 live video calls (budget 3, none spent in Run 2).
 
 ## Requests for other chats
 
 - **Chat 7 (`public/index.html`, `public/app.js`):**
+  - **New transparent mascot poses ready in `public/img/` (02:50 user request):**
+    - `/img/mascot-waving.png` (Home / Start screen)
+    - `/img/mascot-pencil.png` (Create / Draw screen)
+    - `/img/mascot-thinking.png` (Coach drawer / Generating / Review)
+    - `/img/mascot-cheering.png` (Win card / celebration)
+    - `/img/mascot-sad.png` (Lose card / Bad photo tip)
+    - All 5 have true transparent backgrounds (no round white badge needed unless desired!) and match `/img/mascot-laptop.png`.
   - Add `<script src="/media.js"></script>` and `<script src="/scene3d.js"></script>` in `public/index.html` (e.g. right after `<script src="/api.js"></script>`). Neither blocks page load (`/vendor/three.module.min.js` is only fetched lazily when `SketchScene3D.mount(...)` runs).
   - Pre-rendered Home intro media is ready at `/media/hero.mp4` (1.92 MB, 6 s, 640×360, muted looping) and `/media/hero.jpg` (147.6 KB, 1280×720 matching frame-0 poster).
   - In the full-screen stage: call `window.SketchScene3D?.mount?.(stageEl, { image: null, palette })` on open, then when `await window.SketchMedia?.backdrop?.(level)` resolves, call `window.SketchScene3D?.mount?.(stageEl, { image: img, palette })` to cross-fade the painted world onto the 3D curved backdrop (if switching theme swatches later, calling `mount(stageEl, { palette: newPalette })` updates colors without clearing the painted art); call `window.SketchScene3D?.unmount?.()` on stage exit.
