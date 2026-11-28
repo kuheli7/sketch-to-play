@@ -18,8 +18,9 @@
   // Unicode vehicle emojis that face LEFT by default in standard emoji fonts
   const LEFT_FACING_VEHICLES = new Set([
     "🏎️", "🏎", "🚗", "🚕", "🚙", "🚌", "🚎", "🚓", "🚑", "🚒",
-    "🚐", "🛻", "🚚", "🚛", "🚜", "🚲", "🛵", "🏍️", "🏍", "🚂",
-    "🚄", "🚅", "🚆", "🚤", "🚢"
+    "🚐", "🛻", "🚚", "🚛", "🚜", "🛺", "🚲", "🛴", "🛵", "🏍️",
+    "🏍", "🛷", "🚂", "🚃", "🚋", "🚊", "🚝", "🚞", "🚄", "🚅",
+    "🚆", "🚤", "🛥️", "🛥", "🚢"
   ]);
 
   const COUNTDOWN_BEAT_SEC = 0.52;
@@ -301,6 +302,23 @@
         treeLight: "#5B7E8A",
         tireA: levelAccent || "#7EA6C6",
         tireB: "#EAEFF5"
+      };
+    } else if (theme === "ice" || theme === "snow" || theme === "winter") {
+      base = {
+        grassA: "#8DA8BA",
+        grassB: "#98B2C4",
+        grassShadow: "rgba(24, 40, 56, 0.24)",
+        verge: "#DCE6EE",
+        asphalt: "#3D4759",
+        asphaltSpeckLight: "rgba(240, 250, 255, 0.08)",
+        asphaltSpeckDark: "rgba(18, 26, 40, 0.12)",
+        kerbA: levelAccent || "#6AA9CC",
+        kerbB: "#F4F9FC",
+        treeDark: "#537388",
+        treeMid: "#6B8CA2",
+        treeLight: "#98B8CC",
+        tireA: levelAccent || "#6AA9CC",
+        tireB: "#F4F9FC"
       };
     } else if (theme === "coastal" || theme === "ocean") {
       base = {
@@ -729,7 +747,7 @@
    * - Deterministic asphalt specks & scenic grass props (trees, bushes, tire barriers)
    * - Optimal directional flow angle for each nitro boost pad & finish line axis
    */
-  function buildTrackMeta(grid, distGoal, distCp, lapsTotal, finishPos, startPos, initAngle) {
+  function buildTrackMeta(grid, distGoal, distCp, lapsTotal, finishPos, startPos, initAngle, distStart = null, cpPos = null) {
     const rows = grid.length;
     const cols = grid[0]?.length || 0;
     const isWall = (x, y) => y < 0 || y >= rows || x < 0 || x >= cols || grid[y][x] === "#";
@@ -745,6 +763,39 @@
     const padDirs = Object.create(null);
 
     const flowDist = lapsTotal > 1 && distCp ? distCp : distGoal;
+
+    // Compute road bounding-box center & launch loop chirality so multi-lap return-leg boost pads
+    // flow continuously around the circuit (clockwise or counter-clockwise) instead of pointing backwards toward CP
+    let minRx = cols;
+    let maxRx = -1;
+    let minRy = rows;
+    let maxRy = -1;
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        if (grid[y][x] !== "#") {
+          if (x < minRx) minRx = x;
+          if (x > maxRx) maxRx = x;
+          if (y < minRy) minRy = y;
+          if (y > maxRy) maxRy = y;
+        }
+      }
+    }
+    const cx = maxRx >= minRx ? (minRx + maxRx + 1) * 0.5 : cols * 0.5;
+    const cy = maxRy >= minRy ? (minRy + maxRy + 1) * 0.5 : rows * 0.5;
+    let loopSign = 0;
+    if (lapsTotal > 1 && startPos && initAngle !== undefined) {
+      const startCross =
+        (startPos.x + 0.5 - cx) * Math.sin(initAngle) -
+        (startPos.y + 0.5 - cy) * Math.cos(initAngle);
+      if (Math.abs(startCross) >= 0.75) {
+        loopSign = Math.sign(startCross);
+      }
+    }
+
+    const lenStartToCp =
+      lapsTotal > 1 && distStart && cpPos && cpPos.y >= 0 && cpPos.x >= 0
+        ? distStart[cpPos.y]?.[cpPos.x] ?? -1
+        : -1;
 
     // Collect tiles directly along the starting straightaway so launch boost pads always point forward
     const launchStraight = new Set();
@@ -926,16 +977,31 @@
           } else {
             let chosenAng = 0;
             const curD = flowDist?.[y]?.[x] ?? -1;
+            const dFromStart = distStart?.[y]?.[x] ?? -1;
+            const dToCp = distCp?.[y]?.[x] ?? -1;
+            const onOutboundLeg =
+              lenStartToCp > 0 &&
+              dFromStart >= 0 &&
+              dToCp >= 0 &&
+              dFromStart + dToCp <= lenStartToCp + 2;
+            const isCornerTile = (wTop || wBot) && (wLeft || wRight);
             let bestStepScore = -1e9;
             for (const [dx, dy, ang] of CARDINAL_DIRS) {
               if (isWall(x + dx, y + dy)) continue;
               let s = 0;
-              if (dx !== 0 && !isWall(x - dx, y)) s += 8;
-              if (dy !== 0 && !isWall(x, y - dy)) s += 8;
+              const isStraightThrough =
+                (dx !== 0 && !isWall(x - dx, y)) || (dy !== 0 && !isWall(x, y - dy));
+              if (isStraightThrough) s += 14;
               const nd = flowDist?.[y + dy]?.[x + dx] ?? -1;
               if (curD >= 0 && nd >= 0) {
                 if (nd < curD) s += 12;
                 else if (nd > curD) s -= 4;
+              }
+              if (loopSign !== 0 && !onOutboundLeg && (isStraightThrough || isCornerTile)) {
+                const padCross = (x + 0.5 - cx) * dy - (y + 0.5 - cy) * dx;
+                if (Math.abs(padCross) >= 0.75 && Math.sign(padCross) === loopSign) {
+                  s += 20 + Math.min(3, Math.abs(padCross) * 0.25);
+                }
               }
               if (s > bestStepScore) {
                 bestStepScore = s;
@@ -1053,7 +1119,9 @@
         lapsTotal,
         S.finishPos,
         S.startPos,
-        initAngle
+        initAngle,
+        distStart,
+        cp
       );
       const initTarget = lapsTotal > 1 ? cp : S.finishPos;
       const initWaypointAngle = computeBfsTargetAngle(
@@ -1595,6 +1663,11 @@
         const bry = bfx;
         const exX = layout.offX + (car.x - bfx * 0.34) * layout.tile;
         const exY = layout.offY + (car.y - bfy * 0.34) * layout.tile;
+        const isChain = car.boostStyle === "chain" || car.nitroChain >= 2;
+        const isSuper = car.boostStyle === "super";
+        const isRocket = car.boostStyle === "rocket";
+        const pColA = isChain ? "#B8F4FF" : isSuper ? "#F5C2FF" : isRocket ? "#9CF3C8" : "#FFD166";
+        const pColB = isChain ? "#5CE0FF" : isSuper ? "#E07BE0" : isRocket ? "#5DF29B" : "#F48C42";
         for (let i = 0; i < 2; i++) {
           const spread = (Math.random() - 0.5) * 0.9;
           const speed = (1.1 + Math.random() * 1.4) * pScale;
@@ -1604,7 +1677,7 @@
             vx: -bfx * speed + brx * spread * pScale,
             vy: -bfy * speed + bry * spread * pScale,
             life: 11 + Math.floor(Math.random() * 5),
-            color: i === 0 ? "#FFD166" : "#F48C42"
+            color: i === 0 ? pColA : pColB
           });
         }
       }
@@ -3521,27 +3594,42 @@
         }
       }
 
-      // Dynamic neon chassis underglow ring (sleek fit around vehicle footprint)
+      // Dynamic neon chassis underglow ring (sleek fit around vehicle footprint; matches boostStyle!)
+      const isChainGlow = car.boostTimer > 0 && (car.boostStyle === "chain" || car.nitroChain >= 2);
+      const isSuperGlow = car.boostTimer > 0 && car.boostStyle === "super";
+      const isRocketGlow = car.boostTimer > 0 && car.boostStyle === "rocket";
       const underGlow =
-        car.boostTimer > 0
-          ? "rgba(255, 176, 66, 0.42)"
-          : car.driftCharge >= 2
-            ? "rgba(224, 123, 224, 0.42)"
-            : car.driftCharge >= 1
-              ? "rgba(255, 214, 102, 0.38)"
-              : car.driftCharge > 0.2 || car.slipstreaming
-                ? "rgba(108, 224, 255, 0.36)"
-                : "rgba(92, 198, 242, 0.26)";
+        isChainGlow
+          ? "rgba(92, 224, 255, 0.44)"
+          : isSuperGlow
+            ? "rgba(224, 123, 224, 0.44)"
+            : isRocketGlow
+              ? "rgba(93, 242, 155, 0.44)"
+              : car.boostTimer > 0
+                ? "rgba(255, 176, 66, 0.42)"
+                : car.driftCharge >= 2
+                  ? "rgba(224, 123, 224, 0.42)"
+                  : car.driftCharge >= 1
+                    ? "rgba(255, 214, 102, 0.38)"
+                    : car.driftCharge > 0.2 || car.slipstreaming
+                      ? "rgba(108, 224, 255, 0.36)"
+                      : "rgba(92, 198, 242, 0.26)";
       const underStroke =
-        car.boostTimer > 0
-          ? "#FFC857"
-          : car.driftCharge >= 2
+        isChainGlow
+          ? "#6CE0FF"
+          : isSuperGlow
             ? "#E88CE8"
-            : car.driftCharge >= 1
-              ? "#FFE57F"
-              : car.driftCharge > 0.2 || car.slipstreaming
-                ? "#6CE0FF"
-                : colors.heroCol;
+            : isRocketGlow
+              ? "#5DF29B"
+              : car.boostTimer > 0
+                ? "#FFC857"
+                : car.driftCharge >= 2
+                  ? "#E88CE8"
+                  : car.driftCharge >= 1
+                    ? "#FFE57F"
+                    : car.driftCharge > 0.2 || car.slipstreaming
+                      ? "#6CE0FF"
+                      : colors.heroCol;
       const hasCustomDoodle = Boolean(S.heroImage);
       const glowRx = hasCustomDoodle ? tile * 0.43 : tile * 0.35;
       const glowRy = hasCustomDoodle ? tile * 0.35 : tile * 0.185;
@@ -3629,10 +3717,11 @@
       // Hide canvas HUD pills behind Full-Screen Stage's initial frosted Start overlay so zero dark blobs blur underneath
       if (S.paused && S.silentPause && !S.hasActivePlay) return;
 
-      // Subtle arcade edge speed-streaks during high-speed Turbo/Nitro boost
+      // Subtle arcade edge speed-streaks during high-speed Turbo/Nitro boost (tinted to boostStyle!)
       const curSpd = Math.hypot(car.vx, car.vy);
       if (car.boostTimer > 0 && curSpd > 3.8 && !S.finished) {
-        drawSpeedLines(ctx, S.canvas, ts, Math.min(1, car.boostTimer / 0.6));
+        const streakStyle = car.nitroChain >= 2 ? "chain" : car.boostStyle || "turbo";
+        drawSpeedLines(ctx, S.canvas, ts, Math.min(1, car.boostTimer / 0.6), streakStyle);
       }
 
       // On-canvas Race Telemetry HUD (drawn above particles & popups)
@@ -3700,12 +3789,20 @@
     ctx.restore();
   }
 
-  function drawSpeedLines(ctx, canvas, ts, intensity) {
+  function drawSpeedLines(ctx, canvas, ts, intensity, boostStyle = "turbo") {
     const cw = canvas.width;
     const ch = canvas.height;
     const scale = Math.max(0.85, Math.min(1.5, Math.min(cw / 640, ch / 420)));
     ctx.save();
-    ctx.strokeStyle = `rgba(255, 240, 178, ${(0.22 * intensity).toFixed(3)})`;
+    const rgb =
+      boostStyle === "chain"
+        ? "142, 238, 255"
+        : boostStyle === "super"
+          ? "240, 178, 255"
+          : boostStyle === "rocket"
+            ? "142, 248, 192"
+            : "255, 240, 178";
+    ctx.strokeStyle = `rgba(${rgb}, ${(0.22 * intensity).toFixed(3)})`;
     ctx.lineWidth = 2 * scale;
     ctx.lineCap = "round";
     for (let i = 0; i < 6; i++) {
