@@ -1,8 +1,39 @@
 # Chat 6 Report (`s6-gemini` — Gemini Backend, Solver & Server Contracts)
 
-Last updated: Run 13 (2026-11-28 ~06:12 IST)
+Last updated: Run 14 (2026-11-28 ~06:43 IST)
 
 ## Done
+
+### Run 14 — Hardened No-Sketch Custom Wall Guard, `ctx.drawImage`/Early-Lose VM Parity, Human-in-Control `preserveGoalPosition`, Theme-Flexible Blaster & Drawn-Character `heroBox` Verification
+
+1. **Runtime-Enforced No-Sketch Wall Guard, `ctx.drawImage`/`rotate`/`scale` Parity & Early-Lose Guard in 20-Frame VM Pre-Flight (`lib/gemini.js`)**
+   - Added a `forbidSketchWalls` runtime invariant to `smokeTestArcadeCode()` (automatically enabled in `generateLevelFromSketch()` whenever `!imageBuffer`, while staying `false` for photo-backed custom games and `/api/adapt`): attaches a property getter to `sdk.sketchEntities().walls` so if Gemini ignores the no-sketch prompt guard and reads `.walls` on a text-only custom build, the VM rejects it immediately and triggers `previous_interaction_id` self-healing before reaching Chrome.
+   - Added Chrome Canvas 2D runtime parity for `ctx.drawImage(img, ...coords)` (throws `TypeError` with an actionable `sdk.drawSprite` / `if (sdk.backdrop)` hint if a string emoji or `null`/`undefined` is passed instead of a `CanvasImageSource`, while allowing guarded `sdk.backdrop` draws) plus finite-number checks on `ctx.rotate`, `ctx.scale`, `ctx.quadraticCurveTo`, and `ctx.bezierCurveTo`.
+   - Added an early instant-defeat guard (`sdk.lose()` firing within `<= 0.25s` of active play) and raised the VM execution timeout from `450ms` to `1200ms` so heavy CPU contention never false-timeouts healthy 20-frame custom games while infinite loops still abort rapidly.
+   - **How to test:** `node lib/chat6-unit.test.js` (Section 18 verifies text-only `sketchEntities().walls` self-healing vs photo-backed allowance, `ctx.drawImage(emoji)` rejection vs guarded `sdk.backdrop` pass, `ctx.rotate(NaN)`, and `<= 0.25s` `sdk.lose()` rejection).
+
+2. **Explicit-Mode Decision Alignment, Custom Fallback Honesty & Theme-Flexible Blaster Prompts (`lib/gemini.js`, `server.js`)**
+   - Updated `finalDecision` in `generateLevelFromSketch()` so explicit mode picks (`preferredMode !== "auto"`) always report `confidence: 1.0` (additively preserving `routerConfidence: decision.confidence` and `routerBestEngine`), preventing Screen 2 from ever showing a misleading `< 75% confidence · gemini-4-hydrogen` badge on explicit-mode parallel builds; also aligned `finalDecision.bestEngine = parsed.gameMode` + `customFallback: true` if a custom game falls back to `fallbackGenre` after both attempts fail.
+   - Generalized `genreGuidance.blaster` in `lib/gemini.js` beyond outer-space UFOs so non-space blaster ideas (e.g. snowball forts, backyard treehouse water balloons) pick matching worlds (`coastal`, `moss`, `jungle`) and sprites.
+   - Updated `POST /api/level` in `server.js` to use `MODE_REMIX_DEFAULTS[chosenMode].sprites` as fallback emojis when Gemini omits or emits plain ASCII words for sprites (so racer/blaster/platformer builds never fall back to maze fox/coin emojis). Preserved Chat 9's two `registerMediaRoutes` lines in `server.js` untouched.
+   - **How to test:** `node lib/chat6-unit.test.js` (Section 18).
+
+3. **Human-in-Control `preserveGoalPosition` for Screen 2 & Coach + Request-Aware Local Coach Scaling (`lib/grid.js`, `server.js`)**
+   - Added optional `preserveGoalPosition = false` to `validateGrid()` (`lib/grid.js`) and passed `preserveGoalPosition: true` from `POST /api/validate`, `POST /api/adapt`, and `adaptGridFallback()`: Gemini-generated platformers (`POST /api/level`) still auto-elevate trivial `< 8`-step climbs (preferring empty `.` ledge tiles over `o` coins), while kids manually placing Goal `F` in Screen 2's Tap-to-Fix editor or running Coach never have their hand-placed `F` relocated!
+   - Improved `adaptGridFallback()` `"add coins"` in `platformer` mode to prioritize reachable ledge-adjacent tiles instead of high ceiling corners, and updated `POST /api/adapt`'s local fallback in `server.js` to infer `easier`/`harder` from free-text `request` strings so `difficultyScale` (`0.8` / `1.22`) and `tunePhysicsFallback()` respond accurately even during transient Gemini outages.
+   - Added `__resetRateLimitForTest()` export in `server.js` + `server.keepAliveTimeout = 60000` in `lib/chat6-unit.test.js` so the 18-section HTTP unit test suite never hits the 30-req/min rate limit or Node's 5s idle keep-alive `ECONNRESET`.
+   - **How to test:** `node lib/chat6-unit.test.js` (Sections 1–18).
+
+4. **Run 14 Live Gemini Accuracy, `heroBox` Dual Verification & Live Browser Smoke**
+   - **5/5 live Gemini builds verified:**
+     - `samples/1-grid-maze.png` (plain `'P'`/`'F'`): *Midnight Maze Runner*, `quest (0.99)`, `heroBox: null`, `goalBox: null`, `0` walls opened, `10.4s` (zero literal letter-`'P'` cropping!).
+     - Drawn cat-face hero + drawn red flag doodle PNG (`320×240`): *Fox's Golden Coin Maze*, `quest (0.98)`, **pixel-accurate `heroBox: [535, 140, 785, 285]` and `goalBox: [160, 795, 405, 900]`**, `solvable: true`, `0` fixes, `13.3s` (proving drawn characters/flags still cut out cleanly while plain `'P'`/`'F'` stay `null`!).
+     - `"snowball blaster fort battle against cheeky snowmen"`: *Snowball Fort Blaster*, `blaster (0.98)`, **`theme: "coastal"`**, `🧤`/`☕`/`⛄`/`🏠` (*Cocoa Mugs* / *Cheeky Snowmen*), `0` fixes, `8.5s`.
+     - `"gully cricket super over batting challenge"`: *Gully Cricket Super Over*, `custom (1.00)`, `3,941` chars JS, **`usesSketchWalls: false`**, passed 20-frame VM pre-flight on attempt 1 in `17.7s`.
+     - `"a sneaky cat chasing glowing laser dots in a cozy living room"`: *Cozy Cat Laser Chase*, `custom (0.92)`, `4,091` chars JS, **`usesSketchWalls: false`**, passed 20-frame VM pre-flight on attempt 1 in `16.8s`.
+   - `node --check lib/gemini.js lib/grid.js server.js config.js lib/chat6-unit.test.js` & `node lib/chat6-unit.test.js`: **ALL CHAT 6 UNIT TESTS PASSED** (Sections 1–18).
+   - `npm test` (`scripts/verify-core.js`): **ALL HYBRID ANY-GAME VERIFICATIONS PASSED** (`2-kid-rough-doodle.png` → `quest 0.99`, `0` fixes, `0` walls opened, `hasHeroBox: false`, `13.1s`; Drift Racer `12.0s`; Brick Breaker custom `3,977` chars passed 20-frame VM pre-flight on attempt 1 in `16.9s`; stateful Coach adapt `10.1s`).
+   - `MEDIA_MOCK=1 npm run smoke -- --port 8086 --live`: **0 errors** across desktop (`1280×800`), phone (`390×844`), all **11 samples**, `print.html`, and live upload; visually inspected `desktop-live-screen2.png` (*Notebook Maze Quest*, `99%`, `gemini-4-hydrogen · 12.4s`, `Solver verified: 21-step path · 0 walls opened`), `desktop-live-play.png` (crisp `✏️` hero, no cropped `'P'`, `0` deaths), `desktop-star-blaster-play.png`, `phone-sky-jumper-play.png`, and `phone-sunstone-runner-play.png`.
 
 ### Run 13 — Critique 2 & 3 (`0338`/`0423`) Chat 6 Fixes, Chrome Canvas 2D VM Parity, Runaway Hurt Guard, Routing Precedence & Honest Coach Custom Revert
 
@@ -456,6 +487,7 @@ Last updated: Run 13 (2026-11-28 ~06:12 IST)
 - **Explicit-mode Decision Card alignment & mobile `video/webm` audio normalization (Run 12):** Aligned `finalDecision.bestEngine` with `explicitMode` (keeping `routerBestEngine` and `modeOverride: true` additively) so Screen 2 Remix/mode-pill builds never show a contradicting engine chip, and normalized mobile `video/webm`/`video/mp4` audio uploads to `audio/webm`/`audio/mp4` instead of rejecting them with HTTP 400.
 - **Chrome Canvas gradient/`roundRect` parity, runaway `sdk.hurt()` cooldown guard & honest Coach custom revert (Run 13):** Added Chrome-matching `TypeError`/`RangeError` checks on `createLinearGradient`, `createRadialGradient`, `addColorStop`, and `roundRect` plus a `>= 8` hits in `0.8s` runaway-damage guard in `smokeTestArcadeCode()`; reordered `inferKeywordMode()` so generic `"dodge the ..."` / `"puzzle"` phrases never override explicit `racer`/`platformer`/`blaster` prompts; and replaced unapplied Gemini code hints in `POST /api/adapt` with truthful hints when broken `updatedCustomCode` reverts to the original verified code.
 - **Strict `auto`-mode Decision 1 fidelity & Neon escalation, no-sketch custom wall ban & platformer climb elevation (Run 13, Critique 0338 & 0423):** Scoped `canRunInParallel` strictly to `Boolean(explicitMode)` so every `auto` build (photo or typed text) awaits `gemini-decision-1` (`~0.4s`), honors `decision.bestEngine` without contradiction, and always escalates `< 0.75` confidence to `gemini-4-neon`; added before/after prompt guards eliminating `sdk.sketchEntities().walls` perimeter blocks on text-only custom games; and elevated trivial `< 8`-step platformer goals to a higher reachable ledge on full-sized grids (`>= 7×10`).
+- **Runtime `forbidSketchWalls` VM guard, `ctx.drawImage`/early-lose parity & human-in-control `preserveGoalPosition` (Run 14):** Turned the no-sketch custom wall prohibition into a self-healing VM invariant (`forbidSketchWalls: !imageBuffer`, keeping photo-backed `sketchEntities().walls` allowed), added Chrome-matching `ctx.drawImage(CanvasImageSource)` + `rotate`/`scale` + `<= 0.25s` `sdk.lose()` guards (and bumped VM timeout from `450ms` to `1200ms` against host CPU spikes), preserved user-placed Goal `F` on `POST /api/validate` and `POST /api/adapt` via `preserveGoalPosition: true`, aligned explicit-mode `decision.confidence: 1.0` (preserving `routerConfidence`) and custom-fallback `bestEngine`, and switched `/api/level` fallback sprites to engine-matched `MODE_REMIX_DEFAULTS`.
 
 ## Requests for other chats
 
