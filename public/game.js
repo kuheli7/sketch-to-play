@@ -236,12 +236,25 @@
     let arcadeHost = null;
     let stageActiveOverride = null;
     let touchOrigin = null;
+    const tapPulseTimers = Object.create(null);
+    let customStepReleaseTimer = null;
     const reducedMotionQuery =
       typeof global.matchMedia === "function"
         ? global.matchMedia("(prefers-reduced-motion: reduce)")
         : null;
 
     let wallStampCache = null;
+
+    function clearTapPulseTimers() {
+      for (const k of Object.keys(tapPulseTimers)) {
+        clearTimeout(tapPulseTimers[k]);
+        delete tapPulseTimers[k];
+      }
+      if (customStepReleaseTimer) {
+        clearTimeout(customStepReleaseTimer);
+        customStepReleaseTimer = null;
+      }
+    }
 
     function hasExternalStageBackdrop() {
       if (S.backdropExternal) return true;
@@ -264,6 +277,7 @@
     }
 
     function clearHeldInputs() {
+      clearTapPulseTimers();
       S.held = { left: false, right: false, up: false, down: false, action: false };
       S.heldOrder = [];
       S.isRepeatInput = false;
@@ -486,16 +500,22 @@
           const scale = maxDim / Math.max(iw, ih);
           const dw = iw * scale;
           const dh = ih * scale;
-          // Soft die-cut paper sticker backing so dark-ink kid doodles pop on dark asphalt/space backgrounds too
-          const stickerR = Math.max(dw, dh) * 0.56;
+          // Soft die-cut vinyl sticker backing hugging the kid's drawing aspect ratio
+          const minAxis = Math.max(dw, dh) * 0.42;
+          const stickerRx = Math.max(minAxis, dw * 0.56);
+          const stickerRy = Math.max(minAxis, dh * 0.56);
           ctx.save();
-          ctx.shadowColor = "rgba(35, 34, 43, 0.22)";
+          ctx.shadowColor = "rgba(35, 34, 43, 0.24)";
           ctx.shadowBlur = 5;
           ctx.shadowOffsetY = 2;
-          ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+          ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
           ctx.beginPath();
-          ctx.arc(0, 0, stickerR, 0, Math.PI * 2);
+          ctx.ellipse(0, 0, stickerRx, stickerRy, 0, 0, Math.PI * 2);
           ctx.fill();
+          ctx.shadowColor = "transparent";
+          ctx.strokeStyle = "rgba(131, 104, 174, 0.28)";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
           ctx.restore();
           ctx.drawImage(S.heroImage, -dw / 2, -dh / 2, dw, dh);
         } catch {
@@ -569,6 +589,7 @@
     }
 
     function triggerDeath(respawn = true) {
+      if (S.finished) return;
       S.deaths++;
       global.SketchSFX?.resetCoinStreak?.();
       if (isMazeMode()) {
@@ -1003,7 +1024,9 @@
         if (dx > 0) arcadeHost?.sendInput("right", true);
         if (dy < 0) arcadeHost?.sendInput("up", true);
         if (dy > 0) arcadeHost?.sendInput("down", true);
-        setTimeout(() => {
+        if (customStepReleaseTimer) clearTimeout(customStepReleaseTimer);
+        customStepReleaseTimer = setTimeout(() => {
+          customStepReleaseTimer = null;
           arcadeHost?.sendInput("left", false);
           arcadeHost?.sendInput("right", false);
           arcadeHost?.sendInput("up", false);
@@ -1020,32 +1043,20 @@
         return;
       }
 
-      // Quick tap pulse for touch buttons in 60fps modes
+      // Quick tap pulse for touch buttons in 60fps modes (cancellable per direction so rapid taps extend cleanly)
+      const pulseDir = dirName => {
+        S.held[dirName] = true;
+        if (tapPulseTimers[dirName]) clearTimeout(tapPulseTimers[dirName]);
+        tapPulseTimers[dirName] = setTimeout(() => {
+          delete tapPulseTimers[dirName];
+          S.held[dirName] = false;
+        }, 130);
+      };
       if (dy < 0) S.jumpQueued = true;
-      if (dx < 0) {
-        S.held.left = true;
-        setTimeout(() => {
-          S.held.left = false;
-        }, 130);
-      }
-      if (dx > 0) {
-        S.held.right = true;
-        setTimeout(() => {
-          S.held.right = false;
-        }, 130);
-      }
-      if (dy < 0) {
-        S.held.up = true;
-        setTimeout(() => {
-          S.held.up = false;
-        }, 130);
-      }
-      if (dy > 0) {
-        S.held.down = true;
-        setTimeout(() => {
-          S.held.down = false;
-        }, 130);
-      }
+      if (dx < 0) pulseDir("left");
+      if (dx > 0) pulseDir("right");
+      if (dy < 0) pulseDir("up");
+      if (dy > 0) pulseDir("down");
     }
 
     function moveFoes() {
@@ -1349,11 +1360,13 @@
         : `rgba(247, 244, 251, ${(0.58 * ease).toFixed(3)})`;
       ctx.fillRect(0, 0, viewW, viewH);
 
-      // Update & draw confetti
+      // Update & draw confetti (gentle low-motion scatter when prefers-reduced-motion is enabled)
+      const reducedMotion = Boolean(reducedMotionQuery?.matches);
+      const motionScale = reducedMotion ? 0.14 : 1;
       S.confetti.forEach(c => {
-        c.x += c.vx * dt;
-        c.y += c.vy * dt;
-        c.rot += c.vrot * dt;
+        c.x += c.vx * dt * motionScale;
+        c.y += c.vy * dt * motionScale;
+        c.rot += c.vrot * dt * motionScale;
         if (c.y > viewH + 16) {
           c.y = -12;
           c.x = Math.random() * viewW;
@@ -2201,6 +2214,7 @@
       destroy: () => {
         if (rafId) cancelAnimationFrame(rafId);
         stopFoeTicker();
+        clearTapPulseTimers();
         wallStampCache = null;
         arcadeHost?.destroy();
         resizeObserver?.disconnect();

@@ -96,6 +96,7 @@
     global.addEventListener("pointerdown", onGesture, opts);
     global.addEventListener("keydown", onGesture, opts);
     global.addEventListener("touchstart", onGesture, opts);
+    global.addEventListener("click", onGesture, opts);
   }
   if (typeof document !== "undefined" && document.addEventListener) {
     document.addEventListener("visibilitychange", () => {
@@ -265,6 +266,9 @@
     checkpoint: "boost",
     powerup: "boost",
     unlock: "boost",
+    shield: "boost",
+    combo: "boost",
+    levelup: "win",
     stomp: "jump",
     bounce: "jump",
     flap: "jump",
@@ -272,8 +276,10 @@
     fire: "laser",
     zap: "laser",
     splash: "laser",
+    pop: "click",
     hit: "hurt",
     crash: "hurt",
+    thud: "hurt",
     lose: "hurt",
     oof: "hurt",
     victory: "win",
@@ -284,6 +290,7 @@
     retry: "click",
     resume: "click",
     ding: "coin",
+    chime: "coin",
     star: "coin",
     key: "coin",
     pearl: "coin",

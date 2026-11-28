@@ -197,7 +197,14 @@
       };
       api.burst(S.finishPos.x + 0.5, S.finishPos.y + 0.5, "#5B9B7E");
       api.pop(S.finishPos.x + 0.5, S.finishPos.y + 0.15, "🔓 Unlocked!", "#5B9B7E", 1.15);
-      global.SketchSFX?.play("boost");
+      if (S.unlockSfxTimer) clearTimeout(S.unlockSfxTimer);
+      const unlockDelay = soundDelayMs + 95;
+      S.unlockSfxTimer = setTimeout(() => {
+        S.unlockSfxTimer = null;
+        if (!S.finished && !S.paused && S.mode === "treasure") {
+          global.SketchSFX?.play("boost", { pitch: 1.18 });
+        }
+      }, unlockDelay);
     }
     return true;
   }
@@ -226,6 +233,58 @@
     return true;
   }
 
+  function getEffectiveDashDir(S, api) {
+    // 1. If a directional key is actively held toward an open tile, aim Dash along the newest held direction
+    let aimedFromHeld = false;
+    let dx = S.player.faceX || 0;
+    let dy = S.player.faceY || 0;
+    const heldOrder = Array.isArray(S.heldOrder) ? S.heldOrder : [];
+    for (let i = heldOrder.length - 1; i >= 0; i--) {
+      const dirName = heldOrder[i];
+      const vec = S.held?.[dirName] && DIR_VECTORS[dirName];
+      if (vec && !api.isWallAt(S.player.x + vec[0], S.player.y + vec[1])) {
+        dx = vec[0];
+        dy = vec[1];
+        aimedFromHeld = true;
+        break;
+      }
+    }
+    if (!aimedFromHeld) {
+      const heldDirs = [
+        [S.held?.right, 1, 0],
+        [S.held?.left, -1, 0],
+        [S.held?.down, 0, 1],
+        [S.held?.up, 0, -1]
+      ];
+      for (const [isDown, hdx, hdy] of heldDirs) {
+        if (isDown && !api.isWallAt(S.player.x + hdx, S.player.y + hdy)) {
+          dx = hdx;
+          dy = hdy;
+          aimedFromHeld = true;
+          break;
+        }
+      }
+    }
+    if (dx === 0 && dy === 0) {
+      dx = 1;
+      dy = 0;
+    }
+    // 2. Kid-friendly L-corner assist: if facing straight into a wall at a corner with exactly 1 open turn, follow it!
+    let cornerAssisted = false;
+    if (!aimedFromHeld && api.isWallAt(S.player.x + dx, S.player.y + dy)) {
+      const perps = [
+        [-dy, dx],
+        [dy, -dx]
+      ].filter(([px, py]) => !api.isWallAt(S.player.x + px, S.player.y + py));
+      if (perps.length === 1) {
+        dx = perps[0][0];
+        dy = perps[0][1];
+        cornerAssisted = true;
+      }
+    }
+    return { dx, dy, aimedFromHeld, cornerAssisted };
+  }
+
   function performDash(S, api) {
     if (S.finished || S.paused || !S.playGrid.length) return;
     wakeFromFirstMove(S);
@@ -244,55 +303,10 @@
       return;
     }
 
-    // If a directional key is actively held toward an open tile, aim Dash along the newest held direction
-    let aimedFromHeld = false;
-    const heldOrder = Array.isArray(S.heldOrder) ? S.heldOrder : [];
-    for (let i = heldOrder.length - 1; i >= 0; i--) {
-      const dirName = heldOrder[i];
-      const vec = S.held?.[dirName] && DIR_VECTORS[dirName];
-      if (vec && !api.isWallAt(S.player.x + vec[0], S.player.y + vec[1])) {
-        S.player.faceX = vec[0];
-        S.player.faceY = vec[1];
-        aimedFromHeld = true;
-        break;
-      }
-    }
-    if (!aimedFromHeld) {
-      const heldDirs = [
-        [S.held?.right, 1, 0],
-        [S.held?.left, -1, 0],
-        [S.held?.down, 0, 1],
-        [S.held?.up, 0, -1]
-      ];
-      for (const [isDown, hdx, hdy] of heldDirs) {
-        if (isDown && !api.isWallAt(S.player.x + hdx, S.player.y + hdy)) {
-          S.player.faceX = hdx;
-          S.player.faceY = hdy;
-          aimedFromHeld = true;
-          break;
-        }
-      }
-    }
-
-    let dx = S.player.faceX || 0;
-    let dy = S.player.faceY || 0;
-    if (dx === 0 && dy === 0) {
-      dx = 1;
-      dy = 0;
-    }
-
-    // Kid-friendly L-corner assist: if facing straight into a wall at a corner with exactly 1 open turn, follow it!
-    if (!aimedFromHeld && api.isWallAt(S.player.x + dx, S.player.y + dy)) {
-      const perps = [
-        [-dy, dx],
-        [dy, -dx]
-      ].filter(([px, py]) => !api.isWallAt(S.player.x + px, S.player.y + py));
-      if (perps.length === 1) {
-        dx = perps[0][0];
-        dy = perps[0][1];
-        S.player.faceX = dx;
-        S.player.faceY = dy;
-      }
+    const { dx, dy, aimedFromHeld, cornerAssisted } = getEffectiveDashDir(S, api);
+    if (aimedFromHeld || cornerAssisted) {
+      S.player.faceX = dx;
+      S.player.faceY = dy;
     }
 
     const rows = S.playGrid.length;
@@ -497,6 +511,11 @@
         dir: 1
       }));
 
+      if (S.unlockSfxTimer) {
+        clearTimeout(S.unlockSfxTimer);
+        S.unlockSfxTimer = null;
+      }
+
       // Maze patrol lane computation (never overlap Start P or Finish F so goals stay visible & spawn stays fair)
       const isPatrolBlocker = (x, y, foe) => {
         if (S.playGrid[y][x] === "#") return true;
@@ -504,7 +523,7 @@
         if (x === S.startPos.x && y === S.startPos.y && !(foe.x === x && foe.y === y)) return true;
         return false;
       };
-      S.foes.forEach(f => {
+      const computePatrolLane = f => {
         let lx = f.x;
         while (lx > 0 && !isPatrolBlocker(lx - 1, f.y, f)) lx--;
         let rx = f.x;
@@ -532,7 +551,8 @@
           if (f.min === S.startPos.y + 1 && f.max > f.min) f.min++;
           if (f.max === S.startPos.y - 1 && f.max > f.min) f.max--;
         }
-      });
+      };
+      S.foes.forEach(computePatrolLane);
 
       // Relocate any foe that spawned dangerously close to P (manhattan <= 2 or clear line-of-sight <= 3)
       // to the safest open tile along its patrol lane (or farther along the maze) so kids never get spawn-camped
@@ -546,6 +566,7 @@
         if (isFoeTooCloseToStart(S.playGrid, f.x, f.y, S.startPos)) {
           usedSpawns.delete(`${f.x},${f.y}`);
           let best = { x: f.x, y: f.y, dist: Math.abs(f.x - S.startPos.x) + Math.abs(f.y - S.startPos.y) };
+          let relocatedOffLane = false;
           if (f.axis === "x") {
             for (let cx = f.min; cx <= f.max; cx++) {
               if (usedSpawns.has(`${cx},${f.y}`)) continue;
@@ -561,23 +582,31 @@
               if (d > best.dist) best = { x: f.x, y: cy, dist: d };
             }
           }
-          // If still within manhattan <= 2 in chase mode, scan reachable interior floor tiles for a fair spawn
-          if (best.dist <= 2 && S.mode === "chase") {
+          // If still trapped in a tiny alcove within manhattan <= 2 of P (in ANY maze mode),
+          // scan reachable interior floor tiles for a fair spawn and recompute its patrol lane
+          if (best.dist <= 2) {
             const distFromP = computeBfsDistances(S.playGrid, S.startPos.x, S.startPos.y);
             for (let ry = 1; ry < S.playGrid.length - 1; ry++) {
               for (let rx = 1; rx < S.playGrid[0].length - 1; rx++) {
                 if (S.playGrid[ry][rx] === "#") continue;
                 if (rx === S.finishPos.x && ry === S.finishPos.y) continue;
+                if (rx === S.startPos.x && ry === S.startPos.y) continue;
                 if (usedSpawns.has(`${rx},${ry}`)) continue;
                 const d = distFromP[ry][rx];
                 if (d < 900 && d >= 4 && d <= 8 && d > best.dist) {
                   best = { x: rx, y: ry, dist: d };
+                  relocatedOffLane = true;
                 }
               }
             }
           }
           f.x = best.x;
           f.y = best.y;
+          if (relocatedOffLane) {
+            computePatrolLane(f);
+            if (f.axis === "x") f.x = Math.max(f.min, Math.min(f.max, f.x));
+            else f.y = Math.max(f.min, Math.min(f.max, f.y));
+          }
           usedSpawns.add(`${f.x},${f.y}`);
         }
         // Start patrolling away from P if possible
@@ -650,6 +679,7 @@
         lastActionReady: true,
         invulnTimer: 0,
         lastStepTs: 0,
+        lastBumpSfxTs: 0,
         holdWalkTimer: 0,
         fromHoldWalk: false,
         lastDashCdPopTs: 0
@@ -679,6 +709,10 @@
     onDeath(S, api, respawn) {
       S.coinStreak = 0;
       S.coinStreakTimer = 0;
+      if (S.unlockSfxTimer) {
+        clearTimeout(S.unlockSfxTimer);
+        S.unlockSfxTimer = null;
+      }
       if (S.mode === "rush") {
         S.rushBonusSec -= 2;
         S.rushRemaining = Math.max(0, (S.rushRemaining ?? S.rushLimitSec) - 2);
@@ -744,7 +778,8 @@
         // Gentle tactile wall nudge without changing Dash facing direction
         S.player.bumpX = dx * 0.14;
         S.player.bumpY = dy * 0.14;
-        if (!S.isRepeatInput && !S.player.fromHoldWalk) {
+        if (!S.isRepeatInput && !S.player.fromHoldWalk && now - (S.player.lastBumpSfxTs || 0) >= 280) {
+          S.player.lastBumpSfxTs = now;
           global.SketchSFX?.play("click", { volume: 0.45 });
         }
         return;
@@ -1083,7 +1118,7 @@
       }
     },
 
-    drawUnderTiles(S, api, ctx, layout, colors) {
+    drawUnderTiles(S, api, ctx, layout, colors, ts = performance.now()) {
       const { tile, offX, offY } = layout;
 
       // Subtle start-pad ring + faint P watermark so kids can see where they started / respawn
@@ -1179,6 +1214,7 @@
           const bobPhase = Math.sin(ts / 240 + x * 0.9);
           const bob = bobPhase * 2.5;
           const sScale = 1 - bobPhase * 0.12;
+          const isFinalKey = S.coinsTotal >= 2 && S.coinsTotal - S.coinsGot === 1;
           api.drawGroundShadow?.(
             cx + 1,
             py + tile * 0.79,
@@ -1186,6 +1222,16 @@
             tile * 0.08 * sScale,
             colors.isDarkFloor ? 0.34 : 0.18
           );
+          if (isFinalKey) {
+            const beacon = 1 + Math.sin(ts / 170) * 0.14;
+            ctx.save();
+            ctx.strokeStyle = "rgba(223, 170, 68, 0.62)";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(cx, cy - 1.5 + bob, tile * 0.39 * beacon, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
           if (hasCustomTreasureEmoji(S)) {
             const by = cy - 1.5 + bob;
             ctx.save();
@@ -1268,25 +1314,25 @@
         }
         const compactTile = tile < 34;
         if (hasCustomCoinEmoji(S)) {
-          const by = cy + bob + (compactTile ? 1 : -1.5);
+          const by = cy + bob + (compactTile ? 2.5 : -1.5);
           ctx.save();
           ctx.fillStyle = "rgba(75, 159, 120, 0.22)";
           ctx.beginPath();
-          ctx.arc(cx, by, tile * (compactTile ? 0.27 : 0.3), 0, Math.PI * 2);
+          ctx.arc(cx, by, tile * (compactTile ? 0.26 : 0.3), 0, Math.PI * 2);
           ctx.fill();
           ctx.strokeStyle = "rgba(91, 155, 126, 0.52)";
           ctx.lineWidth = 1.5;
           ctx.stroke();
-          api.drawEmoji(S.sprites.coin.trim(), cx, by + 1, tile * (compactTile ? 0.39 : 0.43));
+          api.drawEmoji(S.sprites.coin.trim(), cx, by + 0.5, tile * (compactTile ? 0.37 : 0.43));
           ctx.restore();
         } else {
           const spin = Math.max(0.45, Math.abs(Math.cos(ts / 320 + x * 0.7)));
           ctx.save();
-          ctx.translate(cx, cy + bob + (compactTile ? 1 : -1.5));
+          ctx.translate(cx, cy + bob + (compactTile ? 2.5 : -1.5));
           ctx.scale(spin, 1);
           ctx.fillStyle = "rgba(75, 159, 120, 0.22)";
           ctx.beginPath();
-          ctx.arc(0, 0, tile * (compactTile ? 0.27 : 0.3), 0, Math.PI * 2);
+          ctx.arc(0, 0, tile * (compactTile ? 0.26 : 0.3), 0, Math.PI * 2);
           ctx.fill();
           ctx.strokeStyle = colors.goldCol;
           ctx.lineWidth = Math.max(3, tile * 0.1);
@@ -1296,12 +1342,12 @@
           ctx.restore();
         }
 
-        // Crisp +3s hint tag (hide while a foe is standing directly on top of the coin)
+        // Crisp +3s hint tag (kept cleanly inside tile bounds & hidden while a foe overlaps the tile)
         const coveredByFoe = S.foes.some(f => Math.round(f.vx) === x && Math.round(f.vy) === y);
         if (!coveredByFoe) {
-          const tagY = py + tile * (compactTile ? 0.1 : 0.16);
+          const tagY = py + Math.max(5.5, tile * (compactTile ? 0.19 : 0.16));
           ctx.save();
-          ctx.font = `700 ${Math.max(8.5, Math.round(tile * 0.22))}px 'DM Sans', sans-serif`;
+          ctx.font = `700 ${Math.max(8, Math.round(tile * 0.21))}px 'DM Sans', sans-serif`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.lineWidth = 2.8;
@@ -1319,6 +1365,21 @@
 
     drawActors(S, api, ctx, layout, colors, ts) {
       const { tile, offX, offY } = layout;
+
+      // Quest mode all-coins golden 3-star aura over Finish F
+      if (S.mode === "quest" && !S.finished && S.coinsTotal >= 2 && S.coinsGot >= S.coinsTotal) {
+        const fx = offX + (S.finishPos.x + 0.5) * tile;
+        const fy = offY + (S.finishPos.y + 0.5) * tile;
+        const pulse = S.paused ? 1 : 1 + Math.sin(ts / 220) * 0.08;
+        ctx.save();
+        ctx.strokeStyle = "rgba(223, 170, 68, 0.85)";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(fx, fy, tile * 0.44 * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        api.drawEmoji("⭐", fx + tile * 0.3, fy - tile * 0.3, Math.max(10, tile * 0.28));
+        ctx.restore();
+      }
 
       // Dash speed ribbon + ghost trail
       if (S.player.dashRibbon) {
@@ -1413,6 +1474,28 @@
           ctx.beginPath();
           ctx.arc(fx, fy, tile * 0.35, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
           ctx.stroke();
+          ctx.restore();
+        } else if (S.canvas.id !== "lensCanvas" && f.max > f.min) {
+          // Crisp leading-edge direction chevron so kids immediately read which way each patrolling foe is heading
+          const pdx = f.axis === "x" ? f.dir : 0;
+          const pdy = f.axis === "y" ? f.dir : 0;
+          const pang = Math.atan2(pdy, pdx);
+          const pOrbit = tile * 0.34;
+          const psz = Math.max(3, tile * 0.085);
+          ctx.save();
+          ctx.translate(fx + Math.cos(pang) * pOrbit, fy + Math.sin(pang) * pOrbit);
+          ctx.rotate(pang);
+          ctx.fillStyle = "rgba(207, 109, 126, 0.92)";
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+          ctx.lineWidth = 1.4;
+          ctx.lineJoin = "round";
+          ctx.beginPath();
+          ctx.moveTo(psz, 0);
+          ctx.lineTo(-psz * 0.65, -psz * 0.72);
+          ctx.lineTo(-psz * 0.65, psz * 0.72);
+          ctx.closePath();
+          ctx.stroke();
+          ctx.fill();
           ctx.restore();
         }
 
@@ -1543,9 +1626,10 @@
       api.drawHero(0, 0, tile * 0.48, 0);
       ctx.restore();
 
-      // Directional mini-arrow chevron so kids immediately see which way Dash will launch
+      // Directional mini-arrow chevron previewing the exact Dash launch direction (including L-corner assist!)
       if (S.canvas.id !== "lensCanvas" && (S.player.faceX || S.player.faceY)) {
-        const ang = Math.atan2(S.player.faceY || 0, S.player.faceX || 0);
+        const effDash = getEffectiveDashDir(S, api);
+        const ang = Math.atan2(effDash.dy, effDash.dx);
         const orbit = tile * 0.41;
         const dashCol = colors.isDarkFloor
           ? colors.wallTopLight || "#B5C5F0"

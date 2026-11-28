@@ -217,11 +217,25 @@
       - Fixed `SketchSFX.play(name, { volume: 0 })` to stay silent instead of falling back to `1`, and added `"splash"` → `"laser"`, `"goal"` → `"win"`, and `"collect"`/`"pickup"` → `"coin"` aliases.
     - **How to test:** Let a chaser or patrolling foe catch the hero when 2+ foes exist and verify every foe resets strictly to spawn with golden grace arcs; drag across a maze L-corner with a second finger touching the screen, and pause/resume mid-drag to confirm zero phantom swipes; load a shallow-cloned level with a changed `theme` and unchanged `palette` reference to verify live wall recoloring; inspect `phone-dino-dash-play.png` for crisp `+3s` spacing.
 
-19. **Verification**
-    - Ran syntax checks (`node --check`) on `public/sfx.js`, `public/game.js`, and `public/modes/maze.js`.
-    - Ran Run 12 headless Chrome DPR=2 verification suite (`test-results/verify-chat1-run12.mjs`, closing browser & server cleanly in `finally`): `VERIFY_RUN12_PASS` (0 browser errors) confirming `chase` & `quest` post-death foe-loop `break`, `blockedDashBumped` without wasting cooldown, multi-touch `pointerId` isolation + L-corner drag-to-trace coin pickup + mid-drag pause cleanup, shallow-clone stale-palette swap (`rgb(95,71,145)` → `rgb(182,69,44)`), and `SketchSFX` `{ volume: 0 }` + new aliases.
+19. **Run 13 Lifecycle Hardening, Patrol Direction Pips, Universal Alcove Spawn Safety, L-Corner Dash Preview, 3⭐ Quest Aura & Mobile `+3s` Clearance (`public/game.js`, `public/modes/maze.js`, `public/sfx.js`)**
+    - **Engine Lifecycle Safety, Cancellable 60fps Tap-Pulse Timers & Aspect-Hugging Stickers (`public/game.js`):**
+      - Guarded `triggerDeath()` with `if (S.finished) return;` so a same-frame hit after winning or losing can never increment `deaths`, play `"hurt"`, or corrupt a finished state.
+      - Tracked cancellable per-direction `tapPulseTimers` for `step()` in 60fps modes (and `customStepReleaseTimer` in custom mode), cleared cleanly in `clearHeldInputs()` and `destroy()`, so rapid double-taps extend cleanly past `130ms` instead of prematurely cancelling mid-tap.
+      - Upgraded `api.drawHero()`'s die-cut paper sticker backing behind `S.heroImage` to an aspect-hugging soft ellipse (`rx`/`ry` clamped to `>= 0.42 * max(dw, dh)`) with a subtle tinted vinyl rim, and respected `prefers-reduced-motion: reduce` in `drawWinOverlay()` confetti motion (`0.14×` gentle scatter).
+    - **Maze Patrol Direction Pips, Universal Alcove Spawn Safety, L-Corner Dash Preview, Quest 3⭐ Aura & Phone `+3s` Clarity (`public/modes/maze.js`):**
+      - Added crisp leading-edge directional chevrons on patrolling foes (`quest`, `treasure`, `rush` when `f.max > f.min` and not in `foeRespawnGrace`) so kids can read every monster's travel direction at a glance before stepping or dashing.
+      - Extended the reachable-interior BFS foe relocation fallback in `init()` from `chase`-only to **all 4 maze modes** whenever a foe is trapped in a tiny alcove within `manhattan <= 2` of `P`, recomputing its patrol lane cleanly afterward.
+      - Extracted shared `getEffectiveDashDir(S, api)` so the hero's orbiting Dash chevron previews the exact Dash launch direction — including newest held directional key and L-corner auto-turns!
+      - Added a golden pulsing 3-star aura + `⭐` badge over Finish `F` in `quest` mode once all coins are collected (`coinsTotal >= 2`), a subtle golden beacon ring around the final remaining key/pearl in `treasure` mode, staggered Treasure Lock gate-unlock `"boost"` audio (`+95ms`, `{ pitch: 1.18 }`, cancellable on `init`/`onDeath`) so it never collides with the final coin chime, a `280ms` wall-bump `"click"` throttle (`lastBumpSfxTs`) for calm touch D-pad holding, and tightened compact phone (`tile < 34px`) Rush `+3s` vertical clearance so `+3s` stays strictly inside its tile.
+    - **First-Click SFX Unlock & Extra Aliases (`public/sfx.js`):**
+      - Added passive capture-phase `"click"` unlock alongside `pointerdown`/`keydown`/`touchstart`, plus `"shield"`, `"combo"`, `"levelup"`, `"chime"`, `"pop"`, and `"thud"` aliases.
+    - **How to test:** Open Sunny Maze / Coral Pearl Lock / Volcano Dino Dash on desktop and `390×844` phone to see patrolling foe direction chevrons, L-corner Dash chevron preview, clean `+3s` strawberry spacing inside phone tiles, and the golden 3⭐ aura over `F` after grabbing all Quest coins; test a `quest` grid with an `x` boxed 2 tiles from `P` to verify automatic safe BFS relocation; call `triggerDeath()` after winning to verify `deaths` stays `0`.
+
+20. **Verification**
+    - Ran syntax checks (`node --check`) on `public/game.js`, `public/modes/maze.js`, and `public/sfx.js`.
+    - Ran Run 13 headless Chrome DPR=2 verification suite (`test-results/verify-chat1-run13.mjs`, closing browser & server cleanly in `finally`): `VERIFY_RUN13_PASS` (0 browser errors) confirming SFX aliases & click unlock, `quest` alcove foe relocation (`dist = 4`, recomputed lane `5..8`), post-finish `triggerDeath` guard (`deaths === 0`), rapid wall-bump throttle (`1` click), L-corner Dash `(4,1) → (4,3)`, extended 60fps `step()` tap-pulse timer, and Quest 3⭐ all-coins aura + aspect-hugging doodle sticker.
     - Ran `npm run smoke -- --port 8081` across all **11 samples** on desktop (`1280×800`) and phone (`390×844`) plus `print.html`: `Errors: 0`, `ALL SMOKE CHECKS PASSED`.
-    - Visually inspected fresh screenshots in `test-results/` (`chat1-run12-phone-dino.png`, `desktop-sunlit-courtyard-play.png`, `desktop-space-tag-play.png`, `phone-dino-dash-play.png`, and `phone-space-tag-play.png`).
+    - Visually inspected fresh screenshots in `test-results/` (`chat1-run13-quest-3star-sticker.png`, `chat1-run13-phone-dino.png`, `desktop-sunlit-courtyard-play.png`, `desktop-dino-dash-play.png`, `phone-dino-dash-play.png`, and `phone-pearl-reef-play.png`).
 
 ## Decisions
 - Added a 55ms per-sound debounce in `SketchSFX.play()` so `triggerDeath` can safely play `"hurt"` centrally without double-playing if a mode file also calls `SketchSFX.play("hurt")`.
@@ -261,6 +275,8 @@
 - Granted a brief `0.55s` landing grace shield specifically on clean `"⚡ LEAP!"` Dash vaults over a tile-1 foe so the `440ms` foe ticker cannot unfairly clip the hero the instant they land.
 - Broke immediately out of both `chase` and patrol `tickFoes()` loops when any foe catches the player so `onDeath()`'s spawn reset and grace periods are never undone by a remaining foe stepping on the same tick.
 - Added `pointerId` tracking and L-corner secondary-axis assist (`>= 45%` threshold) to `game.js`'s drag-to-trace pointer handlers, cleared `touchOrigin` on `pause()`/`buildPlayState()`, respected `prefers-reduced-motion: reduce` in `shake()`, and made `{ volume: 0 }` silent in `SketchSFX.play()`.
+- Guarded `triggerDeath()` with `if (S.finished) return;`, tracked cancellable per-direction `tapPulseTimers` for 60fps `step()` pulses, switched custom doodle sticker backings to aspect-hugging ellipses, and slowed Win confetti to `0.14×` under `prefers-reduced-motion: reduce`.
+- Extended `maze.js` alcove BFS foe relocation to all 4 maze modes, added leading-edge direction chevrons on patrolling foes, shared `getEffectiveDashDir()` so the hero's Dash chevron previews L-corner turns, drew the Quest 3⭐ all-coins aura above the goal pad in `drawActors()`, staggered Treasure Lock unlock audio by `95ms`, and throttled wall-bump click SFX to `280ms`.
 
 ## Requests for other chats
 - **Chats 2, 3, and 4 (`public/modes/racer.js`, `platformer.js`, `blaster.js`):**
