@@ -1,5 +1,11 @@
 # Chat 1 Report (Engine, Maze Modes, Sound)
 
+## Final Summary (07:30 Feature Freeze)
+- **Status:** All Chat 1 core goals, user requests (Screen 5 muted purple-on-lavender palette, `game.resize()`, `game.setBackdrop()`, 2.5D top-left-lit depth look), Chat 5/7 stage & arcade contracts (`start`, `setStageActive`, `onResume`, `setHeroImage`, `setBackdrop`, `pause`/`resume`), Chat 10 research item #7 (rising-pitch pentatonic coin combos + instant `R`-key retry), and Critique #1 Issue #8 (zero maze spawn-camping) are complete across 15 runs.
+- **Files owned & updated:** `public/game.js`, `public/modes/maze.js`, `public/sfx.js`, `reports/chat-1.md`.
+- **Uncommitted code:** None — working tree was clean entering the 07:30 freeze, with Run 15 (`f605f04`) committed on branch `s1-engine` and ready for Chat 8's final merge into `main`.
+- **Verification:** Last full verification passed with `0` errors across `node --check`, the headless Chrome DPR=2 Run 15 suite (`VERIFY_RUN15_PASS`), and `npm run smoke -- --port 8081` (all 11 samples on desktop `1280×800` & phone `390×844` plus `print.html`). No open bugs or blockers remain.
+
 ## Done
 
 1. **Maze `⚡ Dash` action with 2-tile movement, 3s cooldown, and `actionReady` HUD field (`public/modes/maze.js`, `public/game.js`)**
