@@ -482,8 +482,29 @@
     return (bodySwatch || S.currentLevelObj?.theme || "moss").toLowerCase();
   }
 
-  function hasActiveBackdrop(S, api) {
+  function isExternalStageBackdrop(S) {
     if (S?.backdropExternal) return true;
+    if (typeof document === "undefined" || !document.body) return false;
+    const cid = S?.rawCanvas?.id || S?.canvas?.id || "";
+    if (cid !== "playCanvas") return false;
+    if (!document.body.classList.contains("is-stage-mode")) return false;
+    const stageBg = document.getElementById("stageBackdrop");
+    if (!stageBg) return false;
+    if (stageBg.classList.contains("has-3d")) return true;
+    const bgImg = document.getElementById("stageBackdropImg");
+    return Boolean(bgImg && !bgImg.hidden && bgImg.classList.contains("loaded"));
+  }
+
+  function isDarkStageBackdrop(S) {
+    if (!isExternalStageBackdrop(S)) return false;
+    if (typeof document === "undefined") return false;
+    const s3 = document.getElementById("screen3");
+    if (!s3 || !s3.classList.contains("stage-mode")) return false;
+    return !s3.classList.contains("stage-light");
+  }
+
+  function hasActiveBackdrop(S, api) {
+    if (isExternalStageBackdrop(S)) return true;
     if (typeof api?.hasBackdrop === "function" && api.hasBackdrop()) return true;
     const img = S?.backdrop || S?.backdropImage || S?.bgImage || S?.backdropCanvas;
     if (!img) return false;
@@ -492,16 +513,14 @@
     return w > 0 && h > 0;
   }
 
-  function isExternalStageBackdrop(S) {
-    if (S?.backdropExternal) return true;
-    if (typeof document === "undefined" || !document.body) return false;
-    if (S?.rawCanvas?.id === "lensCanvas" || S?.canvas?.id === "lensCanvas") return false;
-    if (!document.body.classList.contains("is-stage-mode")) return false;
-    const stageBg = document.getElementById("stageBackdrop");
-    if (!stageBg) return false;
-    if (stageBg.classList.contains("has-3d")) return true;
-    const bgImg = document.getElementById("stageBackdropImg");
-    return Boolean(bgImg && !bgImg.hidden && bgImg.classList.contains("loaded"));
+  function getAnimTs(S, ts) {
+    const nowTs = Number.isFinite(ts) ? ts : 0;
+    if (S?.paused && !S?.silentPause && !S?.finished) {
+      if (typeof S._platFrozenTs !== "number") S._platFrozenTs = nowTs;
+      return S._platFrozenTs;
+    }
+    S._platFrozenTs = nowTs;
+    return nowTs;
   }
 
   function getLogicalCanvasDims(S, layout) {
@@ -737,10 +756,17 @@
       /\b(lava|magma|obby|floor is|acid|spike|spikes|thorns|pit|tide|flood|quicksand)\b/.test(levelText);
 
     for (const f of spawnedFoes) {
-      if (f.y !== floorRow || grid[floorRow + 1]?.[f.x] !== "#" || f.x <= 0 || f.x >= cols - 1) continue;
+      if (f.y <= 0 || f.y >= rows - 1 || f.x <= 0 || f.x >= cols - 1) continue;
+      if (grid[f.y + 1]?.[f.x] !== "#") continue;
+      const walledPitBasin = grid[f.y]?.[f.x - 1] === "#" && grid[f.y]?.[f.x + 1] === "#";
+      // Any 1-tile recessed pit (#x# standing on #) becomes a carved hazard basin instead of a trapped stationary slime
+      if (walledPitBasin) {
+        set.add(`${f.x},${f.y}`);
+        continue;
+      }
+      if (f.y !== floorRow) continue;
       const hasAdjacentFloorX = floorFoeCols.has(f.x - 1) || floorFoeCols.has(f.x + 1);
-      const walledPitBasin = grid[floorRow]?.[f.x - 1] === "#" && grid[floorRow]?.[f.x + 1] === "#";
-      if (hasAdjacentFloorX || walledPitBasin || isHazardThemed) {
+      if (hasAdjacentFloorX || isHazardThemed) {
         set.add(`${f.x},${f.y}`);
       }
     }
@@ -759,7 +785,7 @@
     const kind = resolveHazardKind(S);
     const hazards = [];
     const patrolSpawns = [];
-    const seenHazardCols = new Set();
+    const seenHazardCells = new Set();
 
     for (const f of spawnedFoes) {
       const key = `${f.x},${f.y}`;
@@ -770,8 +796,8 @@
 
       if (isCandidate) {
         // Never convert a Start/Finish-overlapping basin tile into either a death-trap or a phantom walking fire-slime
-        if (!onStartOrFinish && !seenHazardCols.has(f.x)) {
-          seenHazardCols.add(f.x);
+        if (!onStartOrFinish && !seenHazardCells.has(key)) {
+          seenHazardCells.add(key);
           hazards.push({ col: f.x, row: f.y, kind });
         }
       } else {
@@ -779,7 +805,7 @@
       }
     }
 
-    hazards.sort((a, b) => a.col - b.col);
+    hazards.sort((a, b) => (a.row !== b.row ? a.row - b.row : a.col - b.col));
     return { hazards, patrolSpawns };
   }
 
@@ -1139,7 +1165,7 @@
     };
   }
 
-  function drawPlatformTile(S, ctx, x, y, px, py, tile, pal, hasBackdrop = false) {
+  function drawPlatformTile(S, ctx, x, y, px, py, tile, pal, hasBackdrop = false, darkStage = false) {
     const grid = S.playGrid;
     const rows = grid.length;
     const cols = (grid[0] && grid[0].length) || 0;
@@ -1238,12 +1264,20 @@
         runHasLeftBlock ? 0 : rBottom
       ];
 
-      ctx.fillStyle = hasBackdrop ? "rgba(28, 22, 46, 0.22)" : "rgba(38, 32, 64, 0.11)";
+      ctx.fillStyle = darkStage
+        ? "rgba(10, 6, 22, 0.34)"
+        : hasBackdrop
+          ? "rgba(28, 22, 46, 0.22)"
+          : "rgba(38, 32, 64, 0.11)";
       ctx.beginPath();
       ctx.roundRect(shLeft, baseBottomY - 2 + Math.round(shDy * 0.38), shW, shH + 2, shRadii);
       ctx.fill();
 
-      ctx.fillStyle = hasBackdrop ? "rgba(28, 22, 46, 0.16)" : "rgba(38, 32, 64, 0.09)";
+      ctx.fillStyle = darkStage
+        ? "rgba(10, 6, 22, 0.24)"
+        : hasBackdrop
+          ? "rgba(28, 22, 46, 0.16)"
+          : "rgba(38, 32, 64, 0.09)";
       ctx.beginPath();
       ctx.roundRect(
         shLeft + (runHasLeftBlock ? 0 : 1),
@@ -1486,10 +1520,10 @@
 
     // Subtle crisp storybook contour around exposed platform edges when a painted AI backdrop or 3D diorama is active
     if (hasBackdrop) {
-      ctx.strokeStyle = "rgba(32, 24, 52, 0.2)";
+      ctx.strokeStyle = darkStage ? "rgba(255, 250, 240, 0.16)" : "rgba(32, 24, 52, 0.2)";
       ctx.lineWidth = 1.1;
       if (!hasTop) {
-        const contourBackL = rx + sideDepth - (hasLeft && !hasUpperLeft ? 1.1 : 0);
+        const contourBackL = (hasUpperLeft ? px : rx) + sideDepth - (hasLeft && !hasUpperLeft ? 1.1 : 0);
         const contourBackR = hasUpperRight ? rx + rw : rx + rw + sideDepth + (hasRight ? 1.1 : 0);
         ctx.beginPath();
         ctx.moveTo(contourBackL, capY - topDepth + 0.5);
@@ -2332,7 +2366,7 @@
         jumpCutApplied: false,
         minJumpTimer: 0,
         jumpsLeft: 2,
-        face: 1,
+        face: S.finishPos && S.finishPos.x < spawnTile.col ? -1 : 1,
         invuln: 0,
         spawnGrace: 0.55,
         respawnAnim: 0,
@@ -2394,6 +2428,7 @@
         S.plat.y = sp.y;
         S.plat.vx = 0;
         S.plat.vy = 0;
+        S.plat.face = S.finishPos && S.finishPos.x + 0.5 < sp.x ? -1 : 1;
         S.plat.onGround = true;
         S.plat.coyote = COYOTE_TIME;
         S.plat.jumpBuffer = 0;
@@ -2931,16 +2966,17 @@
     },
 
     drawBackground(S, api, ctx, layout, colors, ts) {
-      // Leave background transparent when a generated painted backdrop or 3D Stage backdrop is active
-      // (Note: when game.js detects an external 3D/stage backdrop, S.backdropAlpha stays 0 while the DOM/3D layer fades in behind the canvas)
+      // Leave background transparent when a generated painted backdrop or 3D Stage diorama is active
+      // (Note: in Stage mode, SketchScene3D renders immediately behind #playCanvas before /api/art arrives, avoiding any boxed sky card or 1-frame snap)
       let skyFadeAlpha = 1;
+      if (isExternalStageBackdrop(S)) return;
       if (hasActiveBackdrop(S, api)) {
-        if (isExternalStageBackdrop(S)) return;
         const bdAlpha = typeof S.backdropAlpha === "number" ? clamp(S.backdropAlpha, 0, 1) : 1;
         if (bdAlpha >= 0.98) return;
         skyFadeAlpha = 1 - bdAlpha;
       }
 
+      const animTs = getAnimTs(S, ts);
       const { cw, ch } = getLogicalCanvasDims(S, layout);
       const pal = resolvePlatformPalette(S);
 
@@ -2977,7 +3013,7 @@
         ctx.fillStyle = pal.sunGlow || "rgba(255, 232, 140, 0.24)";
         ctx.globalAlpha = skyFadeAlpha * 0.5;
         ctx.beginPath();
-        ctx.arc(orbX, orbY, (48 + Math.sin((ts || 0) / 900) * 3) * bgScale, 0, Math.PI * 2);
+        ctx.arc(orbX, orbY, (48 + Math.sin(animTs / 900) * 3) * bgScale, 0, Math.PI * 2);
         ctx.fill();
         ctx.globalAlpha = skyFadeAlpha;
       }
@@ -2999,7 +3035,7 @@
         for (let i = 0; i < 20; i++) {
           const sx = (((i * 97 + 41 - camX * 0.08) % cw) + cw) % cw;
           const sy = 16 * bgScale + ((i * 53) % Math.max(64, Math.floor(ch * 0.54)));
-          const twinkle = 0.35 + 0.6 * Math.abs(Math.sin((ts || 0) / 520 + i * 1.3));
+          const twinkle = 0.35 + 0.6 * Math.abs(Math.sin(animTs / 520 + i * 1.3));
           ctx.fillStyle = `rgba(255, 252, 230, ${twinkle.toFixed(3)})`;
           if (i % 5 === 0) {
             const sr = 3.8 * bgScale * twinkle;
@@ -3024,7 +3060,7 @@
 
       // Fluffy parallax clouds (proportionally scaled for both phones and wide stages)
       ctx.fillStyle = pal.cloud;
-      const drift = (ts || 0) * 0.008 * bgScale;
+      const drift = animTs * 0.008 * bgScale;
       const cloudPad = 110 * bgScale;
       for (let i = 0; i < 5; i++) {
         const span = cw + cloudPad * 2;
@@ -3117,17 +3153,19 @@
     drawTile(S, api, ctx, ch, x, y, px, py, tile, ts) {
       const pal = resolvePlatformPalette(S);
       const hasBackdrop = hasActiveBackdrop(S, api);
+      const darkStage = isDarkStageBackdrop(S);
+      const animTs = getAnimTs(S, ts);
 
       if (ch === "#") {
-        drawPlatformTile(S, ctx, x, y, px, py, tile, pal, hasBackdrop);
+        drawPlatformTile(S, ctx, x, y, px, py, tile, pal, hasBackdrop, darkStage);
         return true;
       }
       if (ch === "o") {
-        drawPlatformCoin(S, api, ctx, x, y, px, py, tile, ts);
+        drawPlatformCoin(S, api, ctx, x, y, px, py, tile, animTs);
         return true;
       }
       if (ch === "F") {
-        drawGoalFlagpole(S, api, ctx, x, y, px, py, tile, ts);
+        drawGoalFlagpole(S, api, ctx, x, y, px, py, tile, animTs);
         return true;
       }
       return false;
@@ -3138,6 +3176,7 @@
       const plat = S.plat;
       const rows = S.playGrid.length;
       const { topDepth } = get25DDepths(tile);
+      const animTs = getAnimTs(S, ts);
 
       // Subtle grounded Start pad decal on the 2.5D top deck with a tiny goal-pointing chevron
       if (S.platSpawn) {
@@ -3165,12 +3204,12 @@
 
       // Obby floor hazard basins (bubbling lava, shimmering tide, or 2.5D spikes seated in the bottom floor)
       if (S.platHazards && S.platHazards.length) {
-        drawFloorHazards(S, ctx, tile, offX, offY, ts);
+        drawFloorHazards(S, ctx, tile, offX, offY, animTs);
       }
 
       // Automatic mid-level obby checkpoint flag (drawn behind hero & foes)
       if (S.platCheckpoint) {
-        drawCheckpointFlag(ctx, S.platCheckpoint, tile, offX, offY, ts);
+        drawCheckpointFlag(ctx, S.platCheckpoint, tile, offX, offY, animTs);
       }
 
       // Subtle celebration sparkles around the Goal flag
@@ -3179,10 +3218,10 @@
         const gy = offY + (S.finishPos.y + 0.5) * tile;
         ctx.save();
         for (let i = 0; i < 3; i++) {
-          const ang = (ts || 0) / 700 + i * ((Math.PI * 2) / 3);
+          const ang = animTs / 700 + i * ((Math.PI * 2) / 3);
           const sx = gx + Math.cos(ang) * tile * 0.42;
           const sy = gy + Math.sin(ang) * tile * 0.34 - tile * 0.08;
-          const alpha = 0.35 + 0.3 * Math.sin((ts || 0) / 260 + i * 2);
+          const alpha = 0.35 + 0.3 * Math.sin(animTs / 260 + i * 2);
           ctx.fillStyle = `rgba(229, 169, 60, ${alpha.toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(sx, sy, Math.max(1.8, tile * 0.055), 0, Math.PI * 2);
@@ -3226,7 +3265,7 @@
         }
         if (shadowY !== null) {
           const dist = Math.max(0, shadowY - (plat.y + HERO_HH));
-          const idleSwell = plat.onGround && Math.abs(plat.vx) <= 0.6 ? Math.sin((ts || 0) / 340) * 0.02 : 0;
+          const idleSwell = plat.onGround && Math.abs(plat.vx) <= 0.6 ? Math.sin(animTs / 340) * 0.02 : 0;
           const alpha = clamp(0.25 - dist * 0.04, 0.05, 0.25);
           const rx = tile * clamp(0.3 - dist * 0.025 - idleSwell, 0.14, 0.31);
           ctx.save();
@@ -3412,7 +3451,7 @@
         const blinkDim = plat.invuln > 0 && Math.floor(plat.invuln * 12) % 2 === 1;
         const isRunning = plat.onGround && Math.abs(plat.vx) > 0.6;
         const walkBob = isRunning ? Math.abs(Math.sin(plat.walkPhase)) * tile * 0.065 : 0;
-        const idleWave = plat.onGround && !isRunning ? Math.sin((ts || 0) / 340) : 0;
+        const idleWave = plat.onGround && !isRunning ? Math.sin(animTs / 340) : 0;
         const idleBob = idleWave > 0 ? idleWave * tile * 0.036 : idleWave * tile * 0.012;
         const idleSquash = plat.onGround && !isRunning ? idleWave * 0.022 : 0;
         const airStretchY = !plat.onGround
@@ -3431,9 +3470,9 @@
         const sy = plat.squashY * (1 + airStretchY + idleSquash) * respawnScale;
         const tilt = clamp(plat.vx * 0.025, -0.14, 0.14) + respawnWobble;
 
-        // Crisp twin double-jump wings when airborne with mid-air jump still available (clearly readable on pale skies!)
-        if (!plat.onGround && plat.jumpsLeft > 0) {
-          const flapWave = Math.sin((ts || 0) / 85);
+        // Crisp twin double-jump wings when airborne with mid-air jump still available (skip tiny step-off coyote flicker!)
+        if (!plat.onGround && plat.jumpsLeft > 0 && (plat.coyote <= 0 || plat.vy < -0.5 || plat.vy > 2.2)) {
+          const flapWave = Math.sin(animTs / 85);
           const flutter = flapWave * tile * 0.04;
           const flapRot = flapWave * 0.16;
           ctx.save();
@@ -3522,7 +3561,7 @@
       }
 
       // 4-directional off-screen goal indicator pill for wide/tall scrolling levels (screen space)
-      drawOffscreenGoalPill(S, ctx, cam, colors, ts);
+      drawOffscreenGoalPill(S, ctx, cam, colors, animTs);
     }
   };
 })(window);
