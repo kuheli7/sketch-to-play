@@ -295,9 +295,10 @@
   /**
    * Reframe a 16:9 peripheral-framed storybook painting into a portrait canvas so phone
    * screens display the painted top/bottom world scenery (arches, mesas, coral, lanterns,
-   * clouds, hills) at natural 1:1 pixel proportions instead of zooming into the empty center.
+   * clouds, hills) at natural proportions inside the visible viewport instead of zooming
+   * into the empty center or clipping outer corners behind camera-sway overscan.
    */
-  function buildPortraitBackdropCanvas(imgObj, palette, targetAspect) {
+  function buildPortraitBackdropCanvas(imgObj, palette, targetAspect, { overscanInset = false } = {}) {
     try {
       const srcW = imgObj?.naturalWidth || imgObj?.width || 0;
       const srcH = imgObj?.naturalHeight || imgObj?.height || 0;
@@ -343,13 +344,13 @@
         const mask = sctx.createLinearGradient(0, 0, 0, bandH);
         if (fadeEdge === "bottom") {
           mask.addColorStop(0, "rgba(0,0,0,1)");
-          mask.addColorStop(0.58, "rgba(0,0,0,0.94)");
-          mask.addColorStop(0.84, "rgba(0,0,0,0.34)");
+          mask.addColorStop(0.62, "rgba(0,0,0,0.95)");
+          mask.addColorStop(0.86, "rgba(0,0,0,0.36)");
           mask.addColorStop(1, "rgba(0,0,0,0)");
         } else {
           mask.addColorStop(0, "rgba(0,0,0,0)");
-          mask.addColorStop(0.16, "rgba(0,0,0,0.34)");
-          mask.addColorStop(0.42, "rgba(0,0,0,0.94)");
+          mask.addColorStop(0.14, "rgba(0,0,0,0.36)");
+          mask.addColorStop(0.38, "rgba(0,0,0,0.95)");
           mask.addColorStop(1, "rgba(0,0,0,1)");
         }
         sctx.fillStyle = mask;
@@ -358,28 +359,37 @@
         return bandH;
       };
 
+      // Reserve a seam-free clamped-edge margin for WebGL's 1.065x camera-sway overscan so
+      // painted top planets/arches and bottom dunes/hills sit 100% inside the phone viewport.
+      const padY = overscanInset ? Math.round(ch * 0.036) : 0;
       const destW = cw;
-      const bandPresence = 1.18;
+      const bandPresence = 1.24;
 
-      // 3. Top scenery crown flush to y=0 (arches, lanterns, clouds, mesas, planets, coral)
-      const topSrcH = Math.round(srcH * 0.74);
+      if (padY > 0) {
+        // Clamp-stretch the outermost 1px source rows into the overscan safety margin (no mirror seam)
+        ctx.drawImage(imgObj, 0, 0, srcW, 1, 0, 0, cw, padY + 1);
+        ctx.drawImage(imgObj, 0, Math.max(0, srcH - 1), srcW, 1, 0, ch - padY - 1, cw, padY + 1);
+      }
+
+      // 3. Top scenery crown anchored to visible top edge (planets, arches, lanterns, clouds, mesas, coral)
+      const topSrcH = Math.round(srcH * 0.72);
       const topDestH = Math.round((topSrcH / srcW) * destW * bandPresence);
       drawFeatheredBand({
         srcY: 0,
         srcBandH: topSrcH,
-        destY: 0,
+        destY: padY,
         destW,
         destH: topDestH,
         fadeEdge: "bottom"
       });
 
-      // 4. Bottom foreground scenery flush to y=ch (hills, dunes, kelp, parlor rug, garden flowers)
-      const botSrcH = Math.round(srcH * 0.74);
+      // 4. Bottom foreground scenery anchored to visible bottom edge (dunes, hills, kelp, rug, flowers)
+      const botSrcH = Math.round(srcH * 0.72);
       const botDestH = Math.round((botSrcH / srcW) * destW * bandPresence);
       drawFeatheredBand({
         srcY: Math.max(0, srcH - botSrcH),
         srcBandH: botSrcH,
-        destY: ch - botDestH,
+        destY: ch - padY - botDestH,
         destW,
         destH: botDestH,
         fadeEdge: "top"
@@ -569,20 +579,26 @@
 
   function mountFlatFallback(el, { image, palette }) {
     const layer = ensureLayerContainer(el, palette);
-    const imgEl = document.createElement("img");
-    imgEl.alt = "";
-    imgEl.decoding = "async";
-    imgEl.style.cssText = [
-      "position:absolute",
-      "inset:0",
-      "width:100%",
-      "height:100%",
-      "object-fit:cover",
-      "opacity:0",
-      "transition:opacity 450ms ease",
-      "pointer-events:none"
-    ].join(";");
-    layer.appendChild(imgEl);
+    const makeImgLayer = zIndex => {
+      const node = document.createElement("img");
+      node.alt = "";
+      node.decoding = "async";
+      node.style.cssText = [
+        "position:absolute",
+        "inset:0",
+        "width:100%",
+        "height:100%",
+        "object-fit:cover",
+        "opacity:0",
+        "transition:opacity 450ms ease",
+        "pointer-events:none",
+        `z-index:${zIndex}`
+      ].join(";");
+      layer.appendChild(node);
+      return node;
+    };
+    let backImgEl = makeImgLayer(1);
+    let frontImgEl = makeImgLayer(2);
 
     let currentPal = palette;
     let currentImg = null;
@@ -590,6 +606,40 @@
     let loadSeq = 0;
     let destroyed = false;
     let lastPortrait = null;
+    let fadeCleanupTimer = 0;
+
+    const showSrcSmooth = src => {
+      if (destroyed || !src) return;
+      if (fadeCleanupTimer) {
+        clearTimeout(fadeCleanupTimer);
+        fadeCleanupTimer = 0;
+      }
+      // Cross-fade into the inactive layer when a previous image is already visible
+      const hasVisibleFront = parseFloat(frontImgEl.style.opacity || "0") > 0.05 && Boolean(frontImgEl.src);
+      if (hasVisibleFront) {
+        const outgoing = frontImgEl;
+        const incoming = backImgEl;
+        outgoing.style.zIndex = "1";
+        incoming.style.zIndex = "2";
+        incoming.style.transition = "none";
+        incoming.style.opacity = "0";
+        incoming.src = src;
+        void incoming.offsetWidth;
+        incoming.style.transition = "opacity 450ms ease";
+        incoming.style.opacity = "0.92";
+        frontImgEl = incoming;
+        backImgEl = outgoing;
+        fadeCleanupTimer = setTimeout(() => {
+          fadeCleanupTimer = 0;
+          if (!destroyed) backImgEl.style.opacity = "0";
+        }, 480);
+      } else {
+        frontImgEl.style.zIndex = "2";
+        backImgEl.style.zIndex = "1";
+        frontImgEl.src = src;
+        frontImgEl.style.opacity = "0.92";
+      }
+    };
 
     const renderFramed = imgObj => {
       if (destroyed || !imgObj) return;
@@ -599,11 +649,10 @@
       const portrait = h > w * 1.05;
       lastPortrait = portrait;
       if (portrait) {
-        const framed = buildPortraitBackdropCanvas(imgObj, currentPal, w / h);
+        const framed = buildPortraitBackdropCanvas(imgObj, currentPal, w / h, { overscanInset: false });
         if (framed) {
           try {
-            imgEl.src = framed.toDataURL("image/jpeg", 0.85);
-            imgEl.style.opacity = "0.92";
+            showSrcSmooth(framed.toDataURL("image/jpeg", 0.85));
             layer.dataset.artFraming = "portrait";
             return;
           } catch {
@@ -614,14 +663,12 @@
       layer.dataset.artFraming = "landscape";
       const src = resolveImageSource(imgObj);
       if (typeof src === "string") {
-        imgEl.src = src;
-        imgEl.style.opacity = "0.92";
+        showSrcSmooth(src);
       } else if (src && typeof src.toDataURL === "function") {
         try {
-          imgEl.src = src.toDataURL("image/jpeg", 0.85);
-          imgEl.style.opacity = "0.92";
+          showSrcSmooth(src.toDataURL("image/jpeg", 0.85));
         } catch {
-          imgEl.style.opacity = "0";
+          frontImgEl.style.opacity = "0";
         }
       }
     };
@@ -632,7 +679,12 @@
       const src = resolveImageSource(nextImg);
       if (!src) {
         loadedImgObj = null;
-        imgEl.style.opacity = "0";
+        if (fadeCleanupTimer) {
+          clearTimeout(fadeCleanupTimer);
+          fadeCleanupTimer = 0;
+        }
+        frontImgEl.style.opacity = "0";
+        backImgEl.style.opacity = "0";
         delete layer.dataset.artFraming;
         return;
       }
@@ -669,7 +721,7 @@
           }
         };
         probe.onerror = () => {
-          if (!destroyed && seq === loadSeq) imgEl.style.opacity = "0";
+          if (!destroyed && seq === loadSeq) frontImgEl.style.opacity = "0";
         };
         probe.src = src;
       }
@@ -713,6 +765,10 @@
       },
       destroy() {
         destroyed = true;
+        if (fadeCleanupTimer) {
+          clearTimeout(fadeCleanupTimer);
+          fadeCleanupTimer = 0;
+        }
         global.removeEventListener("resize", onResize);
         if (resizeObserver) resizeObserver.disconnect();
         layer.remove();
@@ -970,7 +1026,20 @@
     scene.add(backdropMesh);
     disposables.push(backdropGeo, backdropMat);
 
-    // Overlay art mesh so generated art fades smoothly over the gradient
+    // Outgoing cross-fade mesh sits right behind artMesh so Coach theme swaps cross-fade with zero flash
+    const prevArtMat = new THREE.MeshBasicMaterial({
+      color: palCols.dark ? 0xe6e2f2 : 0xffffff,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false
+    });
+    const prevArtMesh = new THREE.Mesh(backdropGeo, prevArtMat);
+    prevArtMesh.position.set(0, 0, -5.14);
+    prevArtMesh.visible = false;
+    scene.add(prevArtMesh);
+    disposables.push(prevArtMat);
+
+    // Overlay art mesh so generated art fades smoothly over the gradient or outgoing world
     const artMat = new THREE.MeshBasicMaterial({
       color: palCols.dark ? 0xe6e2f2 : 0xffffff,
       transparent: true,
@@ -982,12 +1051,25 @@
     scene.add(artMesh);
     disposables.push(artMat);
 
+    let prevArtTex = null;
     let activeArtTex = null;
     let activeArtRawImg = null;
     let activeArtIsPortrait = false;
     let activeArtAspect = 16 / 9;
     let artTargetOpacity = 0;
     let artLoadSeq = 0;
+
+    function disposePrevArt() {
+      if (prevArtTex) {
+        prevArtTex.dispose();
+        prevArtTex = null;
+      }
+      prevArtMat.map = null;
+      prevArtMat.opacity = 0;
+      prevArtMat.needsUpdate = true;
+      prevArtMesh.visible = false;
+      delete layer.dataset.artCrossfading;
+    }
 
     function getArtMaxOpacity() {
       return palCols.dark ? 0.9 : 0.96;
@@ -1046,7 +1128,7 @@
       let texAspect = 16 / 9;
 
       if (dims.portrait) {
-        const framed = buildPortraitBackdropCanvas(imgObj, currentPalette, dims.aspect);
+        const framed = buildPortraitBackdropCanvas(imgObj, currentPalette, dims.aspect, { overscanInset: true });
         if (framed) {
           texSource = framed;
           isPortraitTex = true;
@@ -1068,7 +1150,24 @@
       tex.minFilter = THREE.LinearFilter;
       tex.generateMipmaps = false;
       tex.needsUpdate = true;
-      if (activeArtTex) activeArtTex.dispose();
+
+      // Keep the currently visible painting on prevArtMesh during swaps so worlds cross-fade seamlessly
+      const shouldCrossfade = !reduced && !preserveOpacity && Boolean(activeArtTex) && artMat.opacity > 0.05;
+      if (shouldCrossfade) {
+        disposePrevArt();
+        prevArtTex = activeArtTex;
+        prevArtMat.map = prevArtTex;
+        prevArtMat.color.copy(artMat.color);
+        prevArtMat.opacity = artMat.opacity;
+        prevArtMat.needsUpdate = true;
+        prevArtMesh.scale.copy(artMesh.scale);
+        prevArtMesh.visible = true;
+        layer.dataset.artCrossfading = "true";
+      } else {
+        if (activeArtTex) activeArtTex.dispose();
+        if (reduced || !preserveOpacity) disposePrevArt();
+      }
+
       activeArtTex = tex;
       activeArtIsPortrait = isPortraitTex;
       activeArtAspect = texAspect;
@@ -1098,6 +1197,7 @@
         activeArtRawImg = null;
         activeArtIsPortrait = false;
         activeArtAspect = 16 / 9;
+        disposePrevArt();
         if (activeArtTex) {
           activeArtTex.dispose();
           activeArtTex = null;
@@ -1376,6 +1476,7 @@
           global.cancelAnimationFrame(rafId);
           rafId = 0;
         }
+        disposePrevArt();
         if (activeArtTex) artMat.opacity = artTargetOpacity;
         renderOnce();
       } else if (!paused && !destroyed && !rafId && el.isConnected) {
@@ -1437,9 +1538,17 @@
       lastFrameMs = now;
       const t = (now - startMs) * 0.001;
 
-      // Smooth art fade-in
+      // Smooth art fade-in & zero-flash outgoing cross-fade cleanup
       if (artMat.opacity < artTargetOpacity) {
-        artMat.opacity = Math.min(artTargetOpacity, artMat.opacity + dt * 1.4);
+        artMat.opacity = Math.min(artTargetOpacity, artMat.opacity + dt * 1.5);
+      }
+      if (prevArtTex && prevArtMesh.visible) {
+        if (artTargetOpacity > 0 && artMat.opacity >= artTargetOpacity - 0.01) {
+          disposePrevArt();
+        } else if (artTargetOpacity > 0) {
+          const progress = Math.min(1, artMat.opacity / artTargetOpacity);
+          prevArtMat.opacity = Math.max(0, artTargetOpacity * (1 - progress * 0.45));
+        }
       }
 
       // Gentle camera sway + pointer/tilt parallax
@@ -1459,15 +1568,35 @@
         }
       }
 
-      // Soft particle drift & gentle starlight/mote shimmer
+      // World-matched atmospheric particle drift & gentle shimmer
       const arr = pGeo.attributes.position.array;
+      const mood = currentLayoutMood || "dreamy";
+      const driftY =
+        mood === "space"
+          ? 0.02
+          : mood === "ocean"
+            ? 0.2
+            : mood === "lantern" || mood === "warm"
+              ? 0.15
+              : 0.11;
+      const swayX =
+        mood === "space"
+          ? 0.012
+          : mood === "ocean"
+            ? 0.075
+            : mood === "nature" || mood === "dreamy"
+              ? 0.06
+              : 0.04;
+      const swayFreq = mood === "ocean" ? 0.95 : mood === "space" ? 0.3 : 0.55;
       for (let i = 0; i < particleCount; i++) {
-        arr[i * 3 + 1] += dt * 0.14;
-        arr[i * 3] += Math.sin(t * 0.5 + pSeeds[i]) * dt * 0.04;
+        arr[i * 3 + 1] += dt * driftY;
+        arr[i * 3] += Math.sin(t * swayFreq + pSeeds[i]) * dt * swayX;
         if (arr[i * 3 + 1] > 3.8) arr[i * 3 + 1] = -3.8;
       }
       pGeo.attributes.position.needsUpdate = true;
-      pMat.opacity = baseParticleOpacity * (0.86 + 0.14 * Math.sin(t * 1.35));
+      const shimmerDepth = mood === "space" || mood === "lantern" ? 0.18 : 0.13;
+      const shimmerRate = mood === "space" ? 1.85 : 1.35;
+      pMat.opacity = baseParticleOpacity * (1 - shimmerDepth + shimmerDepth * Math.sin(t * shimmerRate));
 
       renderer.render(scene, camera);
     }
@@ -1543,6 +1672,7 @@
           gradTex.dispose();
           gradTex = null;
         }
+        disposePrevArt();
         if (activeArtTex) {
           activeArtTex.dispose();
           activeArtTex = null;
