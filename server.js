@@ -69,20 +69,42 @@ const upload = multer({
   },
   fileFilter: (_req, file, cb) => {
     const isImage = file.fieldname === "image" && /^image\//i.test(file.mimetype);
-    const isAudio = file.fieldname === "audio" && /^audio\//i.test(file.mimetype);
+    const isAudio =
+      file.fieldname === "audio" &&
+      (/^(?:audio\/|video\/webm\b|video\/mp4\b)/i.test(file.mimetype) ||
+        (file.mimetype === "application/octet-stream" && /\.(?:webm|mp4|m4a|ogg|wav|mp3)$/i.test(file.originalname || "")));
     if (isImage || isAudio) return cb(null, true);
     return cb(new Error(`Unsupported upload field or mime type: ${file.fieldname} (${file.mimetype})`));
   }
 });
 
+function normalizeAudioMime(rawMime) {
+  const base = String(rawMime || "").split(";")[0].trim().toLowerCase();
+  if (base === "video/webm") return "audio/webm";
+  if (base === "video/mp4") return "audio/mp4";
+  if (base.startsWith("audio/")) return base;
+  return "audio/webm";
+}
+
 function parseDataUrl(dataUrl, expectedPrefix) {
   if (!dataUrl || typeof dataUrl !== "string") return null;
   const match = dataUrl.match(/^data:([^;,]+)(?:;[^,]*)*;base64,(.+)$/);
   if (!match) return null;
-  const mimeType = match[1].trim().toLowerCase();
+  let mimeType = match[1].trim().toLowerCase();
+  if (expectedPrefix === "audio/" && (mimeType === "video/webm" || mimeType === "video/mp4")) {
+    mimeType = mimeType.replace(/^video\//, "audio/");
+  }
   if (!mimeType.startsWith(expectedPrefix)) return null;
   const buffer = Buffer.from(match[2], "base64");
   return { buffer, mimeType };
+}
+
+function cleanSingleLine(raw, fallback, maxLen) {
+  const s = String(raw || "")
+    .replace(/[\r\n]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return (s || fallback).slice(0, maxLen);
 }
 
 function sanitizeSpriteEmoji(raw, fallback) {
@@ -303,7 +325,9 @@ app.post(
     }
 
     let audioBuffer = req.files?.audio?.[0]?.buffer || null;
-    let audioMimeType = req.files?.audio?.[0]?.mimetype || null;
+    let audioMimeType = req.files?.audio?.[0]?.mimetype
+      ? normalizeAudioMime(req.files.audio[0].mimetype)
+      : null;
     if (!audioBuffer && req.body?.audioDataUrl) {
       const parsedAudio = parseDataUrl(req.body.audioDataUrl, "audio/");
       if (parsedAudio) {
@@ -395,7 +419,7 @@ app.post(
         checks: [...(validated.verification?.checks || [])]
       };
       if (customGame && data.customGame?.smokeTested) {
-        verification.checks.push("Custom ArcadeSDK 5-frame sandbox test passed");
+        verification.checks.push("Custom ArcadeSDK 20-frame sandbox test passed");
       }
       if (decision?.selfHealed) {
         verification.checks.push("Self-healed custom game code via previous_interaction_id");
@@ -423,10 +447,12 @@ app.post(
       );
 
       return res.json({
-        title: String(data.title || "My Sketch Game").slice(0, 40),
-        story: String(
-          data.story || "Guide your hero past the hazards and reach the goal!"
-        ).slice(0, 320),
+        title: cleanSingleLine(data.title, "My Sketch Game", 40),
+        story: cleanSingleLine(
+          data.story,
+          "Guide your hero past the hazards and reach the goal!",
+          320
+        ),
         twist: sanitizeTwist(data.twist),
         theme: chosenTheme,
         palette: sanitizePalette(data.palette, chosenTheme),
@@ -594,12 +620,16 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
     const spriteBase = sprites && typeof sprites === "object" ? sprites : {};
     let nextSprites = null;
     if (data.heroEmoji || data.coinEmoji || data.foeEmoji || data.goalEmoji) {
+      const nextHero = sanitizeSpriteEmoji(data.heroEmoji, null);
+      const nextCoin = sanitizeSpriteEmoji(data.coinEmoji, null);
+      const nextFoe = sanitizeSpriteEmoji(data.foeEmoji, null);
+      const nextGoal = sanitizeSpriteEmoji(data.goalEmoji, null);
       const merged = {
         ...spriteBase,
-        ...(data.heroEmoji ? { hero: sanitizeSpriteEmoji(data.heroEmoji, spriteBase.hero || "🦊") } : {}),
-        ...(data.coinEmoji ? { coin: sanitizeSpriteEmoji(data.coinEmoji, spriteBase.coin || "🪙") } : {}),
-        ...(data.foeEmoji ? { foe: sanitizeSpriteEmoji(data.foeEmoji, spriteBase.foe || "👾") } : {}),
-        ...(data.goalEmoji ? { goal: sanitizeSpriteEmoji(data.goalEmoji, spriteBase.goal || "🏁") } : {})
+        ...(nextHero ? { hero: nextHero } : {}),
+        ...(nextCoin ? { coin: nextCoin } : {}),
+        ...(nextFoe ? { foe: nextFoe } : {}),
+        ...(nextGoal ? { goal: nextGoal } : {})
       };
       if (JSON.stringify(merged) !== JSON.stringify(spriteBase)) {
         nextSprites = merged;
@@ -641,7 +671,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       checks: [...(validated.verification?.checks || [])]
     };
     if (adaptedCustom?.smokeTested) {
-      adaptVerification.checks.push("Custom ArcadeSDK 5-frame sandbox test passed");
+      adaptVerification.checks.push("Custom ArcadeSDK 20-frame sandbox test passed");
     }
     if (selfHealed) {
       adaptVerification.checks.push("Self-healed custom game code via previous_interaction_id");
@@ -664,7 +694,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
           : null,
       difficultyScale,
       interactionId,
-      hint: String(data.hint || "Keep going — watch the rhythm!").slice(0, 120),
+      hint: cleanSingleLine(data.hint, "Keep going — watch the rhythm!", 120),
       difficultyChange: change,
       fixes: validated.fixes,
       verification: adaptVerification,
@@ -762,7 +792,7 @@ app.post(
   async (req, res) => {
     res.set("Cache-Control", "no-store");
     let audioBuffer = req.file?.buffer || null;
-    let audioMimeType = req.file?.mimetype || null;
+    let audioMimeType = req.file?.mimetype ? normalizeAudioMime(req.file.mimetype) : null;
     if (!audioBuffer && req.body?.audioDataUrl) {
       const parsed = parseDataUrl(req.body.audioDataUrl, "audio/");
       if (parsed) {

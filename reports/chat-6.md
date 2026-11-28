@@ -1,8 +1,33 @@
 # Chat 6 Report (`s6-gemini` — Gemini Backend, Solver & Server Contracts)
 
-Last updated: Run 11 (2026-11-28 ~04:55 IST)
+Last updated: Run 12 (2026-11-28 ~05:30 IST)
 
 ## Done
+
+### Run 12 — 20-Frame (~0.9s) Spawner/Canvas Pre-Flight VM, Explicit-Mode Decision Alignment, Mobile Audio MIME Resilience & Platformer Floor Guard
+
+1. **20-Frame (~0.9s) Custom Arcade VM Pre-Flight & Chrome Canvas Parity (`lib/gemini.js`, `server.js`)**
+   - Upgraded `smokeTestArcadeCode()` in `lib/gemini.js` from 5 frames (`0.08s`) to **20 frames (`~0.9s`)**: after frame-0 preview (`dt=0.0001`), action tap, and drag/release, the sandbox now runs 16 sustained active-play ticks (`dt=0.05`, `+0.80s` across cycling inputs) before the Play-Again restart + `sdk.backdrop` verification phase. This crosses the `0.35s–0.85s` first-spawn timer threshold in Flappy, Catcher, Runner, Shooter, and Whack-a-Mole games, catching latent spawner/collision `TypeError`/`ReferenceError` bugs server-side and self-healing them via `previous_interaction_id` before reaching the browser.
+   - Added real browser Canvas 2D geometry parity to `createMockCanvasCtx()` (`ctx.arc`, `ctx.ellipse`, `ctx.arcTo` throw `RangeError` on negative radii and flag non-finite coordinates, matching Chrome's `IndexSizeError`) plus negative-radius checks on `sdk.circle`/`sdk.shadow`, non-finite `angle` checks on `sdk.drawHero`/`sdk.drawSprite`, and `NaN`/`Infinity` checks on `sdk.hud({ score, total, deaths, timeLeftSec })`.
+   - Updated `verification.checks` on `/api/level` and `/api/adapt` to report `"Custom ArcadeSDK 20-frame sandbox test passed"`. Preserved Chat 9's two `registerMediaRoutes` lines in `server.js` untouched.
+   - **How to test:** `node lib/chat6-unit.test.js` (Section 15 verifies latent `0.55s` spawner crash detection, negative `sdk.circle`/`ctx.arc` radius rejection, `sdk.hud` `NaN` rejection, and `NaN` angle detection).
+
+2. **Explicit-Mode Decision Card Alignment, Expanded 2025–26 Kid Routing & TTS Hygiene (`lib/gemini.js`)**
+   - Updated `finalDecision` in `generateLevelFromSketch()` so when the player explicitly selects a mode (`preferredMode !== "auto"`, e.g. clicking **"Any game ✨"** Remix on a maze sketch or picking a Create mode pill), `decision.bestEngine` aligns with `explicitMode` (`confidence: 1.0`, while additively preserving `routerBestEngine` and `modeOverride: true`) so Screen 2's Decision chip never contradicts the running engine.
+   - Expanded `inferKeywordMode()` and `best_engine.criteria.custom` with natural 2025–26 kid phrasing (`red light green light`, `cooking pizza/burger/cake`, `pizza/cake/ice cream maker`, `virtual pet`/`adopt a pet`, `jetpack`, `snowboard`/`skating`, `dino jump`/`t-rex runner`, `marble shooter`, `avoid falling`, `card matching`, plus expanded `catch(ing)` targets like `flies`/`bugs`/`butterflies`/`bubbles`/`gifts` so `"jumping frog catching flies"` never misroutes into `platformer`).
+   - Merged updated Coach sprite emojis into `adaptSmokeOpts` during custom-game Coach adaptation, and stripped stray markdown markers (`**`, `__`, `` ` ``) and newlines in `synthesizeSpeech()` so `POST /api/tts` narration sounds natural and caches cleanly.
+   - **How to test:** `node lib/chat6-unit.test.js` (Section 15) and live checks (`"jumping frog catching flies in a pond"` → *Lilypad Frog Hop*, `custom`, `3,537` chars passed 20-frame VM pre-flight on attempt 1 in `14.7s`; `samples/1-grid-maze.png` + `preferredMode: "custom"` → *Lantern Maze Dash*, `bestEngine: "custom"`, `routerBestEngine: "quest"`, `modeOverride: true`, `2,855` chars in `15.4s`).
+
+3. **Mobile `video/webm` Audio Resilience, Coach Omitted-Sprite Guard & Platformer `P`-Floor Protection (`server.js`, `lib/grid.js`)**
+   - Updated `multer` `fileFilter`, `normalizeAudioMime()`, and `parseDataUrl()` in `server.js` so mobile `MediaRecorder` audio uploads tagged as `video/webm` or `video/mp4` (or `application/octet-stream` with audio extension) are accepted and normalized to `audio/webm` / `audio/mp4` on `/api/voice` and `/api/level` instead of failing with HTTP 400.
+   - Fixed `POST /api/adapt` sprite merging so an invalid ASCII word (e.g. `heroEmoji: "knight"`) returns `null` from `sanitizeSpriteEmoji` and never overwrites a client sprite when `sprites` wasn't supplied in the request body; cleaned stray newlines in `title`, `story`, and `hint`.
+   - Hardened `repairPlatformerLevel()` in `lib/grid.js` with `isPlayerFloor(x, y)` guards across every stepping-stone, jump-arc, and wall-breach clearing loop so `P`'s supporting `#` tile is never deleted during complex platformer repairs.
+   - **How to test:** `node lib/chat6-unit.test.js` (Section 15).
+
+4. **Run 12 Verification & Live Browser Smoke**
+   - `node --check lib/gemini.js lib/grid.js server.js config.js lib/chat6-unit.test.js` & `node lib/chat6-unit.test.js`: **ALL CHAT 6 UNIT TESTS PASSED** (Sections 1–15).
+   - `npm test` (`scripts/verify-core.js`): **ALL HYBRID ANY-GAME VERIFICATIONS PASSED** (`2-kid-rough-doodle.png` → `quest 0.99`, `0` fixes, `0` walls opened, `hasHeroBox: false`, `12.9s`; Drift Racer `9.1s`; live Brick Breaker custom `3,867` chars passed 20-frame VM test on attempt 1 in `14.6s`; stateful Coach adapt `7.5s`).
+   - `MEDIA_MOCK=1 npm run smoke -- --port 8086 --live`: **0 errors** across desktop (`1280×800`), phone (`390×844`), all **11 samples**, `print.html`, and live upload; visually inspected `desktop-live-screen2.png` (`Maze Quest · 99% confidence`, `gemini-4-hydrogen · 14.2s`, `Solver verified: 19-step path · 0 walls opened`, pixel-faithful trace, no cropped `'P'`), `desktop-live-play.png`, `desktop-fruit-catcher-play.png`, and `phone-turbo-drift-play.png`.
 
 ### Run 11 — 5-Frame Custom Arcade VM Pre-Flight (Restart + Backdrop + Timer Guards), Photo+Audio Routing, Coach Context & Smart Fallback Solver
 
@@ -391,6 +416,8 @@ Last updated: Run 11 (2026-11-28 ~04:55 IST)
 - **5-frame VM restart/backdrop check & timer hygiene (Run 11):** Added a 5th VM pre-flight phase resetting `sdk.state = {}` with a loaded `sdk.backdrop` and re-running `setup(sdk)` + frame-4 preview (matching `arcade.js`'s restart & backdrop-arrival lifecycle), blocked `setInterval`/`setTimeout`/`requestAnimationFrame` in custom game code (requiring `dt` timers instead of `Date.now()` clocks), and rejected `> 4.5` aspect-ratio wall-line boxes in `sanitizeBoundingBox`.
 - **Photo+Audio 5-genre routing & Coach theme/sprite prompt context (Run 11):** Scoped `wantsMazeVariant` audio expansion to audio-only (`audioBuffer && !imageBuffer`) so Photo+Voice uploads (`DEMO.md` Step 1) keep fast 5-genre calibration, allowed explicit racing prompts to take priority over `"pizza delivery"`, and forwarded current `theme` + `sprites` into `adaptLevelWithCoach` `promptText`.
 - **Standable platformer fallback foes & post-grounding spawn safety (Run 11):** Widened `repairPlatformerLevel` post-grounding foe clearance to `manhattan <= 2` and upgraded `adaptGridFallback` to stand new platformer foes on solid ledges, protect `P`'s supporting `#` tile during `"easier"`, support `"add lava"` for platformers, and space maze foes outside `P`'s line of sight.
+- **20-frame (~0.9s) VM spawner pre-flight & Canvas 2D negative-radius parity (Run 12):** Extended `smokeTestArcadeCode` to simulate 16 active-play ticks (`+0.80s`) before restart+backdrop verification so first-spawn timers (`0.35s–0.85s`) execute on the server, and added `RangeError` negative-radius checks on `ctx.arc`/`ellipse`/`arcTo` and `sdk.circle`/`shadow` plus `sdk.hud` `NaN` guards so latent browser crashes self-heal before reaching Chrome.
+- **Explicit-mode Decision Card alignment & mobile `video/webm` audio normalization (Run 12):** Aligned `finalDecision.bestEngine` with `explicitMode` (keeping `routerBestEngine` and `modeOverride: true` additively) so Screen 2 Remix/mode-pill builds never show a contradicting engine chip, and normalized mobile `video/webm`/`video/mp4` audio uploads to `audio/webm`/`audio/mp4` instead of rejecting them with HTTP 400.
 
 ## Requests for other chats
 
