@@ -1,0 +1,4974 @@
+{
+  "startedAt": "2026-11-27T23:02:26.999Z",
+  "zeroBuildPhone": {
+    "homeLoadMs": 2000,
+    "homeInfo": {
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "scripts": [
+        "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js",
+        "/api.js",
+        "/sfx.js",
+        "/doodle.js",
+        "/sketchpad.js",
+        "/arcade.js",
+        "/game.js",
+        "/modes/maze.js",
+        "/modes/racer.js",
+        "/modes/platformer.js",
+        "/modes/blaster.js",
+        "/app.js"
+      ],
+      "hasSketchMedia": false,
+      "sketchMediaAvailable": null,
+      "hasSketchScene3D": false,
+      "heroVideo": {
+        "visible": false,
+        "src": null,
+        "poster": null,
+        "paused": true,
+        "readyState": 0,
+        "rect": null
+      },
+      "visibleSampleCards": [
+        {
+          "text": "Sunny Maze MAZE QUEST",
+          "visible": true,
+          "hasImg": false,
+          "imgSrc": null,
+          "imgNaturalW": 0,
+          "hasSvg": true,
+          "rect": {
+            "x": 10,
+            "y": 551,
+            "w": 178,
+            "h": 154
+          }
+        },
+        {
+          "text": "Drift Racer DRIFT RACER",
+          "visible": true,
+          "hasImg": false,
+          "imgSrc": null,
+          "imgNaturalW": 0,
+          "hasSvg": true,
+          "rect": {
+            "x": 202,
+            "y": 551,
+            "w": 178,
+            "h": 154
+          }
+        },
+        {
+          "text": "Platformer PLATFORMER",
+          "visible": true,
+          "hasImg": false,
+          "imgSrc": null,
+          "imgNaturalW": 0,
+          "hasSvg": true,
+          "rect": {
+            "x": 10,
+            "y": 719,
+            "w": 178,
+            "h": 154
+          }
+        },
+        {
+          "text": "Flappy Arcade CUSTOM ARCADE",
+          "visible": true,
+          "hasImg": false,
+          "imgSrc": null,
+          "imgNaturalW": 0,
+          "hasSvg": true,
+          "rect": {
+            "x": 202,
+            "y": 719,
+            "w": 178,
+            "h": 154
+          }
+        }
+      ],
+      "allSampleCardsCount": 8,
+      "visibleImgs": [
+        {
+          "src": "/img/mascot-laptop.png",
+          "alt": "Sketch-to-Play cat fairy mascot creating a game on a laptop",
+          "w": 138,
+          "h": 71,
+          "naturalW": 1752
+        }
+      ],
+      "dailyChallengeText": null,
+      "stickerText": null,
+      "trustPillText": null
+    },
+    "allTemplatesInfo": [
+      "Sunny Maze MAZE QUEST",
+      "Drift Racer DRIFT RACER",
+      "Platformer PLATFORMER",
+      "Flappy Arcade CUSTOM ARCADE",
+      "Space Blaster SPACE BLASTER",
+      "Pearl Lock TREASURE LOCK",
+      "Star Tag MONSTER TAG",
+      "Time Dash TIME DASH"
+    ],
+    "createInfo": {
+      "text": "Create a Game Start with a sketch or an idea. Draw a Sketch Use the canvas to draw your game Upload a Sketch Upload or snap a photo of your drawing or Describe your idea Speak Idea ✨ Auto 🏎️ Racer 🍄 Platformer 🚀 Blaster 🪄 Custom 🚩 Maze 🔑 Lock 👾 Tag ⏱️ Dash Continue Try Live Gemini on Sample Kid Sketches 🖨️ Blank Grid Sheet ✏️ Rough Doodle 🏎️ Sketch → Racer 🪄 Sketch → Arcade 📐 Grid Maze ⬛ Lines = Wall ⭕ Circles = Coins ❌ X = Foe 🅿️ P = Start 🚩 F = Goal",
+      "placeholder": "e.g. \"A maze with coins and a goal\" or \"F1 drift track\"",
+      "orDividerVisible": true,
+      "ideaRectY": 503,
+      "drawBtnRectY": 187
+    },
+    "sketchpadInfo": {
+      "btns": [
+        {
+          "text": "",
+          "bg": "rgba(255, 255, 255, 0.9)",
+          "color": "rgb(44, 26, 87)"
+        },
+        {
+          "text": "Sketch-to-Play",
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(44, 26, 87)"
+        },
+        {
+          "text": "1 · Home",
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "text": "2 · Review",
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(93, 78, 130)"
+        },
+        {
+          "text": "3 · Play",
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(93, 78, 130)"
+        },
+        {
+          "text": "",
+          "bg": "rgba(255, 255, 255, 0.9)",
+          "color": "rgb(44, 26, 87)"
+        },
+        {
+          "text": "Draw a Sketch Use the canvas to draw your game",
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(44, 26, 87)"
+        },
+        {
+          "text": "Upload a Sketch Upload or snap a photo of your drawing",
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(44, 26, 87)"
+        },
+        {
+          "text": "Speak Idea",
+          "bg": "rgba(255, 255, 255, 0.9)",
+          "color": "rgb(44, 26, 87)"
+        },
+        {
+          "text": "✨ Auto",
+          "bg": "rgb(125, 76, 224)",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "text": "🏎️ Racer",
+          "bg": "rgb(246, 242, 255)",
+          "color": "rgb(44, 26, 87)"
+        },
+        {
+          "text": "🍄 Platformer",
+          "bg": "rgb(246, 242, 255)",
+          "color": "rgb(44, 26, 87)"
+        },
+        {
+          "text": "🚀 Blaster",
+          "bg": "rgb(246, 242, 255)",
+          "color": "rgb(44, 26, 87)"
+        },
+        {
+          "text": "🪄 Custom",
+          "bg": "rgb(246, 242, 255)",
+          "color": "rgb(44, 26, 87)"
+        },
+        {
+          "text": "🚩 Maze",
+          "bg": "rgb(246, 242, 255)",
+          "color": "rgb(44, 26, 87)"
+        },
+        {
+          "text": "🔑 Lock",
+          "bg": "rgb(246, 242, 255)",
+          "color": "rgb(44, 26, 87)"
+        },
+        {
+          "text": "👾 Tag",
+          "bg": "rgb(246, 242, 255)",
+          "color": "rgb(44, 26, 87)"
+        },
+        {
+          "text": "⏱️ Dash",
+          "bg": "rgb(246, 242, 255)",
+          "color": "rgb(44, 26, 87)"
+        },
+        {
+          "text": "Continue",
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "text": "✏️ Rough Doodle",
+          "bg": "rgba(255, 255, 255, 0.9)",
+          "color": "rgb(44, 26, 87)"
+        },
+        {
+          "text": "🏎️ Sketch → Racer",
+          "bg": "rgba(255, 255, 255, 0.9)",
+          "color": "rgb(44, 26, 87)"
+        },
+        {
+          "text": "",
+          "bg": "rgba(255, 255, 255, 0.76)",
+          "color": "rgb(41, 27, 84)"
+        },
+        {
+          "text": "Walls",
+          "bg": "rgba(124, 92, 198, 0.16)",
+          "color": "rgb(41, 27, 84)"
+        },
+        {
+          "text": "Coins",
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(62, 48, 104)"
+        },
+        {
+          "text": "✕ Foe",
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(62, 48, 104)"
+        },
+        {
+          "text": "P Start",
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(62, 48, 104)"
+        },
+        {
+          "text": "F Goal",
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(62, 48, 104)"
+        },
+        {
+          "text": "Pen",
+          "bg": "rgb(107, 54, 214)",
+          "color": "rgb(255, 255, 255)"
+        },
+        {
+          "text": "Erase",
+          "bg": "rgba(255, 255, 255, 0.94)",
+          "color": "rgb(41, 27, 84)"
+        },
+        {
+          "text": "Box",
+          "bg": "rgba(255, 255, 255, 0.94)",
+          "color": "rgb(41, 27, 84)"
+        },
+        {
+          "text": "Undo",
+          "bg": "rgba(255, 255, 255, 0.94)",
+          "color": "rgb(41, 27, 84)"
+        },
+        {
+          "text": "Clear",
+          "bg": "rgba(255, 255, 255, 0.94)",
+          "color": "rgb(41, 27, 84)"
+        },
+        {
+          "text": "Grid",
+          "bg": "rgb(234, 224, 250)",
+          "color": "rgb(90, 47, 166)"
+        },
+        {
+          "text": "Generate Game ✨",
+          "bg": "rgba(0, 0, 0, 0)",
+          "color": "rgb(255, 255, 255)"
+        }
+      ]
+    },
+    "printInfo": {
+      "title": "Sketch-to-Play — Printable Sketch Sheet",
+      "textHead": "Sketch-to-Play — Draw Your Game Level! Shade boxes (or draw thick dark lines) for walls, and add coins, foes, Start (P), and Goal (F). ⬛ Shaded = Wall (#) ⭕ Circle = Coin (o) ❌ X = Enemy (x) 🅿️ P = Start 🚩 F = Finish Print Sheet ← Back to Game",
+      "overflowX": false
+    },
+    "platScreen2": {
+      "viewport": {
+        "w": 402,
+        "h": 870
+      },
+      "decisionText": "✨ Gemini's Decision ✓ Kid-safe 🎮 Platformer ✨ Creative twist: Stomping a patrol slime bounces your frog even higher toward the secret sky stars! ✓ Solver verified: 19-step path · 0 walls opened",
+      "solverBadge": "✓ Solver verified: 19-step path · 0 walls opened",
+      "heroBadgeVisible": false,
+      "heroBadgeTag": "SPAN",
+      "heroBadgeText": "🎨 Custom Hero",
+      "selectedMode": "platformer",
+      "stampBoardVisible": true,
+      "stampBoardRect": {
+        "x": 26,
+        "y": 794,
+        "w": 360,
+        "h": 206,
+        "bottom": 1001
+      },
+      "sketchPreviewVisible": true,
+      "playBtnRect": {
+        "x": 223,
+        "y": 1016,
+        "w": 164,
+        "h": 49,
+        "bottom": 1065
+      },
+      "remixButtons": []
+    },
+    "platStageStart": {
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "bodyClass": "is-play-screen is-stage-mode",
+      "fullscreenElementId": "screen3",
+      "activeScreens": [
+        "screen3"
+      ],
+      "startOverlayVisible": false,
+      "startTitle": "Cloud Hop Ledges",
+      "startMode": "Platformer",
+      "startStory": "Gravity is on!",
+      "startTwist": "✨ Twist: Stomping a patrol slime bounces your frog even higher toward the secret sky stars!",
+      "listenBtnRect": {
+        "x": 149,
+        "y": 549,
+        "w": 92,
+        "h": 34,
+        "right": 241,
+        "bottom": 583
+      },
+      "canvasRect": {
+        "x": 8,
+        "y": 277,
+        "w": 374,
+        "h": 246,
+        "right": 382,
+        "bottom": 523
+      },
+      "iframeRect": null,
+      "hudBarRect": null,
+      "hudValues": {
+        "coins": "0 / 4",
+        "deaths": "0",
+        "time": "0:00",
+        "extra": null,
+        "actionBtnText": "🦘 Jump"
+      },
+      "toolbarButtons": [
+        {
+          "id": "playMuteBtn",
+          "text": "",
+          "zIndex": "auto",
+          "rect": {
+            "x": 221,
+            "y": 10,
+            "w": 36,
+            "h": 36,
+            "right": 257,
+            "bottom": 46
+          }
+        },
+        {
+          "id": "stageCoachToggleBtn",
+          "text": "",
+          "zIndex": "auto",
+          "rect": {
+            "x": 262,
+            "y": 10,
+            "w": 36,
+            "h": 36,
+            "right": 298,
+            "bottom": 46
+          }
+        },
+        {
+          "id": "shareBtn",
+          "text": "",
+          "zIndex": "auto",
+          "rect": {
+            "x": 303,
+            "y": 10,
+            "w": 36,
+            "h": 36,
+            "right": 339,
+            "bottom": 46
+          }
+        },
+        {
+          "id": "stageExitBtn",
+          "text": "",
+          "zIndex": "auto",
+          "rect": {
+            "x": 344,
+            "y": 10,
+            "w": 36,
+            "h": 36,
+            "right": 380,
+            "bottom": 46
+          }
+        }
+      ],
+      "toolbarZIndex": "29",
+      "dpadRect": {
+        "x": 12,
+        "y": 743,
+        "w": 148,
+        "h": 89,
+        "right": 160,
+        "bottom": 832
+      },
+      "actionBtnRect": {
+        "x": 282,
+        "y": 782,
+        "w": 96,
+        "h": 50,
+        "right": 378,
+        "bottom": 832
+      },
+      "coachDrawerVisible": true,
+      "winSheetVisible": false,
+      "winSheetZIndex": "32",
+      "winSheetButtons": [],
+      "qrModalVisible": false,
+      "qrModalRect": null,
+      "backdropImgSrc": null,
+      "scene3dChildren": 0
+    },
+    "platPlay": {
+      "touchBtnsFound": [
+        "up",
+        "left",
+        "down",
+        "right",
+        "action"
+      ],
+      "timeline": [
+        {
+          "iter": 3,
+          "tSec": 5,
+          "coins": "0 / 4",
+          "deaths": "0",
+          "time": "0:05",
+          "extra": null,
+          "actionBtn": "🦘 Jump",
+          "winVis": false,
+          "winTitle": null
+        },
+        {
+          "iter": 4,
+          "tSec": 7,
+          "coins": "1 / 4",
+          "deaths": "0",
+          "time": "0:07",
+          "extra": null,
+          "actionBtn": "🦘 Jump",
+          "winVis": false,
+          "winTitle": null
+        },
+        {
+          "iter": 8,
+          "tSec": 13,
+          "coins": "4 / 6",
+          "deaths": "0",
+          "time": "0:13",
+          "extra": null,
+          "actionBtn": "🦘 Jump",
+          "winVis": false,
+          "winTitle": null
+        },
+        {
+          "iter": 12,
+          "tSec": 18,
+          "coins": "4 / 6",
+          "deaths": "0",
+          "time": "0:18",
+          "extra": null,
+          "actionBtn": "🦘 Jump",
+          "winVis": false,
+          "winTitle": null
+        }
+      ]
+    },
+    "platAfter20s": {
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "bodyClass": "is-play-screen is-stage-mode",
+      "fullscreenElementId": "screen3",
+      "activeScreens": [
+        "screen3"
+      ],
+      "startOverlayVisible": false,
+      "startTitle": "Cloud Hop Ledges",
+      "startMode": "Platformer",
+      "startStory": "Gravity is on!",
+      "startTwist": "✨ Twist: Stomping a patrol slime bounces your frog even higher toward the secret sky stars!",
+      "listenBtnRect": null,
+      "canvasRect": {
+        "x": 8,
+        "y": 277,
+        "w": 374,
+        "h": 246,
+        "right": 382,
+        "bottom": 523
+      },
+      "iframeRect": null,
+      "hudBarRect": null,
+      "hudValues": {
+        "coins": "4 / 6",
+        "deaths": "0",
+        "time": "0:21",
+        "extra": null,
+        "actionBtnText": "🦘 Jump"
+      },
+      "toolbarButtons": [
+        {
+          "id": "playMuteBtn",
+          "text": "",
+          "zIndex": "auto",
+          "rect": {
+            "x": 221,
+            "y": 10,
+            "w": 36,
+            "h": 36,
+            "right": 257,
+            "bottom": 46
+          }
+        },
+        {
+          "id": "stageCoachToggleBtn",
+          "text": "",
+          "zIndex": "auto",
+          "rect": {
+            "x": 262,
+            "y": 10,
+            "w": 36,
+            "h": 36,
+            "right": 298,
+            "bottom": 46
+          }
+        },
+        {
+          "id": "shareBtn",
+          "text": "",
+          "zIndex": "auto",
+          "rect": {
+            "x": 303,
+            "y": 10,
+            "w": 36,
+            "h": 36,
+            "right": 339,
+            "bottom": 46
+          }
+        },
+        {
+          "id": "stageExitBtn",
+          "text": "",
+          "zIndex": "auto",
+          "rect": {
+            "x": 344,
+            "y": 10,
+            "w": 36,
+            "h": 36,
+            "right": 380,
+            "bottom": 46
+          }
+        }
+      ],
+      "toolbarZIndex": "29",
+      "dpadRect": {
+        "x": 12,
+        "y": 743,
+        "w": 148,
+        "h": 89,
+        "right": 160,
+        "bottom": 832
+      },
+      "actionBtnRect": {
+        "x": 282,
+        "y": 782,
+        "w": 96,
+        "h": 50,
+        "right": 378,
+        "bottom": 832
+      },
+      "coachDrawerVisible": true,
+      "winSheetVisible": false,
+      "winSheetZIndex": "32",
+      "winSheetButtons": [],
+      "qrModalVisible": false,
+      "qrModalRect": null,
+      "backdropImgSrc": null,
+      "scene3dChildren": 0
+    },
+    "flappyTouchTest": {
+      "touchMap": {
+        "up": {
+          "x": 86,
+          "y": 764
+        },
+        "left": {
+          "x": 35,
+          "y": 811
+        },
+        "down": {
+          "x": 86,
+          "y": 811
+        },
+        "right": {
+          "x": 137,
+          "y": 811
+        },
+        "action": {
+          "x": 330,
+          "y": 807
+        }
+      },
+      "flappyTouchSnaps": [
+        {
+          "coins": "0 / 8",
+          "deaths": "0",
+          "time": "0:00",
+          "winVis": false
+        },
+        {
+          "coins": "0 / 8",
+          "deaths": "0",
+          "time": "0:01",
+          "winVis": false
+        },
+        {
+          "coins": "0 / 8",
+          "deaths": "0",
+          "time": "0:01",
+          "winVis": false
+        },
+        {
+          "coins": "1 / 8",
+          "deaths": "0",
+          "time": "0:02",
+          "winVis": false
+        },
+        {
+          "coins": "1 / 8",
+          "deaths": "0",
+          "time": "0:02",
+          "winVis": false
+        },
+        {
+          "coins": "2 / 8",
+          "deaths": "1",
+          "time": "0:03",
+          "winVis": false
+        }
+      ],
+      "flappyPhoneLayout": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "bodyClass": "is-play-screen is-stage-mode",
+        "fullscreenElementId": "screen3",
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": false,
+        "startTitle": "Flappy Candy Dragon",
+        "startMode": "Flappy Arcade",
+        "startStory": "A custom Any-Game arcade remix!",
+        "startTwist": "✨ Twist: Every candy gate hides a floating crystal gem right in the sweet spot of the gap!",
+        "listenBtnRect": null,
+        "canvasRect": null,
+        "iframeRect": {
+          "x": 8,
+          "y": 277,
+          "w": 374,
+          "h": 246,
+          "right": 382,
+          "bottom": 523
+        },
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "2 / 8",
+          "deaths": "1",
+          "time": "0:03",
+          "extra": null,
+          "actionBtnText": "🅰️ Action"
+        },
+        "toolbarButtons": [
+          {
+            "id": "playMuteBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 221,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 257,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "stageCoachToggleBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 262,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 298,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 303,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 339,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "stageExitBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 344,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 380,
+              "bottom": 46
+            }
+          }
+        ],
+        "toolbarZIndex": "29",
+        "dpadRect": {
+          "x": 12,
+          "y": 743,
+          "w": 148,
+          "h": 89,
+          "right": 160,
+          "bottom": 832
+        },
+        "actionBtnRect": {
+          "x": 282,
+          "y": 782,
+          "w": 96,
+          "h": 50,
+          "right": 378,
+          "bottom": 832
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": false,
+        "winSheetZIndex": "32",
+        "winSheetButtons": [],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      }
+    },
+    "consoleErrors": [],
+    "consoleWarnings": [],
+    "apiLog": [
+      {
+        "status": 200,
+        "method": "GET",
+        "url": "/api/samples",
+        "summary": null
+      },
+      {
+        "status": 200,
+        "method": "GET",
+        "url": "/api/samples",
+        "summary": null
+      },
+      {
+        "status": 200,
+        "method": "GET",
+        "url": "/api/samples",
+        "summary": null
+      },
+      {
+        "status": 200,
+        "method": "GET",
+        "url": "/api/samples",
+        "summary": null
+      }
+    ],
+    "shots": [
+      {
+        "name": "c3-01-home-phone.jpg",
+        "kb": 49.2
+      },
+      {
+        "name": "c3-01-home-phone-full.jpg",
+        "kb": 43.4
+      },
+      {
+        "name": "c3-02-templates-phone.jpg",
+        "kb": 66.6
+      },
+      {
+        "name": "c3-03-create-phone.jpg",
+        "kb": 46.5
+      },
+      {
+        "name": "c3-04-sketchpad-phone.jpg",
+        "kb": 31.1
+      },
+      {
+        "name": "c3-05-print-sheet-phone.jpg",
+        "kb": 32.4
+      },
+      {
+        "name": "c3-06-platformer-screen2-phone.jpg",
+        "kb": 51.2
+      },
+      {
+        "name": "c3-07-platformer-stage-start-phone.jpg",
+        "kb": 20.7
+      },
+      {
+        "name": "c3-08-platformer-stage-play-phone.jpg",
+        "kb": 21.7
+      },
+      {
+        "name": "c3-09-flappy-touch-phone.jpg",
+        "kb": 18.7
+      }
+    ]
+  },
+  "zeroBuildDesktop": {
+    "homeDesktop": {
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "scripts": [
+        "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js",
+        "/api.js",
+        "/sfx.js",
+        "/doodle.js",
+        "/sketchpad.js",
+        "/arcade.js",
+        "/game.js",
+        "/modes/maze.js",
+        "/modes/racer.js",
+        "/modes/platformer.js",
+        "/modes/blaster.js",
+        "/app.js"
+      ],
+      "hasSketchMedia": false,
+      "sketchMediaAvailable": null,
+      "hasSketchScene3D": false,
+      "heroVideo": {
+        "visible": false,
+        "src": null,
+        "poster": null,
+        "paused": true,
+        "readyState": 0,
+        "rect": null
+      },
+      "visibleSampleCards": [
+        {
+          "text": "Sunny Maze MAZE QUEST",
+          "visible": true,
+          "hasImg": false,
+          "imgSrc": null,
+          "imgNaturalW": 0,
+          "hasSvg": true,
+          "rect": {
+            "x": 160,
+            "y": 623,
+            "w": 230,
+            "h": 154
+          }
+        },
+        {
+          "text": "Drift Racer DRIFT RACER",
+          "visible": true,
+          "hasImg": false,
+          "imgSrc": null,
+          "imgNaturalW": 0,
+          "hasSvg": true,
+          "rect": {
+            "x": 404,
+            "y": 623,
+            "w": 230,
+            "h": 154
+          }
+        },
+        {
+          "text": "Platformer PLATFORMER",
+          "visible": true,
+          "hasImg": false,
+          "imgSrc": null,
+          "imgNaturalW": 0,
+          "hasSvg": true,
+          "rect": {
+            "x": 647,
+            "y": 623,
+            "w": 230,
+            "h": 154
+          }
+        },
+        {
+          "text": "Flappy Arcade CUSTOM ARCADE",
+          "visible": true,
+          "hasImg": false,
+          "imgSrc": null,
+          "imgNaturalW": 0,
+          "hasSvg": true,
+          "rect": {
+            "x": 891,
+            "y": 623,
+            "w": 230,
+            "h": 154
+          }
+        }
+      ],
+      "allSampleCardsCount": 8,
+      "visibleImgs": [
+        {
+          "src": "/img/mascot-laptop.png",
+          "alt": "Sketch-to-Play cat fairy mascot creating a game on a laptop",
+          "w": 210,
+          "h": 108,
+          "naturalW": 1752
+        }
+      ],
+      "dailyChallengeText": null,
+      "stickerText": null,
+      "trustPillText": null
+    },
+    "racerPlay": {
+      "touchBtnsFound": [],
+      "timeline": [
+        {
+          "iter": 3,
+          "tSec": 5,
+          "coins": "1 / 5",
+          "deaths": "0",
+          "time": "0:02",
+          "extra": "🏁 Lap 1/2",
+          "actionBtn": "⚡ Turbo (1s)",
+          "winVis": false,
+          "winTitle": null
+        },
+        {
+          "iter": 4,
+          "tSec": 7,
+          "coins": "1 / 5",
+          "deaths": "1",
+          "time": "0:04",
+          "extra": "🏁 Lap 1/2",
+          "actionBtn": "⚡ Turbo (2s)",
+          "winVis": false,
+          "winTitle": null
+        },
+        {
+          "iter": 8,
+          "tSec": 14,
+          "coins": "1 / 5",
+          "deaths": "2",
+          "time": "0:10",
+          "extra": "🏁 Lap 1/2",
+          "actionBtn": "⚡ Turbo (3s)",
+          "winVis": false,
+          "winTitle": null
+        }
+      ]
+    },
+    "racerAfter20s": {
+      "viewport": {
+        "w": 1280,
+        "h": 800
+      },
+      "bodyClass": "is-play-screen is-stage-mode",
+      "fullscreenElementId": "screen3",
+      "activeScreens": [
+        "screen3"
+      ],
+      "startOverlayVisible": false,
+      "startTitle": "Turbo Paper Speedway",
+      "startMode": "Drift Racer",
+      "startStory": "Rev your pencil racer around the hairpin circuit!",
+      "startTwist": "✨ Twist: Every drift leaves dusty tire ribbons, and chaining nitro pads launches you past oil slicks!",
+      "listenBtnRect": null,
+      "canvasRect": {
+        "x": 113,
+        "y": 54,
+        "w": 1054,
+        "h": 692,
+        "right": 1167,
+        "bottom": 746
+      },
+      "iframeRect": null,
+      "hudBarRect": null,
+      "hudValues": {
+        "coins": "1 / 5",
+        "deaths": "2",
+        "time": "0:15",
+        "extra": "🏁 Lap 1/2",
+        "actionBtnText": "⚡ Turbo (1s)"
+      },
+      "toolbarButtons": [
+        {
+          "id": "restartBtn",
+          "text": "",
+          "zIndex": "auto",
+          "rect": {
+            "x": 1034,
+            "y": 12,
+            "w": 40,
+            "h": 40,
+            "right": 1074,
+            "bottom": 52
+          }
+        },
+        {
+          "id": "playMuteBtn",
+          "text": "",
+          "zIndex": "auto",
+          "rect": {
+            "x": 1082,
+            "y": 12,
+            "w": 40,
+            "h": 40,
+            "right": 1122,
+            "bottom": 52
+          }
+        },
+        {
+          "id": "stageCoachToggleBtn",
+          "text": "",
+          "zIndex": "auto",
+          "rect": {
+            "x": 1130,
+            "y": 12,
+            "w": 40,
+            "h": 40,
+            "right": 1170,
+            "bottom": 52
+          }
+        },
+        {
+          "id": "shareBtn",
+          "text": "",
+          "zIndex": "auto",
+          "rect": {
+            "x": 1178,
+            "y": 12,
+            "w": 40,
+            "h": 40,
+            "right": 1218,
+            "bottom": 52
+          }
+        },
+        {
+          "id": "stageExitBtn",
+          "text": "",
+          "zIndex": "auto",
+          "rect": {
+            "x": 1226,
+            "y": 12,
+            "w": 40,
+            "h": 40,
+            "right": 1266,
+            "bottom": 52
+          }
+        }
+      ],
+      "toolbarZIndex": "29",
+      "dpadRect": null,
+      "actionBtnRect": {
+        "x": 1143,
+        "y": 738,
+        "w": 121,
+        "h": 46,
+        "right": 1264,
+        "bottom": 784
+      },
+      "coachDrawerVisible": true,
+      "winSheetVisible": false,
+      "winSheetZIndex": "32",
+      "winSheetButtons": [],
+      "qrModalVisible": false,
+      "qrModalRect": null,
+      "backdropImgSrc": null,
+      "scene3dChildren": 0
+    },
+    "consoleErrors": [],
+    "apiLog": [
+      {
+        "status": 200,
+        "method": "GET",
+        "url": "/api/samples",
+        "summary": null
+      }
+    ],
+    "shots": [
+      {
+        "name": "c3-10-home-desktop.jpg",
+        "kb": 68.2
+      },
+      {
+        "name": "c3-11-racer-20s-desktop.jpg",
+        "kb": 84.1
+      }
+    ]
+  },
+  "builds": [
+    {
+      "id": "b1-photo-grid-maze-phone",
+      "viewport": "390x844",
+      "input": "samples/1-grid-maze.png",
+      "shots": [
+        {
+          "name": "c3-12-b1-photo-phone-generating.jpg",
+          "kb": 27.1
+        },
+        {
+          "name": "c3-12-b1-photo-phone-review.jpg",
+          "kb": 51.2
+        },
+        {
+          "name": "c3-12-b1-photo-phone-review-full.jpg",
+          "kb": 72
+        },
+        {
+          "name": "c3-12-b1-photo-phone-review-racer-remix.jpg",
+          "kb": 53.2
+        },
+        {
+          "name": "c3-12-b1-photo-phone-stage-start.jpg",
+          "kb": 25.1
+        },
+        {
+          "name": "c3-12-b1-photo-phone-play-active.jpg",
+          "kb": 27.2
+        },
+        {
+          "name": "c3-12-b1-photo-phone-play-after20s.jpg",
+          "kb": 25.9
+        },
+        {
+          "name": "c3-12-b1-photo-phone-coach-drawer.jpg",
+          "kb": 27.7
+        },
+        {
+          "name": "c3-12-b1-photo-phone-after-coach.jpg",
+          "kb": 27.3
+        },
+        {
+          "name": "c3-12-b1-photo-phone-after-exit.jpg",
+          "kb": 54.2
+        }
+      ],
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "apiLog": [
+        {
+          "status": 200,
+          "method": "GET",
+          "url": "/api/samples",
+          "summary": null
+        },
+        {
+          "status": 200,
+          "method": "POST",
+          "url": "/api/level",
+          "summary": {
+            "title": "Lantern Maze Quest",
+            "gameMode": "quest",
+            "fallbackGenre": "blaster",
+            "theme": "pastel",
+            "twist": "The golden coins chime softly when you get close, guiding you through the maze!",
+            "palette": {
+              "bg": "#F7F5F0",
+              "surface": "#EAE6DF",
+              "accent": "#C99840",
+              "ink": "#2B354B"
+            },
+            "sprites": {
+              "hero": "🧭",
+              "coin": "🪙",
+              "foe": "❌",
+              "goal": "🚩",
+              "coinLabel": "Gold Coins",
+              "foeLabel": "X-Bots"
+            },
+            "source": "gemini",
+            "model": "gemini-4-hydrogen",
+            "buildMs": 11781,
+            "decision": {
+              "kidSafe": true,
+              "unusablePhoto": false,
+              "photoTip": null,
+              "bestEngine": "quest",
+              "confidence": 0.96,
+              "complexityScore": 0.48,
+              "escalated": false,
+              "keySlot": "primary",
+              "model": "gemini-4-hydrogen",
+              "ms": 723,
+              "source": "gemini-decision-1",
+              "modelUsed": "gemini-4-hydrogen"
+            },
+            "verification": {
+              "solvable": true,
+              "pathLength": 13,
+              "wallsOpened": 0,
+              "checks": [
+                "Rectangular 7x12 grid with solid border",
+                "Exactly 1 Start (P) and 1 Goal (F)",
+                "Safe spawn: no foe adjacent to P",
+                "Solvable P-to-F path (13 steps)"
+              ]
+            },
+            "fixes": [],
+            "heroBox": [
+              250,
+              166,
+              320,
+              200
+            ],
+            "goalBox": [
+              250,
+              802,
+              320,
+              834
+            ],
+            "customGenre": null,
+            "customControls": null,
+            "customCodeLen": 0,
+            "customCodeSnippet": null,
+            "hint": null,
+            "difficultyChange": null,
+            "hasImageDataUrl": false,
+            "note": null
+          }
+        },
+        {
+          "status": 200,
+          "method": "POST",
+          "url": "/api/validate",
+          "summary": {
+            "twist": null,
+            "palette": null,
+            "sprites": null,
+            "decision": null,
+            "verification": {
+              "solvable": true,
+              "pathLength": 13,
+              "wallsOpened": 1,
+              "checks": [
+                "Rectangular 7x12 grid with solid border",
+                "Exactly 1 Start (P) and 1 Goal (F)",
+                "Safe spawn: no foe adjacent to P",
+                "Solvable P-to-F path (13 steps, 1 wall opened)",
+                "Racer start clearance verified"
+              ]
+            },
+            "fixes": [
+              "Widened finish line approach so your racer can cross cleanly"
+            ],
+            "changed": true,
+            "heroBox": null,
+            "goalBox": null,
+            "customGenre": null,
+            "customControls": null,
+            "customCodeLen": 0,
+            "customCodeSnippet": null,
+            "hint": null,
+            "difficultyChange": null,
+            "hasImageDataUrl": false,
+            "note": null
+          }
+        },
+        {
+          "status": 200,
+          "method": "POST",
+          "url": "/api/validate",
+          "summary": {
+            "twist": null,
+            "palette": null,
+            "sprites": null,
+            "decision": null,
+            "verification": {
+              "solvable": true,
+              "pathLength": 13,
+              "wallsOpened": 0,
+              "checks": [
+                "Rectangular 7x12 grid with solid border",
+                "Exactly 1 Start (P) and 1 Goal (F)",
+                "Safe spawn: no foe adjacent to P",
+                "Solvable P-to-F path (13 steps)"
+              ]
+            },
+            "fixes": [],
+            "changed": false,
+            "heroBox": null,
+            "goalBox": null,
+            "customGenre": null,
+            "customControls": null,
+            "customCodeLen": 0,
+            "customCodeSnippet": null,
+            "hint": null,
+            "difficultyChange": null,
+            "hasImageDataUrl": false,
+            "note": null
+          }
+        },
+        {
+          "status": 200,
+          "method": "POST",
+          "url": "/api/adapt",
+          "summary": {
+            "theme": "ocean",
+            "twist": null,
+            "palette": {
+              "bg": "#E7F0F4",
+              "surface": "#D6E4EC",
+              "accent": "#4A90A4",
+              "ink": "#223948"
+            },
+            "sprites": null,
+            "source": "gemini",
+            "model": "gemini-4-hydrogen",
+            "buildMs": 7370,
+            "decision": {
+              "keySlot": "primary",
+              "model": "gemini-4-hydrogen",
+              "modelUsed": "gemini-4-hydrogen"
+            },
+            "verification": {
+              "solvable": true,
+              "pathLength": 13,
+              "wallsOpened": 0,
+              "checks": [
+                "Rectangular 7x12 grid with solid border",
+                "Exactly 1 Start (P) and 1 Goal (F)",
+                "Safe spawn: no foe adjacent to P",
+                "Solvable P-to-F path (13 steps)"
+              ]
+            },
+            "fixes": [],
+            "heroBox": null,
+            "goalBox": null,
+            "customGenre": null,
+            "customControls": null,
+            "customCodeLen": 0,
+            "customCodeSnippet": null,
+            "hint": "I turned the maze into crystal ice, added 3 extra coins, and slowed things down slightly!",
+            "difficultyChange": "easier",
+            "hasImageDataUrl": false,
+            "note": null
+          }
+        }
+      ],
+      "wallBuildMs": 13391,
+      "screen2": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "decisionText": "✨ Gemini's Decision ✓ Kid-safe 🎯 Maze Quest · 96% confidence ⚡ gemini-4-hydrogen · 11.8s ✨ Creative twist: The golden coins chime softly when you get close, guiding you through the maze! ✓ Solver verified: 13-step path · 0 walls opened",
+        "solverBadge": "✓ Solver verified: 13-step path · 0 walls opened",
+        "heroBadgeVisible": true,
+        "heroBadgeTag": "SPAN",
+        "heroBadgeText": "🎨 Custom Hero",
+        "selectedMode": "quest",
+        "stampBoardVisible": true,
+        "stampBoardRect": {
+          "x": 26,
+          "y": 1095,
+          "w": 338,
+          "h": 201,
+          "bottom": 1296
+        },
+        "sketchPreviewVisible": true,
+        "playBtnRect": {
+          "x": 201,
+          "y": 1311,
+          "w": 164,
+          "h": 49,
+          "bottom": 1360
+        },
+        "remixButtons": []
+      },
+      "editorTest": {
+        "dockButtons": [
+          {
+            "text": "⬛ Wall",
+            "sym": null
+          },
+          {
+            "text": "⬜ Floor",
+            "sym": null
+          },
+          {
+            "text": "⭕ Coin",
+            "sym": null
+          },
+          {
+            "text": "❌ Foe",
+            "sym": null
+          },
+          {
+            "text": "🅿️ Start",
+            "sym": null
+          },
+          {
+            "text": "🚩 Goal",
+            "sym": null
+          }
+        ],
+        "cellCount": 84,
+        "sampleCellAttrs": [
+          {
+            "cls": "tile-btn is-wall  ",
+            "sym": null,
+            "r": null,
+            "c": null,
+            "txt": ""
+          },
+          {
+            "cls": "tile-btn is-wall  ",
+            "sym": null,
+            "r": null,
+            "c": null,
+            "txt": ""
+          },
+          {
+            "cls": "tile-btn is-wall  ",
+            "sym": null,
+            "r": null,
+            "c": null,
+            "txt": ""
+          },
+          {
+            "cls": "tile-btn is-wall  ",
+            "sym": null,
+            "r": null,
+            "c": null,
+            "txt": ""
+          },
+          {
+            "cls": "tile-btn is-wall  ",
+            "sym": null,
+            "r": null,
+            "c": null,
+            "txt": ""
+          }
+        ]
+      },
+      "screen2AsRacer": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "decisionText": "✨ Gemini's Decision ✓ Kid-safe 🎯 Maze Quest · 96% confidence ⚡ gemini-4-hydrogen · 11.8s ✓ Widened finish line approach so your racer can cross cleanly ✨ Creative twist: The golden coins chime softly when you get close, guiding you through the maze! ✓ Solver verified: 13-step path · 1 wall opened 🔧 Widened finish line approach so your racer can cross cleanly",
+        "solverBadge": "✓ Solver verified: 13-step path · 1 wall opened",
+        "heroBadgeVisible": true,
+        "heroBadgeTag": "SPAN",
+        "heroBadgeText": "🎨 Custom Hero",
+        "selectedMode": "racer",
+        "stampBoardVisible": true,
+        "stampBoardRect": {
+          "x": 26,
+          "y": 528,
+          "w": 338,
+          "h": 201,
+          "bottom": 729
+        },
+        "sketchPreviewVisible": true,
+        "playBtnRect": {
+          "x": 201,
+          "y": 744,
+          "w": 164,
+          "h": 49,
+          "bottom": 793
+        },
+        "remixButtons": []
+      },
+      "stageStart": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "bodyClass": "is-play-screen is-stage-mode",
+        "fullscreenElementId": "screen3",
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": true,
+        "startTitle": "Lantern Maze Quest",
+        "startMode": "Maze Quest",
+        "startStory": "You are a brave little explorer searching for golden coins inside a quiet stone labyrinth.",
+        "startTwist": "✨ Twist: The golden coins chime softly when you get close, guiding you through the maze!",
+        "listenBtnRect": {
+          "x": 149,
+          "y": 552,
+          "w": 92,
+          "h": 34,
+          "right": 241,
+          "bottom": 586
+        },
+        "canvasRect": {
+          "x": 8,
+          "y": 277,
+          "w": 374,
+          "h": 246,
+          "right": 382,
+          "bottom": 523
+        },
+        "iframeRect": null,
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "0 / 3",
+          "deaths": "0",
+          "time": "0:00",
+          "extra": null,
+          "actionBtnText": "⚡ Dash"
+        },
+        "toolbarButtons": [
+          {
+            "id": "playMuteBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 221,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 257,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "stageCoachToggleBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 262,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 298,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 303,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 339,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "stageExitBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 344,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 380,
+              "bottom": 46
+            }
+          }
+        ],
+        "toolbarZIndex": "29",
+        "dpadRect": {
+          "x": 12,
+          "y": 743,
+          "w": 148,
+          "h": 89,
+          "right": 160,
+          "bottom": 832
+        },
+        "actionBtnRect": {
+          "x": 282,
+          "y": 782,
+          "w": 96,
+          "h": 50,
+          "right": 378,
+          "bottom": 832
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": false,
+        "winSheetZIndex": "32",
+        "winSheetButtons": [],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      },
+      "stageAfter2sIdle": {
+        "startOverlayStillVisible": true,
+        "hudTime": "0:00",
+        "hudDeaths": "0"
+      },
+      "stageActive": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "bodyClass": "is-play-screen is-stage-mode",
+        "fullscreenElementId": "screen3",
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": false,
+        "startTitle": "Lantern Maze Quest",
+        "startMode": "Maze Quest",
+        "startStory": "You are a brave little explorer searching for golden coins inside a quiet stone labyrinth.",
+        "startTwist": "✨ Twist: The golden coins chime softly when you get close, guiding you through the maze!",
+        "listenBtnRect": null,
+        "canvasRect": {
+          "x": 8,
+          "y": 277,
+          "w": 374,
+          "h": 246,
+          "right": 382,
+          "bottom": 523
+        },
+        "iframeRect": null,
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "0 / 3",
+          "deaths": "0",
+          "time": "0:00",
+          "extra": null,
+          "actionBtnText": "⚡ Dash (3s)"
+        },
+        "toolbarButtons": [
+          {
+            "id": "playMuteBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 221,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 257,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "stageCoachToggleBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 262,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 298,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 303,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 339,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "stageExitBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 344,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 380,
+              "bottom": 46
+            }
+          }
+        ],
+        "toolbarZIndex": "29",
+        "dpadRect": {
+          "x": 12,
+          "y": 743,
+          "w": 148,
+          "h": 89,
+          "right": 160,
+          "bottom": 832
+        },
+        "actionBtnRect": {
+          "x": 267,
+          "y": 782,
+          "w": 111,
+          "h": 50,
+          "right": 378,
+          "bottom": 832
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": false,
+        "winSheetZIndex": "32",
+        "winSheetButtons": [],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      },
+      "playResult": {
+        "touchBtnsFound": [
+          "up",
+          "left",
+          "down",
+          "right",
+          "action"
+        ],
+        "timeline": [
+          {
+            "iter": 3,
+            "tSec": 5,
+            "coins": "1 / 3",
+            "deaths": "1",
+            "time": "0:05",
+            "extra": null,
+            "actionBtn": "⚡ Dash (1s)",
+            "winVis": false,
+            "winTitle": null
+          },
+          {
+            "iter": 4,
+            "tSec": 7,
+            "coins": "1 / 3",
+            "deaths": "2",
+            "time": "0:07",
+            "extra": null,
+            "actionBtn": "⚡ Dash (2s)",
+            "winVis": false,
+            "winTitle": null
+          },
+          {
+            "iter": 8,
+            "tSec": 13,
+            "coins": "1 / 3",
+            "deaths": "2",
+            "time": "0:14",
+            "extra": null,
+            "actionBtn": "⚡ Dash (3s)",
+            "winVis": false,
+            "winTitle": null
+          },
+          {
+            "iter": 12,
+            "tSec": 19,
+            "coins": "1 / 3",
+            "deaths": "4",
+            "time": "0:20",
+            "extra": null,
+            "actionBtn": "⚡ Dash (3s)",
+            "winVis": false,
+            "winTitle": null
+          }
+        ]
+      },
+      "stageAfter20s": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "bodyClass": "is-play-screen is-stage-mode",
+        "fullscreenElementId": "screen3",
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": false,
+        "startTitle": "Lantern Maze Quest",
+        "startMode": "Maze Quest",
+        "startStory": "You are a brave little explorer searching for golden coins inside a quiet stone labyrinth.",
+        "startTwist": "✨ Twist: The golden coins chime softly when you get close, guiding you through the maze!",
+        "listenBtnRect": null,
+        "canvasRect": {
+          "x": 8,
+          "y": 277,
+          "w": 374,
+          "h": 246,
+          "right": 382,
+          "bottom": 523
+        },
+        "iframeRect": null,
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "1 / 3",
+          "deaths": "5",
+          "time": "0:21",
+          "extra": null,
+          "actionBtnText": "⚡ Dash (1s)"
+        },
+        "toolbarButtons": [
+          {
+            "id": "playMuteBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 221,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 257,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "stageCoachToggleBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 262,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 298,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 303,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 339,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "stageExitBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 344,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 380,
+              "bottom": 46
+            }
+          }
+        ],
+        "toolbarZIndex": "29",
+        "dpadRect": {
+          "x": 12,
+          "y": 743,
+          "w": 148,
+          "h": 89,
+          "right": 160,
+          "bottom": 832
+        },
+        "actionBtnRect": {
+          "x": 270,
+          "y": 782,
+          "w": 108,
+          "h": 50,
+          "right": 378,
+          "bottom": 832
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": false,
+        "winSheetZIndex": "32",
+        "winSheetButtons": [],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      },
+      "coachWallMs": 8704,
+      "afterCoach": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "bodyClass": "is-play-screen is-stage-mode",
+        "fullscreenElementId": "screen3",
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": false,
+        "startTitle": "Lantern Maze Quest",
+        "startMode": "Maze Quest",
+        "startStory": "You are a brave little explorer searching for golden coins inside a quiet stone labyrinth.",
+        "startTwist": "✨ Twist: The golden coins chime softly when you get close, guiding you through the maze!",
+        "listenBtnRect": null,
+        "canvasRect": {
+          "x": 8,
+          "y": 277,
+          "w": 374,
+          "h": 246,
+          "right": 382,
+          "bottom": 523
+        },
+        "iframeRect": null,
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "0 / 6",
+          "deaths": "0",
+          "time": "0:00",
+          "extra": null,
+          "actionBtnText": "⚡ Dash"
+        },
+        "toolbarButtons": [
+          {
+            "id": "playMuteBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 221,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 257,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "stageCoachToggleBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 262,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 298,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 303,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 339,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "stageExitBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 344,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 380,
+              "bottom": 46
+            }
+          }
+        ],
+        "toolbarZIndex": "29",
+        "dpadRect": {
+          "x": 12,
+          "y": 743,
+          "w": 148,
+          "h": 89,
+          "right": 160,
+          "bottom": 832
+        },
+        "actionBtnRect": {
+          "x": 282,
+          "y": 782,
+          "w": 96,
+          "h": 50,
+          "right": 378,
+          "bottom": 832
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": false,
+        "winSheetZIndex": "32",
+        "winSheetButtons": [],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      },
+      "afterStageExit": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "bodyClass": "is-play-screen",
+        "fullscreenElementId": null,
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": false,
+        "startTitle": "Lantern Maze Quest",
+        "startMode": "Maze Quest",
+        "startStory": "You are a brave little explorer searching for golden coins inside a quiet stone labyrinth.",
+        "startTwist": "✨ Twist: The golden coins chime softly when you get close, guiding you through the maze!",
+        "listenBtnRect": null,
+        "canvasRect": {
+          "x": 27,
+          "y": 183,
+          "w": 336,
+          "h": 221,
+          "right": 363,
+          "bottom": 404
+        },
+        "iframeRect": null,
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "0 / 6",
+          "deaths": "0",
+          "time": "0:00",
+          "extra": null,
+          "actionBtnText": "⚡ Dash"
+        },
+        "toolbarButtons": [
+          {
+            "id": "restartBtn",
+            "text": "Restart",
+            "zIndex": "auto",
+            "rect": {
+              "x": 21,
+              "y": 418,
+              "w": 83,
+              "h": 31,
+              "right": 104,
+              "bottom": 449
+            }
+          },
+          {
+            "id": "editTilesBtn",
+            "text": "Edit",
+            "zIndex": "auto",
+            "rect": {
+              "x": 110,
+              "y": 418,
+              "w": 83,
+              "h": 31,
+              "right": 192,
+              "bottom": 449
+            }
+          },
+          {
+            "id": "playMuteBtn",
+            "text": "Sound",
+            "zIndex": "auto",
+            "rect": {
+              "x": 198,
+              "y": 418,
+              "w": 83,
+              "h": 31,
+              "right": 281,
+              "bottom": 449
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "Share",
+            "zIndex": "auto",
+            "rect": {
+              "x": 287,
+              "y": 418,
+              "w": 83,
+              "h": 31,
+              "right": 369,
+              "bottom": 449
+            }
+          },
+          {
+            "id": "fullscreenBtn",
+            "text": "Stage",
+            "zIndex": "auto",
+            "rect": {
+              "x": 21,
+              "y": 455,
+              "w": 83,
+              "h": 31,
+              "right": 104,
+              "bottom": 486
+            }
+          }
+        ],
+        "toolbarZIndex": "auto",
+        "dpadRect": {
+          "x": 73,
+          "y": 517,
+          "w": 142,
+          "h": 85,
+          "right": 215,
+          "bottom": 602
+        },
+        "actionBtnRect": {
+          "x": 225,
+          "y": 531,
+          "w": 92,
+          "h": 58,
+          "right": 317,
+          "bottom": 589
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": false,
+        "winSheetZIndex": "8",
+        "winSheetButtons": [],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      }
+    },
+    {
+      "id": "b2-soccer-shootout-phone",
+      "viewport": "390x844",
+      "input": "street soccer penalty shootout against a diving robot goalie",
+      "shots": [
+        {
+          "name": "c3-13-b2-soccer-phone-generating.jpg",
+          "kb": 27.2
+        },
+        {
+          "name": "c3-13-b2-soccer-phone-review.jpg",
+          "kb": 53.5
+        },
+        {
+          "name": "c3-13-b2-soccer-phone-review-full.jpg",
+          "kb": 63.4
+        },
+        {
+          "name": "c3-13-b2-soccer-phone-stage-start.jpg",
+          "kb": 26.3
+        },
+        {
+          "name": "c3-13-b2-soccer-phone-play-active.jpg",
+          "kb": 19.1
+        },
+        {
+          "name": "c3-13-b2-soccer-phone-play-after20s.jpg",
+          "kb": 16.4
+        },
+        {
+          "name": "c3-13-b2-soccer-phone-winsheet.jpg",
+          "kb": 16.4
+        },
+        {
+          "name": "c3-13-b2-soccer-phone-coach-drawer.jpg",
+          "kb": 16.4
+        },
+        {
+          "name": "c3-13-b2-soccer-phone-after-coach.jpg",
+          "kb": 16.4
+        },
+        {
+          "name": "c3-13-b2-soccer-phone-share-qr.jpg",
+          "kb": 16.4
+        },
+        {
+          "name": "c3-13-b2-soccer-phone-after-exit.jpg",
+          "kb": 47.2
+        }
+      ],
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "apiLog": [
+        {
+          "status": 200,
+          "method": "GET",
+          "url": "/api/samples",
+          "summary": null
+        },
+        {
+          "status": 200,
+          "method": "POST",
+          "url": "/api/level",
+          "summary": {
+            "title": "Street Soccer Robot Shootout",
+            "gameMode": "custom",
+            "fallbackGenre": "quest",
+            "theme": "moss",
+            "twist": "Hit the spinning golden soda-can targets in the goal corners for bonus points!",
+            "palette": {
+              "bg": "#213026",
+              "surface": "#2D4033",
+              "accent": "#D49F66",
+              "ink": "#F2EFE9"
+            },
+            "sprites": {
+              "hero": "⚽",
+              "coin": "🥫",
+              "foe": "🤖",
+              "goal": "🥅",
+              "coinLabel": "Targets",
+              "foeLabel": "Robot Goalie"
+            },
+            "source": "gemini",
+            "model": "gemini-4-hydrogen",
+            "buildMs": 14571,
+            "decision": {
+              "kidSafe": true,
+              "unusablePhoto": false,
+              "photoTip": null,
+              "bestEngine": "custom",
+              "confidence": 1,
+              "complexityScore": 0.98,
+              "escalated": false,
+              "keySlot": "primary",
+              "model": "gemini-4-hydrogen",
+              "ms": 277,
+              "source": "gemini-decision-1",
+              "modelUsed": "gemini-4-hydrogen"
+            },
+            "verification": {
+              "solvable": true,
+              "pathLength": 6,
+              "wallsOpened": 0,
+              "checks": [
+                "Rectangular 9x12 grid with solid border",
+                "Exactly 1 Start (P) and 1 Goal (F)",
+                "Safe spawn: no foe adjacent to P",
+                "Solvable P-to-F path (6 steps)"
+              ]
+            },
+            "fixes": [],
+            "heroBox": null,
+            "goalBox": null,
+            "customGenre": "Penalty Shootout",
+            "customControls": "Left/Right or Drag to aim, Space/Tap to kick!",
+            "customCodeLen": 2572,
+            "customCodeSnippet": "function setup(sdk){var p=sdk.palette;sdk.state={aim:320,bx:320,by:355,vx:0,vy:0,kicked:false,gx:320,gy:105,gdir:1,goals:0,misses:0,time:45,grace:1.0,ended:false,targets:[{x:175,y:82,hit:false},{x:465,y:82,hit:false}]};sdk.hud({score:0,total:5,deaths:0,timeLeftSec:45});} function tick(dt,input,sdk){var s=sdk.state;if(s",
+            "hint": null,
+            "difficultyChange": null,
+            "hasImageDataUrl": false,
+            "note": null
+          }
+        }
+      ],
+      "wallBuildMs": 15525,
+      "screen2": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "decisionText": "✨ Gemini's Decision ✓ Kid-safe 🎯 Custom Arcade · 100% confidence ⚡ gemini-4-hydrogen · 14.6s 🪄 Penalty Shootout ✨ Creative twist: Hit the spinning golden soda-can targets in the goal corners for bonus points! ✓ Solver verified: 6-step path · 0 walls opened",
+        "solverBadge": "✓ Solver verified: 6-step path · 0 walls opened",
+        "heroBadgeVisible": false,
+        "heroBadgeTag": "SPAN",
+        "heroBadgeText": "🎨 Custom Hero",
+        "selectedMode": "custom",
+        "stampBoardVisible": true,
+        "stampBoardRect": {
+          "x": 26,
+          "y": 892,
+          "w": 338,
+          "h": 256,
+          "bottom": 1148
+        },
+        "sketchPreviewVisible": true,
+        "playBtnRect": {
+          "x": 201,
+          "y": 1163,
+          "w": 164,
+          "h": 49,
+          "bottom": 1212
+        },
+        "remixButtons": []
+      },
+      "stageStart": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "bodyClass": "is-play-screen is-stage-mode",
+        "fullscreenElementId": "screen3",
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": true,
+        "startTitle": "Street Soccer Robot Shootout",
+        "startMode": "Penalty Shootout",
+        "startStory": "Step up to the chalked penalty spot in the neighborhood alley!",
+        "startTwist": "✨ Twist: Hit the spinning golden soda-can targets in the goal corners for bonus points!",
+        "listenBtnRect": {
+          "x": 149,
+          "y": 561,
+          "w": 92,
+          "h": 34,
+          "right": 241,
+          "bottom": 595
+        },
+        "canvasRect": null,
+        "iframeRect": {
+          "x": 8,
+          "y": 277,
+          "w": 374,
+          "h": 246,
+          "right": 382,
+          "bottom": 523
+        },
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "0 / 5",
+          "deaths": "0",
+          "time": "0:45",
+          "extra": null,
+          "actionBtnText": "🅰️ Action"
+        },
+        "toolbarButtons": [
+          {
+            "id": "playMuteBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 221,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 257,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "stageCoachToggleBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 262,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 298,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 303,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 339,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "stageExitBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 344,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 380,
+              "bottom": 46
+            }
+          }
+        ],
+        "toolbarZIndex": "29",
+        "dpadRect": {
+          "x": 12,
+          "y": 743,
+          "w": 148,
+          "h": 89,
+          "right": 160,
+          "bottom": 832
+        },
+        "actionBtnRect": {
+          "x": 282,
+          "y": 782,
+          "w": 96,
+          "h": 50,
+          "right": 378,
+          "bottom": 832
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": false,
+        "winSheetZIndex": "32",
+        "winSheetButtons": [],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      },
+      "stageAfter2sIdle": {
+        "startOverlayStillVisible": true,
+        "hudTime": "0:45",
+        "hudDeaths": "0"
+      },
+      "stageActive": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "bodyClass": "is-play-screen is-stage-mode",
+        "fullscreenElementId": "screen3",
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": false,
+        "startTitle": "Street Soccer Robot Shootout",
+        "startMode": "Penalty Shootout",
+        "startStory": "Step up to the chalked penalty spot in the neighborhood alley!",
+        "startTwist": "✨ Twist: Hit the spinning golden soda-can targets in the goal corners for bonus points!",
+        "listenBtnRect": null,
+        "canvasRect": null,
+        "iframeRect": {
+          "x": 8,
+          "y": 277,
+          "w": 374,
+          "h": 246,
+          "right": 382,
+          "bottom": 523
+        },
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "0 / 5",
+          "deaths": "0",
+          "time": "0:45",
+          "extra": null,
+          "actionBtnText": "🅰️ Action"
+        },
+        "toolbarButtons": [
+          {
+            "id": "playMuteBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 221,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 257,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "stageCoachToggleBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 262,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 298,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 303,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 339,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "stageExitBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 344,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 380,
+              "bottom": 46
+            }
+          }
+        ],
+        "toolbarZIndex": "29",
+        "dpadRect": {
+          "x": 12,
+          "y": 743,
+          "w": 148,
+          "h": 89,
+          "right": 160,
+          "bottom": 832
+        },
+        "actionBtnRect": {
+          "x": 282,
+          "y": 782,
+          "w": 96,
+          "h": 50,
+          "right": 378,
+          "bottom": 832
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": false,
+        "winSheetZIndex": "32",
+        "winSheetButtons": [],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      },
+      "playResult": {
+        "touchBtnsFound": [
+          "up",
+          "left",
+          "down",
+          "right",
+          "action"
+        ],
+        "timeline": [
+          {
+            "iter": 3,
+            "tSec": 4,
+            "coins": "3 / 5",
+            "deaths": "0",
+            "time": "0:40",
+            "extra": null,
+            "actionBtn": "🅰️ Action",
+            "winVis": false,
+            "winTitle": null
+          },
+          {
+            "iter": 4,
+            "tSec": 6,
+            "coins": "4 / 5",
+            "deaths": "1",
+            "time": "0:38",
+            "extra": null,
+            "actionBtn": "🅰️ Action",
+            "winVis": false,
+            "winTitle": null
+          },
+          {
+            "iter": 8,
+            "tSec": 12,
+            "coins": "4 / 5",
+            "deaths": "1",
+            "time": "0:38",
+            "extra": null,
+            "actionBtn": "🅰️ Action",
+            "winVis": true,
+            "winTitle": null
+          },
+          {
+            "iter": 12,
+            "tSec": 18,
+            "coins": "4 / 5",
+            "deaths": "1",
+            "time": "0:38",
+            "extra": null,
+            "actionBtn": "🅰️ Action",
+            "winVis": true,
+            "winTitle": null
+          }
+        ]
+      },
+      "stageAfter20s": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "bodyClass": "is-play-screen is-stage-mode",
+        "fullscreenElementId": "screen3",
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": false,
+        "startTitle": "Street Soccer Robot Shootout",
+        "startMode": "Penalty Shootout",
+        "startStory": "Step up to the chalked penalty spot in the neighborhood alley!",
+        "startTwist": "✨ Twist: Hit the spinning golden soda-can targets in the goal corners for bonus points!",
+        "listenBtnRect": null,
+        "canvasRect": null,
+        "iframeRect": {
+          "x": 8,
+          "y": 277,
+          "w": 374,
+          "h": 246,
+          "right": 382,
+          "bottom": 523
+        },
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "4 / 5",
+          "deaths": "1",
+          "time": "0:38",
+          "extra": null,
+          "actionBtnText": "🅰️ Action"
+        },
+        "toolbarButtons": [
+          {
+            "id": "playMuteBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 221,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 257,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "stageCoachToggleBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 262,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 298,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 303,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 339,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "stageExitBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 344,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 380,
+              "bottom": 46
+            }
+          }
+        ],
+        "toolbarZIndex": "29",
+        "dpadRect": {
+          "x": 12,
+          "y": 743,
+          "w": 148,
+          "h": 89,
+          "right": 160,
+          "bottom": 832
+        },
+        "actionBtnRect": {
+          "x": 282,
+          "y": 782,
+          "w": 96,
+          "h": 50,
+          "right": 378,
+          "bottom": 832
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": true,
+        "winSheetZIndex": "32",
+        "winSheetButtons": [
+          {
+            "id": "winReplayBtn",
+            "text": "Play Again",
+            "rect": {
+              "x": 64,
+              "y": 452,
+              "w": 136,
+              "h": 49,
+              "right": 200,
+              "bottom": 501
+            }
+          },
+          {
+            "id": "winHarderBtn",
+            "text": "Make Harder",
+            "rect": {
+              "x": 210,
+              "y": 452,
+              "w": 116,
+              "h": 49,
+              "right": 326,
+              "bottom": 501
+            }
+          },
+          {
+            "id": "winAdaptBtn",
+            "text": "✨ Coach: Adapt My Game",
+            "rect": {
+              "x": 56,
+              "y": 511,
+              "w": 210,
+              "h": 39,
+              "right": 267,
+              "bottom": 550
+            }
+          },
+          {
+            "id": "winExitBtn",
+            "text": "Exit",
+            "rect": {
+              "x": 277,
+              "y": 511,
+              "w": 57,
+              "h": 39,
+              "right": 334,
+              "bottom": 550
+            }
+          }
+        ],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      },
+      "coachWallMs": 65938,
+      "afterCoach": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "bodyClass": "is-play-screen is-stage-mode",
+        "fullscreenElementId": "screen3",
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": false,
+        "startTitle": "Street Soccer Robot Shootout",
+        "startMode": "Penalty Shootout",
+        "startStory": "Step up to the chalked penalty spot in the neighborhood alley!",
+        "startTwist": "✨ Twist: Hit the spinning golden soda-can targets in the goal corners for bonus points!",
+        "listenBtnRect": null,
+        "canvasRect": null,
+        "iframeRect": {
+          "x": 8,
+          "y": 277,
+          "w": 374,
+          "h": 246,
+          "right": 382,
+          "bottom": 523
+        },
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "4 / 5",
+          "deaths": "1",
+          "time": "0:38",
+          "extra": null,
+          "actionBtnText": "🅰️ Action"
+        },
+        "toolbarButtons": [
+          {
+            "id": "playMuteBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 221,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 257,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "stageCoachToggleBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 262,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 298,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 303,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 339,
+              "bottom": 46
+            }
+          },
+          {
+            "id": "stageExitBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 344,
+              "y": 10,
+              "w": 36,
+              "h": 36,
+              "right": 380,
+              "bottom": 46
+            }
+          }
+        ],
+        "toolbarZIndex": "29",
+        "dpadRect": {
+          "x": 12,
+          "y": 743,
+          "w": 148,
+          "h": 89,
+          "right": 160,
+          "bottom": 832
+        },
+        "actionBtnRect": {
+          "x": 282,
+          "y": 782,
+          "w": 96,
+          "h": 50,
+          "right": 378,
+          "bottom": 832
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": true,
+        "winSheetZIndex": "32",
+        "winSheetButtons": [
+          {
+            "id": "winReplayBtn",
+            "text": "Play Again",
+            "rect": {
+              "x": 64,
+              "y": 452,
+              "w": 136,
+              "h": 49,
+              "right": 200,
+              "bottom": 501
+            }
+          },
+          {
+            "id": "winHarderBtn",
+            "text": "Make Harder",
+            "rect": {
+              "x": 210,
+              "y": 452,
+              "w": 116,
+              "h": 49,
+              "right": 326,
+              "bottom": 501
+            }
+          },
+          {
+            "id": "winAdaptBtn",
+            "text": "✨ Coach: Adapt My Game",
+            "rect": {
+              "x": 56,
+              "y": 511,
+              "w": 210,
+              "h": 39,
+              "right": 267,
+              "bottom": 550
+            }
+          },
+          {
+            "id": "winExitBtn",
+            "text": "Exit",
+            "rect": {
+              "x": 277,
+              "y": 511,
+              "w": 57,
+              "h": 39,
+              "right": 334,
+              "bottom": 550
+            }
+          }
+        ],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      },
+      "shareModal": {
+        "hash": "",
+        "hashPrefix": "",
+        "hashLen": 0,
+        "fullscreenEl": "screen3",
+        "qrInsideFullscreenEl": false,
+        "modalText": "Share This Game Scan with a phone camera or copy the link! Copy Link Close",
+        "hasQrSvg": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      },
+      "afterStageExit": {
+        "viewport": {
+          "w": 390,
+          "h": 844
+        },
+        "bodyClass": "is-play-screen",
+        "fullscreenElementId": null,
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": false,
+        "startTitle": "Street Soccer Robot Shootout",
+        "startMode": "Penalty Shootout",
+        "startStory": "Step up to the chalked penalty spot in the neighborhood alley!",
+        "startTwist": "✨ Twist: Hit the spinning golden soda-can targets in the goal corners for bonus points!",
+        "listenBtnRect": null,
+        "canvasRect": null,
+        "iframeRect": {
+          "x": 27,
+          "y": 198,
+          "w": 336,
+          "h": 221,
+          "right": 363,
+          "bottom": 419
+        },
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "4 / 5",
+          "deaths": "1",
+          "time": "0:38",
+          "extra": null,
+          "actionBtnText": "🅰️ Action"
+        },
+        "toolbarButtons": [
+          {
+            "id": "restartBtn",
+            "text": "Restart",
+            "zIndex": "auto",
+            "rect": {
+              "x": 21,
+              "y": 433,
+              "w": 83,
+              "h": 31,
+              "right": 104,
+              "bottom": 464
+            }
+          },
+          {
+            "id": "editTilesBtn",
+            "text": "Edit",
+            "zIndex": "auto",
+            "rect": {
+              "x": 110,
+              "y": 433,
+              "w": 83,
+              "h": 31,
+              "right": 192,
+              "bottom": 464
+            }
+          },
+          {
+            "id": "playMuteBtn",
+            "text": "Sound",
+            "zIndex": "auto",
+            "rect": {
+              "x": 198,
+              "y": 433,
+              "w": 83,
+              "h": 31,
+              "right": 281,
+              "bottom": 464
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "Share",
+            "zIndex": "auto",
+            "rect": {
+              "x": 287,
+              "y": 433,
+              "w": 83,
+              "h": 31,
+              "right": 369,
+              "bottom": 464
+            }
+          },
+          {
+            "id": "fullscreenBtn",
+            "text": "Stage",
+            "zIndex": "auto",
+            "rect": {
+              "x": 21,
+              "y": 470,
+              "w": 83,
+              "h": 31,
+              "right": 104,
+              "bottom": 501
+            }
+          }
+        ],
+        "toolbarZIndex": "auto",
+        "dpadRect": {
+          "x": 72,
+          "y": 532,
+          "w": 142,
+          "h": 85,
+          "right": 214,
+          "bottom": 617
+        },
+        "actionBtnRect": {
+          "x": 224,
+          "y": 545,
+          "w": 94,
+          "h": 58,
+          "right": 318,
+          "bottom": 603
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": true,
+        "winSheetZIndex": "8",
+        "winSheetButtons": [
+          {
+            "id": "winReplayBtn",
+            "text": "Play Again",
+            "rect": {
+              "x": 64,
+              "y": 372,
+              "w": 136,
+              "h": 49,
+              "right": 200,
+              "bottom": 421
+            }
+          },
+          {
+            "id": "winHarderBtn",
+            "text": "Make Harder",
+            "rect": {
+              "x": 210,
+              "y": 372,
+              "w": 116,
+              "h": 49,
+              "right": 326,
+              "bottom": 421
+            }
+          },
+          {
+            "id": "winAdaptBtn",
+            "text": "✨ Coach: Adapt My Game",
+            "rect": {
+              "x": 90,
+              "y": 431,
+              "w": 210,
+              "h": 39,
+              "right": 300,
+              "bottom": 470
+            }
+          }
+        ],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      }
+    },
+    {
+      "id": "b3-mini-gta-pizza-desktop",
+      "viewport": "1280x800",
+      "input": "mini GTA city chase delivering hot pizzas while dodging traffic cones",
+      "shots": [
+        {
+          "name": "c3-14-b3-pizza-desktop-generating.jpg",
+          "kb": 40.1
+        },
+        {
+          "name": "c3-14-b3-pizza-desktop-review.jpg",
+          "kb": 102.9
+        },
+        {
+          "name": "c3-14-b3-pizza-desktop-review-full.jpg",
+          "kb": 91.8
+        },
+        {
+          "name": "c3-14-b3-pizza-desktop-stage-start.jpg",
+          "kb": 44.8
+        },
+        {
+          "name": "c3-14-b3-pizza-desktop-play-active.jpg",
+          "kb": 53.6
+        },
+        {
+          "name": "c3-14-b3-pizza-desktop-play-after20s.jpg",
+          "kb": 25.8
+        },
+        {
+          "name": "c3-14-b3-pizza-desktop-winsheet.jpg",
+          "kb": 25.8
+        },
+        {
+          "name": "c3-14-b3-pizza-desktop-coach-drawer.jpg",
+          "kb": 25.8
+        },
+        {
+          "name": "c3-14-b3-pizza-desktop-after-coach.jpg",
+          "kb": 25.8
+        },
+        {
+          "name": "c3-14-b3-pizza-desktop-after-exit.jpg",
+          "kb": 76.6
+        }
+      ],
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "apiLog": [
+        {
+          "status": 200,
+          "method": "GET",
+          "url": "/api/samples",
+          "summary": null
+        },
+        {
+          "status": 200,
+          "method": "POST",
+          "url": "/api/level",
+          "summary": {
+            "title": "Pizza Scooter Dash",
+            "gameMode": "custom",
+            "fallbackGenre": "racer",
+            "theme": "terracotta",
+            "twist": "Every pizza you deliver gives you a brief turbo-cheese boost that lets you smash right through traffic cones!",
+            "palette": {
+              "bg": "#2B2D38",
+              "surface": "#3A3E4E",
+              "accent": "#D5806A",
+              "ink": "#F1EFE1"
+            },
+            "sprites": {
+              "hero": "🛵",
+              "coin": "🍕",
+              "foe": "🚧",
+              "goal": "🏠",
+              "coinLabel": "Hot Pizzas",
+              "foeLabel": "Traffic Cones"
+            },
+            "source": "gemini",
+            "model": "gemini-4-hydrogen",
+            "buildMs": 11180,
+            "decision": {
+              "kidSafe": true,
+              "unusablePhoto": false,
+              "photoTip": null,
+              "bestEngine": "custom",
+              "confidence": 0.99,
+              "complexityScore": 1.04,
+              "escalated": false,
+              "keySlot": "primary",
+              "model": "gemini-4-hydrogen",
+              "ms": 526,
+              "source": "gemini-decision-1",
+              "modelUsed": "gemini-4-hydrogen"
+            },
+            "verification": {
+              "solvable": true,
+              "pathLength": 15,
+              "wallsOpened": 0,
+              "checks": [
+                "Rectangular 7x14 grid with solid border",
+                "Exactly 1 Start (P) and 1 Goal (F)",
+                "Safe spawn: no foe adjacent to P",
+                "Solvable P-to-F path (15 steps)",
+                "Racer start clearance verified"
+              ]
+            },
+            "fixes": [],
+            "heroBox": null,
+            "goalBox": null,
+            "customGenre": "City Pizza Chase",
+            "customControls": "Arrow keys / WASD or tap & drag to steer your scooter!",
+            "customCodeLen": 4064,
+            "customCodeSnippet": "function setup(sdk) {\n  const ent = sdk.sketchEntities();\n  sdk.state = {\n    px: ent.player.x,\n    py: ent.player.y,\n    vx: 0,\n    vy: 0,\n    angle: 0,\n    score: 0,\n    total: 5,\n    deaths: 0,\n    time: 45,\n    grace: 1.2,\n    boost: 0,\n    ended: false,\n    walls: ent.walls,\n    pizzas: [],\n    cones: [],\n    goal",
+            "hint": null,
+            "difficultyChange": null,
+            "hasImageDataUrl": false,
+            "note": null
+          }
+        },
+        {
+          "status": 200,
+          "method": "POST",
+          "url": "/api/tts",
+          "summary": {
+            "contentType": "audio/wav"
+          }
+        }
+      ],
+      "wallBuildMs": 12230,
+      "screen2": {
+        "viewport": {
+          "w": 1280,
+          "h": 800
+        },
+        "decisionText": "✨ Gemini's Decision ✓ Kid-safe 🎯 Custom Arcade · 99% confidence ⚡ gemini-4-hydrogen · 11.2s 🪄 City Pizza Chase ✨ Creative twist: Every pizza you deliver gives you a brief turbo-cheese boost that lets you smash right through traffic cones! ✓ Solver verified: 15-step path · 0 walls opened",
+        "solverBadge": "✓ Solver verified: 15-step path · 0 walls opened",
+        "heroBadgeVisible": false,
+        "heroBadgeTag": "SPAN",
+        "heroBadgeText": "🎨 Custom Hero",
+        "selectedMode": "custom",
+        "stampBoardVisible": true,
+        "stampBoardRect": {
+          "x": 584,
+          "y": 301,
+          "w": 624,
+          "h": 317,
+          "bottom": 618
+        },
+        "sketchPreviewVisible": true,
+        "playBtnRect": {
+          "x": 1045,
+          "y": 633,
+          "w": 164,
+          "h": 49,
+          "bottom": 682
+        },
+        "remixButtons": []
+      },
+      "stageStart": {
+        "viewport": {
+          "w": 1280,
+          "h": 800
+        },
+        "bodyClass": "is-play-screen is-stage-mode",
+        "fullscreenElementId": "screen3",
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": true,
+        "startTitle": "Pizza Scooter Dash",
+        "startMode": "City Pizza Chase",
+        "startStory": "Zoom through the busy city blocks on your trusty scooter to deliver hot, cheesy pizzas before they get cold!",
+        "startTwist": "✨ Twist: Every pizza you deliver gives you a brief turbo-cheese boost that lets you smash right through traffic cones!",
+        "listenBtnRect": {
+          "x": 594,
+          "y": 547,
+          "w": 92,
+          "h": 34,
+          "right": 686,
+          "bottom": 581
+        },
+        "canvasRect": null,
+        "iframeRect": {
+          "x": 113,
+          "y": 54,
+          "w": 1054,
+          "h": 692,
+          "right": 1167,
+          "bottom": 746
+        },
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "0 / 5",
+          "deaths": "0",
+          "time": "0:45",
+          "extra": null,
+          "actionBtnText": "🅰️ Action"
+        },
+        "toolbarButtons": [
+          {
+            "id": "restartBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1034,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1074,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "playMuteBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1082,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1122,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "stageCoachToggleBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1130,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1170,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1178,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1218,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "stageExitBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1226,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1266,
+              "bottom": 52
+            }
+          }
+        ],
+        "toolbarZIndex": "29",
+        "dpadRect": null,
+        "actionBtnRect": {
+          "x": 1162,
+          "y": 738,
+          "w": 102,
+          "h": 46,
+          "right": 1264,
+          "bottom": 784
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": false,
+        "winSheetZIndex": "32",
+        "winSheetButtons": [],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      },
+      "listenElapsedMs": 4283,
+      "stageAfter2sIdle": {
+        "startOverlayStillVisible": true,
+        "hudTime": "0:45",
+        "hudDeaths": "0"
+      },
+      "stageActive": {
+        "viewport": {
+          "w": 1280,
+          "h": 800
+        },
+        "bodyClass": "is-play-screen is-stage-mode",
+        "fullscreenElementId": "screen3",
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": false,
+        "startTitle": "Pizza Scooter Dash",
+        "startMode": "City Pizza Chase",
+        "startStory": "Zoom through the busy city blocks on your trusty scooter to deliver hot, cheesy pizzas before they get cold!",
+        "startTwist": "✨ Twist: Every pizza you deliver gives you a brief turbo-cheese boost that lets you smash right through traffic cones!",
+        "listenBtnRect": null,
+        "canvasRect": null,
+        "iframeRect": {
+          "x": 113,
+          "y": 54,
+          "w": 1054,
+          "h": 692,
+          "right": 1167,
+          "bottom": 746
+        },
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "1 / 5",
+          "deaths": "0",
+          "time": "0:45",
+          "extra": null,
+          "actionBtnText": "🅰️ Action"
+        },
+        "toolbarButtons": [
+          {
+            "id": "restartBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1034,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1074,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "playMuteBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1082,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1122,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "stageCoachToggleBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1130,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1170,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1178,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1218,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "stageExitBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1226,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1266,
+              "bottom": 52
+            }
+          }
+        ],
+        "toolbarZIndex": "29",
+        "dpadRect": null,
+        "actionBtnRect": {
+          "x": 1162,
+          "y": 738,
+          "w": 102,
+          "h": 46,
+          "right": 1264,
+          "bottom": 784
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": false,
+        "winSheetZIndex": "32",
+        "winSheetButtons": [],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      },
+      "playResult": {
+        "touchBtnsFound": [],
+        "timeline": [
+          {
+            "iter": 3,
+            "tSec": 7,
+            "coins": "1 / 5",
+            "deaths": "1",
+            "time": "0:38",
+            "extra": null,
+            "actionBtn": "🅰️ Action",
+            "winVis": false,
+            "winTitle": null
+          },
+          {
+            "iter": 4,
+            "tSec": 9,
+            "coins": "1 / 5",
+            "deaths": "2",
+            "time": "0:37",
+            "extra": null,
+            "actionBtn": "🅰️ Action",
+            "winVis": false,
+            "winTitle": null
+          },
+          {
+            "iter": 8,
+            "tSec": 15,
+            "coins": "1 / 5",
+            "deaths": "2",
+            "time": "0:34",
+            "extra": null,
+            "actionBtn": "🅰️ Action",
+            "winVis": true,
+            "winTitle": null
+          },
+          {
+            "iter": 12,
+            "tSec": 21,
+            "coins": "1 / 5",
+            "deaths": "2",
+            "time": "0:34",
+            "extra": null,
+            "actionBtn": "🅰️ Action",
+            "winVis": true,
+            "winTitle": null
+          }
+        ]
+      },
+      "stageAfter20s": {
+        "viewport": {
+          "w": 1280,
+          "h": 800
+        },
+        "bodyClass": "is-play-screen is-stage-mode",
+        "fullscreenElementId": "screen3",
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": false,
+        "startTitle": "Pizza Scooter Dash",
+        "startMode": "City Pizza Chase",
+        "startStory": "Zoom through the busy city blocks on your trusty scooter to deliver hot, cheesy pizzas before they get cold!",
+        "startTwist": "✨ Twist: Every pizza you deliver gives you a brief turbo-cheese boost that lets you smash right through traffic cones!",
+        "listenBtnRect": null,
+        "canvasRect": null,
+        "iframeRect": {
+          "x": 113,
+          "y": 54,
+          "w": 1054,
+          "h": 692,
+          "right": 1167,
+          "bottom": 746
+        },
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "1 / 5",
+          "deaths": "2",
+          "time": "0:34",
+          "extra": null,
+          "actionBtnText": "🅰️ Action"
+        },
+        "toolbarButtons": [
+          {
+            "id": "restartBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1034,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1074,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "playMuteBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1082,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1122,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "stageCoachToggleBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1130,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1170,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1178,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1218,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "stageExitBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1226,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1266,
+              "bottom": 52
+            }
+          }
+        ],
+        "toolbarZIndex": "29",
+        "dpadRect": null,
+        "actionBtnRect": {
+          "x": 1162,
+          "y": 738,
+          "w": 102,
+          "h": 46,
+          "right": 1264,
+          "bottom": 784
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": true,
+        "winSheetZIndex": "32",
+        "winSheetButtons": [
+          {
+            "id": "winReplayBtn",
+            "text": "Play Again",
+            "rect": {
+              "x": 365,
+              "y": 462,
+              "w": 136,
+              "h": 49,
+              "right": 501,
+              "bottom": 511
+            }
+          },
+          {
+            "id": "winHarderBtn",
+            "text": "Make Harder",
+            "rect": {
+              "x": 511,
+              "y": 462,
+              "w": 117,
+              "h": 49,
+              "right": 627,
+              "bottom": 511
+            }
+          },
+          {
+            "id": "winAdaptBtn",
+            "text": "✨ Coach: Adapt My Game",
+            "rect": {
+              "x": 637,
+              "y": 462,
+              "w": 210,
+              "h": 49,
+              "right": 848,
+              "bottom": 511
+            }
+          },
+          {
+            "id": "winExitBtn",
+            "text": "Exit",
+            "rect": {
+              "x": 858,
+              "y": 462,
+              "w": 57,
+              "h": 49,
+              "right": 915,
+              "bottom": 511
+            }
+          }
+        ],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      },
+      "coachWallMs": 65838,
+      "afterCoach": {
+        "viewport": {
+          "w": 1280,
+          "h": 800
+        },
+        "bodyClass": "is-play-screen is-stage-mode",
+        "fullscreenElementId": "screen3",
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": false,
+        "startTitle": "Pizza Scooter Dash",
+        "startMode": "City Pizza Chase",
+        "startStory": "Zoom through the busy city blocks on your trusty scooter to deliver hot, cheesy pizzas before they get cold!",
+        "startTwist": "✨ Twist: Every pizza you deliver gives you a brief turbo-cheese boost that lets you smash right through traffic cones!",
+        "listenBtnRect": null,
+        "canvasRect": null,
+        "iframeRect": {
+          "x": 113,
+          "y": 54,
+          "w": 1054,
+          "h": 692,
+          "right": 1167,
+          "bottom": 746
+        },
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "1 / 5",
+          "deaths": "2",
+          "time": "0:34",
+          "extra": null,
+          "actionBtnText": "🅰️ Action"
+        },
+        "toolbarButtons": [
+          {
+            "id": "restartBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1034,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1074,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "playMuteBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1082,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1122,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "stageCoachToggleBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1130,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1170,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1178,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1218,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "stageExitBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1226,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1266,
+              "bottom": 52
+            }
+          }
+        ],
+        "toolbarZIndex": "29",
+        "dpadRect": null,
+        "actionBtnRect": {
+          "x": 1162,
+          "y": 738,
+          "w": 102,
+          "h": 46,
+          "right": 1264,
+          "bottom": 784
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": true,
+        "winSheetZIndex": "32",
+        "winSheetButtons": [
+          {
+            "id": "winReplayBtn",
+            "text": "Play Again",
+            "rect": {
+              "x": 365,
+              "y": 462,
+              "w": 136,
+              "h": 49,
+              "right": 501,
+              "bottom": 511
+            }
+          },
+          {
+            "id": "winHarderBtn",
+            "text": "Make Harder",
+            "rect": {
+              "x": 511,
+              "y": 462,
+              "w": 117,
+              "h": 49,
+              "right": 627,
+              "bottom": 511
+            }
+          },
+          {
+            "id": "winAdaptBtn",
+            "text": "✨ Coach: Adapt My Game",
+            "rect": {
+              "x": 637,
+              "y": 462,
+              "w": 210,
+              "h": 49,
+              "right": 848,
+              "bottom": 511
+            }
+          },
+          {
+            "id": "winExitBtn",
+            "text": "Exit",
+            "rect": {
+              "x": 858,
+              "y": 462,
+              "w": 57,
+              "h": 49,
+              "right": 915,
+              "bottom": 511
+            }
+          }
+        ],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      },
+      "afterStageExit": {
+        "viewport": {
+          "w": 1280,
+          "h": 800
+        },
+        "bodyClass": "is-play-screen",
+        "fullscreenElementId": null,
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": false,
+        "startTitle": "Pizza Scooter Dash",
+        "startMode": "City Pizza Chase",
+        "startStory": "Zoom through the busy city blocks on your trusty scooter to deliver hot, cheesy pizzas before they get cold!",
+        "startTwist": "✨ Twist: Every pizza you deliver gives you a brief turbo-cheese boost that lets you smash right through traffic cones!",
+        "listenBtnRect": null,
+        "canvasRect": null,
+        "iframeRect": {
+          "x": 76,
+          "y": 172,
+          "w": 780,
+          "h": 512,
+          "right": 856,
+          "bottom": 684
+        },
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "1 / 5",
+          "deaths": "2",
+          "time": "0:34",
+          "extra": null,
+          "actionBtnText": "🅰️ Action"
+        },
+        "toolbarButtons": [
+          {
+            "id": "restartBtn",
+            "text": "Restart",
+            "zIndex": "auto",
+            "rect": {
+              "x": 204,
+              "y": 707,
+              "w": 106,
+              "h": 40,
+              "right": 310,
+              "bottom": 747
+            }
+          },
+          {
+            "id": "editTilesBtn",
+            "text": "Edit",
+            "zIndex": "auto",
+            "rect": {
+              "x": 322,
+              "y": 707,
+              "w": 84,
+              "h": 39,
+              "right": 405,
+              "bottom": 746
+            }
+          },
+          {
+            "id": "playMuteBtn",
+            "text": "Sound",
+            "zIndex": "auto",
+            "rect": {
+              "x": 417,
+              "y": 707,
+              "w": 99,
+              "h": 39,
+              "right": 516,
+              "bottom": 746
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "Share",
+            "zIndex": "auto",
+            "rect": {
+              "x": 528,
+              "y": 707,
+              "w": 95,
+              "h": 39,
+              "right": 623,
+              "bottom": 746
+            }
+          },
+          {
+            "id": "fullscreenBtn",
+            "text": "Stage",
+            "zIndex": "auto",
+            "rect": {
+              "x": 635,
+              "y": 708,
+              "w": 94,
+              "h": 38,
+              "right": 728,
+              "bottom": 746
+            }
+          }
+        ],
+        "toolbarZIndex": "auto",
+        "dpadRect": {
+          "x": 937,
+          "y": 469,
+          "w": 150,
+          "h": 94,
+          "right": 1087,
+          "bottom": 563
+        },
+        "actionBtnRect": {
+          "x": 1097,
+          "y": 484,
+          "w": 96,
+          "h": 64,
+          "right": 1193,
+          "bottom": 548
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": true,
+        "winSheetZIndex": "8",
+        "winSheetButtons": [
+          {
+            "id": "winReplayBtn",
+            "text": "Play Again",
+            "rect": {
+              "x": 224,
+              "y": 510,
+              "w": 136,
+              "h": 49,
+              "right": 361,
+              "bottom": 559
+            }
+          },
+          {
+            "id": "winHarderBtn",
+            "text": "Make Harder",
+            "rect": {
+              "x": 371,
+              "y": 510,
+              "w": 117,
+              "h": 49,
+              "right": 487,
+              "bottom": 559
+            }
+          },
+          {
+            "id": "winAdaptBtn",
+            "text": "✨ Coach: Adapt My Game",
+            "rect": {
+              "x": 497,
+              "y": 510,
+              "w": 210,
+              "h": 49,
+              "right": 708,
+              "bottom": 559
+            }
+          }
+        ],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      }
+    },
+    {
+      "id": "b4-water-balloon-blaster-desktop",
+      "viewport": "1280x800",
+      "input": "water balloon blaster defending a treehouse from cheeky robot squirrels",
+      "shots": [
+        {
+          "name": "c3-15-b4-blaster-desktop-generating.jpg",
+          "kb": 40.1
+        },
+        {
+          "name": "c3-15-b4-blaster-desktop-review.jpg",
+          "kb": 99.7
+        },
+        {
+          "name": "c3-15-b4-blaster-desktop-review-full.jpg",
+          "kb": 88.4
+        },
+        {
+          "name": "c3-15-b4-blaster-desktop-stage-start.jpg",
+          "kb": 41.8
+        },
+        {
+          "name": "c3-15-b4-blaster-desktop-play-active.jpg",
+          "kb": 49.6
+        },
+        {
+          "name": "c3-15-b4-blaster-desktop-play-after20s.jpg",
+          "kb": 55.4
+        },
+        {
+          "name": "c3-15-b4-blaster-desktop-coach-drawer.jpg",
+          "kb": 39.3
+        },
+        {
+          "name": "c3-15-b4-blaster-desktop-after-coach.jpg",
+          "kb": 51.2
+        },
+        {
+          "name": "c3-15-b4-blaster-desktop-share-qr.jpg",
+          "kb": 46.2
+        },
+        {
+          "name": "c3-15-b4-blaster-desktop-after-exit.jpg",
+          "kb": 77.9
+        }
+      ],
+      "consoleErrors": [],
+      "consoleWarnings": [],
+      "apiLog": [
+        {
+          "status": 200,
+          "method": "GET",
+          "url": "/api/samples",
+          "summary": null
+        },
+        {
+          "status": 200,
+          "method": "POST",
+          "url": "/api/level",
+          "summary": {
+            "title": "Treehouse Splash Blaster",
+            "gameMode": "blaster",
+            "fallbackGenre": "blaster",
+            "theme": "moss",
+            "twist": "Every water balloon splash leaves a tiny rainbow puddle that slows down the robot squirrels!",
+            "palette": {
+              "bg": "#232B24",
+              "surface": "#2F3A30",
+              "accent": "#7BA87D",
+              "ink": "#ECF2EC"
+            },
+            "sprites": {
+              "hero": "💦",
+              "coin": "🎈",
+              "foe": "🐿️",
+              "goal": "🏡",
+              "coinLabel": "Water Balloons",
+              "foeLabel": "Robot Squirrels"
+            },
+            "source": "gemini",
+            "model": "gemini-4-hydrogen",
+            "buildMs": 8849,
+            "decision": {
+              "kidSafe": true,
+              "unusablePhoto": false,
+              "photoTip": null,
+              "bestEngine": "blaster",
+              "confidence": 0.59,
+              "complexityScore": 1.09,
+              "escalated": false,
+              "keySlot": "primary",
+              "model": "gemini-4-hydrogen",
+              "ms": 299,
+              "source": "gemini-decision-1",
+              "modelUsed": "gemini-4-hydrogen"
+            },
+            "verification": {
+              "solvable": true,
+              "pathLength": 18,
+              "wallsOpened": 0,
+              "checks": [
+                "Rectangular 10x14 grid with solid border",
+                "Exactly 1 Start (P) and 1 Goal (F)",
+                "Safe spawn: no foe adjacent to P",
+                "Solvable P-to-F path (18 steps)",
+                "5 blaster targets ready"
+              ]
+            },
+            "fixes": [],
+            "heroBox": null,
+            "goalBox": null,
+            "customGenre": null,
+            "customControls": null,
+            "customCodeLen": 0,
+            "customCodeSnippet": null,
+            "hint": null,
+            "difficultyChange": null,
+            "hasImageDataUrl": false,
+            "note": null
+          }
+        },
+        {
+          "status": 200,
+          "method": "POST",
+          "url": "/api/adapt",
+          "summary": {
+            "twist": null,
+            "palette": null,
+            "sprites": null,
+            "source": "gemini",
+            "model": "gemini-4-hydrogen",
+            "buildMs": 6624,
+            "decision": {
+              "keySlot": "primary",
+              "model": "gemini-4-hydrogen",
+              "modelUsed": "gemini-4-hydrogen"
+            },
+            "verification": {
+              "solvable": true,
+              "pathLength": 18,
+              "wallsOpened": 0,
+              "checks": [
+                "Rectangular 10x14 grid with solid border",
+                "Exactly 1 Start (P) and 1 Goal (F)",
+                "Safe spawn: no foe adjacent to P",
+                "Solvable P-to-F path (18 steps)",
+                "5 blaster targets ready"
+              ]
+            },
+            "fixes": [],
+            "heroBox": null,
+            "goalBox": null,
+            "customGenre": null,
+            "customControls": null,
+            "customCodeLen": 0,
+            "customCodeSnippet": null,
+            "hint": "Rapid-fire water balloons unlocked, plus extra splash shields to help you soak those robot squirrels!",
+            "difficultyChange": "easier",
+            "hasImageDataUrl": false,
+            "note": null
+          }
+        }
+      ],
+      "wallBuildMs": 10028,
+      "screen2": {
+        "viewport": {
+          "w": 1280,
+          "h": 800
+        },
+        "decisionText": "✨ Gemini's Decision ✓ Kid-safe 🎯 Space Blaster · 59% confidence ⚡ gemini-4-hydrogen · 8.8s ✨ Creative twist: Every water balloon splash leaves a tiny rainbow puddle that slows down the robot squirrels! ✓ Solver verified: 18-step path · 0 walls opened",
+        "solverBadge": "✓ Solver verified: 18-step path · 0 walls opened",
+        "heroBadgeVisible": false,
+        "heroBadgeTag": "SPAN",
+        "heroBadgeText": "🎨 Custom Hero",
+        "selectedMode": "blaster",
+        "stampBoardVisible": true,
+        "stampBoardRect": {
+          "x": 584,
+          "y": 301,
+          "w": 624,
+          "h": 449,
+          "bottom": 750
+        },
+        "sketchPreviewVisible": true,
+        "playBtnRect": {
+          "x": 1045,
+          "y": 765,
+          "w": 164,
+          "h": 49,
+          "bottom": 814
+        },
+        "remixButtons": []
+      },
+      "stageStart": {
+        "viewport": {
+          "w": 1280,
+          "h": 800
+        },
+        "bodyClass": "is-play-screen is-stage-mode",
+        "fullscreenElementId": "screen3",
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": false,
+        "startTitle": "Treehouse Splash Blaster",
+        "startMode": "Space Blaster",
+        "startStory": "Cheeky robot squirrels are sneaking up to your cozy treehouse!",
+        "startTwist": "✨ Twist: Every water balloon splash leaves a tiny rainbow puddle that slows down the robot squirrels!",
+        "listenBtnRect": {
+          "x": 594,
+          "y": 569,
+          "w": 92,
+          "h": 34,
+          "right": 686,
+          "bottom": 603
+        },
+        "canvasRect": {
+          "x": 113,
+          "y": 54,
+          "w": 1054,
+          "h": 692,
+          "right": 1167,
+          "bottom": 746
+        },
+        "iframeRect": null,
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "0 / 4",
+          "deaths": "0",
+          "time": "0:00",
+          "extra": "👾 6 left",
+          "actionBtnText": "🔥 Fire"
+        },
+        "toolbarButtons": [
+          {
+            "id": "restartBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1034,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1074,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "playMuteBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1082,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1122,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "stageCoachToggleBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1130,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1170,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1178,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1218,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "stageExitBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1226,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1266,
+              "bottom": 52
+            }
+          }
+        ],
+        "toolbarZIndex": "29",
+        "dpadRect": null,
+        "actionBtnRect": {
+          "x": 1162,
+          "y": 738,
+          "w": 102,
+          "h": 46,
+          "right": 1264,
+          "bottom": 784
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": false,
+        "winSheetZIndex": "32",
+        "winSheetButtons": [],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      },
+      "stageAfter2sIdle": {
+        "startOverlayStillVisible": true,
+        "hudTime": "0:00",
+        "hudDeaths": "0"
+      },
+      "stageActive": {
+        "viewport": {
+          "w": 1280,
+          "h": 800
+        },
+        "bodyClass": "is-play-screen is-stage-mode",
+        "fullscreenElementId": "screen3",
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": false,
+        "startTitle": "Treehouse Splash Blaster",
+        "startMode": "Space Blaster",
+        "startStory": "Cheeky robot squirrels are sneaking up to your cozy treehouse!",
+        "startTwist": "✨ Twist: Every water balloon splash leaves a tiny rainbow puddle that slows down the robot squirrels!",
+        "listenBtnRect": null,
+        "canvasRect": {
+          "x": 113,
+          "y": 54,
+          "w": 1054,
+          "h": 692,
+          "right": 1167,
+          "bottom": 746
+        },
+        "iframeRect": null,
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "0 / 4",
+          "deaths": "0",
+          "time": "0:00",
+          "extra": "👾 6 left",
+          "actionBtnText": "🔥 Fire"
+        },
+        "toolbarButtons": [
+          {
+            "id": "restartBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1034,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1074,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "playMuteBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1082,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1122,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "stageCoachToggleBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1130,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1170,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1178,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1218,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "stageExitBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1226,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1266,
+              "bottom": 52
+            }
+          }
+        ],
+        "toolbarZIndex": "29",
+        "dpadRect": null,
+        "actionBtnRect": {
+          "x": 1162,
+          "y": 738,
+          "w": 102,
+          "h": 46,
+          "right": 1264,
+          "bottom": 784
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": false,
+        "winSheetZIndex": "32",
+        "winSheetButtons": [],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      },
+      "playResult": {
+        "touchBtnsFound": [],
+        "timeline": [
+          {
+            "iter": 3,
+            "tSec": 4,
+            "coins": "1 / 4",
+            "deaths": "0",
+            "time": "0:05",
+            "extra": "👾 5 left",
+            "actionBtn": "🔥 Fire",
+            "winVis": false,
+            "winTitle": null
+          },
+          {
+            "iter": 4,
+            "tSec": 5,
+            "coins": "1 / 4",
+            "deaths": "0",
+            "time": "0:06",
+            "extra": "👾 5 left",
+            "actionBtn": "🔥 Fire",
+            "winVis": false,
+            "winTitle": null
+          },
+          {
+            "iter": 8,
+            "tSec": 10,
+            "coins": "1 / 4",
+            "deaths": "0",
+            "time": "0:11",
+            "extra": "👾 5 left",
+            "actionBtn": "🔥 Fire",
+            "winVis": false,
+            "winTitle": null
+          },
+          {
+            "iter": 12,
+            "tSec": 15,
+            "coins": "1 / 4",
+            "deaths": "0",
+            "time": "0:17",
+            "extra": "👾 5 left",
+            "actionBtn": "🔥 Fire",
+            "winVis": false,
+            "winTitle": null
+          },
+          {
+            "iter": 16,
+            "tSec": 21,
+            "coins": "1 / 4",
+            "deaths": "0",
+            "time": "0:22",
+            "extra": "👾 5 left",
+            "actionBtn": "🔥 Fire",
+            "winVis": false,
+            "winTitle": null
+          }
+        ]
+      },
+      "stageAfter20s": {
+        "viewport": {
+          "w": 1280,
+          "h": 800
+        },
+        "bodyClass": "is-play-screen is-stage-mode",
+        "fullscreenElementId": "screen3",
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": false,
+        "startTitle": "Treehouse Splash Blaster",
+        "startMode": "Space Blaster",
+        "startStory": "Cheeky robot squirrels are sneaking up to your cozy treehouse!",
+        "startTwist": "✨ Twist: Every water balloon splash leaves a tiny rainbow puddle that slows down the robot squirrels!",
+        "listenBtnRect": null,
+        "canvasRect": {
+          "x": 113,
+          "y": 54,
+          "w": 1054,
+          "h": 692,
+          "right": 1167,
+          "bottom": 746
+        },
+        "iframeRect": null,
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "1 / 4",
+          "deaths": "0",
+          "time": "0:22",
+          "extra": "👾 5 left",
+          "actionBtnText": "🔥 Fire"
+        },
+        "toolbarButtons": [
+          {
+            "id": "restartBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1034,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1074,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "playMuteBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1082,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1122,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "stageCoachToggleBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1130,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1170,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1178,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1218,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "stageExitBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1226,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1266,
+              "bottom": 52
+            }
+          }
+        ],
+        "toolbarZIndex": "29",
+        "dpadRect": null,
+        "actionBtnRect": {
+          "x": 1162,
+          "y": 738,
+          "w": 102,
+          "h": 46,
+          "right": 1264,
+          "bottom": 784
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": false,
+        "winSheetZIndex": "32",
+        "winSheetButtons": [],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      },
+      "coachWallMs": 8551,
+      "afterCoach": {
+        "viewport": {
+          "w": 1280,
+          "h": 800
+        },
+        "bodyClass": "is-play-screen is-stage-mode",
+        "fullscreenElementId": "screen3",
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": false,
+        "startTitle": "Treehouse Splash Blaster",
+        "startMode": "Space Blaster",
+        "startStory": "Cheeky robot squirrels are sneaking up to your cozy treehouse!",
+        "startTwist": "✨ Twist: Every water balloon splash leaves a tiny rainbow puddle that slows down the robot squirrels!",
+        "listenBtnRect": null,
+        "canvasRect": {
+          "x": 113,
+          "y": 54,
+          "w": 1054,
+          "h": 692,
+          "right": 1167,
+          "bottom": 746
+        },
+        "iframeRect": null,
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "0 / 6",
+          "deaths": "0",
+          "time": "0:01",
+          "extra": "👾 6 left",
+          "actionBtnText": "🔥 Fire"
+        },
+        "toolbarButtons": [
+          {
+            "id": "restartBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1034,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1074,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "playMuteBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1082,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1122,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "stageCoachToggleBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1130,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1170,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1178,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1218,
+              "bottom": 52
+            }
+          },
+          {
+            "id": "stageExitBtn",
+            "text": "",
+            "zIndex": "auto",
+            "rect": {
+              "x": 1226,
+              "y": 12,
+              "w": 40,
+              "h": 40,
+              "right": 1266,
+              "bottom": 52
+            }
+          }
+        ],
+        "toolbarZIndex": "29",
+        "dpadRect": null,
+        "actionBtnRect": {
+          "x": 1162,
+          "y": 738,
+          "w": 102,
+          "h": 46,
+          "right": 1264,
+          "bottom": 784
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": false,
+        "winSheetZIndex": "32",
+        "winSheetButtons": [],
+        "qrModalVisible": false,
+        "qrModalRect": null,
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      },
+      "shareModal": {
+        "hash": "",
+        "hashPrefix": "",
+        "hashLen": 0,
+        "fullscreenEl": "screen3",
+        "qrInsideFullscreenEl": false,
+        "modalText": "Share This Game Scan with a phone camera or copy the link! ✨ Compressed link · full game fits right inside the QR! Copy Link Close",
+        "hasQrSvg": true,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 1280,
+          "h": 800
+        }
+      },
+      "afterStageExit": {
+        "viewport": {
+          "w": 1280,
+          "h": 800
+        },
+        "bodyClass": "is-play-screen",
+        "fullscreenElementId": null,
+        "activeScreens": [
+          "screen3"
+        ],
+        "startOverlayVisible": false,
+        "startTitle": "Treehouse Splash Blaster",
+        "startMode": "Space Blaster",
+        "startStory": "Cheeky robot squirrels are sneaking up to your cozy treehouse!",
+        "startTwist": "✨ Twist: Every water balloon splash leaves a tiny rainbow puddle that slows down the robot squirrels!",
+        "listenBtnRect": null,
+        "canvasRect": {
+          "x": 76,
+          "y": 172,
+          "w": 780,
+          "h": 512,
+          "right": 856,
+          "bottom": 684
+        },
+        "iframeRect": null,
+        "hudBarRect": null,
+        "hudValues": {
+          "coins": "0 / 6",
+          "deaths": "0",
+          "time": "0:11",
+          "extra": "👾 6 left",
+          "actionBtnText": "🔥 Fire"
+        },
+        "toolbarButtons": [
+          {
+            "id": "restartBtn",
+            "text": "Restart",
+            "zIndex": "auto",
+            "rect": {
+              "x": 204,
+              "y": 707,
+              "w": 106,
+              "h": 40,
+              "right": 310,
+              "bottom": 747
+            }
+          },
+          {
+            "id": "editTilesBtn",
+            "text": "Edit",
+            "zIndex": "auto",
+            "rect": {
+              "x": 322,
+              "y": 708,
+              "w": 84,
+              "h": 39,
+              "right": 405,
+              "bottom": 747
+            }
+          },
+          {
+            "id": "playMuteBtn",
+            "text": "Sound",
+            "zIndex": "auto",
+            "rect": {
+              "x": 417,
+              "y": 708,
+              "w": 99,
+              "h": 39,
+              "right": 516,
+              "bottom": 747
+            }
+          },
+          {
+            "id": "shareBtn",
+            "text": "Share",
+            "zIndex": "auto",
+            "rect": {
+              "x": 528,
+              "y": 707,
+              "w": 95,
+              "h": 39,
+              "right": 623,
+              "bottom": 746
+            }
+          },
+          {
+            "id": "fullscreenBtn",
+            "text": "Stage",
+            "zIndex": "auto",
+            "rect": {
+              "x": 635,
+              "y": 708,
+              "w": 94,
+              "h": 38,
+              "right": 728,
+              "bottom": 746
+            }
+          }
+        ],
+        "toolbarZIndex": "auto",
+        "dpadRect": {
+          "x": 937,
+          "y": 489,
+          "w": 150,
+          "h": 94,
+          "right": 1087,
+          "bottom": 583
+        },
+        "actionBtnRect": {
+          "x": 1097,
+          "y": 504,
+          "w": 96,
+          "h": 64,
+          "right": 1193,
+          "bottom": 568
+        },
+        "coachDrawerVisible": true,
+        "winSheetVisible": false,
+        "winSheetZIndex": "8",
+        "winSheetButtons": [],
+        "qrModalVisible": true,
+        "qrModalRect": {
+          "x": 0,
+          "y": 0,
+          "w": 1280,
+          "h": 800,
+          "right": 1280,
+          "bottom": 800
+        },
+        "backdropImgSrc": null,
+        "scene3dChildren": 0
+      }
+    }
+  ],
+  "sharedLinkCheck": null,
+  "finishedAt": "2026-11-27T23:12:07.954Z"
+}
