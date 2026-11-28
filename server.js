@@ -28,6 +28,7 @@ import { registerMediaRoutes } from "./lib/media.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
+app.set("trust proxy", 1);
 
 app.use(express.json({ limit: "15mb" }));
 app.use((err, _req, res, next) => {

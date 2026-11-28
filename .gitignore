@@ -7,4 +7,6 @@ HANDOVER.md
 Form_Answers.md
 ui-preview/
 test-results*/
+.playwright-mcp/
+PROMPT_FOR_ANTIGRAVITY.md
 \[External\]*.pdf

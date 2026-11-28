@@ -9,7 +9,8 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node scripts/verify-core.js",
+    "test:unit": "node lib/chat6-unit.test.js",
+    "test": "node lib/chat6-unit.test.js && node scripts/verify-core.js",
     "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {

@@ -4,7 +4,7 @@ export const CONFIG = {
   ESCALATION_MODEL: "gemini-4-neon",
   DECISION_MODEL: "gemini-decision-1",
   FALLBACK_MODELS: ["gemini-4-neon", "gemini-3.5-flash-lite"],
-  BACKUP_MODELS: ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
+  BACKUP_MODELS: ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
   TRANSCRIBE_MODEL: "gemini-3.5-transcribe",
   TTS_MODEL: "gemini-3.8-flash-lite-tts",
   TTS_FALLBACK_MODEL: "gemini-3.8-flash-tts",
@@ -22,7 +22,7 @@ export const CONFIG = {
   MAX_AUDIO_BYTES: 3 * 1024 * 1024,
   MAX_PROMPT_CHARS: 500,
   RATE_LIMIT_WINDOW_MS: 60 * 1000,
-  RATE_LIMIT_MAX_REQUESTS: 30,
+  RATE_LIMIT_MAX_REQUESTS: 60,
   DEFAULT_LANG: "en",
   ALLOWED_SYMBOLS: new Set(["#", ".", "o", "x", "P", "F"]),
   ALLOWED_THEMES: [
