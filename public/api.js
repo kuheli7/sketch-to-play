@@ -104,7 +104,11 @@
   async function buildLevel({ file, imageDataUrl, prompt, audioBlob, preferredMode = "auto" }) {
     const fd = new FormData();
     if (file) {
-      const imgName = file.type === "image/png" ? "sketch.png" : "sketch.jpg";
+      const imgName = file.type === "image/png"
+        ? "sketch.png"
+        : file.type === "image/webp"
+          ? "sketch.webp"
+          : "sketch.jpg";
       fd.append("image", file, imgName);
     } else if (imageDataUrl) {
       fd.append("imageDataUrl", imageDataUrl);
@@ -221,7 +225,10 @@
   }
 
   function base64UrlToBytes(b64url) {
-    let b64 = String(b64url || "").replace(/-/g, "+").replace(/_/g, "/");
+    let b64 = String(b64url || "")
+      .replace(/[\s\u200B-\u200D\uFEFF\u00AD]+/g, "")
+      .replace(/-/g, "+")
+      .replace(/_/g, "/");
     while (b64.length % 4) b64 += "=";
     const bin = atob(b64);
     const bytes = new Uint8Array(bin.length);
@@ -271,7 +278,9 @@
   }
 
   function normalizeShareHash(input) {
-    let raw = String(input == null ? "" : input).trim();
+    let raw = String(input == null ? "" : input)
+      .replace(/[\u200B-\u200D\uFEFF\u00AD]+/g, "")
+      .trim();
     if (!raw) return "";
     const hashPos = raw.indexOf("#");
     if (hashPos > 0) raw = raw.slice(hashPos);
@@ -337,6 +346,7 @@
   }
 
   function buildCompactSharePayload(level, { maxUncompressedCustomChars = Infinity } = {}) {
+    if (!level || typeof level !== "object") return { g: [] };
     const rawCode = level.gameMode === "custom" && typeof level.customGame?.code === "string"
       ? level.customGame.code.replace(/\r\n?/g, "\n").trim()
       : "";
@@ -439,12 +449,22 @@
 
     const mode = ALLOWED_SHARED_MODES.has(obj.m) ? obj.m : "quest";
     const fallbackGenre = ALLOWED_SHARED_MODES.has(obj.fg) && obj.fg !== "custom" ? obj.fg : "quest";
+    const cleanText = (v, fallback, maxLen) => {
+      const s = typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]+/g, " ").trim() : "";
+      return (s || fallback).slice(0, maxLen);
+    };
     let customGame = null;
     const rawCgCode = typeof obj.cg?.code === "string" ? obj.cg.code : (typeof obj.cg?.c === "string" ? obj.cg.c : null);
-    if (obj.cg && typeof obj.cg === "object" && rawCgCode !== null && rawCgCode.length <= MAX_SHARE_CODE_CHARS) {
+    if (
+      obj.cg &&
+      typeof obj.cg === "object" &&
+      rawCgCode !== null &&
+      rawCgCode.trim().length > 0 &&
+      rawCgCode.length <= MAX_SHARE_CODE_CHARS
+    ) {
       customGame = {
-        genreLabel: String(obj.cg.genreLabel || obj.cg.l || "Custom Arcade").slice(0, 40),
-        controlsHint: String(obj.cg.controlsHint || obj.cg.h || "Arrow keys / WASD + Action / Tap").slice(0, 120),
+        genreLabel: cleanText(obj.cg.genreLabel || obj.cg.l, "Custom Arcade", 40),
+        controlsHint: cleanText(obj.cg.controlsHint || obj.cg.h, "Arrow keys / WASD + Action / Tap", 120),
         code: rawCgCode
       };
     }
@@ -452,10 +472,6 @@
     const rawTheme = typeof obj.th === "string" ? obj.th.trim().toLowerCase() : "";
     const cleanTheme = /^[a-z0-9-]{1,24}$/.test(rawTheme) ? rawTheme : "pastel";
 
-    const cleanText = (v, fallback, maxLen) => {
-      const s = typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]+/g, " ").trim() : "";
-      return (s || fallback).slice(0, maxLen);
-    };
     const cleanTwist = typeof obj.tw === "string" ? cleanText(obj.tw, "", 140) : "";
 
     return {
