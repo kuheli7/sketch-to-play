@@ -2142,7 +2142,17 @@
       const spanTiles = run.endCol - run.startCol + 1;
       const rx = offX + run.startCol * tile;
       const rw = spanTiles * tile;
-      const deckY = offY + (run.row + 1) * tile;
+      let basinBumpLift = 0;
+      if (S.platBumps && S.platBumps.length) {
+        const supportRow = run.row + 1;
+        for (const b of S.platBumps) {
+          if (b.y === supportRow && b.x >= run.startCol && b.x <= run.endCol) {
+            const prog = 1 - clamp(b.life / b.maxLife, 0, 1);
+            basinBumpLift = Math.max(basinBumpLift, Math.sin(prog * Math.PI) * tile * 0.22);
+          }
+        }
+      }
+      const deckY = offY + (run.row + 1) * tile - basinBumpLift;
       const capRecess = Math.max(7, Math.round(tile * 0.22));
       const baseY = deckY + capRecess;
       const surfY = deckY - Math.max(1.2, topDepth * 0.2);
@@ -2636,6 +2646,7 @@
       };
 
       S.platCam = null;
+      S._platFrozenTs = undefined;
       updateCamera(S, api, 0, true);
     },
 
@@ -3253,6 +3264,12 @@
 
       // Goal check (game.js triggerWin() triggers flash, confetti, win overlay, and SketchSFX.play("win"))
       if (Math.hypot(plat.x - (S.finishPos.x + 0.5), plat.y - (S.finishPos.y + 0.5)) < 0.68) {
+        plat.vx = 0;
+        plat.vy = 0;
+        plat.invuln = 0;
+        plat.flipAnim = 0;
+        plat.respawnAnim = 0;
+        plat.fastFalling = false;
         plat.squashX = 0.84;
         plat.squashY = 1.22;
         emitBurst(S, api, plat.x, plat.y, "#4B9F78");
@@ -3555,18 +3572,34 @@
       // Grounded shadow beneath hero on the 2.5D top deck (shifted slightly right for top-left light)
       if (plat) {
         let shadowY = null;
-        const col = Math.floor(plat.x);
+        let shadowCol = Math.floor(plat.x);
+        let shadowGx = plat.x;
         const startRow = Math.floor(plat.y + HERO_HH);
-        for (let r = startRow; r < rows; r++) {
-          if (S.playGrid[r]?.[col] === "#") {
-            shadowY = r;
-            break;
+        if (plat.onGround && startRow + 1 < rows && S.playGrid[startRow + 1]?.[shadowCol] !== "#") {
+          const leftCol = Math.floor(plat.x - HERO_HW);
+          const rightCol = Math.floor(plat.x + HERO_HW);
+          if (S.playGrid[startRow + 1]?.[leftCol] === "#") {
+            shadowY = startRow + 1;
+            shadowCol = leftCol;
+            shadowGx = Math.min(plat.x, leftCol + 0.88);
+          } else if (S.playGrid[startRow + 1]?.[rightCol] === "#") {
+            shadowY = startRow + 1;
+            shadowCol = rightCol;
+            shadowGx = Math.max(plat.x, rightCol + 0.12);
+          }
+        }
+        if (shadowY === null) {
+          for (let r = startRow; r < rows; r++) {
+            if (S.playGrid[r]?.[shadowCol] === "#") {
+              shadowY = r;
+              break;
+            }
           }
         }
         if (shadowY !== null) {
           const dist = Math.max(0, shadowY - (plat.y + HERO_HH));
           const idleSwell = plat.onGround && Math.abs(plat.vx) <= 0.6 ? Math.sin(animTs / 340) * 0.02 : 0;
-          const overHazard = shadowY > 0 && isHazardAt(S, col, shadowY - 1);
+          const overHazard = shadowY > 0 && isHazardAt(S, shadowCol, shadowY - 1);
           const alpha = clamp(0.25 - dist * 0.04, 0.05, 0.25) * (overHazard ? 0.48 : 1);
           const rx = tile * clamp(0.3 - dist * 0.025 - idleSwell, 0.14, 0.31);
           ctx.save();
@@ -3575,7 +3608,7 @@
             : `rgba(35, 30, 56, ${alpha.toFixed(3)})`;
           ctx.beginPath();
           ctx.ellipse(
-            offX + plat.x * tile + 2,
+            offX + shadowGx * tile + 2,
             offY + shadowY * tile - topDepth * 0.28,
             rx,
             tile * 0.068,
@@ -3892,6 +3925,7 @@
     destroy(S) {
       if (!S) return;
       S._platPalCache = null;
+      S._platFrozenTs = undefined;
       S.platCam = null;
       S.platCoinPops = [];
       S.platDust = [];
