@@ -527,11 +527,19 @@
       let maxX = -1;
       let minY = h;
       let maxY = -1;
+      let sumLuma = 0;
+      let sumChroma = 0;
 
       while (head < tail) {
         const idx = queue[head++];
         const cx = idx % w;
         const cy = (idx - cx) / w;
+        const pi = idx * 4;
+        const r = data[pi];
+        const g = data[pi + 1];
+        const b = data[pi + 2];
+        sumLuma += 0.299 * r + 0.587 * g + 0.114 * b;
+        sumChroma += Math.max(r, g, b) - Math.min(r, g, b);
         count++;
         if (cx < minX) minX = cx;
         if (cx > maxX) maxX = cx;
@@ -555,7 +563,16 @@
         }
       }
 
-      comps.push({ label: nextLabel, count, minX, maxX, minY, maxY });
+      comps.push({
+        label: nextLabel,
+        count,
+        minX,
+        maxX,
+        minY,
+        maxY,
+        avgLuma: count > 0 ? sumLuma / count : 0,
+        avgChroma: count > 0 ? sumChroma / count : 0
+      });
     }
 
     if (comps.length <= 1) return;
@@ -622,7 +639,20 @@
         disjointFromMain &&
         c.count < mainComp.count * 0.45;
 
-      if (isThinBorderSliver || isStraySpeckle || isCornerWallArtifact) {
+      // Case D: Pale printed bullet-journal dot-grid dots (both outside the main doodle's bounding box
+      // and tiny isolated dots tucked in empty rounded-corner pockets; preserves dark/colored/pencil eyes & crowns)
+      const clearOfMain =
+        c.maxX < mainComp.minX - 4 ||
+        c.minX > mainComp.maxX + 4 ||
+        c.maxY < mainComp.minY - 4 ||
+        c.minY > mainComp.maxY + 4;
+      const isBulletDotGrid =
+        mainComp.count >= 64 &&
+        c.avgChroma < 18 &&
+        ((clearOfMain && c.count <= 24 && compW <= 7 && compH <= 7 && c.avgLuma > 145) ||
+          (c.count <= 20 && compW <= 6 && compH <= 6 && c.avgLuma > 148));
+
+      if (isThinBorderSliver || isStraySpeckle || isCornerWallArtifact || isBulletDotGrid) {
         dropLabels.add(c.label);
       }
     }

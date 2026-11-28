@@ -26,6 +26,11 @@
     const style = document.createElement("style");
     style.id = "sketchpad-styles";
     style.textContent = `
+      .sp-overlay,
+      .sp-overlay * {
+        box-sizing: border-box;
+      }
+
       .sp-overlay {
         position: fixed;
         inset: 0;
@@ -858,6 +863,7 @@
     let redoStack = [];
     let currentStroke = null;
     let activePointerId = null;
+    let lastHoverPt = null;
     let settled = false;
     let noticeTimer = null;
 
@@ -1059,10 +1065,19 @@
       }
     }
 
+    function refreshHoverCursor() {
+      if (currentStroke || !lastHoverPt) {
+        previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+        return;
+      }
+      if (tool === "eraser") drawEraserRing(lastHoverPt);
+      else if (tool === "pen") drawPenCursor(lastHoverPt);
+      else previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+    }
+
     function setFinePen(nextFine) {
       finePen = Boolean(nextFine);
       syncPenSizeUi();
-      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       setNotice(
         finePen ? "Fine pen — great for doodling your hero!" : "Bold pen — great for walls & symbols!",
         true
@@ -1070,6 +1085,7 @@
       if (tool !== "pen") {
         setTool("pen");
       } else {
+        refreshHoverCursor();
         playClick();
       }
     }
@@ -1094,7 +1110,7 @@
         btn.setAttribute("aria-pressed", String(isActive));
       });
       stage.classList.toggle("sp-cursor-eraser", tool === "eraser");
-      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      refreshHoverCursor();
       playClick();
     }
 
@@ -1111,12 +1127,12 @@
       if (INK_HINTS[inkColor]) {
         setNotice(INK_HINTS[inkColor], true);
       }
-      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       // Symbol colors (Coins, Foe, P, F) always switch to Pen so kids draw symbols instead of boxes;
       // Walls keeps Box if Box was chosen, or switches Eraser back to Pen.
       if (tool === "eraser" || (tool === "rect" && inkColor !== DEFAULT_INK)) {
         setTool("pen");
       } else {
+        refreshHoverCursor();
         playClick();
       }
     }
@@ -1256,6 +1272,11 @@
 
     function onPointerMove(e) {
       const pt = clientToLogical(e.clientX, e.clientY);
+      if (e.pointerType !== "touch") {
+        lastHoverPt = pt;
+      } else {
+        lastHoverPt = null;
+      }
       if (!currentStroke) {
         if (e.pointerType !== "touch") {
           if (tool === "eraser") drawEraserRing(pt);
@@ -1327,6 +1348,7 @@
     }
 
     function onPointerLeave() {
+      lastHoverPt = null;
       if (!currentStroke && (tool === "eraser" || tool === "pen")) {
         previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       }
@@ -1470,6 +1492,7 @@
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
+        if (settled || doneBtn.disabled) return;
         playClick();
         finishWithResult(null);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
@@ -1566,6 +1589,7 @@
     guideBtn.addEventListener("click", handleCycleGuide);
     doneBtn.addEventListener("click", handleDone);
     overlay.querySelector('[data-action="cancel"]').addEventListener("click", () => {
+      if (settled || doneBtn.disabled) return;
       playClick();
       finishWithResult(null);
     });

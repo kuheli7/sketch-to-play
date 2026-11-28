@@ -641,7 +641,9 @@
   }
 
   function hasClearLineOfSight(api, x0, y0, x1, y1) {
-    const steps = 6;
+    const dist = Math.hypot(x1 - x0, y1 - y0);
+    // Sample at <= 0.33-tile intervals so a 1-tile cover asteroid can never be stepped over at long range
+    const steps = Math.max(6, Math.ceil(dist * 3));
     for (let i = 1; i < steps; i++) {
       const t = i / steps;
       if (api.isWallAt(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)) return false;
@@ -946,6 +948,10 @@
             if (!api.rectHitsWall(f.x + awayDir[0] * 0.36, f.y + awayDir[1] * 0.36, 0.28, 0.28)) {
               f.dirX = awayDir[0];
               f.dirY = awayDir[1];
+            } else {
+              const [odx, ody] = pickOpenDirection(api, f);
+              f.dirX = odx;
+              f.dirY = ody;
             }
           }
         }
@@ -1151,125 +1157,134 @@
         return sp.life > 0;
       });
 
-      // Player lasers
+      // Player lasers (sub-stepped on large dt frames so fast shots never tunnel through UFOs or asteroids)
       S.bullets = S.bullets.filter(b => {
         b.life -= dt;
-        b.x += b.vx * dt;
-        b.y += b.vy * dt;
-        if (b.life <= 0 || api.isWallAt(b.x, b.y)) {
-          api.burst(b.x, b.y, b.powered ? "#EAB95C" : "#76D4E6");
-          if (b.life > 0) {
-            recordRockHit(S, b.x, b.y, b.powered ? "powered" : "player");
-            spawnSpaceSparks(
-              S,
-              b.x,
-              b.y,
-              4,
-              b.powered ? ["#F2D188", "#C8C2DC", "#EAB95C"] : ["#9EE4F2", "#B8B2D4", "#76D4E6"],
-              [1.2, 3.0]
-            );
-            S.blasterHitRings.push({
-              x: b.x,
-              y: b.y,
-              r: 0.08,
-              maxR: 0.34,
-              life: 0.14,
-              maxLife: 0.14,
-              color: b.powered ? "#EED084" : "#8ADCEB"
-            });
-          }
-          return false;
-        }
-        for (const f of S.blasterFoes) {
-          if (!f.alive || f.warpTimer > 0) continue;
-          const hitRad = f.isCommander ? 0.52 : 0.46;
-          if (Math.hypot(b.x - f.x, b.y - f.y) < hitRad) {
-            f.hp--;
-            f.flash = 0.16;
-            const bLen = Math.hypot(b.vx, b.vy) || 1;
-            f.recoilX = (b.vx / bLen) * 0.14;
-            f.recoilY = (b.vy / bLen) * 0.14;
-            S.blasterHitRings.push({
-              x: f.x,
-              y: f.y,
-              r: 0.18,
-              maxR: f.hp <= 0 ? 0.98 : 0.58,
-              life: 0.22,
-              maxLife: 0.22,
-              color: f.hp <= 0 ? "#EAB95C" : "#FFFFFF"
-            });
-            api.burst(b.x, b.y, f.hp <= 0 ? "#EAB95C" : "#DF6B7F");
-            if (f.hp <= 0) {
-              f.alive = false;
+        const stepDist = Math.hypot(b.vx * dt, b.vy * dt);
+        const subSteps = stepDist > 0.28 ? Math.min(4, Math.ceil(stepDist / 0.25)) : 1;
+        const subDt = dt / subSteps;
+        for (let st = 0; st < subSteps; st++) {
+          b.x += b.vx * subDt;
+          b.y += b.vy * subDt;
+          if (b.life <= 0 || api.isWallAt(b.x, b.y)) {
+            api.burst(b.x, b.y, b.powered ? "#EAB95C" : "#76D4E6");
+            if (b.life > 0) {
+              recordRockHit(S, b.x, b.y, b.powered ? "powered" : "player");
               spawnSpaceSparks(
                 S,
-                f.x,
-                f.y,
-                f.isCommander ? 14 : 9,
-                f.isCommander ? ["#EED084", "#B898E8", "#76D4E6", "#FFFFFF"] : ["#EED084", "#E58A9C", "#8ADCEB"],
-                [1.8, 4.8]
+                b.x,
+                b.y,
+                4,
+                b.powered ? ["#F2D188", "#C8C2DC", "#EAB95C"] : ["#9EE4F2", "#B8B2D4", "#76D4E6"],
+                [1.2, 3.0]
               );
-              S.blasterKillCount = (S.blasterKillCount || 0) + 1;
-              S.blasterStreak = (S.blasterStreak || 0) + 1;
-              S.blasterStreakTimer = 3.2;
-              api.shake(f.isCommander ? 5.5 : 3.5);
-              // Drop the Triple-Laser power-up on first defeated foe (or first Wave 2 foe)
-              if (S.blasterKillCount === 1 || (S.blasterWaveIndex > 0 && S.blasterPowerups.length === 0 && !ship.spreadTimer)) {
-                spawnPowerupAt(S, f.x, f.y);
-                S.blasterPowerupSpawned = true;
-              }
-              S.foesRemaining = countRemainingFoes(S);
-              const activeLeft = S.blasterFoes.filter(k => k.alive).length;
-              if (f.isCommander) {
-                api.flash("rgba(234, 185, 92, 0.22)");
-                S.blasterHitRings.push({
-                  x: f.x,
-                  y: f.y,
-                  r: 0.32,
-                  maxR: 1.45,
-                  life: 0.34,
-                  maxLife: 0.34,
-                  color: "#76D4E6"
-                });
-              }
-              if (S.foesRemaining === 0) {
-                const spaceMode = isSpaceThemed(S);
-                sfx("boost", { pitch: 1.28 });
-                api.addPopup(
-                  f.x,
-                  f.y - 0.35,
-                  f.isCommander
-                    ? spaceMode
-                      ? "COMMANDER DOWN! GATE OPEN!"
-                      : "BOSS DOWN! GOAL OPEN!"
-                    : spaceMode
-                      ? "WARP GATE OPEN!"
-                      : "GOAL OPEN!",
-                  "#4B9F78",
-                  f.isCommander ? 1.12 : 1.05
-                );
-              } else if (f.isCommander) {
-                sfx("boost", { pitch: 1.26 });
-                api.addPopup(f.x, f.y - 0.36, "COMMANDER DOWN!", "#EAB95C", 1.15);
-              } else if (activeLeft === 0) {
-                sfx("boost", { pitch: 1.12 });
-                api.addPopup(f.x, f.y - 0.35, "WAVE CLEAR!", "#7C74BD");
-              } else if (S.blasterStreak >= 3) {
-                sfx("boost", { pitch: 1.24 });
-                api.addPopup(f.x, f.y - 0.34, "MEGA BLAST!", "#F4B63D");
-              } else if (S.blasterStreak === 2) {
-                sfx("boost", { pitch: 1.12 });
-                api.addPopup(f.x, f.y - 0.34, "DOUBLE BLAST!", "#3BA3C7");
-              } else {
-                sfx("boost", { pitch: 0.96 });
-                api.addPopup(f.x, f.y - 0.32, "BLAST!", "#4B9F78");
-              }
-              api.emitHud();
-            } else {
-              sfx("click", { pitch: f.isCommander ? 1.25 : 1.55 });
-              api.shake(1.5);
+              S.blasterHitRings.push({
+                x: b.x,
+                y: b.y,
+                r: 0.08,
+                maxR: 0.34,
+                life: 0.14,
+                maxLife: 0.14,
+                color: b.powered ? "#EED084" : "#8ADCEB"
+              });
             }
             return false;
+          }
+          for (const f of S.blasterFoes) {
+            if (!f.alive || f.warpTimer > 0) continue;
+            const hitRad = f.isCommander ? 0.52 : 0.46;
+            if (Math.hypot(b.x - f.x, b.y - f.y) < hitRad) {
+              f.hp--;
+              f.flash = 0.16;
+              const bLen = Math.hypot(b.vx, b.vy) || 1;
+              f.recoilX = (b.vx / bLen) * 0.14;
+              f.recoilY = (b.vy / bLen) * 0.14;
+              S.blasterHitRings.push({
+                x: f.x,
+                y: f.y,
+                r: 0.18,
+                maxR: f.hp <= 0 ? 0.98 : 0.58,
+                life: 0.22,
+                maxLife: 0.22,
+                color: f.hp <= 0 ? "#EAB95C" : "#FFFFFF"
+              });
+              api.burst(b.x, b.y, f.hp <= 0 ? "#EAB95C" : "#DF6B7F");
+              if (f.hp <= 0) {
+                f.alive = false;
+                spawnSpaceSparks(
+                  S,
+                  f.x,
+                  f.y,
+                  f.isCommander ? 14 : 9,
+                  f.isCommander ? ["#EED084", "#B898E8", "#76D4E6", "#FFFFFF"] : ["#EED084", "#E58A9C", "#8ADCEB"],
+                  [1.8, 4.8]
+                );
+                S.blasterKillCount = (S.blasterKillCount || 0) + 1;
+                S.blasterStreak = (S.blasterStreak || 0) + 1;
+                S.blasterStreakTimer = 3.2;
+                api.shake(f.isCommander ? 5.5 : 3.5);
+                // Drop the Triple-Laser power-up on first defeated foe (or first Wave 2 foe)
+                if (S.blasterKillCount === 1 || (S.blasterWaveIndex > 0 && S.blasterPowerups.length === 0 && !ship.spreadTimer)) {
+                  spawnPowerupAt(S, f.x, f.y);
+                  S.blasterPowerupSpawned = true;
+                }
+                S.foesRemaining = countRemainingFoes(S);
+                const activeLeft = S.blasterFoes.filter(k => k.alive).length;
+                if (f.isCommander) {
+                  api.flash("rgba(234, 185, 92, 0.22)");
+                  S.blasterHitRings.push({
+                    x: f.x,
+                    y: f.y,
+                    r: 0.32,
+                    maxR: 1.45,
+                    life: 0.34,
+                    maxLife: 0.34,
+                    color: "#76D4E6"
+                  });
+                }
+                if (S.foesRemaining === 0) {
+                  const spaceMode = isSpaceThemed(S);
+                  sfx("boost", { pitch: 1.28 });
+                  api.addPopup(
+                    f.x,
+                    f.y - 0.35,
+                    f.isCommander
+                      ? spaceMode
+                        ? "COMMANDER DOWN! GATE OPEN!"
+                        : "BOSS DOWN! GOAL OPEN!"
+                      : spaceMode
+                        ? "WARP GATE OPEN!"
+                        : "GOAL OPEN!",
+                    "#4B9F78",
+                    f.isCommander ? 1.12 : 1.05
+                  );
+                } else if (f.isCommander) {
+                  sfx("boost", { pitch: 1.26 });
+                  api.addPopup(f.x, f.y - 0.36, "COMMANDER DOWN!", "#EAB95C", 1.15);
+                } else if (activeLeft === 0) {
+                  sfx("boost", { pitch: 1.12 });
+                  api.addPopup(f.x, f.y - 0.35, "WAVE CLEAR!", "#7C74BD");
+                } else if (S.blasterStreak >= 3) {
+                  sfx("boost", { pitch: 1.24 });
+                  api.addPopup(f.x, f.y - 0.34, "MEGA BLAST!", "#F4B63D");
+                } else if (S.blasterStreak === 2) {
+                  sfx("boost", { pitch: 1.12 });
+                  api.addPopup(f.x, f.y - 0.34, "DOUBLE BLAST!", "#3BA3C7");
+                } else {
+                  sfx("boost", { pitch: 0.96 });
+                  api.addPopup(f.x, f.y - 0.32, "BLAST!", "#4B9F78");
+                }
+                api.emitHud();
+              } else {
+                sfx("click", { pitch: f.isCommander ? 1.25 : 1.55 });
+                api.shake(f.isCommander && f.hp === 1 ? 2.6 : 1.5);
+                if (f.isCommander && f.hp === 1) {
+                  spawnSpaceSparks(S, f.x, f.y, 8, ["#F4CC62", "#FFFFFF", "#E88A98"], [1.4, 3.6]);
+                  api.addPopup(f.x, f.y - 0.38, "SHIELD CRACKED!", "#F4CC62");
+                }
+              }
+              return false;
+            }
           }
         }
         return true;
@@ -2286,7 +2301,7 @@
         ctx.restore();
       });
 
-      // Dodgeable enemy plasma shots (high-visibility glowing orbs with directional comet tail)
+      // Dodgeable enemy shots (glossy berry splash blobs on splash arenas, or glowing plasma orbs in space)
       S.foeBullets.forEach(b => {
         const bx = offX + b.x * tile;
         const by = offY + b.y * tile;
@@ -2295,32 +2310,57 @@
         ctx.save();
         ctx.translate(bx, by);
         ctx.rotate(ang);
-        const tailGrad = ctx.createLinearGradient(-15, 0, -2, 0);
-        tailGrad.addColorStop(0, "rgba(223, 107, 127, 0)");
-        tailGrad.addColorStop(1, b.isCommander ? "rgba(197, 92, 150, 0.50)" : "rgba(223, 107, 127, 0.48)");
-        ctx.fillStyle = tailGrad;
-        ctx.beginPath();
-        ctx.moveTo(-15, 0);
-        ctx.lineTo(-2, -4.2);
-        ctx.lineTo(-2, 4.2);
-        ctx.closePath();
-        ctx.fill();
+        if (splashMode) {
+          ctx.fillStyle = b.isCommander ? "rgba(182, 74, 134, 0.28)" : "rgba(218, 76, 108, 0.28)";
+          ctx.beginPath();
+          ctx.arc(-10, 0, 3.0, 0, Math.PI * 2);
+          ctx.arc(0, 0, 8.2 * pulse, 0, Math.PI * 2);
+          ctx.fill();
 
-        ctx.fillStyle = b.isCommander ? "rgba(197, 92, 150, 0.30)" : "rgba(223, 107, 127, 0.30)";
-        ctx.beginPath();
-        ctx.arc(0, 0, 8.6 * pulse, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = b.isCommander ? "#C55C96" : "#DF6B7F";
-        ctx.strokeStyle = "rgba(18, 14, 38, 0.48)";
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.arc(0, 0, 5.3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "#FFF4F6";
-        ctx.beginPath();
-        ctx.arc(0, 0, 2.3, 0, Math.PI * 2);
-        ctx.fill();
+          ctx.fillStyle = b.isCommander ? "#B84B86" : "#D9526D";
+          ctx.strokeStyle = "rgba(38, 16, 36, 0.56)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(7.5, 0);
+          ctx.quadraticCurveTo(2, -6.2, -5.5, -4.4);
+          ctx.quadraticCurveTo(-9.5, 0, -5.5, 4.4);
+          ctx.quadraticCurveTo(2, 6.2, 7.5, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = "rgba(255, 246, 250, 0.9)";
+          ctx.beginPath();
+          ctx.ellipse(1.2, -1.8, 2.7, 1.3, -0.25, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const tailGrad = ctx.createLinearGradient(-15, 0, -2, 0);
+          tailGrad.addColorStop(0, "rgba(223, 107, 127, 0)");
+          tailGrad.addColorStop(1, b.isCommander ? "rgba(197, 92, 150, 0.50)" : "rgba(223, 107, 127, 0.48)");
+          ctx.fillStyle = tailGrad;
+          ctx.beginPath();
+          ctx.moveTo(-15, 0);
+          ctx.lineTo(-2, -4.2);
+          ctx.lineTo(-2, 4.2);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = b.isCommander ? "rgba(197, 92, 150, 0.30)" : "rgba(223, 107, 127, 0.30)";
+          ctx.beginPath();
+          ctx.arc(0, 0, 8.6 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = b.isCommander ? "#C55C96" : "#DF6B7F";
+          ctx.strokeStyle = "rgba(18, 14, 38, 0.48)";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, 5.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#FFF4F6";
+          ctx.beginPath();
+          ctx.arc(0, 0, 2.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       });
 
@@ -2343,9 +2383,9 @@
         const py = offY + p.y * tile;
         const rad = tile * (0.14 + t * 0.3);
         ctx.save();
-        ctx.strokeStyle = "#8ADCEB";
-        ctx.lineWidth = 1.8 * (1 - t * 0.5);
-        ctx.globalAlpha = (1 - t) * 0.72;
+        ctx.strokeStyle = isLightArena ? "#2684AE" : "#8ADCEB";
+        ctx.lineWidth = (isLightArena ? 2.2 : 1.8) * (1 - t * 0.5);
+        ctx.globalAlpha = (1 - t) * (isLightArena ? 0.82 : 0.72);
         ctx.beginPath();
         ctx.arc(px, py, rad, 0, Math.PI * 2);
         ctx.stroke();
@@ -2382,7 +2422,7 @@
       ctx.fill();
       ctx.restore();
 
-      // Mint Warp-Gate guide chevron once all foes are defeated
+      // Mint/emerald Warp-Gate guide chevron once all foes are defeated
       if (S.foesRemaining === 0 && S.finishPos) {
         const gdx = S.finishPos.x + 0.5 - ship.x;
         const gdy = S.finishPos.y + 0.5 - ship.y;
@@ -2392,13 +2432,19 @@
           ctx.save();
           ctx.translate(sx, sy);
           ctx.rotate(gAng);
-          ctx.fillStyle = "#6CCBA2";
+          ctx.fillStyle = isLightArena ? "#2E9A6A" : "#6CCBA2";
           ctx.beginPath();
           ctx.moveTo(tile * 0.68 + bob, 0);
           ctx.lineTo(tile * 0.52 + bob, -tile * 0.13);
           ctx.lineTo(tile * 0.52 + bob, tile * 0.13);
           ctx.closePath();
           ctx.fill();
+          if (isLightArena) {
+            ctx.strokeStyle = "rgba(18, 42, 32, 0.60)";
+            ctx.lineWidth = 1.3;
+            ctx.lineJoin = "round";
+            ctx.stroke();
+          }
           ctx.restore();
         }
       }
@@ -2657,7 +2703,8 @@
       if (hasPower) {
         const both = ship.spreadTimer > 0 && ship.rapidTimer > 0;
         const ppx = fitsBoth ? px + pillW + gap : Math.max(10, Math.round(arenaCenterX - pw / 2));
-        const ppy = fitsBoth ? py : py + pillH + 5;
+        // On narrow portrait phones where pills stack, place the power-up badge ABOVE the wave pill so it never overlaps the arena top row
+        const ppy = fitsBoth ? py : py >= pillH + 14 ? py - pillH - 5 : py + pillH + 5;
         ctx.fillStyle = both
           ? "rgba(110, 74, 178, 0.94)"
           : ship.spreadTimer > 0
