@@ -1,8 +1,31 @@
 # Chat 6 Report (`s6-gemini` — Gemini Backend, Solver & Server Contracts)
 
-Last updated: Run 15 (2026-11-28 ~07:06 IST)
+Last updated: Run 16 (2026-11-28 ~07:19 IST)
 
 ## Done
+
+### Run 16 — Backup-Key Kid-Safety Backstop, Missing-CustomGame Self-Healing, Canvas `setLineDash`/`drawBar` VM Parity & Coach Grid Hygiene
+
+1. **Deterministic Kid-Safety Backstop for Post-Hackathon Backup Key (`lib/gemini.js`)**
+   - Added `isObviouslyUnsafePrompt(text)` and wired it into `routeSketchWithDecision()` and `checkCoachRequestSafety()` / `adaptLevelWithCoach()` ONLY when `gemini-decision-1` is unavailable (`GEMINI_API_KEY_BACKUP` slot or transient Decision 1 fallback).
+   - Ensures the Kid-Safety Gate (`decision.kidSafe: false` + friendly message, **zero** Gemini calls wasted) continues blocking severe real-world violence/gore/self-harm even after the hackathon lab key expires and `GEMINI_API_KEY_BACKUP` takes over — while never blocking cartoon/arcade game prompts (`water balloons`, `space lasers`, `lava`, `mini GTA`, `Fortnite`) and keeping `gemini-decision-1` authoritative on the primary key.
+   - **How to test:** `node lib/chat6-unit.test.js` (Section 20a–20b).
+
+2. **Missing-`customGame` Self-Healing, `ctx.setLineDash`/`sdk.drawBar` VM Parity & Built-In Custom Sample Verification (`lib/gemini.js`, `lib/chat6-unit.test.js`)**
+   - Changed `if (isCustom && parsed?.customGame)` → `if (isCustom)` in `generateLevelFromSketch()` (`lib/gemini.js`) so if a model omits `customGame` or emits an empty `code`, it triggers `previous_interaction_id` self-healing and — on double miss — cleanly falls back to `fallbackGenre` with `finalDecision.bestEngine` and `customFallback: true` aligned.
+   - Extended `smokeTestArcadeCode()` (`lib/gemini.js`) with Chrome Canvas 2D `ctx.setLineDash(segments)` validation (throws `TypeError` on non-array scalars / `RangeError` on negative or non-finite dash lengths) and `sdk.drawBar(..., ratio)` `NaN` detection (catching `0 / 0` progress bar bugs).
+   - Verified all 4 built-in custom samples (`flappy-dragon`, `fruit-catcher`, `manor-detective`, `sunstone-runner`) pass the 20-frame VM pre-flight with `forbidSketchWalls: true`.
+   - **How to test:** `node lib/chat6-unit.test.js` (Section 20c–20e).
+
+3. **Coach Whitespace Row Trimming & Quantified Coin Requests (`server.js`, `lib/grid.js`)**
+   - Trimmed each row (`r.trim()`) before checking `salvageableShape` in `POST /api/adapt` (`server.js`) so accidental leading/trailing whitespace around Gemini-adapted grid rows never shifts columns or fails validation. Preserved Chat 9's two `registerMediaRoutes` lines in `server.js` untouched.
+   - Updated `adaptGridFallback()` in `lib/grid.js` so quantified coin/pickup requests like `"add 3 coins"`, `"add two stars"`, or `"extra 2 nitro pads"` match cleanly alongside `"add more coins"`.
+   - **How to test:** `node lib/chat6-unit.test.js` (Section 20f).
+
+4. **Run 16 Verification & Live Browser Smoke**
+   - `node --check lib/gemini.js lib/grid.js server.js config.js lib/chat6-unit.test.js` & `node lib/chat6-unit.test.js`: **ALL CHAT 6 UNIT TESTS PASSED** (Sections 1–20).
+   - `npm test` (`scripts/verify-core.js`): **ALL HYBRID ANY-GAME VERIFICATIONS PASSED** (`2-kid-rough-doodle.png` → `quest 0.99`, `0` fixes, `0` walls opened, `hasHeroBox: false`, `9.1s`; Drift Racer `12.5s`, `0` fixes; Brick Breaker custom `5,017` chars passed 20-frame VM pre-flight on attempt 1 in `17.3s`; stateful Coach adapt `6.6s`).
+   - `MEDIA_MOCK=1 npm run smoke -- --port 8086 --live`: **0 errors** across desktop (`1280×800`), phone (`390×844`), all **11 samples**, `print.html`, and live upload; visually inspected `desktop-live-screen2.png` (*Notebook Maze Dash*, `99%`, `gemini-4-hydrogen · 11.7s`, `Solver verified: 20-step path · 0 walls opened`), `desktop-live-play.png` (crisp `✏️` hero, `0` deaths), `desktop-flappy-dragon-play.png`, `phone-sunstone-runner-play.png`, and `phone-turbo-drift-play.png`.
 
 ### Run 15 — Full `arcade.js` VM Pre-Flight Parity, Coach Open-Arena Wall Guard, Shared Request Difficulty Inference & Bespoke Palette Preservation
 
@@ -513,6 +536,7 @@ Last updated: Run 15 (2026-11-28 ~07:06 IST)
 - **Strict `auto`-mode Decision 1 fidelity & Neon escalation, no-sketch custom wall ban & platformer climb elevation (Run 13, Critique 0338 & 0423):** Scoped `canRunInParallel` strictly to `Boolean(explicitMode)` so every `auto` build (photo or typed text) awaits `gemini-decision-1` (`~0.4s`), honors `decision.bestEngine` without contradiction, and always escalates `< 0.75` confidence to `gemini-4-neon`; added before/after prompt guards eliminating `sdk.sketchEntities().walls` perimeter blocks on text-only custom games; and elevated trivial `< 8`-step platformer goals to a higher reachable ledge on full-sized grids (`>= 7×10`).
 - **Runtime `forbidSketchWalls` VM guard, `ctx.drawImage`/early-lose parity & human-in-control `preserveGoalPosition` (Run 14):** Turned the no-sketch custom wall prohibition into a self-healing VM invariant (`forbidSketchWalls: !imageBuffer`, keeping photo-backed `sketchEntities().walls` allowed), added Chrome-matching `ctx.drawImage(CanvasImageSource)` + `rotate`/`scale` + `<= 0.25s` `sdk.lose()` guards (and bumped VM timeout from `450ms` to `1200ms` against host CPU spikes), preserved user-placed Goal `F` on `POST /api/validate` and `POST /api/adapt` via `preserveGoalPosition: true`, aligned explicit-mode `decision.confidence: 1.0` (preserving `routerConfidence`) and custom-fallback `bestEngine`, and switched `/api/level` fallback sprites to engine-matched `MODE_REMIX_DEFAULTS`.
 - **Full `arcade.js` VM parity, Coach open-arena guard & bespoke palette preservation (Run 15):** Aligned `smokeTestArcadeCode()` with `public/arcade.js`'s read-only `sdk.time`/`sdk.backdrop` getters, object-form `sdk.dist(a, b)`, swapped `sdk.popup(text, x, y)`, `sdk.sprites.coinLabel`/`foeLabel`, and Play-Again restart zero-draw detection; extended `forbidSketchWalls` to `adaptLevelWithCoach()` whenever the original custom game does not use `sketchEntities()`; shared `inferDifficultyFromRequest()` between live Coach prompts and local fallbacks; and preserved bespoke level palettes on `POST /api/adapt` when Gemini echoes an unchanged `theme` without a new `palette`.
+- **Backup-key Kid-Safety backstop, missing-`customGame` healing & `setLineDash`/`drawBar` parity (Run 16):** Added `isObviouslyUnsafePrompt()` as a deterministic kid-safety backstop used ONLY when `gemini-decision-1` is unavailable (`GEMINI_API_KEY_BACKUP` or transient fallback) so post-hackathon deployments retain kid-safety without wasting Gemini calls; extended `generateLevelFromSketch()` custom self-healing/fallback alignment to cover missing/empty `customGame`; added `ctx.setLineDash` Chrome parity and `sdk.drawBar` `NaN`-ratio checks to `smokeTestArcadeCode()`; trimmed adapted grid rows before shape checks in `POST /api/adapt`; and expanded `adaptGridFallback()` to recognize quantified coin requests (`"add 3 coins"` / `"add two stars"`).
 
 ## Requests for other chats
 

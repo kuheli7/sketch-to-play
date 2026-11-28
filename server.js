@@ -588,12 +588,14 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
         request: cleanRequest
       });
 
-    let candidate = Array.isArray(data.grid) ? data.grid : [];
+    let candidate = Array.isArray(data.grid)
+      ? data.grid.map(r => (typeof r === "string" ? r.trim() : r))
+      : [];
     if (
       candidate.length >= 3 &&
-      candidate.every(r => typeof r === "string" && /^[^\s](?: [^\s])+$/.test(r.trim()))
+      candidate.every(r => typeof r === "string" && /^[^\s](?: [^\s])+$/.test(r))
     ) {
-      candidate = candidate.map(r => r.trim().replace(/ /g, ""));
+      candidate = candidate.map(r => r.replace(/ /g, ""));
     }
     const expectedCols = origGrid[0].length;
     const salvageableShape =
