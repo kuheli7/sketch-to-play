@@ -158,24 +158,34 @@
   let stageUsedNativeFullscreen = false;
   let stageHistoryPushed = false;
   let backdropReqSeq = 0;
+  let backdropAbort = null;
+  let trailerAbort = null;
   let currentStageBackdropImg = null;
   let stageScene3dMounted = false;
   let scene3dLoadPromise = null;
   let stageParallaxRaf = null;
 
-  // Muted atmospheric world palettes for the Full-Screen Game Stage
+  // Muted atmospheric world palettes for the Full-Screen Game Stage (all 20 themes)
   const STAGE_THEMES = {
     pastel: { bg: "#2B2542", bg2: "#413763", surface: "rgba(40, 34, 62, 0.76)", accent: "#A78DE6", accentDeep: "#7E62C4", ink: "#F6F3FF", glow: "rgba(167, 141, 230, 0.34)" },
     terracotta: { bg: "#34221F", bg2: "#50352D", surface: "rgba(50, 33, 29, 0.78)", accent: "#D98C6E", accentDeep: "#B5674A", ink: "#FCF4EE", glow: "rgba(217, 140, 110, 0.32)" },
     lava: { bg: "#34201E", bg2: "#522F2A", surface: "rgba(52, 31, 28, 0.78)", accent: "#D98266", accentDeep: "#B05D44", ink: "#FCF3EE", glow: "rgba(217, 130, 102, 0.34)" },
+    desert: { bg: "#3A291F", bg2: "#594030", surface: "rgba(56, 40, 30, 0.78)", accent: "#DCA06B", accentDeep: "#B57947", ink: "#FDF6EE", glow: "rgba(220, 160, 107, 0.32)" },
+    sunset: { bg: "#332236", bg2: "#53344A", surface: "rgba(50, 33, 52, 0.78)", accent: "#E09679", accentDeep: "#B96F54", ink: "#FDF4F2", glow: "rgba(224, 150, 121, 0.34)" },
     moss: { bg: "#1E2E26", bg2: "#2F483C", surface: "rgba(28, 44, 36, 0.78)", accent: "#7EB896", accentDeep: "#579271", ink: "#F1F8F3", glow: "rgba(126, 184, 150, 0.3)" },
     jungle: { bg: "#1D2E25", bg2: "#2E493A", surface: "rgba(27, 44, 35, 0.78)", accent: "#7CB792", accentDeep: "#558F6C", ink: "#F0F8F2", glow: "rgba(124, 183, 146, 0.32)" },
+    forest: { bg: "#1D2D27", bg2: "#2D473D", surface: "rgba(27, 43, 37, 0.78)", accent: "#82B89B", accentDeep: "#5A9274", ink: "#F1F8F4", glow: "rgba(130, 184, 155, 0.3)" },
+    meadow: { bg: "#22312A", bg2: "#354D41", surface: "rgba(32, 47, 40, 0.78)", accent: "#8FC09E", accentDeep: "#679A77", ink: "#F3FAF5", glow: "rgba(143, 192, 158, 0.3)" },
     coastal: { bg: "#1C2E3B", bg2: "#2C485B", surface: "rgba(26, 44, 57, 0.78)", accent: "#79B5CC", accentDeep: "#518CA4", ink: "#EEF8FC", glow: "rgba(121, 181, 204, 0.32)" },
     ocean: { bg: "#1A2C3A", bg2: "#28455A", surface: "rgba(24, 42, 56, 0.78)", accent: "#73B2CC", accentDeep: "#4B89A3", ink: "#EDF7FC", glow: "rgba(115, 178, 204, 0.34)" },
+    snow: { bg: "#212D3F", bg2: "#344862", surface: "rgba(33, 45, 63, 0.78)", accent: "#98C4E4", accentDeep: "#6E9CC0", ink: "#F2F8FD", glow: "rgba(152, 196, 228, 0.34)" },
+    winter: { bg: "#202B3D", bg2: "#32455F", surface: "rgba(32, 43, 61, 0.78)", accent: "#94C0E2", accentDeep: "#6B98BD", ink: "#F1F7FD", glow: "rgba(148, 192, 226, 0.34)" },
     lantern: { bg: "#1D1F33", bg2: "#2E3150", surface: "rgba(28, 31, 51, 0.8)", accent: "#C9A86A", accentDeep: "#A28146", ink: "#F8F4EC", glow: "rgba(201, 168, 106, 0.3)" },
     space: { bg: "#171C30", bg2: "#272F4F", surface: "rgba(23, 28, 48, 0.8)", accent: "#8DA4E0", accentDeep: "#637BBF", ink: "#EFF3FD", glow: "rgba(141, 164, 224, 0.34)" },
+    galaxy: { bg: "#1B1834", bg2: "#2E2857", surface: "rgba(27, 24, 52, 0.8)", accent: "#A095E4", accentDeep: "#766AC0", ink: "#F3F0FE", glow: "rgba(160, 149, 228, 0.36)" },
     castle: { bg: "#242133", bg2: "#39344F", surface: "rgba(35, 32, 50, 0.8)", accent: "#B59AD4", accentDeep: "#8B6FB0", ink: "#F6F2FC", glow: "rgba(181, 154, 212, 0.3)" },
     candy: { bg: "#352336", bg2: "#50354F", surface: "rgba(52, 34, 53, 0.78)", accent: "#DF8FB2", accentDeep: "#BA698D", ink: "#FDF3F8", glow: "rgba(223, 143, 178, 0.34)" },
+    detective: { bg: "#1E2028", bg2: "#313441", surface: "rgba(30, 32, 41, 0.82)", accent: "#C6A876", accentDeep: "#9C7E4F", ink: "#F4F1EA", glow: "rgba(198, 168, 118, 0.28)" },
     noir: { bg: "#1E2028", bg2: "#313441", surface: "rgba(30, 32, 41, 0.82)", accent: "#C6A876", accentDeep: "#9C7E4F", ink: "#F4F1EA", glow: "rgba(198, 168, 118, 0.28)" }
   };
 
@@ -372,6 +382,25 @@
     return DAILY_CHALLENGES[daySeed % DAILY_CHALLENGES.length];
   }
 
+  function syncIdeaClearBtn() {
+    const inp = $("ideaInput");
+    const clr = $("ideaClearBtn");
+    if (clr && inp) {
+      clr.hidden = !inp.value.trim();
+    }
+  }
+
+  $("ideaInput")?.addEventListener("input", syncIdeaClearBtn);
+  $("ideaClearBtn")?.addEventListener("click", () => {
+    sfxClick();
+    const inp = $("ideaInput");
+    if (inp) {
+      inp.value = "";
+      inp.focus();
+    }
+    syncIdeaClearBtn();
+  });
+
   function initDailyChallenge() {
     const ch = getTodayChallenge();
     const textEl = $("dailyChallengeText");
@@ -380,6 +409,7 @@
       sfxClick();
       const input = $("ideaInput");
       if (input) input.value = ch.text;
+      syncIdeaClearBtn();
       preferredMode = ch.mode || "auto";
       $("modePills")?.querySelectorAll(".mode-pill").forEach(b => {
         b.classList.toggle("active", b.dataset.mode === preferredMode);
@@ -464,6 +494,7 @@
 
     if (prev === "screen3" && screenId !== "screen3") {
       if (inStageMode) exitGameStage({ skipHistoryBack: true });
+      abortPendingMedia();
       stopStoryNarration();
       try {
         game?.pause?.({ silent: true });
@@ -520,7 +551,12 @@
   document.querySelectorAll(".swatch").forEach(btn => {
     btn.addEventListener("click", () => {
       sfxClick();
-      applyTheme(btn.dataset.swatch);
+      const sw = btn.dataset.swatch;
+      applyTheme(sw);
+      if (currentLevel && sw) {
+        currentLevel.theme = sw;
+        currentLevel.palette = null;
+      }
     });
   });
 
@@ -622,6 +658,7 @@
         }
         inp.scrollLeft = 0;
       }
+      syncIdeaClearBtn();
       preferredMode = mode;
       $("modePills")?.querySelectorAll(".mode-pill").forEach(b => {
         b.classList.toggle("active", b.dataset.mode === preferredMode);
@@ -699,6 +736,7 @@
           if (transcript) {
             speechProducedText = true;
             $("ideaInput").value = transcript;
+            syncIdeaClearBtn();
           }
         };
         speechRec.onerror = () => {};
@@ -709,6 +747,10 @@
     if (navigator.mediaDevices?.getUserMedia) {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (!isRecording) {
+          stream.getTracks().forEach(t => t.stop());
+          return;
+        }
         audioChunks = [];
         mediaRecorder = new MediaRecorder(stream);
         mediaRecorder.ondataavailable = e => {
@@ -724,6 +766,7 @@
               setStatus("");
               if (res.text) {
                 $("ideaInput").value = res.text;
+                syncIdeaClearBtn();
                 speechProducedText = true;
               }
             }
@@ -740,6 +783,9 @@
           await stopRecording();
         }
       }
+    } else if (!speechRec) {
+      toast("Voice input isn't supported here — type your idea in the box!");
+      await stopRecording();
     }
   });
 
@@ -1109,6 +1155,7 @@
     };
     lastCompletedStats = null;
     uploadedDataUrl = previewUrl || null;
+    if (!previewUrl) lastSketchBlob = null;
     originalGrid = level.grid.map(r => [...r]);
     editGrid = level.grid.map(r => [...r]);
     gridEdited = false;
@@ -1212,6 +1259,7 @@
       sfxClick();
       if (btn.dataset.prompt !== undefined) {
         $("ideaInput").value = btn.dataset.prompt;
+        syncIdeaClearBtn();
       }
       if (btn.dataset.mode) {
         preferredMode = btn.dataset.mode;
@@ -1518,7 +1566,22 @@
       }
       btn.addEventListener("click", () => {
         sfxClick();
-        acceptLevel({ ...s, source: "sample", buildMs: 0, fixes: [] }, null);
+        const cloned = {
+          ...s,
+          grid: Array.isArray(s.grid) ? [...s.grid] : [],
+          physics: s.physics ? { ...s.physics } : null,
+          sprites: s.sprites ? { ...s.sprites } : null,
+          palette: s.palette ? { ...s.palette } : null,
+          customGame: s.customGame ? { ...s.customGame } : null,
+          verification: s.verification
+            ? { ...s.verification, checks: Array.isArray(s.verification.checks) ? [...s.verification.checks] : [] }
+            : null,
+          decision: s.decision ? { ...s.decision } : null,
+          source: "sample",
+          buildMs: 0,
+          fixes: []
+        };
+        acceptLevel(cloned, null);
       });
       gridEl.appendChild(btn);
     });
@@ -1651,8 +1714,15 @@
 
     if (currentLevel.decision) {
       const engine = T.modeLabels[currentLevel.decision.bestEngine] || currentLevel.decision.bestEngine || modeName;
-      const pct = Math.round((currentLevel.decision.confidence || 0.5) * 100);
-      chips.innerHTML += `<span class="info-chip decision">🎯 ${engine} · ${pct}% confidence</span>`;
+      if (currentLevel.decision.modeOverride) {
+        const routerNote = currentLevel.decision.routerBestEngine
+          ? ` (Router suggested ${T.modeLabels[currentLevel.decision.routerBestEngine] || currentLevel.decision.routerBestEngine})`
+          : "";
+        chips.innerHTML += `<span class="info-chip decision" title="Explicit mode selected${routerNote}">🎯 ${engine} · Chosen by you</span>`;
+      } else {
+        const pct = Math.round((currentLevel.decision.confidence || 0.5) * 100);
+        chips.innerHTML += `<span class="info-chip decision">🎯 ${engine} · ${pct}% confidence</span>`;
+      }
       if (currentLevel.decision.escalated || /neon/i.test(realModel)) {
         chips.innerHTML += `<span class="info-chip neon">⚡ Escalated to Gemini 4 Neon</span>`;
       }
@@ -1703,7 +1773,7 @@
     const solverTextEl = $("solverBadgeText");
     const solverBanner = $("solverBadge");
     if (gm === "custom") {
-      const hasVmCheck = verChecks.some(c => /[34]-frame sandbox/i.test(String(c)));
+      const vmMatch = verChecks.map(String).join(" ").match(/(\d+)-frame sandbox/i);
       const customChecks = verChecks.length
         ? verChecks
         : [
@@ -1712,8 +1782,8 @@
             "50k-loop freeze guard",
             "60fps smoke check"
           ];
-      const customBadgeText = hasVmCheck
-        ? "Sandbox verified: syntax, 4-frame VM & 50k-loop guard passed"
+      const customBadgeText = vmMatch
+        ? `Sandbox verified: syntax, ${vmMatch[1]}-frame VM & 50k-loop guard passed`
         : "Sandbox verified: syntax, 50k-loop guard & 60fps smoke check passed";
       if (solverTextEl) solverTextEl.textContent = customBadgeText;
       if (solverBanner) solverBanner.title = customChecks.join(" · ");
@@ -1836,7 +1906,7 @@
     }
     if (editorSub) {
       editorSub.textContent = isCustom
-        ? "Sandboxed 60fps game — jump right in or remix this layout into another engine!"
+        ? "Sandboxed 60fps game — play now or remix into another engine!"
         : "Start (P) and Goal (F) stay protected so your game always works.";
     }
   }
@@ -2461,16 +2531,16 @@
     ensureScene3DLoaded()
       .then(async scene3d => {
         if (!inStageMode || currentLevel !== levelRef || !scene3d?.mount) return;
-        if (stageScene3dMounted && typeof scene3d.setImage === "function") {
-          try {
-            scene3d.setImage(image || null, paletteArg);
-            backdrop?.classList.add("has-3d");
-            return;
-          } catch {}
-        }
         try {
-          // Chat 9's SketchScene3D.mount() updates the curved cyclorama texture in-place when called again on el
-          const res = await Promise.resolve(scene3d.mount(el, { image: image || null, palette: paletteArg }));
+          // Chat 9's SketchScene3D.mount() updates the curved cyclorama & mood in-place when called again on el
+          const res = await Promise.resolve(
+            scene3d.mount(el, {
+              image: image || null,
+              palette: paletteArg,
+              theme: String(levelRef.theme || ""),
+              gameMode: String(levelRef.gameMode || "")
+            })
+          );
           if (!inStageMode || currentLevel !== levelRef) {
             if (res) {
               try { scene3d.unmount?.(); } catch {}
@@ -2482,6 +2552,13 @@
             backdrop?.classList.add("has-3d");
           }
         } catch {
+          if (stageScene3dMounted && typeof scene3d.setImage === "function") {
+            try {
+              scene3d.setImage(image || null, paletteArg);
+              backdrop?.classList.add("has-3d");
+              return;
+            } catch {}
+          }
           stageScene3dMounted = false;
           backdrop?.classList.remove("has-3d");
         }
@@ -2496,34 +2573,108 @@
       : level;
   }
 
-  function loadStageBackdropAsync(level) {
-    const reqId = ++backdropReqSeq;
-    currentStageBackdropImg = null;
-    const bgImg = $("stageBackdropImg");
-    if (bgImg) {
-      bgImg.classList.remove("loaded");
-      bgImg.hidden = true;
-      bgImg.removeAttribute("src");
+  function abortPendingMedia() {
+    if (backdropAbort) {
+      try { backdropAbort.abort(); } catch {}
+      backdropAbort = null;
     }
-    try { game?.setBackdrop?.(null); } catch {}
-    if (typeof window.SketchMedia?.backdrop !== "function") return;
+    if (trailerAbort) {
+      try { trailerAbort.abort(); } catch {}
+      trailerAbort = null;
+    }
+  }
+
+  function loadStageBackdropAsync(level, { preserveWhileLoading = false } = {}) {
+    const reqId = ++backdropReqSeq;
+    if (backdropAbort) {
+      try { backdropAbort.abort(); } catch {}
+      backdropAbort = null;
+    }
+    const bgImg = $("stageBackdropImg");
     const mediaLevel = buildMediaLevelPayload(level);
+    const cachedImg =
+      typeof window.SketchMedia?.getCachedBackdrop === "function"
+        ? window.SketchMedia.getCachedBackdrop(mediaLevel)
+        : null;
+
+    if (cachedImg && cachedImg.src) {
+      currentStageBackdropImg = cachedImg;
+      if (bgImg) {
+        bgImg.src = cachedImg.src;
+        bgImg.hidden = false;
+        bgImg.classList.add("loaded");
+      }
+      try { game?.setBackdrop?.(cachedImg); } catch {}
+      if (inStageMode) {
+        mountStageScene3D(cachedImg);
+      }
+      return;
+    }
+
+    const keepPrevious = Boolean(
+      preserveWhileLoading && currentStageBackdropImg && currentStageBackdropImg.src
+    );
+    if (keepPrevious) {
+      if (bgImg) {
+        if (bgImg.src !== currentStageBackdropImg.src) {
+          bgImg.src = currentStageBackdropImg.src;
+        }
+        bgImg.hidden = false;
+        bgImg.classList.add("loaded");
+      }
+      try { game?.setBackdrop?.(currentStageBackdropImg); } catch {}
+    } else {
+      currentStageBackdropImg = null;
+      if (bgImg) {
+        bgImg.classList.remove("loaded");
+        bgImg.hidden = true;
+        bgImg.removeAttribute("src");
+      }
+      try { game?.setBackdrop?.(null); } catch {}
+    }
+    if (typeof window.SketchMedia?.backdrop !== "function") return;
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    backdropAbort = controller;
     Promise.resolve()
-      .then(() => window.SketchMedia.backdrop(mediaLevel))
+      .then(() =>
+        window.SketchMedia.backdrop(mediaLevel, controller ? { signal: controller.signal } : {})
+      )
       .then(img => {
-        if (reqId !== backdropReqSeq || !img || currentLevel !== level) return;
+        if (backdropAbort === controller) backdropAbort = null;
+        if (reqId !== backdropReqSeq || currentLevel !== level) return;
+        if (!img || !img.src) {
+          if (keepPrevious) {
+            currentStageBackdropImg = null;
+            if (bgImg) {
+              bgImg.classList.remove("loaded");
+              bgImg.hidden = true;
+              bgImg.removeAttribute("src");
+            }
+            try { game?.setBackdrop?.(null); } catch {}
+            if (inStageMode) {
+              mountStageScene3D(null);
+            }
+          }
+          return;
+        }
         currentStageBackdropImg = img;
-        if (bgImg && img.src) {
+        if (bgImg) {
           bgImg.src = img.src;
           bgImg.hidden = false;
-          requestAnimationFrame(() => bgImg.classList.add("loaded"));
+          if (keepPrevious) {
+            bgImg.classList.add("loaded");
+          } else {
+            requestAnimationFrame(() => bgImg.classList.add("loaded"));
+          }
         }
         try { game?.setBackdrop?.(img); } catch {}
         if (inStageMode) {
           mountStageScene3D(img);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (backdropAbort === controller) backdropAbort = null;
+      });
   }
 
   function sendArcadeStartSignal() {
@@ -2732,6 +2883,7 @@
     const overlay = $("stageStartOverlay");
     if (overlay) overlay.hidden = true;
     $("winSheet")?.classList.remove("show", "is-win");
+    syncWinTrailerUi();
     closeCoachDrawer(true);
     unmountStageScene3D();
     try { game?.pause?.(); } catch {}
@@ -2764,6 +2916,10 @@
   }
 
   function syncWinTrailerUi() {
+    if (trailerAbort) {
+      try { trailerAbort.abort(); } catch {}
+      trailerAbort = null;
+    }
     const trailerBtn = $("winTrailerBtn");
     const trailerBox = $("winTrailerBox");
     if (trailerBox) {
@@ -2812,6 +2968,8 @@
   });
   $("coachRestartBtn")?.addEventListener("click", () => {
     sfxClick();
+    lastCompletedStats = null;
+    syncWinTrailerUi();
     closeCoachDrawer(true);
     $("winSheet").classList.remove("show", "is-win");
     stageWaitingToStart = false;
@@ -2830,17 +2988,28 @@
   $("winTrailerBtn")?.addEventListener("click", async () => {
     if (!currentLevel || typeof window.SketchMedia?.trailer !== "function") return;
     sfxClick();
+    if (trailerAbort) {
+      try { trailerAbort.abort(); } catch {}
+    }
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    trailerAbort = controller;
+    const levelRef = currentLevel;
     const btn = $("winTrailerBtn");
     const box = $("winTrailerBox");
     btn.disabled = true;
     btn.textContent = "🎬 Making trailer…";
     try {
-      const res = await window.SketchMedia.trailer(buildMediaLevelPayload(currentLevel), {
+      const res = await window.SketchMedia.trailer(buildMediaLevelPayload(levelRef), {
+        signal: controller?.signal,
         onProgress: stage => {
+          if (trailerAbort !== controller || currentLevel !== levelRef) return;
           if (stage === "starting") btn.textContent = "🎬 Starting trailer…";
           else if (stage === "in_progress") btn.textContent = "🎬 Rendering 5s clip…";
         }
       });
+      if (trailerAbort !== controller || controller?.signal?.aborted) return;
+      trailerAbort = null;
+      if (currentLevel !== levelRef || !$("winSheet")?.classList.contains("show")) return;
       if (res?.url && box) {
         box.innerHTML = `<video src="${res.url}" controls autoplay loop playsinline></video>`;
         box.hidden = false;
@@ -2851,9 +3020,12 @@
         toast("Trailer couldn't be generated right now.");
       }
     } catch {
-      btn.disabled = false;
-      btn.textContent = "🎬 Make a trailer";
-      toast("Trailer couldn't be generated right now.");
+      if (trailerAbort === controller) trailerAbort = null;
+      if (currentLevel === levelRef && $("winSheet")?.classList.contains("show")) {
+        btn.disabled = false;
+        btn.textContent = "🎬 Make a trailer";
+        toast("Trailer couldn't be generated right now.");
+      }
     }
   });
 
@@ -2878,6 +3050,7 @@
   function launchPlay({ showStart = true, openStage = true } = {}) {
     blurActiveButton();
     stopStoryNarration();
+    lastCompletedStats = null;
     closeCoachDrawer(true);
     $("winSheet").classList.remove("show", "is-win");
     syncWinTrailerUi();
@@ -2921,7 +3094,9 @@
     if (game?.setHeroImage) {
       try { game.setHeroImage(useCustomHeroCutout ? currentHeroCanvas : null); } catch {}
     }
-    loadStageBackdropAsync(currentLevel);
+    loadStageBackdropAsync(currentLevel, {
+      preserveWhileLoading: !showStart && inStageMode
+    });
 
     if (openStage) {
       enterGameStage({ showStart, tryFullscreen: true });
@@ -2937,6 +3112,8 @@
   $("restartBtn").addEventListener("click", () => {
     sfxClick();
     blurActiveButton();
+    lastCompletedStats = null;
+    syncWinTrailerUi();
     $("winSheet").classList.remove("show", "is-win");
     stageWaitingToStart = false;
     if ($("stageStartOverlay")) $("stageStartOverlay").hidden = true;
@@ -2947,6 +3124,8 @@
   $("winReplayBtn").addEventListener("click", () => {
     sfxClick();
     blurActiveButton();
+    lastCompletedStats = null;
+    syncWinTrailerUi();
     $("winSheet").classList.remove("show", "is-win");
     stageWaitingToStart = false;
     if ($("stageStartOverlay")) $("stageStartOverlay").hidden = true;
@@ -3041,6 +3220,7 @@
     const tag = document.activeElement?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     if ($("screen3").classList.contains("coach-open")) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (stageWaitingToStart) {
       if (["Shift", "Control", "Alt", "Meta", "Tab"].includes(e.key)) return;
       dismissStageStart();
@@ -3149,7 +3329,7 @@
         timeSec: stats.timeSec,
         coins: stats.coinsGot,
         totalCoins: stats.coinsTotal,
-        won: stats.finished,
+        won: Boolean(lastCompletedStats?.won),
         requestedMode,
         gameMode: currentLevel.gameMode,
         fallbackGenre: currentLevel.fallbackGenre || "quest",
@@ -3180,18 +3360,15 @@
       if ($("coachNote")) $("coachNote").classList.remove("is-safety");
       currentLevel.grid = res.grid;
       currentLevel.hint = res.hint;
-      let paletteChanged = false;
       if (res.theme) {
         if (res.theme !== currentLevel.theme && !res.palette) {
           currentLevel.palette = null;
         }
         currentLevel.theme = res.theme;
         applyTheme(res.theme);
-        paletteChanged = true;
       }
       if (res.palette && typeof res.palette === "object") {
         currentLevel.palette = res.palette;
-        paletteChanged = true;
       }
       if (res.sprites && typeof res.sprites === "object") {
         currentLevel.sprites = { ...(currentLevel.sprites || {}), ...res.sprites };
@@ -3212,17 +3389,6 @@
       editGrid = res.grid.map(r => [...r]);
       if ($("coachRequestInput")) $("coachRequestInput").value = "";
       launchPlay({ showStart: false, openStage: inStageMode });
-      if (paletteChanged && inStageMode && stageScene3dMounted && typeof window.SketchScene3D?.setPalette === "function") {
-        const pal = resolveStagePalette(currentLevel);
-        try {
-          window.SketchScene3D.setPalette({
-            bg: pal.bg,
-            surface: pal.bg2,
-            accent: pal.accent,
-            ink: pal.ink
-          });
-        } catch {}
-      }
       toast(`Coach updated game (${currentLevel.coachTag})`);
     } catch (err) {
       toast(err.message || "Coach could not adapt right now");
@@ -3327,7 +3493,12 @@
     }
     const qrSub = $("qrSubText");
     if (qrSub) {
-      const runSec = lastCompletedStats?.won ? lastCompletedStats.timeSec : null;
+      const savedBest = loadLocalRecords().bests[computeLevelKey(currentLevel)];
+      const runSec = lastCompletedStats?.won
+        ? lastCompletedStats.timeSec
+        : typeof savedBest?.bestTime === "number"
+          ? savedBest.bestTime
+          : null;
       if (typeof runSec === "number" && runSec >= 0) {
         const m = Math.floor(runSec / 60);
         const s = String(runSec % 60).padStart(2, "0");
@@ -3412,10 +3583,19 @@
     loadSharedHashIfPresent();
   });
 
+  window.addEventListener("sketchmedia:ready", () => {
+    refreshAllMascotPoses();
+    const trailerBtn = $("winTrailerBtn");
+    if (trailerBtn && !trailerBtn.disabled) {
+      trailerBtn.hidden = !Boolean(window.SketchMedia?.available?.trailer);
+    }
+  });
+
   (async () => {
     refreshAllMascotPoses();
     initHomeHeroVideo();
     initDailyChallenge();
+    syncIdeaClearBtn();
     syncHomeStickerPill();
     await Promise.all([
       loadSharedHashIfPresent(),
