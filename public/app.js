@@ -1470,7 +1470,7 @@
       btn.dataset.sampleMode = s.gameMode || "quest";
       btn.dataset.category = style.cat;
       const thumbHtml = style.thumb
-        ? `<div class="sample-thumb"><img src="${style.thumb}" alt="${s.title || s.name}" decoding="async" />${bestHtml}<span class="sample-play-chip" aria-hidden="true">▶</span></div>`
+        ? `<div class="sample-thumb"><img src="${style.thumb}" alt="${s.title || s.name}" decoding="sync" />${bestHtml}<span class="sample-play-chip" aria-hidden="true">▶</span></div>`
         : `<div class="sample-thumb">${buildSampleMiniSvg(s.grid, style.wall, s.gameMode)}${bestHtml}<span class="sample-play-chip" aria-hidden="true">▶</span></div>`;
       btn.innerHTML = `
         ${thumbHtml}
@@ -1889,6 +1889,10 @@
       if (targetMode === "custom") {
         if (currentLevel.customGame?.code) {
           currentLevel.gameMode = "custom";
+          if (originalLevelMeta?.gameMode === "custom") {
+            if (originalLevelMeta.physics) currentLevel.physics = { ...originalLevelMeta.physics };
+            if (originalLevelMeta.sprites) currentLevel.sprites = { ...originalLevelMeta.sprites };
+          }
           $("editModeSelect").value = "custom";
           modeChanged = true;
           syncRemixChips();
@@ -1962,6 +1966,10 @@
   $("editModeSelect").addEventListener("change", async e => {
     if (!currentLevel) return;
     currentLevel.gameMode = e.target.value;
+    if (currentLevel.gameMode === "custom" && originalLevelMeta?.gameMode === "custom") {
+      if (originalLevelMeta.physics) currentLevel.physics = { ...originalLevelMeta.physics };
+      if (originalLevelMeta.sprites) currentLevel.sprites = { ...originalLevelMeta.sprites };
+    }
     modeChanged = true;
     syncRemixChips();
     renderStampBoard();
@@ -2621,8 +2629,11 @@
   function enterGameStage({ showStart = true, tryFullscreen = false } = {}) {
     const s3 = $("screen3");
     if (!s3) return;
+    const fsRoot = document.documentElement;
     inStageMode = true;
-    stageUsedNativeFullscreen = false;
+    stageUsedNativeFullscreen = Boolean(
+      document.fullscreenElement === fsRoot || document.fullscreenElement === s3
+    );
     applyStagePalette(currentLevel);
     document.body.classList.add("is-stage-mode", "stage-open");
     s3.classList.add("stage-mode");
@@ -2638,7 +2649,6 @@
     }
 
     // Chat 5 Run 6 request: fullscreen document.documentElement so #qrModal & #toast stay inside the fullscreen top-layer subtree
-    const fsRoot = document.documentElement;
     if (tryFullscreen && typeof fsRoot?.requestFullscreen === "function" && !document.fullscreenElement) {
       try {
         const p = fsRoot.requestFullscreen();
@@ -2810,7 +2820,7 @@
     blurActiveButton();
     stopStoryNarration();
     closeCoachDrawer(true);
-    $("winSheet").classList.remove("show");
+    $("winSheet").classList.remove("show", "is-win");
     syncWinTrailerUi();
     const gm = currentLevel.gameMode || "quest";
     $("playTitle").textContent = currentLevel.title || "Sketch Game";
@@ -2868,7 +2878,7 @@
   $("restartBtn").addEventListener("click", () => {
     sfxClick();
     blurActiveButton();
-    $("winSheet").classList.remove("show");
+    $("winSheet").classList.remove("show", "is-win");
     stageWaitingToStart = false;
     if ($("stageStartOverlay")) $("stageStartOverlay").hidden = true;
     game.restart();
@@ -2878,7 +2888,7 @@
   $("winReplayBtn").addEventListener("click", () => {
     sfxClick();
     blurActiveButton();
-    $("winSheet").classList.remove("show");
+    $("winSheet").classList.remove("show", "is-win");
     stageWaitingToStart = false;
     if ($("stageStartOverlay")) $("stageStartOverlay").hidden = true;
     game.restart();
@@ -2961,6 +2971,14 @@
       }
     }
     if (!$("screen3").classList.contains("active")) return;
+    if (
+      $("qrModal")?.classList.contains("open") ||
+      $("trustModal")?.classList.contains("open") ||
+      $("stickersModal")?.classList.contains("open") ||
+      $("winSheet")?.classList.contains("show")
+    ) {
+      return;
+    }
     const tag = document.activeElement?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     if ($("screen3").classList.contains("coach-open")) return;
@@ -3051,7 +3069,8 @@
       $("adaptEasierBtn"),
       $("adaptHarderBtn"),
       $("winAdaptBtn"),
-      $("coachRequestBtn")
+      $("coachRequestBtn"),
+      ...document.querySelectorAll(".coach-quick-chip")
     ].filter(Boolean);
     btns.forEach(b => (b.disabled = true));
     $("coachNote").textContent = customRequest
@@ -3167,6 +3186,15 @@
       e.preventDefault();
       submitCoachRequest();
     }
+  });
+  document.querySelectorAll(".coach-quick-chip").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const req = btn.dataset.coachReq || "";
+      if (!req) return;
+      const inp = $("coachRequestInput");
+      if (inp) inp.value = req;
+      runAdapt("auto", req);
+    });
   });
 
   // Share + QR Modal (uses Chat 5's deflate-raw compressed #lvlz= share links + QR M/L fallback)

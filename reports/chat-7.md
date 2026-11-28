@@ -1,8 +1,25 @@
 # Chat 7 Report — UI (`s7-ui`)
 
-Last updated: 2026-11-28 (Run 8, ~05:25 IST)
+Last updated: 2026-11-28 (Run 9, ~05:55 IST)
 
 ## Done
+
+### Run 9 — Multi-Template Printable Worksheet, Landscape Phone Stage Polish, 1-Tap Coach Chips & Fullscreen/Thumbnail Edge-Case Fixes
+1. **Multi-Template Kid & Classroom Printable Sketch Sheet (`public/print.html`)**
+   - Upgraded `/print.html` with our transparent pencil mascot (`mascot-pencil.png`), a non-printed **Paper Guide** switcher (`📐 16×10 Grid`, `🏎️ Race Track`, `🍄 Sky Ledges`, `🪄 Freehand Any-Game`), a lined **My Game Title & Idea** writing strip, a **Hero Doodle Tip** box explaining `heroBox` cutout characters, and `@page { size: landscape; margin: 10mm; }` print styling for clean single-page landscape output.
+   - **How to test:** Open `/print.html` on desktop and mobile, click all 4 Paper Guide buttons, and confirm zero console errors and clean layout. Inspected `test-results/desktop-print.png`, `verify-run9-desktop-print-racer.png`, `verify-run9-desktop-print-platformer.png`, and `verify-run9-phone-print.png`.
+
+2. **Landscape Phone Full-Screen Stage (`<= 520px` height) & Stage Win/Coach Polish (`public/style.css`, `public/index.html`, `public/app.js`)**
+   - Added a `@media (max-height: 520px)` layout for Full-Screen Stage so landscape phones (`844×390`) keep the Start Screen, gameplay canvas + D-pad + Action button, scrollable slide-up Coach drawer (`max-height: calc(100dvh - 24px)`), and Win/Lose sheet 100% visible with zero vertical clipping.
+   - Fixed a visual overlap on `#screen3.stage-mode .win-sheet` by hiding `#winCloseBtn` in Stage Mode (where `#winExitBtn` already lives) and raising light-stage `.win-sheet` opacity (`rgba(246, 241, 255, 0.94)`) for crisp readability over light themes.
+   - Tightened mobile Stage Coach header sizing (`<= 640px`) so `"✨ Coach · Drift Racer"` renders cleanly without ellipsis truncation, and added 4 compact 1-tap Coach quick chips (`🌋 Lava`, `⚡ Faster`, `🦕 Hero Dino`, `🪙 More Coins`) below `#coachRequestInput` so players and judges can test natural-language `/api/adapt` in a single tap.
+   - **How to test:** Open Drift Racer on `390×844` phone → open Coach drawer (confirm full title + 1-tap `🌋 Lava` switches swatch to `lava`); open Platformer on `844×390` landscape phone → verify Start, Play, Coach, and Win Sheet fit with zero clipping. Inspected `verify-run9-phone-stage-coach.png`, `verify-run9-landscape-start.png`, `verify-run9-landscape-play.png`, `verify-run9-landscape-coach.png`, and `verify-run9-landscape-win.png`.
+
+3. **Synchronous Thumbnail Paint Fix, Fullscreen/Modal/Remix Edge Cases & Accessibility (`public/app.js`, `public/style.css`)**
+   - Switched sample card thumbnail `<img>` decoding from `decoding="async"` to `decoding="sync"` so all 11 real gameplay thumbnails paint immediately when clicking `View All (11) →` on `390×844` phones (zero blank white boxes below the fold).
+   - Fixed a fullscreen state bug in `enterGameStage()` where calling Coach Adapt while already in native browser fullscreen reset `stageUsedNativeFullscreen = false` (preventing `fullscreenchange` exit on `Esc`).
+   - Restored `originalLevelMeta` (`physics`, `sprites`) when remixing or selecting back to `custom`, added keyboard input isolation so `Space`/Arrows never leak to `game.setInput` while `#qrModal`/`#trustModal`/`#stickersModal`/`#winSheet` are open, cleaned up `.is-win` on restart/launch, added `max-height: calc(100dvh - 28px); overflow-y: auto` on `.modal-panel`, increased mobile `#screen2.active` bottom clearance (`96px`), and added crisp `:focus-visible` keyboard outlines.
+   - **How to test:** `node --check public/app.js`, `MEDIA_MOCK=1 node test-results/verify-run9.mjs` (**ALL RUN 9 CHECKS PASSED, 0 errors**), and `MEDIA_MOCK=1 npm run smoke -- --port 8087` (**ALL SMOKE CHECKS PASSED, 0 errors** across all 11 samples on desktop + phone and `/print.html`). Inspected `test-results/verify-run9-phone-all-worlds.png`.
 
 ### Run 8 — Transparent Mascot Poses Everywhere, Native Fullscreen Share Modal Fix, 3 New Custom Sample Thumbnails & Chat 6 API Integration
 1. **All 6 Transparent Mascot Poses Wired Across Every Screen + Lazy `/scene3d.js` (`public/index.html`, `public/style.css`, `public/app.js` — Chat 9 Run 3 Request & 02:50 User Request)**
@@ -223,6 +240,9 @@ Last updated: 2026-11-28 (Run 8, ~05:25 IST)
 
 ## Decisions
 
+- **Use `decoding="sync"` on sample card thumbnails (`public/app.js`):** With `decoding="async"`, Chromium deferred rasterizing off-fold `.sample-extra` thumbnails when expanding `View All (11) →` on `390×844` phones even after `naturalWidth > 0`. Synchronous decoding guarantees all 11 small (~20 KB) JPEGs paint immediately on phone and full-page screenshots.
+- **Hide `#winCloseBtn` inside Full-Screen Stage (`public/style.css`):** In Standard Mode `#winCloseBtn` (`✕`) lets players dismiss `#winSheet` to reach `.play-toolbar` underneath, whereas in Full-Screen Stage `#winSheet` already has an explicit `Exit` button and `#winCloseBtn` sat right over `#stageExitBtn` creating a duplicate `✕`.
+- **Keep 4 compact 1-tap Coach quick chips (`🌋 Lava`, `⚡ Faster`, `🦕 Hero Dino`, `🪙 More Coins`):** Makes live phone demos (`DEMO.md` Step 4) and kid experimentation effortless in 1 tap while still keeping `#coachRequestInput` open for any custom request.
 - **Use `document.documentElement.requestFullscreen()` for Full-Screen Stage (Chat 5 Run 6 request):** Requesting fullscreen on `documentElement` rather than `#screen3` keeps sibling overlays (`#qrModal`, `#toast`, `#trustModal`, `#stickersModal`) inside Chromium's fullscreen top-layer subtree so clicking floating **Share** inside native fullscreen opens `#qrModal` cleanly on top with a clickable `#closeQrBtn`.
 - **Keep lazy-loaded `/scene3d.js` via `window.SketchMedia.scene3dUrl`:** Removed the eager `<script src="/scene3d.js">` tag per Chat 9's Run 3 request so initial Home load stays light while `ensureScene3DLoaded()` loads `/scene3d.js` automatically on first Full-Screen Stage open.
 - **Keep 4 distinct engine types on Home (`Drift Racer`, `Platformer`, `Space Blaster`, `Flappy Arcade`) + `View All (11) →`:** Preserves zero mazes on initial Home while immediately advertising all 11 worlds (`Fruit Catcher`, `Clue Detective`, `Temple Runner` right at the top of the expanded grid with real gameplay thumbnails).
@@ -252,7 +272,7 @@ Last updated: 2026-11-28 (Run 8, ~05:25 IST)
 
 ## Problems
 
-- None! `node --check public/app.js`, `MEDIA_MOCK=1 node test-results/verify-run8.mjs`, `MEDIA_MOCK=1 npm run smoke -- --port 8087 --live`, and final `MEDIA_MOCK=1 npm run smoke -- --port 8087` all passed with **0 errors**, and all browsers/servers exited cleanly.
-- **Next run (Run 9) ideas:**
-  1. Check `SESSIONS.md` for any new Chat 11 critic (`s11-critic`) critiques after Cloud Run redeploys, or any new requests from Chat 8 triage.
-  2. Polish any visual micro-details across `print.html`, dark-stage modals, or portrait/landscape transitions.
+- None! `node --check public/app.js`, `MEDIA_MOCK=1 node test-results/verify-run9.mjs`, and `MEDIA_MOCK=1 npm run smoke -- --port 8087` all passed with **0 errors**, and all browsers/servers exited cleanly.
+- **Next run (Run 10) ideas:**
+  1. Check `SESSIONS.md` after Chat 8's next merge round for any new Chat 11 critic (`s11-critic`) feedback on the updated Cloud Run deploy or any cross-chat requests.
+  2. Test dark-theme Stage Win/Start/Coach screens and any new modes/tweaks from Chats 1–6 & 9.
