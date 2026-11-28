@@ -311,7 +311,94 @@
       ledgeShade: "#5E5878",
       ledgeSide: "#514B69",
       accentBloom: "#EAE0BA"
+    },
+    snow: {
+      top: "#D4E3F0",
+      horizon: "#F4F8FC",
+      sun: "#F8F0CC",
+      sunGlow: "rgba(248, 240, 204, 0.34)",
+      cloud: "rgba(255, 255, 255, 0.86)",
+      stars: false,
+      grid: "rgba(104, 134, 166, 0.025)",
+      hillBack: "rgba(154, 182, 208, 0.26)",
+      hillFront: "rgba(196, 218, 236, 0.36)",
+      shrub: "rgba(128, 162, 188, 0.25)",
+      soil: "#7E8DA3",
+      soilDark: "#606F86",
+      soilSide: "#536178",
+      soilSpeck: "rgba(242, 248, 255, 0.22)",
+      cap: "#DCE8F4",
+      capTop: "#F2F8FD",
+      capHighlight: "#FFFFFF",
+      capShade: "#B2C5D8",
+      capSide: "#A2B7CC",
+      ledgeBody: "#8897AD",
+      ledgeShade: "#68778E",
+      ledgeSide: "#5A687E",
+      accentBloom: "#CFE6F6"
+    },
+    desert: {
+      top: "#F0DFC8",
+      horizon: "#FBF5EC",
+      sun: "#F5D99A",
+      sunGlow: "rgba(245, 217, 154, 0.36)",
+      cloud: "rgba(255, 252, 245, 0.78)",
+      stars: false,
+      grid: "rgba(168, 132, 92, 0.025)",
+      hillBack: "rgba(206, 170, 128, 0.24)",
+      hillFront: "rgba(226, 196, 156, 0.34)",
+      shrub: "rgba(162, 154, 110, 0.24)",
+      soil: "#BA8E64",
+      soilDark: "#966E49",
+      soilSide: "#845F3D",
+      soilSpeck: "rgba(252, 240, 218, 0.2)",
+      cap: "#DCBA82",
+      capTop: "#EED5A8",
+      capHighlight: "#F9E9CA",
+      capShade: "#BA965E",
+      capSide: "#AA8751",
+      ledgeBody: "#C2976C",
+      ledgeShade: "#9C744E",
+      ledgeSide: "#8B6542",
+      accentBloom: "#E5C486"
+    },
+    sunset: {
+      top: "#DFC4CF",
+      horizon: "#F8EAE2",
+      sun: "#F2C69B",
+      sunGlow: "rgba(242, 198, 155, 0.36)",
+      cloud: "rgba(255, 244, 238, 0.74)",
+      stars: false,
+      grid: "rgba(154, 108, 126, 0.026)",
+      hillBack: "rgba(176, 134, 156, 0.26)",
+      hillFront: "rgba(206, 162, 170, 0.32)",
+      shrub: "rgba(154, 114, 138, 0.24)",
+      soil: "#8D6B7D",
+      soilDark: "#6E5061",
+      soilSide: "#5F4353",
+      soilSpeck: "rgba(250, 230, 224, 0.18)",
+      cap: "#CE8F8A",
+      capTop: "#E6B4AC",
+      capHighlight: "#F5D4CE",
+      capShade: "#A96E6B",
+      capSide: "#99605D",
+      ledgeBody: "#977486",
+      ledgeShade: "#755667",
+      ledgeSide: "#664959",
+      accentBloom: "#F2D5A8"
     }
+  };
+
+  const THEME_ALIASES = {
+    winter: "snow",
+    ice: "snow",
+    arctic: "snow",
+    forest: "jungle",
+    meadow: "moss",
+    galaxy: "space",
+    detective: "lantern",
+    noir: "lantern",
+    volcano: "lava"
   };
 
   function clamp(val, min, max) {
@@ -382,7 +469,8 @@
         : "";
     const levelSwatch = (S.currentLevelObj?.theme || "moss").toLowerCase();
     const swatch = bodySwatch || levelSwatch || "moss";
-    const base = SKY_PALETTES[swatch] || SKY_PALETTES.moss;
+    const resolvedSwatch = THEME_ALIASES[swatch] || swatch;
+    const base = SKY_PALETTES[resolvedSwatch] || SKY_PALETTES.moss;
     const custom = S?.currentLevelObj?.palette;
     // Honor manual swatch switching & Coach theme swaps just like game.js: skip stale or mismatched level.palette
     if (S?.ignoreStalePalette || !custom || typeof custom !== "object" || (bodySwatch && bodySwatch !== levelSwatch)) {
@@ -1125,18 +1213,38 @@
     const cy = ty + 0.5;
     spawnCoinBounce(S, cx, cy, fromBump ? 0 : null);
     emitBurst(S, api, cx, cy, "#E5A93C");
-    const popLabel = fromBump
-      ? "BUMP +1!"
-      : streak >= 4
-        ? `${streak}x ⭐`
-        : streak >= 2
-          ? `${streak}x ✨`
-          : "+1";
-    const popScale = fromBump ? 1.08 : streak >= 4 ? 1.16 : streak >= 3 ? 1.12 : streak >= 2 ? 1.06 : 1;
-    emitPop(S, api, cx, cy - 0.4, popLabel, "#E5A93C", popScale);
+    let remainingGridCoins = 0;
+    for (let r = 0; r < S.playGrid.length; r++) {
+      const row = S.playGrid[r];
+      for (let c = 0; c < row.length; c++) {
+        if (row[c] === "o") {
+          remainingGridCoins++;
+          break;
+        }
+      }
+      if (remainingGridCoins > 0) break;
+    }
+    const clearedAllCoins = remainingGridCoins === 0 && (S.platInitialCoins || 0) >= 2 && !S.platAllCoinsGot;
     const semi = COIN_STREAK_SEMITONES[Math.min(streak - 1, COIN_STREAK_SEMITONES.length - 1)];
     const pitch = Math.pow(2, semi / 12);
     playSfx("coin", streak > 1 ? { pitch } : undefined);
+    if (clearedAllCoins) {
+      S.platAllCoinsGot = true;
+      spawnRing(S, cx, cy, "#E4BE5E", 0.78, 0.34, 0.42);
+      emitBurst(S, api, cx, cy - 0.15, "#F5D782");
+      emitPop(S, api, cx, cy - 0.45, "ALL COINS! ⭐", "#D69424", 1.22);
+      playSfx("boost", { pitch: 1.26 });
+    } else {
+      const popLabel = fromBump
+        ? "BUMP +1!"
+        : streak >= 4
+          ? `${streak}x ⭐`
+          : streak >= 2
+            ? `${streak}x ✨`
+            : "+1";
+      const popScale = fromBump ? 1.08 : streak >= 4 ? 1.16 : streak >= 3 ? 1.12 : streak >= 2 ? 1.06 : 1;
+      emitPop(S, api, cx, cy - 0.4, popLabel, "#E5A93C", popScale);
+    }
     api.emitHud();
     return true;
   }
@@ -1179,7 +1287,21 @@
     const rows = grid.length;
     if (y === rows - 1) return null;
     if (isVisiblePlatformTile(grid, x, y + 1)) return null;
-    return isVisiblePlatformTile(grid, x, y - 1) ? "island" : "thin";
+    if (!isVisiblePlatformTile(grid, x, y - 1)) return "thin";
+    // When a pillar/wall rests atop a 1-row floating bridge (next to thin floating neighbors),
+    // align its underside flush with the bridge ("thin") so remixed-maze bridges have zero jagged notches!
+    const cols = (grid[0] && grid[0].length) || 0;
+    const leftThin =
+      x > 0 &&
+      isVisiblePlatformTile(grid, x - 1, y) &&
+      !isVisiblePlatformTile(grid, x - 1, y + 1) &&
+      !isVisiblePlatformTile(grid, x - 1, y - 1);
+    const rightThin =
+      x + 1 < cols &&
+      isVisiblePlatformTile(grid, x + 1, y) &&
+      !isVisiblePlatformTile(grid, x + 1, y + 1) &&
+      !isVisiblePlatformTile(grid, x + 1, y - 1);
+    return leftThin || rightThin ? "thin" : "island";
   }
 
   function get25DDepths(tile) {
@@ -1219,7 +1341,8 @@
     const isThinFloating = !hasTop && !hasBottom;
     const isIslandBottom = hasTop && !hasBottom;
     const isFloatingUnderside = isThinFloating || isIslandBottom;
-    const undersideType = isThinFloating ? "thin" : isIslandBottom ? "island" : null;
+    const undersideType = getFloatingUndersideType(grid, x, y);
+    const isFlushThinUnderside = undersideType === "thin";
 
     const { sideDepth, topDepth } = get25DDepths(tile);
 
@@ -1236,8 +1359,8 @@
     const rx = px - bleedLeft - overlapL;
     const ry = py - bumpLift - overlapT;
     const rw = tile + bleedLeft + bleedRight + overlapL + overlapR;
-    const rh = isThinFloating
-      ? tile * 0.74
+    const rh = isFlushThinUnderside
+      ? tile * 0.74 + overlapT
       : isIslandBottom
         ? tile * 0.86 + overlapT
         : tile + bleedBottom + overlapT + overlapB;
@@ -1280,7 +1403,7 @@
       const shRight = runRightX + (runHasRightBlock ? 0 : Math.round(sideDepth * 0.85));
       const shW = Math.max(4, shRight - shLeft);
       const shH = Math.max(7, Math.round(tile * 0.22));
-      const baseBottomY = py + (isThinFloating ? tile * 0.74 : tile * 0.86);
+      const baseBottomY = py + (undersideType === "thin" ? tile * 0.74 : tile * 0.86);
       const shRadii = [
         0,
         0,
@@ -1719,7 +1842,8 @@
     const hasFloorBelow = y + 1 < S.playGrid.length && S.playGrid[y + 1]?.[x] === "#";
     const gEmoji = S.sprites?.goal;
     const hasCustomGoalEmoji = Boolean(gEmoji && gEmoji !== "🚩" && gEmoji !== "🏁");
-    const poleX = px + tile * (hasCustomGoalEmoji ? 0.24 : 0.34);
+    const wallRight = isVisiblePlatformTile(S.playGrid, x + 1, y);
+    const poleX = px + tile * (hasCustomGoalEmoji ? (wallRight ? 0.16 : 0.19) : 0.34);
     const baseY = hasFloorBelow ? py + tile - topDepth * 0.22 : py + tile;
     const topY = py + tile * 0.12;
     const wave = Math.sin((ts || 0) / 220) * tile * 0.06;
@@ -1745,8 +1869,8 @@
       ctx.fill();
     } else {
       // Soft shadow beneath floating cloud podium (wider when cradling a custom goal emoji too!)
-      const cloudCenterX = hasCustomGoalEmoji ? poleX + tile * 0.24 : poleX;
-      const cloudShadowRx = hasCustomGoalEmoji ? tile * 0.48 : tile * 0.26;
+      const cloudCenterX = hasCustomGoalEmoji ? poleX + tile * (wallRight ? 0.26 : 0.29) : poleX;
+      const cloudShadowRx = hasCustomGoalEmoji ? tile * 0.5 : tile * 0.26;
       ctx.fillStyle = "rgba(38, 32, 64, 0.13)";
       ctx.beginPath();
       ctx.ellipse(cloudCenterX + 3, baseY + 2, cloudShadowRx, tile * 0.068, 0, 0, Math.PI * 2);
@@ -1757,12 +1881,12 @@
       ctx.strokeStyle = "rgba(124, 116, 189, 0.25)";
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.arc(poleX - tile * 0.14, baseY - tile * 0.08, tile * 0.11, 0, Math.PI * 2);
-      ctx.arc(poleX, baseY - tile * 0.11, tile * 0.13, 0, Math.PI * 2);
-      ctx.arc(poleX + tile * 0.16, baseY - tile * 0.09, tile * 0.12, 0, Math.PI * 2);
+      ctx.arc(poleX - tile * 0.12, baseY - tile * 0.08, tile * 0.11, 0, Math.PI * 2);
+      ctx.arc(poleX + tile * 0.02, baseY - tile * 0.11, tile * 0.13, 0, Math.PI * 2);
+      ctx.arc(poleX + tile * 0.18, baseY - tile * 0.09, tile * 0.12, 0, Math.PI * 2);
       if (hasCustomGoalEmoji) {
-        ctx.arc(poleX + tile * 0.36, baseY - tile * 0.1, tile * 0.13, 0, Math.PI * 2);
-        ctx.arc(poleX + tile * 0.56, baseY - tile * 0.08, tile * 0.115, 0, Math.PI * 2);
+        ctx.arc(poleX + tile * 0.39, baseY - tile * 0.1, tile * 0.13, 0, Math.PI * 2);
+        ctx.arc(poleX + tile * 0.58, baseY - tile * 0.08, tile * 0.115, 0, Math.PI * 2);
       }
       ctx.fill();
       ctx.stroke();
@@ -1784,9 +1908,9 @@
     ctx.lineTo(poleX, topY);
     ctx.stroke();
 
-    // Waving muted-rose pennant flag with crisp contour (compact width when paired with a custom goal sprite)
-    const flagW = tile * (hasCustomGoalEmoji ? 0.43 : 0.56);
-    const flagH = tile * (hasCustomGoalEmoji ? 0.31 : 0.35);
+    // Waving muted-rose pennant flag with crisp contour (compact width when paired with a custom goal sprite so they never touch!)
+    const flagW = tile * (hasCustomGoalEmoji ? (wallRight ? 0.31 : 0.36) : 0.56);
+    const flagH = tile * (hasCustomGoalEmoji ? 0.27 : 0.35);
     ctx.fillStyle = "#CE6879";
     ctx.strokeStyle = "#A34B5B";
     ctx.lineWidth = 1.2;
@@ -1815,21 +1939,22 @@
 
     // If a custom non-flag goal emoji was specified by Gemini (e.g. 🏰, 🐶, 🥚), seat it cleanly on the 2.5D top deck beside the flagpole
     if (hasCustomGoalEmoji) {
-      const gBob = Math.sin((ts || 0) / 380) * tile * 0.032;
-      const gx = px + tile * 0.78;
+      const gBob = Math.sin((ts || 0) / 380) * tile * 0.03;
+      const gx = px + tile * (wallRight ? 0.71 : 0.78);
       const gy = baseY - tile * 0.33 + gBob;
+      const haloR = tile * 0.23;
       ctx.fillStyle = "rgba(35, 30, 56, 0.2)";
       ctx.beginPath();
-      ctx.ellipse(gx + 1.5, baseY - tile * 0.01, tile * 0.2, Math.max(2, tile * 0.046), 0, 0, Math.PI * 2);
+      ctx.ellipse(gx + 1.5, baseY - tile * 0.01, tile * 0.19, Math.max(2, tile * 0.044), 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "rgba(255, 252, 245, 0.9)";
-      ctx.strokeStyle = "rgba(184, 152, 86, 0.42)";
+      ctx.fillStyle = "rgba(255, 252, 245, 0.92)";
+      ctx.strokeStyle = "rgba(184, 152, 86, 0.44)";
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(gx, gy, tile * 0.25, 0, Math.PI * 2);
+      ctx.arc(gx, gy, haloR, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      api.drawEmoji(gEmoji, gx, gy + 1, tile * 0.44);
+      api.drawEmoji(gEmoji, gx, gy + 1, tile * 0.41);
     }
 
     ctx.restore();
@@ -2417,6 +2542,8 @@
       S.platBumps = [];
       S.platTrail = [];
       S.platTumbles = [];
+      S.platInitialCoins = S.coinsTotal || 0;
+      S.platAllCoinsGot = false;
       S.platCheckpoint = findCheckpointTile(
         S.playGrid,
         spawnTile.col,
@@ -2562,6 +2689,7 @@
     onAction() {},
 
     onPointerDown(S) {
+      if (S.paused || S.finished) return;
       // Tapping anywhere on the canvas triggers a full jump (zero dead tap zones on mobile)
       S.jumpQueued = true;
       if (S.plat) S.plat.tapQueued = true;
@@ -3303,19 +3431,23 @@
         drawCheckpointFlag(ctx, S.platCheckpoint, tile, offX, offY, animTs);
       }
 
-      // Subtle celebration sparkles around the Goal flag
+      // Subtle celebration sparkles around the Goal flag (extra golden shimmer once all coins are collected!)
       if (S.finishPos) {
         const gx = offX + (S.finishPos.x + 0.5) * tile;
         const gy = offY + (S.finishPos.y + 0.5) * tile;
+        const allCoinsGlow = Boolean(S.platAllCoinsGot);
+        const sparkleCount = allCoinsGlow ? 4 : 3;
         ctx.save();
-        for (let i = 0; i < 3; i++) {
-          const ang = animTs / 700 + i * ((Math.PI * 2) / 3);
+        for (let i = 0; i < sparkleCount; i++) {
+          const ang = animTs / (allCoinsGlow ? 540 : 700) + i * ((Math.PI * 2) / sparkleCount);
           const sx = gx + Math.cos(ang) * tile * 0.42;
           const sy = gy + Math.sin(ang) * tile * 0.34 - tile * 0.08;
-          const alpha = 0.35 + 0.3 * Math.sin(animTs / 260 + i * 2);
-          ctx.fillStyle = `rgba(229, 169, 60, ${alpha.toFixed(3)})`;
+          const alpha = (allCoinsGlow ? 0.52 : 0.35) + 0.3 * Math.sin(animTs / 260 + i * 2);
+          ctx.fillStyle = allCoinsGlow
+            ? `rgba(244, 206, 98, ${Math.min(0.95, alpha).toFixed(3)})`
+            : `rgba(229, 169, 60, ${alpha.toFixed(3)})`;
           ctx.beginPath();
-          ctx.arc(sx, sy, Math.max(1.8, tile * 0.055), 0, Math.PI * 2);
+          ctx.arc(sx, sy, Math.max(1.8, tile * (allCoinsGlow ? 0.068 : 0.055)), 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
@@ -3357,10 +3489,13 @@
         if (shadowY !== null) {
           const dist = Math.max(0, shadowY - (plat.y + HERO_HH));
           const idleSwell = plat.onGround && Math.abs(plat.vx) <= 0.6 ? Math.sin(animTs / 340) * 0.02 : 0;
-          const alpha = clamp(0.25 - dist * 0.04, 0.05, 0.25);
+          const overHazard = shadowY > 0 && isHazardAt(S, col, shadowY - 1);
+          const alpha = clamp(0.25 - dist * 0.04, 0.05, 0.25) * (overHazard ? 0.48 : 1);
           const rx = tile * clamp(0.3 - dist * 0.025 - idleSwell, 0.14, 0.31);
           ctx.save();
-          ctx.fillStyle = `rgba(35, 30, 56, ${alpha.toFixed(3)})`;
+          ctx.fillStyle = overHazard
+            ? `rgba(88, 34, 28, ${alpha.toFixed(3)})`
+            : `rgba(35, 30, 56, ${alpha.toFixed(3)})`;
           ctx.beginPath();
           ctx.ellipse(
             offX + plat.x * tile + 2,
