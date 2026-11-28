@@ -602,7 +602,25 @@
         farFromMain &&
         ((c.count <= 5 && mainComp.count >= 36) || (c.count <= 8 && mainComp.count >= 64));
 
-      if (isThinBorderSliver || isStraySpeckle) {
+      // Case C: L-shaped maze wall corner intruding into a crop corner (touches both H & V borders)
+      const touchesCorner = (touchesTop || touchesBottom) && (touchesLeft || touchesRight);
+      const cornerBandX = Math.max(6, w * 0.28);
+      const cornerBandY = Math.max(6, h * 0.28);
+      const insideCornerBand =
+        (touchesLeft ? c.maxX < cornerBandX : c.minX > w - 1 - cornerBandX) &&
+        (touchesTop ? c.maxY < cornerBandY : c.minY > h - 1 - cornerBandY);
+      const disjointFromMain =
+        c.maxX < mainComp.minX ||
+        c.minX > mainComp.maxX ||
+        c.maxY < mainComp.minY ||
+        c.minY > mainComp.maxY;
+      const isCornerWallArtifact =
+        touchesCorner &&
+        insideCornerBand &&
+        disjointFromMain &&
+        c.count < mainComp.count * 0.45;
+
+      if (isThinBorderSliver || isStraySpeckle || isCornerWallArtifact) {
         dropLabels.add(c.label);
       }
     }
@@ -613,6 +631,45 @@
       if (dropLabels.has(labels[i])) {
         data[i * 4 + 3] = 0;
       }
+    }
+  }
+
+  /**
+   * Gently deepens faint low-contrast #2 graphite pencil cutouts so hand-drawn pencil
+   * heroes read crisply on colorful and dark game boards, without altering colored markers.
+   */
+  function enhanceFaintPencil(imgData) {
+    const { data, width: w, height: h } = imgData;
+    const total = w * h;
+    let sumLuma = 0;
+    let sumChroma = 0;
+    let minLuma = 255;
+    let opaqueCount = 0;
+
+    for (let i = 0; i < total * 4; i += 4) {
+      if (data[i + 3] < 180) continue;
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+      const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+      sumLuma += luma;
+      sumChroma += chroma;
+      if (luma < minLuma) minLuma = luma;
+      opaqueCount++;
+    }
+
+    if (opaqueCount < 16) return;
+    const avgLuma = sumLuma / opaqueCount;
+    const avgChroma = sumChroma / opaqueCount;
+    if (avgLuma <= 96 || minLuma <= 62 || avgChroma >= 22) return;
+
+    const scale = Math.max(0.54, Math.min(0.76, 74 / avgLuma));
+    for (let i = 0; i < total * 4; i += 4) {
+      if (data[i + 3] === 0) continue;
+      data[i] = Math.round(data[i] * scale);
+      data[i + 1] = Math.round(data[i + 1] * scale);
+      data[i + 2] = Math.round(data[i + 2] * scale);
     }
   }
 
@@ -684,6 +741,7 @@
       fillInteriorPinholes(imgData, origSnapshot);
       decontaminateEdges(imgData);
       pruneBorderArtifacts(imgData);
+      enhanceFaintPencil(imgData);
       const bounds = findOpaqueBounds(imgData);
       if (!bounds) return null;
 

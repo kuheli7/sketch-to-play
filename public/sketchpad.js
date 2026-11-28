@@ -822,8 +822,8 @@
     const ctx = drawCanvas.getContext("2d", { willReadFrequently: true });
     const data = ctx.getImageData(0, 0, drawCanvas.width, drawCanvas.height).data;
     let count = 0;
-    // Stride by 16 pixels for instant check
-    for (let i = 3; i < data.length; i += 64) {
+    // Prime pixel stride (7px, coprime to 960px width) samples every column diagonally with zero blind spots
+    for (let i = 3; i < data.length; i += 28) {
       if (data[i] > 40) {
         count++;
         if (count >= 6) return true;
@@ -875,6 +875,10 @@
     overlay.dataset.testid = "sketchpad-overlay";
 
     const mascotUrl = global.SketchMedia?.mascots?.pencil || "/img/mascot-pencil.png";
+    const activeIdea = (document.getElementById("ideaInput")?.value || "").trim();
+    const subtitleText = activeIdea
+      ? `Idea: “${activeIdea.length > 52 ? activeIdea.slice(0, 51).trimEnd() + "…" : activeIdea}”`
+      : "Draw a track, ledges, space arena, or maze.";
     overlay.innerHTML = `
       <div class="sp-shell">
         <div class="sp-topbar">
@@ -893,7 +897,7 @@
             <h2 class="sp-title">Sketch Your Game</h2>
             ${sparkleSvg()}
           </div>
-          <p class="sp-subtitle">Draw a track, ledges, space arena, or maze.</p>
+          <p class="sp-subtitle" data-role="subtitle"></p>
         </div>
 
         <div class="sp-legend" aria-label="Symbol guide and marker ink colors">
@@ -970,6 +974,8 @@
 
     const paperCard = overlay.querySelector('[data-role="paper-card"]');
     const stage = overlay.querySelector('[data-role="stage"]');
+    const subtitleEl = overlay.querySelector('[data-role="subtitle"]');
+    if (subtitleEl) subtitleEl.textContent = subtitleText;
     const noticeEl = overlay.querySelector('[data-role="notice"]');
     const bgCanvas = overlay.querySelector(".sp-bg-canvas");
     const drawCanvas = overlay.querySelector(".sp-draw-canvas");
@@ -1259,8 +1265,17 @@
       e.preventDefault();
 
       if (currentStroke.tool === "rect") {
-        currentStroke.x1 = pt.x;
-        currentStroke.y1 = pt.y;
+        if (e.shiftKey) {
+          // Hold Shift while dragging Box to snap to a crisp perfect square
+          const dx = pt.x - currentStroke.x0;
+          const dy = pt.y - currentStroke.y0;
+          const side = Math.min(Math.abs(dx), Math.abs(dy));
+          currentStroke.x1 = Math.max(0, Math.min(LOGICAL_W, currentStroke.x0 + (dx >= 0 ? side : -side)));
+          currentStroke.y1 = Math.max(0, Math.min(LOGICAL_H, currentStroke.y0 + (dy >= 0 ? side : -side)));
+        } else {
+          currentStroke.x1 = pt.x;
+          currentStroke.y1 = pt.y;
+        }
         drawRectPreview(currentStroke);
       } else if (currentStroke.tool === "pen" && e.shiftKey) {
         // Hold Shift on desktop to draw crisp straight walls, ledges, or corridors (snaps near H/V/45deg)
@@ -1492,7 +1507,8 @@
           k === "w" ||
           k === "a" ||
           k === "s" ||
-          k === "d"
+          k === "d" ||
+          k === "r"
         ) {
           const activeEl = document.activeElement;
           const isOwnButton = activeEl && overlay.contains(activeEl) && activeEl.tagName === "BUTTON";
