@@ -858,7 +858,11 @@
         const runStart = sorted[i];
         const runEnd = sorted[j];
         const runLen = runEnd - runStart + 1;
-        if (runLen <= 4 && grid[fy]?.[runStart - 1] === "#" && grid[fy]?.[runEnd + 1] === "#") {
+        if (
+          runLen <= 4 &&
+          isVisiblePlatformTile(grid, runStart - 1, fy) &&
+          isVisiblePlatformTile(grid, runEnd + 1, fy)
+        ) {
           for (let c = runStart; c <= runEnd; c++) {
             recessedPitCells.add(`${c},${fy}`);
           }
@@ -1288,20 +1292,20 @@
     if (y === rows - 1) return null;
     if (isVisiblePlatformTile(grid, x, y + 1)) return null;
     if (!isVisiblePlatformTile(grid, x, y - 1)) return "thin";
-    // When a pillar/wall rests atop a 1-row floating bridge (next to thin floating neighbors),
-    // align its underside flush with the bridge ("thin") so remixed-maze bridges have zero jagged notches!
+    // Scan the entire contiguous horizontal floating-underside run on row y:
+    // if ANY tile in the run is a 1-row floating bridge (!hasTop), align the whole contiguous underside
+    // flush to "thin" (0.74 * tile) so remixed-maze bridges & stepped shelves have zero bottom notches,
+    // while standalone multi-row floating islands (every tile hasTop) keep chunky "island" (0.86 * tile) depth.
     const cols = (grid[0] && grid[0].length) || 0;
-    const leftThin =
-      x > 0 &&
-      isVisiblePlatformTile(grid, x - 1, y) &&
-      !isVisiblePlatformTile(grid, x - 1, y + 1) &&
-      !isVisiblePlatformTile(grid, x - 1, y - 1);
-    const rightThin =
-      x + 1 < cols &&
-      isVisiblePlatformTile(grid, x + 1, y) &&
-      !isVisiblePlatformTile(grid, x + 1, y + 1) &&
-      !isVisiblePlatformTile(grid, x + 1, y - 1);
-    return leftThin || rightThin ? "thin" : "island";
+    for (let c = x - 1; c >= 0; c--) {
+      if (!isVisiblePlatformTile(grid, c, y) || isVisiblePlatformTile(grid, c, y + 1)) break;
+      if (!isVisiblePlatformTile(grid, c, y - 1)) return "thin";
+    }
+    for (let c = x + 1; c < cols; c++) {
+      if (!isVisiblePlatformTile(grid, c, y) || isVisiblePlatformTile(grid, c, y + 1)) break;
+      if (!isVisiblePlatformTile(grid, c, y - 1)) return "thin";
+    }
+    return "island";
   }
 
   function get25DDepths(tile) {
@@ -1448,8 +1452,18 @@
     if (!hasRight) {
       const sideFrontX = rx + rw;
       const sideBackX = sideFrontX + sideDepth;
-      const sideTopFrontY = hasTop ? ry : capY;
-      const sideTopBackY = sideTopFrontY - topDepth;
+      // If a floating shelf juts out immediately to the upper-right, tuck the pillar's right-side face cleanly
+      // right up to the underside of that shelf so there is zero horizontal notch or diagonal overlap!
+      const upperRightUnderside =
+        hasTop && hasUpperRight ? getFloatingUndersideType(grid, x + 1, y - 1) : null;
+      const overhangGap =
+        upperRightUnderside === "thin"
+          ? tile * 0.26
+          : upperRightUnderside === "island"
+            ? tile * 0.14
+            : 0;
+      const sideTopFrontY = hasTop ? ry - overhangGap : capY;
+      const sideTopBackY = overhangGap > 0 ? sideTopFrontY : sideTopFrontY - topDepth;
       // When a lower step meets our bottom-right corner (hasLowerRight), terminate cleanly at py + tile so the seam meets the step's 2.5D top deck
       const sideBotFrontY = hasLowerRight ? py - bumpLift + tile : ry + rh;
       const sideBotBackY = sideBotFrontY - topDepth;
@@ -1576,13 +1590,18 @@
       ctx.roundRect(capX, capY, capW, capH - 1.5, capRadii);
       ctx.fill();
 
-      // Cute scalloped grass/icing dips along the bottom of the front cap
-      ctx.fillStyle = pal.cap;
-      const dipR = Math.max(2.6, tile * 0.085);
-      ctx.beginPath();
-      ctx.arc(px + tile * 0.28, capY + capH - 2, dipR, 0, Math.PI);
-      ctx.arc(px + tile * 0.72, capY + capH - 2, dipR * 0.85, 0, Math.PI);
-      ctx.fill();
+      const aboveCh = y > 0 ? grid[y - 1]?.[x] : ".";
+      const hazardAbove = y > 0 && isHazardAt(S, x, y - 1);
+
+      // Cute scalloped grass/icing dips along the bottom of the front cap (skip beneath floor hazard basins so pools sit flush!)
+      if (!hazardAbove) {
+        ctx.fillStyle = pal.cap;
+        const dipR = Math.max(2.6, tile * 0.085);
+        ctx.beginPath();
+        ctx.arc(px + tile * 0.28, capY + capH - 2, dipR, 0, Math.PI);
+        ctx.arc(px + tile * 0.72, capY + capH - 2, dipR * 0.85, 0, Math.PI);
+        ctx.fill();
+      }
 
       // Lighter 2.5D sunlit top deck face receding up-and-right (vertical gradient avoids per-tile seams!)
       const deckFrontL = capX;
@@ -1641,9 +1660,7 @@
         ctx.fill();
       }
 
-      // Occasional tiny decorative grass blade / storybook wildflower planted on the 2.5D top deck (skip beneath floor hazard basins!)
-      const aboveCh = y > 0 ? grid[y - 1]?.[x] : ".";
-      const hazardAbove = y > 0 && isHazardAt(S, x, y - 1);
+      // Occasional tiny decorative grass blade / storybook wildflower (or frost/mineral glint on snow/lava/space/castle) on the 2.5D top deck (skip beneath floor hazard basins!)
       const deckMidY = capY - topDepth * 0.42;
       if (hazardAbove) {
         // Darkened recessed basin shadow where lava/water/spikes sit carved into the ground
@@ -1656,23 +1673,44 @@
         ctx.closePath();
         ctx.fill();
       } else if (aboveCh === "." || aboveCh === "P") {
-        if ((x + y) % 3 === 1) {
-          ctx.fillStyle = pal.cap;
-          ctx.beginPath();
-          ctx.moveTo(px + tile * 0.38, deckMidY + 1);
-          ctx.lineTo(px + tile * 0.43, deckMidY - Math.max(3, tile * 0.095));
-          ctx.lineTo(px + tile * 0.48, deckMidY + 1);
-          ctx.closePath();
-          ctx.fill();
-        }
-        if (hash === 2 || hash === 7) {
-          const fx = px + tile * (hash === 2 ? 0.7 : 0.28);
-          ctx.fillStyle = pal.capShade;
-          ctx.fillRect(fx - 0.8, deckMidY - Math.max(3, tile * 0.085), 1.6, Math.max(3, tile * 0.085));
-          ctx.fillStyle = pal.accentBloom || "#FFF099";
-          ctx.beginPath();
-          ctx.arc(fx, deckMidY - Math.max(3.5, tile * 0.105), Math.max(2, tile * 0.052), 0, Math.PI * 2);
-          ctx.fill();
+        const activeTheme = THEME_ALIASES[getActiveSwatch(S)] || getActiveSwatch(S);
+        const isMineralOrSnow =
+          activeTheme === "snow" ||
+          activeTheme === "lava" ||
+          activeTheme === "space" ||
+          activeTheme === "castle";
+        if (isMineralOrSnow) {
+          if (hash === 2 || hash === 7) {
+            const cx = px + tile * (hash === 2 ? 0.68 : 0.3);
+            const cr = Math.max(2.1, tile * 0.056);
+            ctx.fillStyle = activeTheme === "snow" ? "rgba(255, 255, 255, 0.88)" : (pal.accentBloom || "#E8C496");
+            ctx.beginPath();
+            ctx.moveTo(cx, deckMidY - cr * 1.45);
+            ctx.lineTo(cx + cr * 0.8, deckMidY - cr * 0.45);
+            ctx.lineTo(cx, deckMidY + cr * 0.35);
+            ctx.lineTo(cx - cr * 0.8, deckMidY - cr * 0.45);
+            ctx.closePath();
+            ctx.fill();
+          }
+        } else {
+          if ((x + y) % 3 === 1) {
+            ctx.fillStyle = pal.cap;
+            ctx.beginPath();
+            ctx.moveTo(px + tile * 0.38, deckMidY + 1);
+            ctx.lineTo(px + tile * 0.43, deckMidY - Math.max(3, tile * 0.095));
+            ctx.lineTo(px + tile * 0.48, deckMidY + 1);
+            ctx.closePath();
+            ctx.fill();
+          }
+          if (hash === 2 || hash === 7) {
+            const fx = px + tile * (hash === 2 ? 0.7 : 0.28);
+            ctx.fillStyle = pal.capShade;
+            ctx.fillRect(fx - 0.8, deckMidY - Math.max(3, tile * 0.085), 1.6, Math.max(3, tile * 0.085));
+            ctx.fillStyle = pal.accentBloom || "#FFF099";
+            ctx.beginPath();
+            ctx.arc(fx, deckMidY - Math.max(3.5, tile * 0.105), Math.max(2, tile * 0.052), 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
       }
     }
@@ -2362,13 +2400,14 @@
           ctx.stroke();
         }
       } else {
-        // 2.5D faceted muted-rose crystal / thorn spikes seated in a recessed oblique stone trough
+        // 2.5D faceted crystal spikes seated in a recessed oblique stone trough (glacier-ice blue on snow themes, muted rose-amethyst elsewhere)
+        const isSnowTheme = (THEME_ALIASES[getActiveSwatch(S)] || getActiveSwatch(S)) === "snow";
         const spikeFloorY = deckY + 2;
         const troughH = Math.max(5, tile * 0.14);
         const troughTopY = spikeFloorY - troughH;
 
         // 2.5D oblique dark-stone recessed trough bed receding up-right into the ground deck
-        ctx.fillStyle = "#4A3E5E";
+        ctx.fillStyle = isSnowTheme ? "#4D637B" : "#4A3E5E";
         ctx.beginPath();
         ctx.moveTo(rx + 2, troughTopY + 1);
         ctx.lineTo(backL + 1, backY + 0.5);
@@ -2378,7 +2417,7 @@
         ctx.fill();
 
         // Front stone trough rim
-        ctx.fillStyle = "#625478";
+        ctx.fillStyle = isSnowTheme ? "#68829E" : "#625478";
         ctx.beginPath();
         ctx.roundRect(rx + 2, troughTopY, rw - 4, troughH, [3, 3, 2, 2]);
         ctx.fill();
@@ -2388,6 +2427,9 @@
         const innerW = rw - 6;
         const spikeW = innerW / totalSpikes;
         const spikeBaseY = spikeFloorY - troughH * 0.45;
+        const spikeLightCol = isSnowTheme ? "#B4D9EE" : "#D4889A";
+        const spikeShadeCol = isSnowTheme ? "#6D9EBE" : "#9C4A5E";
+        const spikeStrokeCol = isSnowTheme ? "#4E7A9A" : "#7D394A";
         for (let i = 0; i < totalSpikes; i++) {
           const sx = rx + 3 + i * spikeW;
           const midX = sx + spikeW * 0.5;
@@ -2395,7 +2437,7 @@
           const tipY = deckY - tile * hJitter;
 
           // Subtle cast shadow shifted down-right onto the stone trough (lit from top-left)
-          ctx.fillStyle = "rgba(32, 22, 46, 0.28)";
+          ctx.fillStyle = isSnowTheme ? "rgba(32, 52, 74, 0.26)" : "rgba(32, 22, 46, 0.28)";
           ctx.beginPath();
           ctx.moveTo(midX, spikeBaseY);
           ctx.lineTo(sx + spikeW + 2, spikeBaseY - topDepth * 0.38);
@@ -2404,7 +2446,7 @@
           ctx.fill();
 
           // Sunlit left facet (top-left light!)
-          ctx.fillStyle = "#D4889A";
+          ctx.fillStyle = spikeLightCol;
           ctx.beginPath();
           ctx.moveTo(sx + 0.6, spikeBaseY);
           ctx.lineTo(midX, tipY);
@@ -2413,7 +2455,7 @@
           ctx.fill();
 
           // Shaded right facet
-          ctx.fillStyle = "#9C4A5E";
+          ctx.fillStyle = spikeShadeCol;
           ctx.beginPath();
           ctx.moveTo(midX, tipY);
           ctx.lineTo(sx + spikeW - 0.6, spikeBaseY);
@@ -2422,7 +2464,7 @@
           ctx.fill();
 
           // Crisp rim contour + tiny sunlit tip glint
-          ctx.strokeStyle = "#7D394A";
+          ctx.strokeStyle = spikeStrokeCol;
           ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.moveTo(sx + 0.6, spikeBaseY);
@@ -2430,7 +2472,7 @@
           ctx.lineTo(sx + spikeW - 0.6, spikeBaseY);
           ctx.stroke();
 
-          ctx.fillStyle = "rgba(255, 246, 248, 0.85)";
+          ctx.fillStyle = isSnowTheme ? "rgba(248, 253, 255, 0.92)" : "rgba(255, 246, 248, 0.85)";
           ctx.beginPath();
           ctx.arc(midX - 0.5, tipY + 1.5, Math.max(1.1, tile * 0.03), 0, Math.PI * 2);
           ctx.fill();
@@ -2646,8 +2688,8 @@
         S.plat.fastFalling = false;
         S.platTrail = [];
 
-        // Keep checkpoint respawns 100% spawn-camp-proof: gently nudge/reverse any foe patrolling right beside the checkpoint
-        if (sp.isCheckpoint && Array.isArray(S.platFoes)) {
+        // Keep Start & Checkpoint respawns 100% spawn-camp-proof: gently nudge/reverse any foe patrolling right beside the respawn point
+        if (Array.isArray(S.platFoes)) {
           const cols = (S.playGrid[0] && S.playGrid[0].length) || 0;
           for (const f of S.platFoes) {
             if (!f.alive) continue;
@@ -2662,7 +2704,8 @@
                 const candCol = Math.floor(candX);
                 if (
                   S.playGrid[fRow]?.[candCol] !== "#" &&
-                  S.playGrid[fRow + 1]?.[candCol] === "#"
+                  S.playGrid[fRow + 1]?.[candCol] === "#" &&
+                  !isHazardAt(S, candCol, fRow)
                 ) {
                   f.x = candX;
                   break;
@@ -2953,7 +2996,13 @@
           }
           if (!nudged) {
             const ceilRow = Math.floor(ny - HERO_HH);
-            const hitCol = Math.floor(plat.x);
+            let hitCol = Math.floor(plat.x);
+            if (!isVisiblePlatformTile(S.playGrid, hitCol, ceilRow)) {
+              const leftCol = Math.floor(plat.x - HERO_HW);
+              const rightCol = Math.floor(plat.x + HERO_HW);
+              if (isVisiblePlatformTile(S.playGrid, leftCol, ceilRow)) hitCol = leftCol;
+              else if (isVisiblePlatformTile(S.playGrid, rightCol, ceilRow)) hitCol = rightCol;
+            }
             const hitVisibleBlock = isVisiblePlatformTile(S.playGrid, hitCol, ceilRow);
             if (hitVisibleBlock) {
               spawnDust(S, plat.x, ceilRow + 1.02, 2, 0.9);
