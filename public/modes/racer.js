@@ -139,9 +139,9 @@
   }
 
   function smartPopup(S, api, gx, gy, text, color) {
-    // Avoid floating into top HUD pills AND vertically stack simultaneous popups (e.g. NITRO x2! + TURBO!)
-    const nearTop = gy < 1.9;
-    let yOff = nearTop ? 0.58 : -0.38;
+    // Avoid floating into top HUD pills or pale sky above row 1, AND vertically stack simultaneous popups
+    const nearTop = gy < 2.2;
+    let yOff = nearTop ? 0.74 : -0.38;
     const layout = typeof api.getLayout === "function" ? api.getLayout() : null;
     if (layout && Array.isArray(S?.popups) && S.popups.length) {
       const { tile, offX, offY } = layout;
@@ -188,6 +188,9 @@
   }
 
   function hasActiveBackdrop(S, colors, api) {
+    if (isExternalStageBackdrop(S)) {
+      return true;
+    }
     if (api && typeof api.hasBackdrop === "function" && api.hasBackdrop()) {
       return true;
     }
@@ -223,7 +226,8 @@
 
     // In Full-Screen Stage mode (SketchScene3D or #stageBackdropImg behind canvas),
     // game.js keeps S.backdropAlpha at 0 to avoid double-painting a 2D backdrop.
-    // Advance our own smooth 0 -> 1 cross-fade so outer grass & props dissolve cleanly!
+    // Snap cleanly on initial paused Stage Start screen so zero green box appears over the 3D diorama,
+    // and smoothly cross-fade 0 -> 1 at 2.1/s if a painted backdrop arrives live during play!
     if (isExternalStageBackdrop(S)) {
       const externalDirect =
         typeof S?.backdropAlpha === "number" ? Math.max(0, Math.min(1, S.backdropAlpha)) : 0;
@@ -231,12 +235,17 @@
       const car = S.car;
       if (advanceFade) {
         const now = typeof ts === "number" && Number.isFinite(ts) ? ts : performance.now();
-        const dtSec =
-          car.extBackdropLastTs !== null
-            ? Math.max(0.016, Math.min(0.08, (now - car.extBackdropLastTs) / 1000))
-            : 0.016;
-        car.extBackdropLastTs = now;
-        car.extBackdropAlpha = Math.min(1, (car.extBackdropAlpha || 0) + dtSec * 2.1);
+        if (S.paused && car.extBackdropLastTs === null) {
+          car.extBackdropAlpha = 1;
+          car.extBackdropLastTs = now;
+        } else {
+          const dtSec =
+            car.extBackdropLastTs !== null
+              ? Math.max(0.016, Math.min(0.08, (now - car.extBackdropLastTs) / 1000))
+              : 0.016;
+          car.extBackdropLastTs = now;
+          car.extBackdropAlpha = Math.min(1, (car.extBackdropAlpha || 0) + dtSec * 2.1);
+        }
       }
       return Math.max(externalDirect, Math.min(1, car.extBackdropAlpha || 0));
     }
@@ -945,14 +954,40 @@
       }
     }
 
-    // Finish line orientation: horizontal checkered band if road enters vertically, else vertical band
+    // Finish line orientation & kerb-mounted gantry pylons (never place a pylon inside an open road intersection!)
     let finishVerticalRoad = true;
+    const finishPylonEdges = [];
     if (finishPos) {
       const fx = finishPos.x;
       const fy = finishPos.y;
-      const openH = (!isWall(fx - 1, fy) ? 1 : 0) + (!isWall(fx + 1, fy) ? 1 : 0);
-      const openV = (!isWall(fx, fy - 1) ? 1 : 0) + (!isWall(fx, fy + 1) ? 1 : 0);
-      finishVerticalRoad = openV >= openH;
+      const fwLeft = isWall(fx - 1, fy);
+      const fwRight = isWall(fx + 1, fy);
+      const fwTop = isWall(fx, fy - 1);
+      const fwBot = isWall(fx, fy + 1);
+      const openH = (!fwLeft ? 1 : 0) + (!fwRight ? 1 : 0);
+      const openV = (!fwTop ? 1 : 0) + (!fwBot ? 1 : 0);
+      if (openV !== openH) {
+        finishVerticalRoad = openV > openH;
+      } else {
+        // Corner/intersection tie: orient checkered strip perpendicular to the closest BFS approach edge
+        const approachField = lapsTotal > 1 && distCp ? distCp : distGoal;
+        const dH = Math.min(
+          !fwLeft && approachField?.[fy]?.[fx - 1] >= 0 ? approachField[fy][fx - 1] : 9999,
+          !fwRight && approachField?.[fy]?.[fx + 1] >= 0 ? approachField[fy][fx + 1] : 9999
+        );
+        const dV = Math.min(
+          !fwTop && approachField?.[fy - 1]?.[fx] >= 0 ? approachField[fy - 1][fx] : 9999,
+          !fwBot && approachField?.[fy + 1]?.[fx] >= 0 ? approachField[fy + 1][fx] : 9999
+        );
+        finishVerticalRoad = dV <= dH;
+      }
+      if (finishVerticalRoad) {
+        if (fwLeft) finishPylonEdges.push([-0.46, 0]);
+        if (fwRight) finishPylonEdges.push([0.46, 0]);
+      } else {
+        if (fwTop) finishPylonEdges.push([0, -0.46]);
+        if (fwBot) finishPylonEdges.push([0, 0.46]);
+      }
     }
 
     return {
@@ -967,7 +1002,8 @@
       padDirs,
       distGoal,
       distCp,
-      finishVerticalRoad
+      finishVerticalRoad,
+      finishPylonEdges
     };
   }
 
@@ -1057,6 +1093,7 @@
         invuln: 0,
         bumpTimer: 0,
         crashSoundCd: 0,
+        scrapeSparkCd: 0,
         cpHintCd: 0,
         smokeCd: 0,
         revSmokeCd: 0,
@@ -1177,6 +1214,7 @@
       if (car.guideTimer > 0) car.guideTimer = Math.max(0, car.guideTimer - dt);
       if (car.bumpTimer > 0) car.bumpTimer = Math.max(0, car.bumpTimer - dt);
       if (car.crashSoundCd > 0) car.crashSoundCd = Math.max(0, car.crashSoundCd - dt);
+      if (car.scrapeSparkCd > 0) car.scrapeSparkCd = Math.max(0, car.scrapeSparkCd - dt);
       if (car.cpHintCd > 0) car.cpHintCd = Math.max(0, car.cpHintCd - dt);
       if (car.smokeCd > 0) car.smokeCd = Math.max(0, car.smokeCd - dt);
       if (car.revSmokeCd > 0) car.revSmokeCd = Math.max(0, car.revSmokeCd - dt);
@@ -1277,7 +1315,7 @@
         car.boostCooldown = 2.6;
         playSfx("boost");
         spawnRing(car, car.x, car.y, "#FFD166", 0.92, 0.36);
-        smartPopup(S, api, car.x, car.y, "TURBO!", "#D97706");
+        smartPopup(S, api, car.x, car.y, "TURBO!", "#B45309");
         api.burst(car.x - fx * 0.25, car.y - fy * 0.25, "#E5A93C");
         // Give a crisp speed surge only if already throttling/moving forward (never forces throttle on)
         const curFwd = car.vx * fx + car.vy * fy;
@@ -1589,6 +1627,26 @@
         if (crashImpact > 3.5) {
           smartPopup(S, api, car.x, car.y, "BONK!", "#EA580C");
         }
+      } else if (crashImpact > 0.55 && car.scrapeSparkCd <= 0) {
+        // Tactile metallic guardrail sparks on light wall rubs (no shake or hurt SFX)
+        car.scrapeSparkCd = 0.18;
+        const layout = api.getLayout();
+        const pScale = Math.max(0.65, layout.tile / 38);
+        const sx = layout.offX + car.x * layout.tile;
+        const sy = layout.offY + car.y * layout.tile;
+        for (let i = 0; i < 3; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spdSpark = (0.9 + Math.random() * 1.1) * pScale;
+          S.particles.push({
+            x: sx,
+            y: sy,
+            vx: Math.cos(ang) * spdSpark,
+            vy: Math.sin(ang) * spdSpark,
+            r: Math.max(2, layout.tile * 0.055),
+            life: 10,
+            color: i === 0 ? "#FFE6A8" : "#F4A261"
+          });
+        }
       }
 
       // Smooth BFS-guided waypoint angle toward CP (if locked) or Finish (if unlocked)
@@ -1627,7 +1685,7 @@
           car.x,
           car.y,
           car.nitroChain >= 2 ? `NITRO x${car.nitroChain}!` : "NITRO!",
-          car.nitroChain >= 2 ? "#B45309" : "#D97706"
+          car.nitroChain >= 2 ? "#9A3412" : "#B45309"
         );
         const nfx = Math.cos(car.angle);
         const nfy = Math.sin(car.angle);
@@ -1817,10 +1875,32 @@
               spawnRing(car, car.x, car.y, "#FFD166", 1.25, 0.48);
             }
             api.burst(car.x, car.y, "#4B9F78");
+            // Checkered victory spark burst at the finish gate
+            const layout = api.getLayout();
+            const pScale = Math.max(0.7, layout.tile / 38);
+            for (let i = 0; i < 10; i++) {
+              const ang = (Math.PI * 2 * i) / 10;
+              S.particles.push({
+                x: layout.offX + car.x * layout.tile,
+                y: layout.offY + car.y * layout.tile,
+                vx: Math.cos(ang) * (1.8 + (i % 2) * 0.7) * pScale,
+                vy: Math.sin(ang) * (1.8 + (i % 2) * 0.7) * pScale,
+                r: Math.max(3, layout.tile * 0.08),
+                life: 24,
+                color: i % 3 === 0 ? "#FFD166" : i % 2 === 0 ? "#FFFFFF" : "#1E2232"
+              });
+            }
             const finishMsg =
               prevBest !== null && isNewBest
                 ? `NEW BEST! ${formatLapTime(car.raceTime)}`
                 : `FINISH ${formatLapTime(car.raceTime)}`;
+            car.milestoneText =
+              prevBest !== null && isNewBest
+                ? `🏆 NEW BEST! · ${formatLapTime(car.raceTime)}`
+                : `🏁 FINISH! · ${formatLapTime(car.raceTime)}`;
+            car.milestoneAccent = prevBest !== null && isNewBest ? "#FFD166" : "#5DF29B";
+            car.milestoneMaxTimer = 1.8;
+            car.milestoneTimer = 1.8;
             smartPopup(S, api, car.x, car.y, finishMsg, "#059669");
             const raceStars = S.deaths === 0 ? 3 : S.deaths <= 2 ? 2 : 1;
             api.triggerWin(raceStars);
@@ -1981,15 +2061,15 @@
       }
 
       // 2.5D Darker south/east extruded road apron lip (gives the whole speedway tactile raised slab depth)
-      const apronDepth = Math.max(2.5, tile * 0.075);
-      ctx.fillStyle = "rgba(18, 22, 32, 0.56)";
+      const apronDepth = Math.max(2.8, tile * (backdropAlpha > 0.5 ? 0.095 : 0.075));
+      ctx.fillStyle = backdropAlpha > 0.5 ? "rgba(18, 22, 34, 0.72)" : "rgba(18, 22, 32, 0.56)";
       for (const rt of meta.roadTiles) {
         if (!rt.wBot && !rt.wRight) continue;
         const px = offX + rt.x * tile;
         const py = offY + rt.y * tile;
         const x0 = px - (rt.wLeft ? 0 : 0.75);
         const y0 = py - (rt.wTop ? 0 : 0.75);
-        const w = tile + (rt.wLeft ? 0 : 0.75) + (rt.wRight ? apronDepth * 0.45 : 0.75);
+        const w = tile + (rt.wLeft ? 0 : 0.75) + (rt.wRight ? apronDepth * 0.48 : 0.75);
         const h = tile + (rt.wTop ? 0 : 0.75) + (rt.wBot ? apronDepth : 0.75);
         ctx.beginPath();
         ctx.roundRect(x0, y0, w, h, [
@@ -1999,6 +2079,29 @@
           rt.rBL ? rOut + apronDepth * 0.4 : 0
         ]);
         ctx.fill();
+      }
+
+      // Crisp 2.5D sunlit top-left floating-slab rim when hovering over a painted 3D backdrop
+      if (backdropAlpha > 0.4) {
+        const rimPad = Math.max(1.5, tile * 0.042);
+        ctx.fillStyle = `rgba(255, 255, 255, ${(0.28 * backdropAlpha).toFixed(3)})`;
+        for (const rt of meta.roadTiles) {
+          if (!rt.wTop && !rt.wLeft) continue;
+          const px = offX + rt.x * tile;
+          const py = offY + rt.y * tile;
+          const x0 = px - (rt.wLeft ? rimPad : 0.5);
+          const y0 = py - (rt.wTop ? rimPad : 0.5);
+          const w = tile + (rt.wLeft ? rimPad : 0.5) + (rt.wRight ? 0 : 0.5);
+          const h = tile + (rt.wTop ? rimPad : 0.5) + (rt.wBot ? 0 : 0.5);
+          ctx.beginPath();
+          ctx.roundRect(x0, y0, w, h, [
+            rt.rTL ? rOut + rimPad * 0.6 : 0,
+            rt.rTR ? rOut : 0,
+            rt.rBR ? rOut : 0,
+            rt.rBL ? rOut : 0
+          ]);
+          ctx.fill();
+        }
       }
 
       const vp = vergePad * 0.72;
@@ -2825,20 +2928,12 @@
         }
         ctx.globalAlpha = 1;
 
-        // 2.5D top-left-lit Finish Gantry Pylons flanking the checkered line with status LEDs
+        // 2.5D top-left-lit Finish Gantry Pylons mounted strictly on kerb/wall edges (never floating in open road)
         const pylonR = Math.max(2.6, tile * 0.088);
-        const pylonOffsets = vertRoad
-          ? [
-              [-tile * 0.46, 0],
-              [tile * 0.46, 0]
-            ]
-          : [
-              [0, -tile * 0.46],
-              [0, tile * 0.46]
-            ];
-        for (const [pdx, pdy] of pylonOffsets) {
-          const gx = cx + pdx;
-          const gy = cy + pdy;
+        const pylonEdges = car?.trackMeta?.finishPylonEdges || [];
+        for (const [ex, ey] of pylonEdges) {
+          const gx = cx + ex * tile;
+          const gy = cy + ey * tile;
           ctx.fillStyle = "rgba(10, 12, 20, 0.44)";
           ctx.beginPath();
           ctx.arc(gx + 1.8, gy + 2.4, pylonR * 1.05, 0, Math.PI * 2);
@@ -3246,7 +3341,7 @@
       ctx.strokeStyle = underStroke;
       ctx.lineWidth = Math.max(1.6, tile * 0.055);
       ctx.beginPath();
-      ctx.ellipse(0, 0, tile * 0.34, tile * 0.21, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, tile * 0.35, tile * 0.185, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
@@ -3291,7 +3386,7 @@
       ctx.save();
       ctx.globalAlpha = blinkAlpha;
       if (!S.heroImage && isLeftFacingVehicle(S.sprites?.hero)) {
-        const roofShift = heroSize * 0.11;
+        const roofShift = heroSize * 0.155;
         if (Math.cos(drawAngle) >= 0) {
           ctx.translate(cx, heroY);
           ctx.scale(-1, 1);
@@ -3746,7 +3841,7 @@
 
   function drawCountdownOverlay(car, ctx, canvas) {
     const cx = canvas.width / 2;
-    const cy = canvas.height / 2;
+    const cy = canvas.height * 0.455;
     const refDim = Math.min(canvas.width, canvas.height * 1.52);
     const isGo = car.countdown <= 0;
     const beat = isGo ? 0 : Math.ceil(car.countdown / COUNTDOWN_BEAT_SEC);
@@ -3767,7 +3862,7 @@
     const spacing = lightR * 2.8;
     const barW = spacing * 3 + lightR * 1.4;
     const barH = lightR * 3.1;
-    const barY = cy - lightR * 5.8;
+    const barY = cy - lightR * 5.2;
 
     ctx.fillStyle = "rgba(18, 20, 30, 0.9)";
     ctx.strokeStyle = "rgba(255, 255, 255, 0.26)";
@@ -3802,7 +3897,7 @@
       ctx.font = `700 ${tipFont}px 'DM Sans', sans-serif`;
       const tipW = Math.ceil(ctx.measureText(tipText).width) + Math.round(tipFont * 1.8);
       const tipH = Math.round(tipFont * 1.9);
-      const tipY = cy + Math.max(38, refDim * 0.085);
+      const tipY = cy + Math.max(34, refDim * 0.075);
 
       ctx.fillStyle = car.revving ? "rgba(32, 114, 78, 0.92)" : "rgba(18, 22, 32, 0.86)";
       ctx.strokeStyle = car.revving ? "rgba(123, 247, 178, 0.88)" : "rgba(255, 255, 255, 0.22)";
