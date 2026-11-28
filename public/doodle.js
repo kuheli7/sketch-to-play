@@ -266,8 +266,9 @@
         const excessChroma = Math.max(0, rawChroma - paperChroma);
         const colorDist = Math.sqrt(dr * dr + dg * dg + db * db);
 
-        // Dampen faint pastel notebook ruled/graph-paper/margin lines (cyan, pink, pale green math/engineering, or neutral grey grids)
-        // that are nearly as bright as paper, while keeping vivid bright markers (gold eyes/coins), green fills, & pencil crisp.
+        // Dampen faint pastel notebook ruled/graph-paper/margin lines (cyan, pink, pale green engineering,
+        // pale lavender/violet grid, or neutral grey grids) that are nearly as bright as paper,
+        // while keeping vivid bright markers (gold eyes/coins, purple/green fills) & pencil crisp.
         const isPaleGraphOrRuled =
           (luma > 168 &&
             darkness < 46 &&
@@ -275,7 +276,8 @@
             excessChroma < 52 &&
             ((b - r > 12 && g - r > 4) ||
               (r - g > 12 && r - b > 6 && darkness < 30) ||
-              (g - r > 7 && g - b > 3 && luma > 172 && darkness < 44 && relChroma < 54 && excessChroma < 46))) ||
+              (g - r > 7 && g - b > 3 && luma > 172 && darkness < 44 && relChroma < 54 && excessChroma < 46) ||
+              (b - g > 10 && b - r > 6 && luma > 178 && darkness < 45 && relChroma < 52 && excessChroma < 46))) ||
           (luma > 186 && darkness < 48 && relChroma < 18 && excessChroma < 18);
         const paleLineWeight = isPaleGraphOrRuled
           ? 0.36 + 0.34 * Math.min(1, darkness / 46)

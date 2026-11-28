@@ -290,6 +290,8 @@
 
   const SPACE_KEYWORDS_RE =
     /\b(space|star|stars|galaxy|galactic|alien|aliens|ufo|moon|nebula|asteroid|cosmic|planet|orbit|rocket|meteor|laser|cyber|sci-fi|interstellar|mars|saturn)\b/i;
+  const SPLASH_KEYWORDS_RE =
+    /\b(water|splash|balloon|balloons|bubble|bubbles|squirt|soaker|paint|paintball|slime|snowball|foam|hose)\b/i;
 
   function isSpaceThemed(S) {
     const level = S?.currentLevelObj;
@@ -302,6 +304,26 @@
     if (hero === "🚀" || foe === "🛸" || foe === "👽" || goal === "🌀") return true;
     if (!theme || theme === "space" || theme === "noir" || theme === "lantern" || theme === "lava") return true;
     return false;
+  }
+
+  function isSplashThemed(S) {
+    if (isSpaceThemed(S)) return false;
+    const level = S?.currentLevelObj;
+    const text = `${level?.title || ""} ${level?.story || ""}`;
+    if (SPLASH_KEYWORDS_RE.test(text)) return true;
+    const hero = (S?.sprites?.hero || "").trim();
+    const coin = (S?.sprites?.coin || "").trim();
+    return hero === "💦" || hero === "💧" || hero === "🫧" || coin === "🎈" || coin === "💧";
+  }
+
+  function getAnimTs(S, ts) {
+    if (!S) return ts;
+    if (S.paused) {
+      if (typeof S.blasterAnimTs !== "number") S.blasterAnimTs = ts;
+      return S.blasterAnimTs;
+    }
+    S.blasterAnimTs = ts;
+    return ts;
   }
 
   function buildNonSpacePaletteFromLevel(pal) {
@@ -357,8 +379,9 @@
       swatch !== levelTheme;
 
     const spaceMode = isSpaceThemed(S);
+    const useLevelPalette = Boolean(S.currentLevelObj?.palette && !userSwitchedSwatch && !S.ignoreStalePalette);
     if (!spaceMode) {
-      if (S.currentLevelObj?.palette && !userSwitchedSwatch) {
+      if (useLevelPalette) {
         const customLight = buildNonSpacePaletteFromLevel(S.currentLevelObj.palette);
         if (customLight) return customLight;
       }
@@ -370,7 +393,7 @@
       return ARENA_PALETTES.pastel;
     }
 
-    if (S.currentLevelObj?.palette && !userSwitchedSwatch) {
+    if (useLevelPalette) {
       const custom = buildPaletteFromLevel(S.currentLevelObj.palette);
       if (custom) return custom;
     }
@@ -385,17 +408,25 @@
     return SPACE_PALETTES.default;
   }
 
-  function hasExternalDarkStage(S) {
+  function hasExternalStageBackdrop(S) {
+    if (S?.backdropExternal) return true;
     if (S?.canvas?.id !== "playCanvas") return false;
     if (typeof document === "undefined") return false;
     if (!document.body?.classList?.contains("is-stage-mode")) return false;
     const screen3 = document.getElementById("screen3");
-    if (!screen3 || screen3.classList.contains("stage-light")) return false;
-    return Boolean(document.getElementById("stageBackdrop"));
+    const stageBg = document.getElementById("stageBackdrop");
+    if (!screen3 || !stageBg) return false;
+    // Frame-1 3D diorama or loaded external stage backdrop shows through on both light & dark stages
+    if (stageBg.classList.contains("has-3d")) return true;
+    const bgImg = document.getElementById("stageBackdropImg");
+    if (bgImg && !bgImg.hidden && bgImg.classList.contains("loaded")) return true;
+    // Dark stage CSS background stays seamless behind space-themed arenas even before 3D loads
+    if (!screen3.classList.contains("stage-light")) return true;
+    return false;
   }
 
   function getBackdropAlpha(S, api) {
-    if (hasExternalDarkStage(S)) {
+    if (hasExternalStageBackdrop(S)) {
       return 1;
     }
     const active = Boolean(S.backdrop || S.backdropImage || S.backdropExternal || S.hasBackdrop || api?.hasBackdrop?.());
@@ -746,9 +777,10 @@
     });
     S.foesRemaining = countRemainingFoes(S);
     if (withWarp && plan.length > 0) {
+      const spaceMode = isSpaceThemed(S);
       S.blasterWaveBanner = {
         text: `WAVE ${waveIdx + 1}/${S.blasterWavePlan.length}!`,
-        sub: "Commander inbound!",
+        sub: spaceMode ? "Commander inbound!" : "Boss inbound!",
         timer: 1.65
       };
     }
@@ -966,13 +998,19 @@
         if (S.blasterWaveBanner.timer <= 0) S.blasterWaveBanner = null;
       }
 
-      // Guarantee the Triple-Laser power-up appears during short play sessions
+      // Guarantee the Triple-Laser / Triple-Splash power-up appears during short play sessions
       if (!S.blasterPowerupSpawned && S.foesRemaining > 0 && S.blasterElapsed >= 4.0) {
         const spot = findOpenArenaTile(S);
         if (spot) {
           spawnPowerupAt(S, spot.x, spot.y);
           S.blasterPowerupSpawned = true;
-          api.addPopup(spot.x, spot.y - 0.35, "⚡ 3× LASER!", "#2D8CB8");
+          const splashMode = isSplashThemed(S);
+          api.addPopup(
+            spot.x,
+            spot.y - 0.35,
+            splashMode ? "💦 3× SPLASH!" : isSpaceThemed(S) ? "⚡ 3× LASER!" : "⚡ 3× BLAST!",
+            "#2D8CB8"
+          );
         }
       }
 
@@ -1066,7 +1104,7 @@
         api.emitHud();
       }
 
-      // Update & collect Triple-Laser Power-Up orbs
+      // Update & collect Triple-Laser / Triple-Splash Power-Up orbs
       S.blasterPowerups = (S.blasterPowerups || []).filter(p => {
         p.age += dt;
         p.life -= dt;
@@ -1076,7 +1114,13 @@
           sfx("boost");
           api.burst(p.x, p.y, "#3BA3C7");
           api.burst(p.x, p.y, "#F4B63D");
-          api.addPopup(p.x, p.y - 0.4, "⚡ TRIPLE LASER!", "#2D8CB8");
+          const splashMode = isSplashThemed(S);
+          api.addPopup(
+            p.x,
+            p.y - 0.4,
+            splashMode ? "💦 TRIPLE SPLASH!" : isSpaceThemed(S) ? "⚡ TRIPLE LASER!" : "⚡ TRIPLE BLAST!",
+            "#2D8CB8"
+          );
           S.blasterHitRings.push({ x: p.x, y: p.y, r: 0.2, maxR: 1.05, life: 0.3, maxLife: 0.3, color: "#F4B63D" });
           return false;
         }
@@ -1375,7 +1419,8 @@
       }
     },
 
-    drawBackground(S, api, ctx, layout, colors, ts) {
+    drawBackground(S, api, ctx, layout, colors, rawTs) {
+      const ts = getAnimTs(S, rawTs);
       const w = S.canvas.width;
       const h = S.canvas.height;
       const { tile, offX, offY } = layout;
@@ -1633,7 +1678,8 @@
       ctx.restore();
     },
 
-    drawUnderTiles(S, api, ctx, layout, colors, ts) {
+    drawUnderTiles(S, api, ctx, layout, colors, rawTs) {
+      const ts = getAnimTs(S, rawTs);
       const { tile, offX, offY } = layout;
       // Glowing open-portal floor aura once all waves are defeated
       if (S.foesRemaining === 0 && S.finishPos) {
@@ -1652,7 +1698,8 @@
       }
     },
 
-    drawTile(S, api, ctx, ch, x, y, px, py, tile, ts, colors) {
+    drawTile(S, api, ctx, ch, x, y, px, py, tile, rawTs, colors) {
+      const ts = getAnimTs(S, rawTs);
       const cx = px + tile / 2;
       const cy = py + tile / 2;
       const rows = S.playGrid.length;
@@ -1770,14 +1817,15 @@
           ctx.stroke();
           ctx.setLineDash([]);
 
-          // Lock icon
-          ctx.strokeStyle = "#F0E6FF";
-          ctx.lineWidth = Math.max(2.2, tile * 0.075);
+          // Lock icon (dark plum shackle on sunlit light arenas so it stays 100% readable)
+          const lightArena = Boolean(getSpacePalette(S).isLight);
+          ctx.strokeStyle = lightArena ? "#3B2D5C" : "#F0E6FF";
+          ctx.lineWidth = Math.max(2.4, tile * 0.08);
           ctx.beginPath();
           ctx.arc(cx, cy - tile * 0.08, tile * 0.11, Math.PI, 0);
           ctx.stroke();
 
-          ctx.fillStyle = "#D9667E";
+          ctx.fillStyle = lightArena ? "#C94E6A" : "#D9667E";
           ctx.beginPath();
           ctx.roundRect(cx - tile * 0.16, cy - tile * 0.06, tile * 0.32, tile * 0.26, 4);
           ctx.fill();
@@ -1886,8 +1934,11 @@
       return false;
     },
 
-    drawActors(S, api, ctx, layout, colors, ts) {
+    drawActors(S, api, ctx, layout, colors, rawTs) {
+      const ts = getAnimTs(S, rawTs);
       const { tile, offX, offY } = layout;
+      const isLightArena = Boolean(getSpacePalette(S).isLight);
+      const splashMode = isSplashThemed(S);
 
       // Ship thruster exhaust puffs
       (S.blasterTrails || []).forEach(tr => {
@@ -2111,17 +2162,24 @@
           ctx.restore();
         }
 
-        // Mini HP pips when damaged or Commander (extra headroom above Commander's golden crest)
+        // Mini HP pips when damaged or Commander (scaled clearance above Commander's golden crest + pill backing)
         if (f.hp < f.maxHp || f.isCommander) {
           const pipW = 6;
           const gap = 3;
           const totalW = f.maxHp * pipW + (f.maxHp - 1) * gap;
           const startX = fx - totalW / 2;
-          const barY = fy - baseRad - (f.isCommander ? 14 : 9);
+          const crestH = Math.max(4.5, tile * 0.11);
+          const barY = fy - baseRad - (f.isCommander ? Math.max(16, Math.round(crestH * 1.45 + 9)) : 10);
+          ctx.save();
+          ctx.fillStyle = "rgba(22, 18, 48, 0.72)";
+          ctx.beginPath();
+          ctx.roundRect(startX - 2.5, barY - 2, totalW + 5, 7.8, 3.5);
+          ctx.fill();
           for (let i = 0; i < f.maxHp; i++) {
-            ctx.fillStyle = i < f.hp ? (f.isCommander ? "#EED084" : "#74CF9E") : "rgba(255, 255, 255, 0.24)";
+            ctx.fillStyle = i < f.hp ? (f.isCommander ? "#F4CC62" : "#74CF9E") : "rgba(255, 255, 255, 0.24)";
             ctx.fillRect(startX + i * (pipW + gap), barY, pipW, 3.8);
           }
+          ctx.restore();
         }
       });
 
@@ -2137,8 +2195,14 @@
           const pad = tile * (locked.isCommander ? 0.54 : 0.46) + Math.sin(ts / 160) * 1.5;
           const arm = Math.max(5, tile * 0.16);
           ctx.save();
-          ctx.strokeStyle = S.ship.spreadTimer > 0 ? "rgba(234, 185, 92, 0.72)" : "rgba(118, 212, 230, 0.72)";
-          ctx.lineWidth = 2;
+          ctx.strokeStyle = isLightArena
+            ? S.ship.spreadTimer > 0
+              ? "rgba(186, 118, 22, 0.90)"
+              : "rgba(32, 118, 152, 0.88)"
+            : S.ship.spreadTimer > 0
+              ? "rgba(234, 185, 92, 0.72)"
+              : "rgba(118, 212, 230, 0.72)";
+          ctx.lineWidth = isLightArena ? 2.4 : 2;
           ctx.lineCap = "round";
           const corners = [
             [-1, -1],
@@ -2157,7 +2221,7 @@
         }
       }
 
-      // Player lasers (luminous muted-pastel energy bolts with sleek tapered wake trail)
+      // Player projectiles: glossy water/splash droplets for splash themes, or luminous energy bolts for space/arcade
       S.bullets.forEach(b => {
         const bx = offX + b.x * tile;
         const by = offY + b.y * tile;
@@ -2165,32 +2229,60 @@
         ctx.save();
         ctx.translate(bx, by);
         ctx.rotate(ang);
-        const tailGrad = ctx.createLinearGradient(-22, 0, -4, 0);
-        tailGrad.addColorStop(0, "rgba(255, 255, 255, 0)");
-        tailGrad.addColorStop(1, b.powered ? "rgba(234, 185, 92, 0.42)" : "rgba(118, 212, 230, 0.40)");
-        ctx.fillStyle = tailGrad;
-        ctx.beginPath();
-        ctx.moveTo(-22, 0);
-        ctx.lineTo(-4, -3.6);
-        ctx.lineTo(-4, 3.6);
-        ctx.closePath();
-        ctx.fill();
+        if (splashMode) {
+          const dropCol = b.powered ? "#E5A436" : "#349CD0";
+          const glowCol = b.powered ? "rgba(229, 164, 54, 0.34)" : "rgba(52, 156, 208, 0.32)";
+          // Soft trailing splash droplets
+          ctx.fillStyle = glowCol;
+          ctx.beginPath();
+          ctx.arc(-12, 0, 3.2, 0, Math.PI * 2);
+          ctx.arc(-18, 1.5, 2.0, 0, Math.PI * 2);
+          ctx.fill();
+          // Glossy aerodynamic water-balloon teardrop
+          ctx.fillStyle = dropCol;
+          ctx.strokeStyle = "rgba(24, 52, 76, 0.52)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(9, 0);
+          ctx.quadraticCurveTo(3, -6.4, -6, -4.4);
+          ctx.quadraticCurveTo(-11, 0, -6, 4.4);
+          ctx.quadraticCurveTo(3, 6.4, 9, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Crisp specular droplet shine
+          ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+          ctx.beginPath();
+          ctx.ellipse(1.5, -2.0, 3.2, 1.4, -0.25, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const tailGrad = ctx.createLinearGradient(-22, 0, -4, 0);
+          tailGrad.addColorStop(0, "rgba(255, 255, 255, 0)");
+          tailGrad.addColorStop(1, b.powered ? "rgba(234, 185, 92, 0.42)" : "rgba(118, 212, 230, 0.40)");
+          ctx.fillStyle = tailGrad;
+          ctx.beginPath();
+          ctx.moveTo(-22, 0);
+          ctx.lineTo(-4, -3.6);
+          ctx.lineTo(-4, 3.6);
+          ctx.closePath();
+          ctx.fill();
 
-        ctx.fillStyle = b.powered ? "rgba(234, 185, 92, 0.38)" : "rgba(118, 212, 230, 0.36)";
-        ctx.beginPath();
-        ctx.roundRect(-11, -5.5, 22, 11, 5.5);
-        ctx.fill();
-        ctx.fillStyle = b.powered ? "#EAB95C" : "#5BC4DB";
-        ctx.strokeStyle = "rgba(22, 32, 56, 0.32)";
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.roundRect(-8, -3, 16, 6, 3);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "#FFFFFF";
-        ctx.beginPath();
-        ctx.roundRect(-3.5, -1.3, 8, 2.6, 1.3);
-        ctx.fill();
+          ctx.fillStyle = b.powered ? "rgba(234, 185, 92, 0.38)" : "rgba(118, 212, 230, 0.36)";
+          ctx.beginPath();
+          ctx.roundRect(-11, -5.5, 22, 11, 5.5);
+          ctx.fill();
+          ctx.fillStyle = b.powered ? "#EAB95C" : isLightArena ? "#2E9AC2" : "#5BC4DB";
+          ctx.strokeStyle = isLightArena ? "rgba(22, 32, 56, 0.50)" : "rgba(22, 32, 56, 0.32)";
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.roundRect(-8, -3, 16, 6, 3);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#FFFFFF";
+          ctx.beginPath();
+          ctx.roundRect(-3.5, -1.3, 8, 2.6, 1.3);
+          ctx.fill();
+        }
         ctx.restore();
       });
 
@@ -2326,26 +2418,34 @@
       }
 
       if (ship.invuln <= 0 || Math.floor(ship.invuln * 12) % 2 === 0) {
-        // Animated plasma thruster flame plume behind ship while moving
+        // Animated plasma thruster plume on space arenas, or soft motion puff on sunlit non-space arenas
         if (ship.moving) {
           const flicker = 0.82 + Math.sin(ts / 45) * 0.24;
           ctx.save();
           ctx.translate(sx, sy);
           ctx.rotate(aimAng + Math.PI);
-          ctx.fillStyle = ship.spreadTimer > 0 ? "rgba(118, 212, 230, 0.78)" : "rgba(234, 185, 92, 0.82)";
-          ctx.beginPath();
-          ctx.moveTo(tile * 0.3, -tile * 0.12);
-          ctx.lineTo(tile * (0.58 * flicker), 0);
-          ctx.lineTo(tile * 0.3, tile * 0.12);
-          ctx.closePath();
-          ctx.fill();
-          ctx.fillStyle = "#FFFFFF";
-          ctx.beginPath();
-          ctx.moveTo(tile * 0.3, -tile * 0.055);
-          ctx.lineTo(tile * (0.45 * flicker), 0);
-          ctx.lineTo(tile * 0.3, tile * 0.055);
-          ctx.closePath();
-          ctx.fill();
+          if (isLightArena) {
+            ctx.fillStyle = splashMode ? "rgba(52, 156, 208, 0.56)" : "rgba(112, 134, 168, 0.42)";
+            ctx.beginPath();
+            ctx.arc(tile * 0.4 * flicker, 0, tile * 0.095, 0, Math.PI * 2);
+            ctx.arc(tile * 0.52 * flicker, tile * 0.05, tile * 0.055, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = ship.spreadTimer > 0 ? "rgba(118, 212, 230, 0.78)" : "rgba(234, 185, 92, 0.82)";
+            ctx.beginPath();
+            ctx.moveTo(tile * 0.3, -tile * 0.12);
+            ctx.lineTo(tile * (0.58 * flicker), 0);
+            ctx.lineTo(tile * 0.3, tile * 0.12);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#FFFFFF";
+            ctx.beginPath();
+            ctx.moveTo(tile * 0.3, -tile * 0.055);
+            ctx.lineTo(tile * (0.45 * flicker), 0);
+            ctx.lineTo(tile * 0.3, tile * 0.055);
+            ctx.closePath();
+            ctx.fill();
+          }
           ctx.restore();
         }
 
@@ -2353,7 +2453,13 @@
         if (ship.spreadTimer > 0 || ship.rapidTimer > 0) {
           const rem = ship.spreadTimer > 0 ? ship.spreadTimer : ship.rapidTimer;
           const pct = ship.spreadTimer > 0 ? ship.spreadTimer / 8.0 : ship.rapidTimer / 6.0;
-          const ringCol = ship.spreadTimer > 0 ? "#76D4E6" : "#EAB95C";
+          const ringCol = isLightArena
+            ? ship.spreadTimer > 0
+              ? "#2B8EB8"
+              : "#D18A1C"
+            : ship.spreadTimer > 0
+              ? "#76D4E6"
+              : "#EAB95C";
           const lowPulse = rem < 1.8 ? 0.45 + 0.55 * Math.abs(Math.sin(ts / 95)) : 1;
           ctx.save();
           ctx.globalAlpha = lowPulse;
@@ -2363,12 +2469,12 @@
           ctx.arc(sx, sy, tile * 0.44, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, pct)));
           ctx.stroke();
 
-          // Orbiting tiny energy sparks
+          // Orbiting tiny energy sparks (tinted rim on sunlit arenas so sparks stay crisp)
           for (let k = 0; k < 2; k++) {
             const oa = ts / 240 + k * Math.PI;
-            ctx.fillStyle = "#FFFFFF";
+            ctx.fillStyle = isLightArena ? ringCol : "#FFFFFF";
             ctx.beginPath();
-            ctx.arc(sx + Math.cos(oa) * tile * 0.48, sy + Math.sin(oa) * tile * 0.48, 2.3, 0, Math.PI * 2);
+            ctx.arc(sx + Math.cos(oa) * tile * 0.48, sy + Math.sin(oa) * tile * 0.48, 2.5, 0, Math.PI * 2);
             ctx.fill();
           }
           ctx.restore();
@@ -2376,8 +2482,17 @@
 
         // Ship backing ring (game.js api.drawHero already renders a die-cut white sticker backing for S.heroImage,
         // so draw a crisp glowing accent halo here without double-stacking white discs)
-        const accentCol =
-          ship.spreadTimer > 0 ? "#76D4E6" : ship.rapidTimer > 0 ? "#EAB95C" : "#78CFE0";
+        const accentCol = isLightArena
+          ? ship.spreadTimer > 0
+            ? "#2A8BB4"
+            : ship.rapidTimer > 0
+              ? "#D18A1C"
+              : "#2D85AA"
+          : ship.spreadTimer > 0
+            ? "#76D4E6"
+            : ship.rapidTimer > 0
+              ? "#EAB95C"
+              : "#78CFE0";
         ctx.save();
         if (S.heroImage) {
           ctx.strokeStyle = accentCol;
@@ -2386,9 +2501,14 @@
           ctx.arc(sx, sy, tile * 0.39, 0, Math.PI * 2);
           ctx.stroke();
         } else {
-          ctx.fillStyle = ship.hitFlash > 0 ? "#FFFFFF" : "rgba(118, 212, 230, 0.20)";
+          ctx.fillStyle =
+            ship.hitFlash > 0
+              ? "#FFFFFF"
+              : isLightArena
+                ? "rgba(255, 255, 255, 0.72)"
+                : "rgba(118, 212, 230, 0.20)";
           ctx.strokeStyle = accentCol;
-          ctx.lineWidth = 2.2;
+          ctx.lineWidth = isLightArena ? 2.5 : 2.2;
           ctx.beginPath();
           ctx.arc(sx, sy, tile * 0.35, 0, Math.PI * 2);
           ctx.fill();
@@ -2396,17 +2516,29 @@
         }
         ctx.restore();
 
-        // Aim direction chevron
+        // Aim direction chevron (crisp dark outline on light arenas so facing direction always pops)
         ctx.save();
         ctx.translate(sx, sy);
         ctx.rotate(aimAng);
-        ctx.fillStyle = ship.spreadTimer > 0 ? "#EED084" : "#8ADCEB";
+        ctx.fillStyle = isLightArena
+          ? ship.spreadTimer > 0
+            ? "#D6901C"
+            : "#2684AE"
+          : ship.spreadTimer > 0
+            ? "#EED084"
+            : "#8ADCEB";
         ctx.beginPath();
-        ctx.moveTo(tile * 0.52, 0);
-        ctx.lineTo(tile * 0.37, -tile * 0.11);
-        ctx.lineTo(tile * 0.37, tile * 0.11);
+        ctx.moveTo(tile * 0.54, 0);
+        ctx.lineTo(tile * 0.37, -tile * 0.12);
+        ctx.lineTo(tile * 0.37, tile * 0.12);
         ctx.closePath();
         ctx.fill();
+        if (isLightArena) {
+          ctx.strokeStyle = "rgba(22, 38, 56, 0.55)";
+          ctx.lineWidth = 1.3;
+          ctx.lineJoin = "round";
+          ctx.stroke();
+        }
         if (ship.muzzleFlash > 0) {
           const mfR = Math.max(4.5, tile * 0.14);
           ctx.fillStyle = "#FFF8CC";
@@ -2478,10 +2610,11 @@
       let pw = 0;
       if (hasPower) {
         const both = ship.spreadTimer > 0 && ship.rapidTimer > 0;
+        const spreadLbl = isSplashThemed(S) ? "3× SPLASH" : spaceMode ? "3× LASER" : "3× BLAST";
         pText = both
           ? `3× RAPID ${Math.ceil(Math.max(ship.spreadTimer, ship.rapidTimer))}s`
           : ship.spreadTimer > 0
-            ? `3× LASER ${Math.ceil(ship.spreadTimer)}s`
+            ? `${spreadLbl} ${Math.ceil(ship.spreadTimer)}s`
             : `RAPID ${Math.ceil(ship.rapidTimer)}s`;
         pw = ctx.measureText(pText).width + 20;
       }

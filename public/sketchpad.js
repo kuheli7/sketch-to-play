@@ -205,9 +205,10 @@
 
       .sp-legend-btn.active,
       .sp-legend-btn.active:hover {
-        background: rgba(124, 92, 198, 0.16);
-        border-color: rgba(107, 63, 184, 0.36);
+        background: rgba(124, 92, 198, 0.14);
+        border-color: var(--swatch-col, rgba(107, 63, 184, 0.42));
         color: #291B54;
+        box-shadow: 0 2px 8px -3px rgba(67, 45, 128, 0.24);
       }
 
       .sp-legend-swatch {
@@ -901,19 +902,19 @@
         </div>
 
         <div class="sp-legend" aria-label="Symbol guide and marker ink colors">
-          <button type="button" class="sp-legend-btn active" data-ink="#2A214A" aria-pressed="true" title="Dark marker for walls &amp; outlines (1)">
+          <button type="button" class="sp-legend-btn active" data-ink="#2A214A" style="--swatch-col:#6B3FB8" aria-pressed="true" title="Dark marker for walls &amp; outlines (1)">
             <span class="sp-legend-swatch"></span> Walls
           </button>
-          <button type="button" class="sp-legend-btn" data-ink="#D48A18" aria-pressed="false" title="Gold marker for coins (2)">
+          <button type="button" class="sp-legend-btn" data-ink="#D48A18" style="--swatch-col:#D48A18" aria-pressed="false" title="Gold marker for coins (2)">
             <span class="sp-legend-coin"></span> Coins
           </button>
-          <button type="button" class="sp-legend-btn" data-ink="#D93E53" aria-pressed="false" title="Red marker for foes (3)">
+          <button type="button" class="sp-legend-btn" data-ink="#D93E53" style="--swatch-col:#D93E53" aria-pressed="false" title="Red marker for foes (3)">
             <strong style="color:#D93E53">✕</strong> Foe
           </button>
-          <button type="button" class="sp-legend-btn" data-ink="#1877B5" aria-pressed="false" title="Blue marker for P start (4)">
+          <button type="button" class="sp-legend-btn" data-ink="#1877B5" style="--swatch-col:#1877B5" aria-pressed="false" title="Blue marker for P start (4)">
             <strong style="color:#1877B5">P</strong> Start
           </button>
-          <button type="button" class="sp-legend-btn" data-ink="#268757" aria-pressed="false" title="Green marker for F goal (5)">
+          <button type="button" class="sp-legend-btn" data-ink="#268757" style="--swatch-col:#268757" aria-pressed="false" title="Green marker for F goal (5)">
             <strong style="color:#268757">F</strong> Goal
           </button>
         </div>
@@ -1204,6 +1205,7 @@
     }
 
     function onPointerDown(e) {
+      if (settled || doneBtn.disabled) return;
       if (e.button !== undefined && e.button !== 0) return;
       // Palm / multi-touch rejection: ignore secondary touches while a stroke is active
       if (activePointerId !== null) return;
@@ -1338,6 +1340,12 @@
         } catch {}
       }
       previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      // Discard accidental 1-point palm taps interrupted by OS pointercancel gestures
+      if (e?.type === "pointercancel" && currentStroke.tool === "pen" && (currentStroke.points?.length || 0) <= 1) {
+        currentStroke = null;
+        activePointerId = null;
+        return;
+      }
       strokes.push(currentStroke);
       redoStack = [];
       if (currentStroke.tool !== "eraser") {
@@ -1432,20 +1440,28 @@
         renderStroke(ectx, s, true);
       }
 
-      if (typeof exp.toBlob === "function") {
-        exp.toBlob(blob => {
-          finishWithResult(blob || null);
-        }, "image/png");
-      } else {
+      const exportViaDataUrl = () => {
         try {
           const dataUrl = exp.toDataURL("image/png");
           const bin = atob(dataUrl.split(",")[1]);
           const arr = new Uint8Array(bin.length);
           for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-          finishWithResult(new Blob([arr], { type: "image/png" }));
+          return new Blob([arr], { type: "image/png" });
         } catch {
-          finishWithResult(null);
+          return null;
         }
+      };
+
+      if (typeof exp.toBlob === "function") {
+        try {
+          exp.toBlob(blob => {
+            finishWithResult(blob || exportViaDataUrl());
+          }, "image/png");
+        } catch {
+          finishWithResult(exportViaDataUrl());
+        }
+      } else {
+        finishWithResult(exportViaDataUrl());
       }
     }
 
