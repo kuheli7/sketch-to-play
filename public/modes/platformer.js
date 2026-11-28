@@ -34,6 +34,14 @@
   const CAM_EDGE_PAD = 10;
   const COIN_STREAK_SEMITONES = [0, 2, 4, 7, 9, 12, 14, 16];
   const HAZARD_EMOJIS = new Set(["🔥", "🌋", "🌊", "💧", "🌵", "⚡", "☠️", "💀", "☄️"]);
+  const reducedMotionQuery =
+    typeof global.matchMedia === "function"
+      ? global.matchMedia("(prefers-reduced-motion: reduce)")
+      : null;
+
+  function prefersReducedMotion() {
+    return Boolean(reducedMotionQuery?.matches);
+  }
 
   // Soft, muted low-saturation storybook palettes (harmonizes with full-screen stage, 2.5D lighting & generated backdrops)
   const SKY_PALETTES = {
@@ -2508,7 +2516,8 @@
     else if (offBottom) arrow = "↓";
 
     const uiScale = clamp(ch / 420, 0.86, 1.18);
-    const dirNudge = Math.sin((ts || 0) / 220) * 2.2 * uiScale;
+    const motionMult = prefersReducedMotion() ? 0 : 1;
+    const dirNudge = Math.sin((ts || 0) / 220) * 2.2 * uiScale * motionMult;
     const nudgeX = offRight ? dirNudge : offLeft ? -dirNudge : 0;
     const nudgeY = offBottom ? dirNudge : offTop ? -dirNudge : 0;
     const ix =
@@ -2517,7 +2526,7 @@
     const iy =
       (offBottom ? ch - 26 * uiScale : offTop ? 26 * uiScale : clamp(goalScreenY, 28 * uiScale, ch - 28 * uiScale)) +
       nudgeY;
-    const pulse = (1 + Math.sin((ts || 0) / 220) * 0.04) * uiScale;
+    const pulse = (1 + Math.sin((ts || 0) / 220) * 0.04 * motionMult) * uiScale;
     const goalGlyph = S.sprites.goal || "🚩";
     const label = offLeft ? `${arrow} ${goalGlyph}` : `${goalGlyph} ${arrow}`;
 
@@ -2528,7 +2537,7 @@
     ctx.shadowBlur = 8;
     ctx.shadowOffsetY = 2;
     ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
-    ctx.strokeStyle = colors.sageCol;
+    ctx.strokeStyle = S.platAllCoinsGot ? "#D69424" : colors.sageCol;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.roundRect(-25, -14, 50, 28, 14);
@@ -2559,6 +2568,7 @@
       const spawnTile = findGroundedSpawn(S.playGrid, S.startPos.x, S.startPos.y, predictedHazardSet);
       const spawnX = spawnTile.col + 0.5;
       const spawnY = spawnTile.row + 1 - HERO_HH - 0.002;
+      S.platOriginSpawn = { x: spawnX, y: spawnY, col: spawnTile.col, row: spawnTile.row };
       S.platSpawn = { x: spawnX, y: spawnY, col: spawnTile.col, row: spawnTile.row };
       global.SketchSFX?.resetCoinStreak?.();
 
@@ -2610,6 +2620,7 @@
         invuln: 0,
         spawnGrace: 0.55,
         respawnAnim: 0,
+        flipAnim: 0,
         stompCombo: 0,
         stompBoostTimer: 0,
         coinStreak: 0,
@@ -2673,6 +2684,10 @@
         S.plat.coyote = COYOTE_TIME;
         S.plat.jumpBuffer = 0;
         S.plat.bufferedFromTap = false;
+        S.plat.tapQueued = false;
+        S.plat.jumpHoldTracked = false;
+        S.plat.jumpCutApplied = false;
+        S.plat.minJumpTimer = 0;
         S.plat.jumpsLeft = 2;
         S.plat.stompCombo = 0;
         S.plat.stompBoostTimer = 0;
@@ -2682,11 +2697,14 @@
         S.plat.invuln = 1.15;
         S.plat.spawnGrace = 0;
         S.plat.respawnAnim = 0.34;
+        S.plat.flipAnim = 0;
         S.plat.squashX = 1.32;
         S.plat.squashY = 0.72;
         S.plat.trailTimer = 0;
         S.plat.fastFalling = false;
         S.platTrail = [];
+        S.jumpQueued = false;
+        S.actionQueued = false;
 
         // Keep Start & Checkpoint respawns 100% spawn-camp-proof: gently nudge/reverse any foe patrolling right beside the respawn point
         if (Array.isArray(S.platFoes)) {
@@ -2738,8 +2756,10 @@
       if (S.plat) S.plat.tapQueued = true;
     },
 
-    update(S, api, dt) {
+    update(S, api, rawDt) {
       if (S.paused || !S.plat) return;
+      const dt = Math.min(0.05, Math.max(0, Number(rawDt) || 0));
+      if (dt === 0) return;
       const plat = S.plat;
       const held = S.held;
       const { gravity, jumpVel, runSpeed, foeSpeed } = getPhysicsParams(S.physics);
@@ -2747,6 +2767,7 @@
       if (plat.invuln > 0) plat.invuln = Math.max(0, plat.invuln - dt);
       if (plat.spawnGrace > 0) plat.spawnGrace = Math.max(0, plat.spawnGrace - dt);
       if (plat.respawnAnim > 0) plat.respawnAnim = Math.max(0, plat.respawnAnim - dt);
+      if (plat.flipAnim > 0) plat.flipAnim = Math.max(0, plat.flipAnim - dt);
       if (plat.stompBoostTimer > 0) plat.stompBoostTimer = Math.max(0, plat.stompBoostTimer - dt);
       if (plat.coinStreakTimer > 0) {
         plat.coinStreakTimer = Math.max(0, plat.coinStreakTimer - dt);
@@ -2855,6 +2876,7 @@
           plat.jumpHoldTracked = !isTapJump;
           plat.jumpCutApplied = false;
           plat.minJumpTimer = MIN_JUMP_TIME * 0.85;
+          plat.flipAnim = prefersReducedMotion() ? 0 : 0.28;
           plat.squashX = 0.78;
           plat.squashY = 1.26;
           spawnDust(S, plat.x, plat.y + HERO_HH, 6, 2.2);
@@ -2930,10 +2952,15 @@
           ) {
             plat.x = nx;
             plat.y = snapY;
-            plat.vy = Math.min(0, plat.vy);
+            plat.vy = 0;
             plat.onGround = true;
             plat.coyote = COYOTE_TIME;
             plat.jumpsLeft = 2;
+            plat.stompCombo = 0;
+            plat.jumpHoldTracked = false;
+            plat.jumpCutApplied = false;
+            plat.fastFalling = false;
+            plat.flipAnim = 0;
             plat.squashX = 1.12;
             plat.squashY = 0.88;
             spawnDust(S, plat.x, plat.y + HERO_HH, 3, 1.1);
@@ -2967,6 +2994,7 @@
           plat.vy = 0;
           plat.jumpHoldTracked = false;
           plat.jumpCutApplied = false;
+          plat.flipAnim = 0;
           if (!wasOnGround && prevVy > 3.6) {
             const impact = clamp((prevVy - 3.6) / 13.5, 0, 1);
             plat.squashX = 1.12 + impact * 0.22;
@@ -3280,8 +3308,9 @@
         // Gentle sunny outer corona ring
         ctx.fillStyle = pal.sunGlow || "rgba(255, 232, 140, 0.24)";
         ctx.globalAlpha = skyFadeAlpha * 0.5;
+        const coronaPulse = prefersReducedMotion() ? 0 : Math.sin(animTs / 900) * 3;
         ctx.beginPath();
-        ctx.arc(orbX, orbY, (48 + Math.sin(animTs / 900) * 3) * bgScale, 0, Math.PI * 2);
+        ctx.arc(orbX, orbY, (48 + coronaPulse) * bgScale, 0, Math.PI * 2);
         ctx.fill();
         ctx.globalAlpha = skyFadeAlpha;
       }
@@ -3328,7 +3357,7 @@
 
       // Fluffy parallax clouds (proportionally scaled for both phones and wide stages)
       ctx.fillStyle = pal.cloud;
-      const drift = animTs * 0.008 * bgScale;
+      const drift = animTs * (prefersReducedMotion() ? 0.001 : 0.008) * bgScale;
       const cloudPad = 110 * bgScale;
       for (let i = 0; i < 5; i++) {
         const span = cw + cloudPad * 2;
@@ -3446,27 +3475,26 @@
       const { topDepth } = get25DDepths(tile);
       const animTs = getAnimTs(S, ts);
 
-      // Subtle grounded Start pad decal on the 2.5D top deck with a tiny goal-pointing chevron
-      if (S.platSpawn) {
-        const spx = offX + S.platSpawn.x * tile;
-        const spy = offY + (S.platSpawn.y + HERO_HH) * tile - topDepth * 0.25;
-        const goalDir = !S.finishPos || S.finishPos.x + 0.5 >= S.platSpawn.x ? 1 : -1;
+      // Subtle grounded Start pad decal anchored at the original Start P tile with a tiny goal-pointing chevron
+      const startPad = S.platOriginSpawn || S.platSpawn;
+      if (startPad) {
+        const spx = offX + startPad.x * tile;
+        const spy = offY + (startPad.y + HERO_HH) * tile - topDepth * 0.25;
+        const goalDir = !S.finishPos || S.finishPos.x + 0.5 >= startPad.x ? 1 : -1;
         ctx.save();
-        ctx.fillStyle = S.platSpawn.isCheckpoint ? "rgba(88, 166, 134, 0.5)" : "rgba(255, 255, 255, 0.56)";
+        ctx.fillStyle = "rgba(255, 255, 255, 0.56)";
         ctx.beginPath();
         ctx.roundRect(spx - tile * 0.28, spy - 2.2, tile * 0.56, 4.4, 2.2);
         ctx.fill();
-        if (!S.platSpawn.isCheckpoint) {
-          // Tiny subtle directional arrow on the deck pointing toward the Goal
-          const chevX = spx + goalDir * tile * 0.14;
-          ctx.fillStyle = "rgba(83, 158, 184, 0.72)";
-          ctx.beginPath();
-          ctx.moveTo(chevX + goalDir * 3.5, spy);
-          ctx.lineTo(chevX - goalDir * 2.5, spy - 2.4);
-          ctx.lineTo(chevX - goalDir * 2.5, spy + 2.4);
-          ctx.closePath();
-          ctx.fill();
-        }
+        // Tiny subtle directional arrow on the deck pointing toward the Goal
+        const chevX = spx + goalDir * tile * 0.14;
+        ctx.fillStyle = "rgba(83, 158, 184, 0.72)";
+        ctx.beginPath();
+        ctx.moveTo(chevX + goalDir * 3.5, spy);
+        ctx.lineTo(chevX - goalDir * 2.5, spy - 2.4);
+        ctx.lineTo(chevX - goalDir * 2.5, spy + 2.4);
+        ctx.closePath();
+        ctx.fill();
         ctx.restore();
       }
 
@@ -3594,7 +3622,9 @@
         ctx.save();
         if (!f.alive) {
           const t = clamp(f.squashed / 0.38, 0, 1);
+          const popOut = 1 - t;
           ctx.globalAlpha = t;
+          ctx.save();
           ctx.translate(fx, fy + tile * 0.22);
           ctx.scale(1.42, 0.3);
           ctx.fillStyle = "#F7EAEC";
@@ -3605,6 +3635,16 @@
           ctx.fill();
           ctx.stroke();
           api.drawEmoji(S.sprites.foe || "👾", 0, 1, tile * 0.5);
+          ctx.restore();
+          // Tiny cartoon pop stars springing above the squashed foe
+          ctx.fillStyle = "#E4BE5E";
+          for (const side of [-1, 1]) {
+            const sx = fx + side * tile * (0.18 + popOut * 0.24);
+            const sy = fy - tile * (0.04 + popOut * 0.24);
+            ctx.beginPath();
+            ctx.arc(sx, sy, Math.max(1.8, tile * 0.055 * t), 0, Math.PI * 2);
+            ctx.fill();
+          }
         } else {
           const hopNorm = Math.abs(Math.sin(f.bobPhase));
           const hop = hopNorm * tile * 0.068;
@@ -3634,11 +3674,11 @@
           ctx.ellipse(tile * 0.11 - waddle, tile * 0.28, tile * 0.08, tile * 0.045, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          // Crisp 2.5D muted-rose sticker badge (lit from top-left) so dark foe emojis pop on every theme & backdrop
+          // Crisp 2.5D muted-rose sticker badge (lit consistently from top-left regardless of patrol direction)
           const foeR = tile * 0.31;
           ctx.fillStyle = "rgba(156, 72, 88, 0.3)";
           ctx.beginPath();
-          ctx.arc(1.5, 2, foeR, 0, Math.PI * 2);
+          ctx.arc(f.dir < 0 ? -1.5 : 1.5, 2, foeR, 0, Math.PI * 2);
           ctx.fill();
           ctx.fillStyle = "rgba(250, 242, 244, 0.94)";
           ctx.strokeStyle = "#C66374";
@@ -3647,11 +3687,15 @@
           ctx.arc(0, 0, foeR, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-          // Subtle top-left specular arc
+          // Subtle top-left specular arc (mirrored in local space when f.dir < 0 so light always comes from top-left!)
           ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
           ctx.lineWidth = 1.4;
           ctx.beginPath();
-          ctx.arc(0, 0, foeR * 0.78, Math.PI * 1.05, Math.PI * 1.55);
+          if (f.dir < 0) {
+            ctx.arc(0, 0, foeR * 0.78, -Math.PI * 0.55, -Math.PI * 0.05);
+          } else {
+            ctx.arc(0, 0, foeR * 0.78, Math.PI * 1.05, Math.PI * 1.55);
+          }
           ctx.stroke();
           api.drawEmoji(S.sprites.foe || "👾", 0, 1, tile * 0.5);
         }
@@ -3743,6 +3787,8 @@
         const respawnWobble = respawnProg < 1 ? Math.sin(respawnProg * Math.PI * 3) * (1 - respawnProg) * 0.22 : 0;
         const sx = plat.squashX * (1 - airStretchY * 0.65 - idleSquash) * respawnScale;
         const sy = plat.squashY * (1 + airStretchY + idleSquash) * respawnScale;
+        const flipProg = plat.flipAnim > 0 && !prefersReducedMotion() ? 1 - clamp(plat.flipAnim / 0.28, 0, 1) : 0;
+        const flipAngle = flipProg > 0 ? flipProg * Math.PI * 2 : 0;
         const tilt = clamp(plat.vx * 0.025, -0.14, 0.14) + respawnWobble;
 
         // Crisp twin double-jump wings when airborne with mid-air jump still available (skip tiny step-off coyote flicker!)
@@ -3799,11 +3845,11 @@
         ctx.translate(px, py - walkBob - idleBob);
         ctx.scale(plat.face * sx, sy);
         if (!S.heroImage) {
-          // Clean 2.5D cream-white sticker token + theme accent ring (lit from top-left)
+          // Clean 2.5D cream-white sticker token + theme accent ring (lit consistently from top-left!)
           const heroR = tile * 0.34;
           ctx.shadowColor = "rgba(35, 30, 56, 0.22)";
           ctx.shadowBlur = 7;
-          ctx.shadowOffsetX = plat.face * 1.5;
+          ctx.shadowOffsetX = 1.5;
           ctx.shadowOffsetY = 2.5;
           ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
           ctx.beginPath();
@@ -3813,15 +3859,19 @@
           ctx.strokeStyle = colors.heroCol;
           ctx.lineWidth = Math.max(2.2, tile * 0.065);
           ctx.stroke();
-          // Subtle top-left specular highlight arc on the badge
+          // Subtle top-left specular highlight arc on the badge (consistent top-left regardless of facing)
           ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
           ctx.lineWidth = 1.5;
           ctx.beginPath();
-          ctx.arc(0, 0, heroR * 0.78, Math.PI * 1.05, Math.PI * 1.55);
+          if (plat.face < 0) {
+            ctx.arc(0, 0, heroR * 0.78, -Math.PI * 0.55, -Math.PI * 0.05);
+          } else {
+            ctx.arc(0, 0, heroR * 0.78, Math.PI * 1.05, Math.PI * 1.55);
+          }
           ctx.stroke();
         }
         if (typeof api.drawHero === "function") {
-          api.drawHero(0, 1, S.heroImage ? tile * 0.78 : tile * 0.6, tilt * plat.face);
+          api.drawHero(0, 1, S.heroImage ? tile * 0.78 : tile * 0.6, tilt * plat.face + flipAngle);
         } else {
           api.drawEmoji(S.sprites.hero || "🐸", 0, 1, tile * 0.56);
         }
@@ -3837,6 +3887,18 @@
 
       // 4-directional off-screen goal indicator pill for wide/tall scrolling levels (screen space)
       drawOffscreenGoalPill(S, ctx, cam, colors, animTs);
+    },
+
+    destroy(S) {
+      if (!S) return;
+      S._platPalCache = null;
+      S.platCam = null;
+      S.platCoinPops = [];
+      S.platDust = [];
+      S.platRings = [];
+      S.platBumps = [];
+      S.platTrail = [];
+      S.platTumbles = [];
     }
   };
 })(window);
