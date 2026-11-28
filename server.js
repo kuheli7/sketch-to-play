@@ -16,6 +16,7 @@ import {
   transcribeIdeaAudio,
   synthesizeSpeech,
   inferFallbackMode,
+  inferDifficultyFromRequest,
   sanitizeBoundingBox,
   sanitizePalette,
   sanitizeTwist,
@@ -449,7 +450,10 @@ app.post(
         })
       );
 
-      const modeSpriteDef = MODE_REMIX_DEFAULTS[chosenMode]?.sprites || MODE_REMIX_DEFAULTS.quest.sprites;
+      const modeSpriteDef =
+        MODE_REMIX_DEFAULTS[chosenMode]?.sprites ||
+        MODE_REMIX_DEFAULTS[fallbackGenre]?.sprites ||
+        MODE_REMIX_DEFAULTS.quest.sprites;
       return res.json({
         title: cleanSingleLine(data.title, "My Sketch Game", 40),
         story: cleanSingleLine(
@@ -612,12 +616,14 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       });
     }
 
+    const safeCurrentTheme = CONFIG.ALLOWED_THEMES.includes(theme) ? theme : "pastel";
     const nextTheme = CONFIG.ALLOWED_THEMES.includes(data.theme) ? data.theme : undefined;
-    const baseTheme = nextTheme || (CONFIG.ALLOWED_THEMES.includes(theme) ? theme : "pastel");
+    const themeChanged = Boolean(nextTheme && nextTheme !== safeCurrentTheme);
+    const baseTheme = nextTheme || safeCurrentTheme;
     const nextPalette =
       data.palette && typeof data.palette === "object"
         ? sanitizePalette(data.palette, baseTheme)
-        : nextTheme
+        : themeChanged
           ? getDefaultPaletteForTheme(nextTheme)
           : undefined;
     const nextPhysics = clampPhysics(data.physics || physics);
@@ -668,7 +674,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
         gameMode: safeMode,
         difficultyChange: change,
         hasRequest: Boolean(cleanRequest),
-        hasThemeChange: Boolean(nextTheme),
+        hasThemeChange: themeChanged,
         buildMs
       })
     );
@@ -692,7 +698,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       if (change === "easier") parts.push("Slowed the pace to give you breathing room");
       else if (change === "harder") parts.push("cranked up the speed for a tougher run");
       else parts.push("Kept your arcade controls crisp");
-      if (nextTheme) parts.push(`switched to the ${nextTheme} look`);
+      if (themeChanged) parts.push(`switched to the ${nextTheme} look`);
       if (nextSprites) parts.push("updated your sprites");
       const sentence =
         parts.length <= 2
@@ -761,15 +767,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       });
     }
     console.warn(`[api/adapt] fallback triggered: ${safeErrorMessage(err)}`);
-    const inferredFromReq =
-      cleanRequest && /\b(eas(y|ier)|simpler|slower|slow\s*down|too\s*hard|less\s*(hard|foes?|enem\w+)|gentler|chill)\b/i.test(cleanRequest)
-        ? "easier"
-        : cleanRequest &&
-            /\b(hard|harder|tougher|challenging|more\s+(?:foes?|enem\w+|monster\w+|hazard\w+|ufo\w+|shark\w+)|lava|trap)\b/i.test(
-              cleanRequest
-            )
-          ? "harder"
-          : null;
+    const inferredFromReq = inferDifficultyFromRequest(cleanRequest);
     const target =
       requestedMode === "easier" || requestedMode === "harder"
         ? requestedMode
