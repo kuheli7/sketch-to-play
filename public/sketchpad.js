@@ -26,6 +26,11 @@
     const style = document.createElement("style");
     style.id = "sketchpad-styles";
     style.textContent = `
+      .sp-overlay,
+      .sp-overlay * {
+        box-sizing: border-box;
+      }
+
       .sp-overlay {
         position: fixed;
         inset: 0;
@@ -205,9 +210,10 @@
 
       .sp-legend-btn.active,
       .sp-legend-btn.active:hover {
-        background: rgba(124, 92, 198, 0.16);
-        border-color: rgba(107, 63, 184, 0.36);
+        background: rgba(124, 92, 198, 0.14);
+        border-color: var(--swatch-col, rgba(107, 63, 184, 0.42));
         color: #291B54;
+        box-shadow: 0 2px 8px -3px rgba(67, 45, 128, 0.24);
       }
 
       .sp-legend-swatch {
@@ -857,6 +863,7 @@
     let redoStack = [];
     let currentStroke = null;
     let activePointerId = null;
+    let lastHoverPt = null;
     let settled = false;
     let noticeTimer = null;
 
@@ -901,19 +908,19 @@
         </div>
 
         <div class="sp-legend" aria-label="Symbol guide and marker ink colors">
-          <button type="button" class="sp-legend-btn active" data-ink="#2A214A" aria-pressed="true" title="Dark marker for walls &amp; outlines (1)">
+          <button type="button" class="sp-legend-btn active" data-ink="#2A214A" style="--swatch-col:#6B3FB8" aria-pressed="true" title="Dark marker for walls &amp; outlines (1)">
             <span class="sp-legend-swatch"></span> Walls
           </button>
-          <button type="button" class="sp-legend-btn" data-ink="#D48A18" aria-pressed="false" title="Gold marker for coins (2)">
+          <button type="button" class="sp-legend-btn" data-ink="#D48A18" style="--swatch-col:#D48A18" aria-pressed="false" title="Gold marker for coins (2)">
             <span class="sp-legend-coin"></span> Coins
           </button>
-          <button type="button" class="sp-legend-btn" data-ink="#D93E53" aria-pressed="false" title="Red marker for foes (3)">
+          <button type="button" class="sp-legend-btn" data-ink="#D93E53" style="--swatch-col:#D93E53" aria-pressed="false" title="Red marker for foes (3)">
             <strong style="color:#D93E53">✕</strong> Foe
           </button>
-          <button type="button" class="sp-legend-btn" data-ink="#1877B5" aria-pressed="false" title="Blue marker for P start (4)">
+          <button type="button" class="sp-legend-btn" data-ink="#1877B5" style="--swatch-col:#1877B5" aria-pressed="false" title="Blue marker for P start (4)">
             <strong style="color:#1877B5">P</strong> Start
           </button>
-          <button type="button" class="sp-legend-btn" data-ink="#268757" aria-pressed="false" title="Green marker for F goal (5)">
+          <button type="button" class="sp-legend-btn" data-ink="#268757" style="--swatch-col:#268757" aria-pressed="false" title="Green marker for F goal (5)">
             <strong style="color:#268757">F</strong> Goal
           </button>
         </div>
@@ -1001,9 +1008,14 @@
 
     function cancelInFlightStroke() {
       if (!currentStroke) return;
+      const wasEraser = currentStroke.tool === "eraser";
       currentStroke = null;
       activePointerId = null;
       previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      if (wasEraser) {
+        // Eraser writes directly to drawCtx during drag; resync drawCanvas to committed strokes on cancel
+        redrawAllStrokes();
+      }
     }
 
     function setNotice(msg, isInfo = false) {
@@ -1058,10 +1070,19 @@
       }
     }
 
+    function refreshHoverCursor() {
+      if (currentStroke || !lastHoverPt) {
+        previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+        return;
+      }
+      if (tool === "eraser") drawEraserRing(lastHoverPt);
+      else if (tool === "pen") drawPenCursor(lastHoverPt);
+      else previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+    }
+
     function setFinePen(nextFine) {
       finePen = Boolean(nextFine);
       syncPenSizeUi();
-      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       setNotice(
         finePen ? "Fine pen — great for doodling your hero!" : "Bold pen — great for walls & symbols!",
         true
@@ -1069,6 +1090,7 @@
       if (tool !== "pen") {
         setTool("pen");
       } else {
+        refreshHoverCursor();
         playClick();
       }
     }
@@ -1093,7 +1115,7 @@
         btn.setAttribute("aria-pressed", String(isActive));
       });
       stage.classList.toggle("sp-cursor-eraser", tool === "eraser");
-      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      refreshHoverCursor();
       playClick();
     }
 
@@ -1110,12 +1132,12 @@
       if (INK_HINTS[inkColor]) {
         setNotice(INK_HINTS[inkColor], true);
       }
-      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       // Symbol colors (Coins, Foe, P, F) always switch to Pen so kids draw symbols instead of boxes;
       // Walls keeps Box if Box was chosen, or switches Eraser back to Pen.
       if (tool === "eraser" || (tool === "rect" && inkColor !== DEFAULT_INK)) {
         setTool("pen");
       } else {
+        refreshHoverCursor();
         playClick();
       }
     }
@@ -1204,6 +1226,7 @@
     }
 
     function onPointerDown(e) {
+      if (settled || doneBtn.disabled) return;
       if (e.button !== undefined && e.button !== 0) return;
       // Palm / multi-touch rejection: ignore secondary touches while a stroke is active
       if (activePointerId !== null) return;
@@ -1254,6 +1277,11 @@
 
     function onPointerMove(e) {
       const pt = clientToLogical(e.clientX, e.clientY);
+      if (e.pointerType !== "touch") {
+        lastHoverPt = pt;
+      } else {
+        lastHoverPt = null;
+      }
       if (!currentStroke) {
         if (e.pointerType !== "touch") {
           if (tool === "eraser") drawEraserRing(pt);
@@ -1325,6 +1353,7 @@
     }
 
     function onPointerLeave() {
+      lastHoverPt = null;
       if (!currentStroke && (tool === "eraser" || tool === "pen")) {
         previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       }
@@ -1338,6 +1367,12 @@
         } catch {}
       }
       previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      // Discard accidental 1-point palm taps interrupted by OS pointercancel gestures
+      if (e?.type === "pointercancel" && currentStroke.tool === "pen" && (currentStroke.points?.length || 0) <= 1) {
+        currentStroke = null;
+        activePointerId = null;
+        return;
+      }
       strokes.push(currentStroke);
       redoStack = [];
       if (currentStroke.tool !== "eraser") {
@@ -1411,7 +1446,7 @@
     }
 
     function handleDone() {
-      if (settled) return;
+      if (settled || doneBtn.disabled) return;
       cancelInFlightStroke();
       const visible = getActiveStrokes(strokes);
       if (visible.length === 0 || !hasVisibleInk(drawCanvas)) {
@@ -1432,25 +1467,38 @@
         renderStroke(ectx, s, true);
       }
 
-      if (typeof exp.toBlob === "function") {
-        exp.toBlob(blob => {
-          finishWithResult(blob || null);
-        }, "image/png");
-      } else {
+      const exportViaDataUrl = () => {
         try {
           const dataUrl = exp.toDataURL("image/png");
           const bin = atob(dataUrl.split(",")[1]);
           const arr = new Uint8Array(bin.length);
           for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-          finishWithResult(new Blob([arr], { type: "image/png" }));
+          return new Blob([arr], { type: "image/png" });
         } catch {
-          finishWithResult(null);
+          return null;
         }
+      };
+
+      if (typeof exp.toBlob === "function") {
+        try {
+          exp.toBlob(blob => {
+            finishWithResult(blob || exportViaDataUrl());
+          }, "image/png");
+        } catch {
+          finishWithResult(exportViaDataUrl());
+        }
+      } else {
+        finishWithResult(exportViaDataUrl());
       }
     }
 
     function onKeyDown(e) {
-      // Isolate SketchPad from any background game keyboard listeners
+      // Isolate SketchPad from any background game keyboard listeners; block all shortcuts while export is in flight
+      if (settled || doneBtn.disabled) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
@@ -1550,6 +1598,7 @@
     guideBtn.addEventListener("click", handleCycleGuide);
     doneBtn.addEventListener("click", handleDone);
     overlay.querySelector('[data-action="cancel"]').addEventListener("click", () => {
+      if (settled || doneBtn.disabled) return;
       playClick();
       finishWithResult(null);
     });
