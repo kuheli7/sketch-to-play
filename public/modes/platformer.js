@@ -384,8 +384,8 @@
     const swatch = bodySwatch || levelSwatch || "moss";
     const base = SKY_PALETTES[swatch] || SKY_PALETTES.moss;
     const custom = S?.currentLevelObj?.palette;
-    // Honor manual swatch switching just like game.js: only apply level.palette when active swatch matches level.theme
-    if (!custom || typeof custom !== "object" || (bodySwatch && bodySwatch !== levelSwatch)) {
+    // Honor manual swatch switching & Coach theme swaps just like game.js: skip stale or mismatched level.palette
+    if (S?.ignoreStalePalette || !custom || typeof custom !== "object" || (bodySwatch && bodySwatch !== levelSwatch)) {
       return base;
     }
 
@@ -751,12 +751,38 @@
       HAZARD_EMOJIS.has(foeEmoji) ||
       /\b(lava|magma|obby|floor is|acid|spike|spikes|thorns|pit|tide|flood|quicksand)\b/.test(levelText);
 
+    const rowFoeCols = new Map();
     for (const f of spawnedFoes) {
       if (f.y <= 0 || f.y >= rows - 1 || f.x <= 0 || f.x >= cols - 1) continue;
       if (grid[f.y + 1]?.[f.x] !== "#") continue;
-      const walledPitBasin = grid[f.y]?.[f.x - 1] === "#" && grid[f.y]?.[f.x + 1] === "#";
-      // Any 1-tile recessed pit (#x# standing on #) becomes a carved hazard basin instead of a trapped stationary slime
-      if (walledPitBasin) {
+      if (!rowFoeCols.has(f.y)) rowFoeCols.set(f.y, new Set());
+      rowFoeCols.get(f.y).add(f.x);
+    }
+
+    // Any contiguous 1..4-tile recessed pit (#x#, #xx#, #xxx#, #xxxx# standing on #) becomes a carved hazard basin
+    const recessedPitCells = new Set();
+    for (const [fy, colSet] of rowFoeCols.entries()) {
+      const sorted = Array.from(colSet).sort((a, b) => a - b);
+      let i = 0;
+      while (i < sorted.length) {
+        let j = i;
+        while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j++;
+        const runStart = sorted[i];
+        const runEnd = sorted[j];
+        const runLen = runEnd - runStart + 1;
+        if (runLen <= 4 && grid[fy]?.[runStart - 1] === "#" && grid[fy]?.[runEnd + 1] === "#") {
+          for (let c = runStart; c <= runEnd; c++) {
+            recessedPitCells.add(`${c},${fy}`);
+          }
+        }
+        i = j + 1;
+      }
+    }
+
+    for (const f of spawnedFoes) {
+      if (f.y <= 0 || f.y >= rows - 1 || f.x <= 0 || f.x >= cols - 1) continue;
+      if (grid[f.y + 1]?.[f.x] !== "#") continue;
+      if (recessedPitCells.has(`${f.x},${f.y}`)) {
         set.add(`${f.x},${f.y}`);
         continue;
       }
@@ -1014,12 +1040,12 @@
     return !src.endsWith("{}");
   }
 
-  function emitPop(S, api, gx, gy, text, color) {
+  function emitPop(S, api, gx, gy, text, color, scale = 1) {
     const pt = toLayoutCoords(S, api, gx, gy);
     if (isPopImplemented(api.pop)) {
-      api.pop(pt.x, pt.y, text, color);
+      api.pop(pt.x, pt.y, text, color, scale);
     } else if (typeof api.addPopup === "function") {
-      api.addPopup(pt.x, pt.y, text, color);
+      api.addPopup(pt.x, pt.y, text, color, scale);
     }
   }
 
@@ -1106,7 +1132,8 @@
         : streak >= 2
           ? `${streak}x ✨`
           : "+1";
-    emitPop(S, api, cx, cy - 0.4, popLabel, "#E5A93C");
+    const popScale = fromBump ? 1.08 : streak >= 4 ? 1.16 : streak >= 3 ? 1.12 : streak >= 2 ? 1.06 : 1;
+    emitPop(S, api, cx, cy - 0.4, popLabel, "#E5A93C", popScale);
     const semi = COIN_STREAK_SEMITONES[Math.min(streak - 1, COIN_STREAK_SEMITONES.length - 1)];
     const pitch = Math.pow(2, semi / 12);
     playSfx("coin", streak > 1 ? { pitch } : undefined);
@@ -1123,7 +1150,8 @@
     spawnDust(S, f.x, f.y + FOE_HH, 6, 2.2);
     spawnRing(S, f.x, f.y + (fromBump ? 0.1 : 0.22), "#4B9F78", 0.58, 0.24, 0.32);
     emitBurst(S, api, f.x, f.y, "#4B9F78");
-    emitPop(S, api, f.x, f.y - 0.42, labelText, "#4B9F78");
+    const popScale = stompCombo >= 2 ? 1.18 : labelText === "SUPER BOUNCE!" ? 1.2 : fromBump ? 1.1 : 1.04;
+    emitPop(S, api, f.x, f.y - 0.42, labelText, "#4B9F78", popScale);
     if (typeof api.shake === "function") api.shake(4);
     const boostPitch = stompCombo > 1 ? Math.pow(2, Math.min(stompCombo - 1, 5) * 2 / 12) : null;
     playSfx("boost", boostPitch ? { pitch: boostPitch } : undefined);
@@ -1785,20 +1813,23 @@
     ctx.fill();
     ctx.stroke();
 
-    // If a custom non-flag goal emoji was specified by Gemini (e.g. 🏰, 🐶, 🥚), give it clean breathing room + luminous halo + shadow + bob
+    // If a custom non-flag goal emoji was specified by Gemini (e.g. 🏰, 🐶, 🥚), seat it cleanly on the 2.5D top deck beside the flagpole
     if (hasCustomGoalEmoji) {
       const gBob = Math.sin((ts || 0) / 380) * tile * 0.032;
       const gx = px + tile * 0.78;
-      const gy = py + tile * 0.67 + gBob;
-      ctx.fillStyle = "rgba(35, 30, 56, 0.18)";
+      const gy = baseY - tile * 0.33 + gBob;
+      ctx.fillStyle = "rgba(35, 30, 56, 0.2)";
       ctx.beginPath();
-      ctx.ellipse(gx + 1.5, baseY - tile * 0.02, tile * 0.19, Math.max(2, tile * 0.044), 0, 0, Math.PI * 2);
+      ctx.ellipse(gx + 1.5, baseY - tile * 0.01, tile * 0.2, Math.max(2, tile * 0.046), 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "rgba(255, 252, 245, 0.84)";
+      ctx.fillStyle = "rgba(255, 252, 245, 0.9)";
+      ctx.strokeStyle = "rgba(184, 152, 86, 0.42)";
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.arc(gx, gy, tile * 0.25, 0, Math.PI * 2);
       ctx.fill();
-      api.drawEmoji(gEmoji, gx, gy + 1, tile * 0.45);
+      ctx.stroke();
+      api.drawEmoji(gEmoji, gx, gy + 1, tile * 0.44);
     }
 
     ctx.restore();
@@ -1943,13 +1974,13 @@
       const deckY = offY + (run.row + 1) * tile;
       const capRecess = Math.max(7, Math.round(tile * 0.22));
       const baseY = deckY + capRecess;
-      const poolH = tile * 0.22 + capRecess;
-      const surfY = deckY - tile * 0.14;
+      const surfY = deckY - Math.max(1.2, topDepth * 0.2);
+      const poolH = Math.max(8, baseY - surfY);
       const backY = deckY - topDepth;
       const wallLeft = isVisiblePlatformTile(grid, run.startCol - 1, run.row);
       const wallRight = isVisiblePlatformTile(grid, run.endCol + 1, run.row);
-      const backL = rx + (wallLeft ? sideDepth * 0.94 : sideDepth * 0.76);
-      const backR = wallRight ? rx + rw - 1 : rx + rw + sideDepth * 0.62;
+      const backL = rx + (wallLeft ? sideDepth : sideDepth * 0.78);
+      const backR = wallRight ? rx + rw - 1 : rx + rw + sideDepth * 0.72;
       const curbXs = [];
       if (!wallLeft) curbXs.push(rx);
       if (!wallRight) curbXs.push(rx + rw - 5);
@@ -1958,10 +1989,10 @@
 
       if (run.kind === "lava") {
         // Feathered elliptical warm magma glow rising above the lava pool (zero hard vertical box edges!)
-        const glowCx = rx + rw * 0.5 + sideDepth * 0.3;
-        const glowCy = surfY + poolH * 0.14;
+        const glowCx = rx + rw * 0.5 + sideDepth * 0.32;
+        const glowCy = surfY - topDepth * 0.25;
         const glowRx = rw * 0.56 + tile * 0.16;
-        const glowRy = tile * 0.54;
+        const glowRy = tile * 0.52;
         ctx.save();
         ctx.translate(glowCx, glowCy);
         ctx.scale(1, glowRy / Math.max(1, glowRx));
@@ -1976,30 +2007,44 @@
         ctx.restore();
 
         const steps = Math.max(10, spanTiles * 8);
+        const waveAmp = Math.max(1.3, Math.min(2.6, topDepth * 0.34));
         const waveYAt = frac =>
-          surfY + Math.sin(frac * spanTiles * Math.PI * 2 + tSec * 3.1) * Math.max(1.8, tile * 0.048);
+          surfY + Math.sin(frac * spanTiles * Math.PI * 2 + tSec * 3.1) * waveAmp;
         const rBot = Math.max(5, Math.round(tile * 0.14));
 
-        // 2.5D carved back molten deck plane receding up-and-right into the earth top deck
-        const deckLavaGrad = ctx.createLinearGradient(0, backY, 0, surfY + 4);
-        deckLavaGrad.addColorStop(0, "#B8533B");
-        deckLavaGrad.addColorStop(0.5, "#DF8354");
-        deckLavaGrad.addColorStop(1, "#F0A86D");
+        // 2.5D carved molten surface plane receding smoothly up-and-right into the earth top deck
+        const deckLavaGrad = ctx.createLinearGradient(0, backY, 0, surfY + 3);
+        deckLavaGrad.addColorStop(0, "#A94A35");
+        deckLavaGrad.addColorStop(0.45, "#DB7B4E");
+        deckLavaGrad.addColorStop(1, "#F2AE72");
         ctx.fillStyle = deckLavaGrad;
         ctx.beginPath();
-        ctx.moveTo(rx + 2, surfY + 2);
-        ctx.lineTo(backL, backY + 0.5);
-        ctx.lineTo(backR, backY + 0.5);
-        ctx.lineTo(rx + rw - 2, surfY + 2);
+        ctx.moveTo(rx + (wallLeft ? 1 : 2), surfY + 2);
+        ctx.lineTo(backL, backY + 1);
+        ctx.lineTo(backR, backY + 1);
+        ctx.lineTo(rx + rw - (wallRight ? 1 : 2), surfY + 2);
         ctx.closePath();
         ctx.fill();
 
+        // Warm glowing molten streaks across the receding 2.5D top plane
+        ctx.strokeStyle = "rgba(255, 224, 158, 0.42)";
+        ctx.lineWidth = 1.3;
+        ctx.lineCap = "round";
+        for (let c = run.startCol; c <= run.endCol; c++) {
+          const sx = offX + (c + 0.22) * tile + sideDepth * 0.44 + Math.sin(tSec * 2.0 + c) * 2.5;
+          const sy = backY + (surfY - backY) * 0.52;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + tile * 0.34, sy);
+          ctx.stroke();
+        }
+
         // Recessed inner back rim shadow along the carved earth bank
-        ctx.strokeStyle = "rgba(92, 36, 28, 0.5)";
+        ctx.strokeStyle = "rgba(86, 32, 24, 0.56)";
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(backL, backY + 1);
-        ctx.lineTo(backR, backY + 1);
+        ctx.moveTo(backL, backY + 1.2);
+        ctx.lineTo(backR, backY + 1.2);
         ctx.stroke();
 
         // Soft recessed crater shadow tucked seamlessly into the front earth cap below the lava
@@ -2031,32 +2076,33 @@
 
         // Warm sunlit molten crest highlight following the exact wave meniscus
         ctx.strokeStyle = "rgba(252, 224, 162, 0.88)";
-        ctx.lineWidth = Math.max(2, tile * 0.052);
+        ctx.lineWidth = Math.max(1.8, tile * 0.045);
         ctx.lineCap = "round";
         ctx.beginPath();
         for (let s = 0; s <= steps; s++) {
           const frac = s / steps;
           const wx = rx + 3 + frac * (rw - 6);
-          const wy = waveYAt(frac) + 1.1;
+          const wy = waveYAt(frac) + 0.9;
           if (s === 0) ctx.moveTo(wx, wy);
           else ctx.lineTo(wx, wy);
         }
         ctx.stroke();
 
         // 2.5D volcanic stone curbs seated flush inside exposed dry pool banks (skipped where a raised cliff wall forms the bank)
+        const curbTopFrontY = surfY - 1.5;
         for (const curbX of curbXs) {
-          ctx.fillStyle = "#8C5951";
+          ctx.fillStyle = "#946158";
           ctx.beginPath();
-          ctx.moveTo(curbX, deckY - 3);
-          ctx.lineTo(curbX + sideDepth * 0.72, backY);
-          ctx.lineTo(curbX + 5 + sideDepth * 0.72, backY);
-          ctx.lineTo(curbX + 5, deckY - 3);
+          ctx.moveTo(curbX, curbTopFrontY);
+          ctx.lineTo(curbX + sideDepth * 0.78, backY);
+          ctx.lineTo(curbX + 5 + sideDepth * 0.78, backY);
+          ctx.lineTo(curbX + 5, curbTopFrontY);
           ctx.closePath();
           ctx.fill();
 
           ctx.fillStyle = "#6B3F3A";
           ctx.beginPath();
-          ctx.roundRect(curbX, deckY - 3, 5, capRecess + 3, 2.5);
+          ctx.roundRect(curbX, curbTopFrontY, 5, baseY - curbTopFrontY + 1, 2.5);
           ctx.fill();
         }
 
@@ -2064,8 +2110,8 @@
         for (let c = run.startCol; c <= run.endCol; c++) {
           const phase = (tSec * 1.15 + c * 0.63) % 1;
           const bx = offX + (c + 0.3 + ((c * 37) % 5) * 0.1) * tile;
-          const by = surfY + poolH * (0.42 - phase * 0.34);
-          const br = Math.max(2, tile * (0.042 + Math.sin(phase * Math.PI) * 0.056));
+          const by = surfY + poolH * (0.48 - phase * 0.36);
+          const br = Math.max(1.8, tile * (0.038 + Math.sin(phase * Math.PI) * 0.05));
           ctx.fillStyle = `rgba(250, 222, 162, ${(0.84 * (1 - phase * 0.35)).toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(bx, by, br, 0, Math.PI * 2);
@@ -2073,39 +2119,48 @@
 
           const emberPhase = (tSec * 0.85 + c * 0.41 + 0.5) % 1;
           const ex = offX + (c + 0.68) * tile + Math.sin(tSec * 2.5 + c) * tile * 0.08;
-          const ey = surfY - emberPhase * tile * 0.46;
+          const ey = backY - emberPhase * tile * 0.42;
           ctx.fillStyle = `rgba(248, 206, 134, ${((1 - emberPhase) * 0.68).toFixed(3)})`;
           ctx.beginPath();
-          ctx.arc(ex, ey, Math.max(1.4, tile * 0.038), 0, Math.PI * 2);
+          ctx.arc(ex, ey, Math.max(1.4, tile * 0.036), 0, Math.PI * 2);
           ctx.fill();
         }
       } else if (run.kind === "water") {
         const steps = Math.max(10, spanTiles * 8);
+        const waveAmp = Math.max(1.3, Math.min(2.6, topDepth * 0.34));
         const waveYAt = frac =>
-          surfY + Math.sin(frac * spanTiles * Math.PI * 2.2 + tSec * 3.5) * Math.max(1.8, tile * 0.052);
+          surfY + Math.sin(frac * spanTiles * Math.PI * 2.2 + tSec * 3.5) * waveAmp;
         const rBot = Math.max(5, Math.round(tile * 0.14));
 
         // 2.5D carved receding tide surface plane aligned with the earth 2.5D top deck
-        const deckWaterGrad = ctx.createLinearGradient(0, backY, 0, surfY + 4);
-        deckWaterGrad.addColorStop(0, "#4B8194");
-        deckWaterGrad.addColorStop(0.55, "#74B0C2");
+        const deckWaterGrad = ctx.createLinearGradient(0, backY, 0, surfY + 3);
+        deckWaterGrad.addColorStop(0, "#467B8E");
+        deckWaterGrad.addColorStop(0.5, "#6EAAC0");
         deckWaterGrad.addColorStop(1, "#90CAD9");
         ctx.fillStyle = deckWaterGrad;
         ctx.beginPath();
-        ctx.moveTo(rx + 2, surfY + 2);
-        ctx.lineTo(backL, backY + 0.5);
-        ctx.lineTo(backR, backY + 0.5);
-        ctx.lineTo(rx + rw - 2, surfY + 2);
+        ctx.moveTo(rx + (wallLeft ? 1 : 2), surfY + 2);
+        ctx.lineTo(backL, backY + 1);
+        ctx.lineTo(backR, backY + 1);
+        ctx.lineTo(rx + rw - (wallRight ? 1 : 2), surfY + 2);
         ctx.closePath();
         ctx.fill();
 
+        // Recessed inner back rim shadow along the carved sandy bank
+        ctx.strokeStyle = "rgba(44, 82, 98, 0.46)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(backL, backY + 1.2);
+        ctx.lineTo(backR, backY + 1.2);
+        ctx.stroke();
+
         // Gentle sunlit surface shimmer streaks across the 2.5D water plane
-        ctx.strokeStyle = "rgba(240, 250, 254, 0.45)";
+        ctx.strokeStyle = "rgba(240, 250, 254, 0.52)";
         ctx.lineWidth = 1.4;
         ctx.lineCap = "round";
         for (let c = run.startCol; c <= run.endCol; c++) {
-          const sx = offX + (c + 0.25) * tile + sideDepth * 0.42 + Math.sin(tSec * 2.2 + c) * 3;
-          const sy = backY + (surfY - backY) * 0.48;
+          const sx = offX + (c + 0.24) * tile + sideDepth * 0.44 + Math.sin(tSec * 2.2 + c) * 3;
+          const sy = backY + (surfY - backY) * 0.52;
           ctx.beginPath();
           ctx.moveTo(sx, sy);
           ctx.lineTo(sx + tile * 0.36, sy);
@@ -2140,32 +2195,33 @@
 
         // Gentle sunlit seafoam crest following the exact wave curve
         ctx.strokeStyle = "rgba(240, 250, 253, 0.88)";
-        ctx.lineWidth = Math.max(2, tile * 0.052);
+        ctx.lineWidth = Math.max(1.8, tile * 0.045);
         ctx.lineCap = "round";
         ctx.beginPath();
         for (let s = 0; s <= steps; s++) {
           const frac = s / steps;
           const wx = rx + 3 + frac * (rw - 6);
-          const wy = waveYAt(frac) + 1.1;
+          const wy = waveYAt(frac) + 0.9;
           if (s === 0) ctx.moveTo(wx, wy);
           else ctx.lineTo(wx, wy);
         }
         ctx.stroke();
 
         // 2.5D weathered stone pier curbs seated flush inside exposed dry pool banks
+        const curbTopFrontY = surfY - 1.5;
         for (const curbX of curbXs) {
-          ctx.fillStyle = "#6B98A8";
+          ctx.fillStyle = "#76A4B4";
           ctx.beginPath();
-          ctx.moveTo(curbX, deckY - 3);
-          ctx.lineTo(curbX + sideDepth * 0.72, backY);
-          ctx.lineTo(curbX + 5 + sideDepth * 0.72, backY);
-          ctx.lineTo(curbX + 5, deckY - 3);
+          ctx.moveTo(curbX, curbTopFrontY);
+          ctx.lineTo(curbX + sideDepth * 0.78, backY);
+          ctx.lineTo(curbX + 5 + sideDepth * 0.78, backY);
+          ctx.lineTo(curbX + 5, curbTopFrontY);
           ctx.closePath();
           ctx.fill();
 
           ctx.fillStyle = "#487484";
           ctx.beginPath();
-          ctx.roundRect(curbX, deckY - 3, 5, capRecess + 3, 2.5);
+          ctx.roundRect(curbX, curbTopFrontY, 5, baseY - curbTopFrontY + 1, 2.5);
           ctx.fill();
         }
 
@@ -2173,11 +2229,11 @@
         for (let c = run.startCol; c <= run.endCol; c++) {
           const phase = (tSec * 0.95 + c * 0.57) % 1;
           const bx = offX + (c + 0.5 + Math.sin(tSec * 2 + c) * 0.14) * tile;
-          const by = baseY - poolH * (0.18 + phase * 0.68);
+          const by = baseY - poolH * (0.15 + phase * 0.7);
           ctx.strokeStyle = `rgba(238, 249, 252, ${((1 - phase) * 0.74).toFixed(3)})`;
           ctx.lineWidth = 1.2;
           ctx.beginPath();
-          ctx.arc(bx, by, Math.max(1.8, tile * 0.048), 0, Math.PI * 2);
+          ctx.arc(bx, by, Math.max(1.8, tile * 0.045), 0, Math.PI * 2);
           ctx.stroke();
         }
       } else {
@@ -2617,7 +2673,7 @@
           plat.squashY = 1.28;
           spawnRing(S, plat.x, plat.y + HERO_HH * 0.8, "#E4BE5E", 0.68, 0.24, 0.32);
           emitBurst(S, api, plat.x, plat.y + 0.2, "#E4BE5E");
-          emitPop(S, api, plat.x, plat.y - 0.5, "SUPER BOUNCE!", "#4B9F78");
+          emitPop(S, api, plat.x, plat.y - 0.5, "SUPER BOUNCE!", "#4B9F78", 1.2);
           playSfx("boost");
         } else if (freshJumpPress && plat.jumpsLeft > 0) {
           plat.vy = -jumpVel * DOUBLE_JUMP_FACTOR;
@@ -2875,7 +2931,7 @@
         spawnRing(S, cp.x, cp.row + 0.88, "#58A686", 0.72, 0.28, 0.38);
         spawnDust(S, cp.x, cp.row + 0.96, 6, 1.9);
         emitBurst(S, api, cp.x, cp.row + 0.45, "#58A686");
-        emitPop(S, api, cp.x, cp.row + 0.08, "CHECKPOINT!", "#4B9F78");
+        emitPop(S, api, cp.x, cp.row + 0.08, "CHECKPOINT!", "#4B9F78", 1.16);
         playSfx("boost");
       }
 
