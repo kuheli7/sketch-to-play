@@ -4,7 +4,7 @@ Deadline: **28-11-2026, 10:00 PM IST**. Aim to submit by 9:00 PM.
 Every chat reads AGENTS.md and this file first, then follows **only its own prompt** below.
 
 ## How the chats run (unattended, all night)
-- A runner script starts every chat over and over until 07:30. **Each run starts with no memory of the last one.**
+- A runner script starts every chat over and over until 08:00 (extended from 07:30 at the user's request). **Each run starts with no memory of the last one.**
   - `reports/chat-N.md` is your memory. Read it first. Update and commit it before your run ends.
   - Do one solid chunk of work per run (about 30–60 minutes), commit, update the report, then end. The runner starts you again.
 - **Chat 8 does Part A (separation) first** in the main folder. It ends with a commit on `main` whose message starts with `SEPARATION DONE` or `SEPARATION PARTIAL`.
@@ -93,7 +93,7 @@ Every chat reads AGENTS.md and this file first, then follows **only its own prom
 - Work through your list **in order**. The top items matter most.
 - **When your list is done,** run the smoke test, fix what you find, then keep improving your own area: feel, looks, phone layout, edge cases. Commit as you go.
 - If the runner tells you a merge from main has conflicts, finish that merge first (rule above), then work.
-- On the run that starts at or after **07:30** (check with `Get-Date`), make no new changes. Just write a final summary in your report and commit it.
+- On the run that starts at or after **08:00** (check with `Get-Date`), make no new changes. Just write a final summary in your report and commit it.
 
 ## Who owns what
 | Chat | Folder (branch) | Port | Owns |
@@ -206,7 +206,7 @@ Each run is **one merge round plus one item from step 3**. The runner waits abou
      - "How to try it"
    - add `[External]*.pdf` to `.gitignore`
    - record the new contracts in PARALLEL_BUILD.md
-4. **Final run (the runner starts it at 07:45, after the other chats have stopped):** feature freeze.
+4. **Final run (the runner starts it at 08:15, after the other chats have stopped):** feature freeze.
    - Do a final round, deploy and tag.
    - Write `reports/MORNING.md` for the user:
      - what was built
@@ -483,13 +483,15 @@ Each run:
 - **Tonight:**
   - the user starts all 8 runners together; Chat 8 does Part A first (about 75 min) and the other runners wait for it
   - after that, merge and deploy rounds about every 30–45 minutes
-  - **07:30:** Chats 1–7 stop; **07:45:** Chat 8's final round, deploy and `reports/MORNING.md`
+  - **08:00:** Chats 1–7 and 9 stop; **08:15:** Chat 8's final round, deploy and `reports/MORNING.md`
 - **Tomorrow:**
   - the user is at another event from 10:00 to 18:30, with 2 chats: Chat 8, and one fix chat working through the bug list
   - no new features
   - **18:30–21:00:** phone test, rehearse DEMO.md, final README, submit
 
 ## Requests (Chat 8 copies these from the reports; check for your chat number)
+- **From the user at 07:27, ALL CHATS: the night is extended to 08:00.** Chats 1–7 and 9 keep working until 08:00 (the old 07:30 limit no longer applies); Chat 8's final run starts at 08:15.
+  - **Chat 8:** the live site is still the 05:11 build and GitHub is about 80 commits behind. In your next run, push and deploy as soon as the merges pass the tests, before README, screenshots or step-3 work. If one branch breaks the tests, leave it out of this round instead of spending the round on it.
 - **From the user at 03:00, ALL CHATS: memory is very tight** (11 chats on one laptop, under 1 GB free).
   - Every test or script that opens a browser must close it in a `finally` block, run headless, and open one browser at a time.
   - Stop your local server when your test ends.
