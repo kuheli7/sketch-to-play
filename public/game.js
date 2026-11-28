@@ -421,7 +421,7 @@
     }
 
     function hasBackdrop() {
-      return Boolean(S.backdropExternal) || isDrawableImage(S.backdrop);
+      return hasExternalStageBackdrop() || isDrawableImage(S.backdrop);
     }
 
     function getViewSize() {
@@ -751,6 +751,9 @@
         // Coach changed level.theme (e.g. pastel -> lava) without issuing a new level.palette
         // (covers both in-place mutation and shallow-cloned level objects)
         S.ignoreStalePalette = true;
+      } else if (nextPal && nextPal === S.lastPaletteRef && nextTheme === S.paletteOriginTheme) {
+        // Reverted back to the palette's original theme
+        S.ignoreStalePalette = false;
       } else if (isNewLevel || nextPal !== S.lastPaletteRef) {
         S.paletteOriginTheme = nextTheme;
         S.lastPaletteRef = nextPal;
@@ -795,7 +798,11 @@
     }
 
     function pause(opts = null) {
-      S.silentPause = Boolean(opts && opts.silent);
+      if (opts && typeof opts.silent === "boolean") {
+        S.silentPause = opts.silent;
+      } else if (!(S.paused && S.silentPause && hasBlockingUiOverlay())) {
+        S.silentPause = false;
+      }
       if (S.paused) return;
       if (hiddenStartTs !== null) {
         if (!S.finished) {
@@ -1458,6 +1465,7 @@
         ctx.font = "30px 'Apple Color Emoji','Segoe UI Emoji',sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
+        ctx.fillStyle = "#000000";
         ctx.globalAlpha = earned ? 1 : 0.24;
         ctx.fillText("⭐", 0, 0);
         ctx.restore();
@@ -1618,13 +1626,16 @@
         const colors = resolveThemeColors();
 
         // Advance backdrop fade-in even while paused (and during external 3D/Stage backdrops so
-        // modes like Blaster, Racer, and Platformer cross-fade cleanly to reveal the painted world)
+        // modes like Blaster, Racer, Platformer, and Maze immediately reveal Chat 9's live 3D diorama
+        // and cross-fade cleanly as /api/art painted worlds arrive)
         const hasDrawableBackdrop = isDrawableImage(S.backdrop);
-        const externalBackdrop = Boolean(S.backdropExternal) || (hasDrawableBackdrop && hasExternalStageBackdrop());
-        const backdropReady = Boolean(S.backdropExternal) || hasDrawableBackdrop;
+        const externalBackdrop = hasExternalStageBackdrop();
+        const backdropReady = externalBackdrop || hasDrawableBackdrop;
         S.hasBackdrop = backdropReady;
         if (backdropReady && S.backdropAlpha < 1) {
           S.backdropAlpha = Math.min(1, S.backdropAlpha + Math.max(0.016, dt) * 2.1);
+        } else if (!backdropReady && S.backdropAlpha > 0) {
+          S.backdropAlpha = 0;
         }
 
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2190,7 +2201,11 @@
       if (S.mode === "custom") {
         arcadeHost?.start?.();
       } else {
-        pop(S.startPos.x + 0.5, S.startPos.y + 0.12, "↻ Retry!", "#7A5FA8");
+        const heroPos = getModeHandler()?.getHeroPos?.(S) || {
+          x: S.startPos.x + 0.5,
+          y: S.startPos.y + 0.5
+        };
+        pop(heroPos.x, Math.max(0.35, heroPos.y - 0.35), "↻ Retry!", "#7A5FA8");
       }
       callbacks.onRestart?.({ mode: S.mode });
     }

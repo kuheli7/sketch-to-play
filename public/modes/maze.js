@@ -116,6 +116,20 @@
     return candidates[0];
   }
 
+  function refreshChaseRadar(S) {
+    if (S.mode !== "chase" || !S.playGrid.length || !S.foes.length) return;
+    const distMap = computeBfsDistances(S.playGrid, S.player.x, S.player.y);
+    let minDist = 99;
+    S.foes.forEach(f => {
+      const d = distMap[f.y]?.[f.x];
+      if (typeof d === "number" && d < minDist) minDist = d;
+      const preview = pickChaseStep(S, f, distMap, new Set());
+      f.nextX = preview ? preview.x : f.x;
+      f.nextY = preview ? preview.y : f.y;
+    });
+    S.chaseMinDist = minDist;
+  }
+
   function wakeFromFirstMove(S) {
     if (!S.awaitingFirstMove) return;
     S.awaitingFirstMove = false;
@@ -276,7 +290,9 @@
       dx = 1;
       dy = 0;
     }
-    // 2. Kid-friendly L-corner assist: if facing straight into a wall at a corner with exactly 1 open turn, follow it!
+    // 2. Kid-friendly L-corner & 1-way dead-end assist:
+    // if facing straight into a wall, follow the single open perpendicular turn,
+    // or turn around cleanly at a 3-wall dead end so Dash escapes instead of bonking!
     let cornerAssisted = false;
     if (!aimedFromHeld && api.isWallAt(S.player.x + dx, S.player.y + dy)) {
       const perps = [
@@ -286,6 +302,10 @@
       if (perps.length === 1) {
         dx = perps[0][0];
         dy = perps[0][1];
+        cornerAssisted = true;
+      } else if (perps.length === 0 && !api.isWallAt(S.player.x - dx, S.player.y - dy)) {
+        dx = -dx;
+        dy = -dy;
         cornerAssisted = true;
       }
     }
@@ -402,6 +422,10 @@
     if (landedOnFoe) {
       api.triggerDeath(true);
       return;
+    }
+
+    if (S.mode === "chase" && (S.chaseGrace || 0) <= 0) {
+      refreshChaseRadar(S);
     }
 
     api.emitHud();
@@ -838,6 +862,10 @@
 
       if (checkFinishTile(S, api)) return;
 
+      if (S.mode === "chase" && (S.chaseGrace || 0) <= 0) {
+        refreshChaseRadar(S);
+      }
+
       api.emitHud();
     },
 
@@ -1100,9 +1128,12 @@
         performDash(S, api);
       }
 
-      // Chase grace timer
+      // Chase grace timer (immediately compute chaser intent chevrons & radar the instant grace ends)
       if (S.mode === "chase" && S.chaseGrace > 0) {
         S.chaseGrace = Math.max(0, S.chaseGrace - dt);
+        if (S.chaseGrace === 0) {
+          refreshChaseRadar(S);
+        }
       }
 
       // Smooth Rush countdown timer (synced to real wall clock via S.startTs so pause/resume works accurately)
