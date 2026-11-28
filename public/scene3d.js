@@ -123,12 +123,22 @@
   function inferWorldMood(palette, theme = "", gameMode = "") {
     const t = String(theme || "").toLowerCase().trim();
     const gm = String(gameMode || "").toLowerCase().trim();
-    if (t === "space" || t === "galaxy" || gm === "blaster") return "space";
-    if (t === "lantern" || t === "noir" || t === "detective") return "lantern";
-    if (t === "ocean" || t === "coastal") return "ocean";
-    if (t === "moss" || t === "jungle" || t === "forest" || t === "meadow") return "nature";
-    if (t === "terracotta" || t === "lava" || t === "desert" || t === "sunset") return "warm";
-    if (t === "snow" || t === "winter" || t === "candy" || t === "pastel" || t === "castle") {
+    if (t === "space" || t === "galaxy" || t === "nebula" || t === "cosmic" || t === "astro" || gm === "blaster") {
+      return "space";
+    }
+    if (t === "lantern" || t === "noir" || t === "detective" || t === "mystery" || t === "spooky" || t === "haunted" || t === "midnight") {
+      return "lantern";
+    }
+    if (t === "ocean" || t === "coastal" || t === "underwater" || t === "sea" || t === "reef" || t === "coral" || t === "beach" || t === "lagoon") {
+      return "ocean";
+    }
+    if (t === "moss" || t === "jungle" || t === "forest" || t === "meadow" || t === "garden" || t === "orchard" || t === "park" || t === "farm") {
+      return "nature";
+    }
+    if (t === "terracotta" || t === "lava" || t === "desert" || t === "sunset" || t === "volcano" || t === "volcanic" || t === "magma" || t === "canyon" || t === "autumn") {
+      return "warm";
+    }
+    if (t === "snow" || t === "winter" || t === "ice" || t === "icy" || t === "frost" || t === "crystal" || t === "candy" || t === "pastel" || t === "castle" || t === "kingdom" || t === "fairy" || t === "magic") {
       return "dreamy";
     }
 
@@ -139,7 +149,9 @@
       const aHsl = rgbToHsl(accentRgb[0], accentRgb[1], accentRgb[2]);
       const bHsl = bgRgb ? rgbToHsl(bgRgb[0], bgRgb[1], bgRgb[2]) : null;
       if (aHsl.s > 0.16) {
-        if (dark && aHsl.h >= 205 && aHsl.h <= 278 && aHsl.s > 0.22 && (!bHsl || (bHsl.h >= 195 && bHsl.h <= 285))) {
+        // Deep cobalt/indigo-blue palettes map to "space" (205-245 deg), while lavender/violet
+        // dark stages like STAGE_THEMES.pastel (258 deg) & castle (268 deg) stay "dreamy".
+        if (dark && aHsl.h >= 205 && aHsl.h <= 245 && aHsl.s > 0.22 && (!bHsl || (bHsl.h >= 195 && bHsl.h <= 248))) {
           return "space";
         }
         if (dark && aHsl.h >= 24 && aHsl.h <= 56 && aHsl.s > 0.22) return "lantern";
@@ -509,22 +521,34 @@
       hole.absarc(0, 0, 0.26, 0, Math.PI * 2, true);
       shape.holes.push(hole);
     } else if (kind === "lantern") {
-      // Delicate openwork paper lantern with cap, tapered frame, and arched glowing window cutout
-      shape.moveTo(-0.14, 0.46);
-      shape.lineTo(0.14, 0.46);
-      shape.lineTo(0.2, 0.32);
-      shape.bezierCurveTo(0.34, 0.18, 0.34, -0.18, 0.17, -0.34);
-      shape.lineTo(0.11, -0.44);
-      shape.lineTo(-0.11, -0.44);
-      shape.lineTo(-0.17, -0.34);
-      shape.bezierCurveTo(-0.34, -0.18, -0.34, 0.18, -0.2, 0.32);
+      // Iconic origami hanging lantern: top finial loop, flared roof eaves, cinched neck,
+      // rounded lantern chamber with small arched cutout window, base rim, and bottom tassel tip
+      shape.moveTo(-0.07, 0.54);
+      shape.quadraticCurveTo(0, 0.62, 0.07, 0.54);
+      shape.lineTo(0.11, 0.44);
+      shape.lineTo(0.35, 0.31);
+      shape.lineTo(0.32, 0.25);
+      shape.lineTo(0.21, 0.23);
+      shape.bezierCurveTo(0.32, 0.11, 0.3, -0.15, 0.18, -0.27);
+      shape.lineTo(0.25, -0.32);
+      shape.lineTo(0.22, -0.38);
+      shape.lineTo(0.06, -0.39);
+      shape.lineTo(0, -0.54);
+      shape.lineTo(-0.06, -0.39);
+      shape.lineTo(-0.22, -0.38);
+      shape.lineTo(-0.25, -0.32);
+      shape.lineTo(-0.18, -0.27);
+      shape.bezierCurveTo(-0.3, -0.15, -0.32, 0.11, -0.21, 0.23);
+      shape.lineTo(-0.32, 0.25);
+      shape.lineTo(-0.35, 0.31);
+      shape.lineTo(-0.11, 0.44);
       shape.closePath();
       const win = new THREE.Path();
-      win.moveTo(-0.13, -0.22);
-      win.lineTo(0.13, -0.22);
-      win.bezierCurveTo(0.18, -0.06, 0.18, 0.14, 0.1, 0.22);
-      win.quadraticCurveTo(0, 0.28, -0.1, 0.22);
-      win.bezierCurveTo(-0.18, 0.14, -0.18, -0.06, -0.13, -0.22);
+      win.moveTo(-0.1, -0.16);
+      win.lineTo(0.1, -0.16);
+      win.bezierCurveTo(0.13, -0.04, 0.12, 0.1, 0.06, 0.16);
+      win.quadraticCurveTo(0, 0.21, -0.06, 0.16);
+      win.bezierCurveTo(-0.12, 0.1, -0.13, -0.04, -0.1, -0.16);
       shape.holes.push(win);
     } else if (kind === "wave") {
       shape.moveTo(-1.65, -1.25);
@@ -1701,20 +1725,28 @@
     }
   }
 
-  function setImage(image, palette) {
+  function setImage(image, palette, opts = {}) {
     try {
       const hasPalette = Boolean(palette && typeof palette === "object");
       const nextPalette = hasPalette ? normalizePalette(palette) : undefined;
+      const hasTheme = Boolean(opts && Object.prototype.hasOwnProperty.call(opts, "theme"));
+      const hasMode = Boolean(opts && Object.prototype.hasOwnProperty.call(opts, "gameMode"));
+      const nextTheme = hasTheme ? String(opts.theme || "") : undefined;
+      const nextGameMode = hasMode ? String(opts.gameMode || "") : undefined;
       if (active) {
         active.update({
           image: image ?? null,
-          palette: nextPalette
+          palette: nextPalette,
+          theme: nextTheme,
+          gameMode: nextGameMode
         });
         return true;
       }
       if (pendingMount) {
         pendingMount.image = image ?? null;
         if (hasPalette) pendingMount.palette = nextPalette;
+        if (hasTheme) pendingMount.theme = nextTheme;
+        if (hasMode) pendingMount.gameMode = nextGameMode;
         pendingMount.placeholder?.update({
           image: pendingMount.image,
           palette: nextPalette
@@ -1727,16 +1759,26 @@
     }
   }
 
-  function setPalette(palette) {
+  function setPalette(palette, opts = {}) {
     try {
       if (!palette || typeof palette !== "object") return false;
       const nextPalette = normalizePalette(palette);
+      const hasTheme = Boolean(opts && Object.prototype.hasOwnProperty.call(opts, "theme"));
+      const hasMode = Boolean(opts && Object.prototype.hasOwnProperty.call(opts, "gameMode"));
+      const nextTheme = hasTheme ? String(opts.theme || "") : undefined;
+      const nextGameMode = hasMode ? String(opts.gameMode || "") : undefined;
       if (active) {
-        active.update({ palette: nextPalette });
+        active.update({
+          palette: nextPalette,
+          theme: nextTheme,
+          gameMode: nextGameMode
+        });
         return true;
       }
       if (pendingMount) {
         pendingMount.palette = nextPalette;
+        if (hasTheme) pendingMount.theme = nextTheme;
+        if (hasMode) pendingMount.gameMode = nextGameMode;
         pendingMount.placeholder?.update({ palette: nextPalette });
         return true;
       }

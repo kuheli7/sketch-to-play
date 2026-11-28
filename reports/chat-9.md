@@ -1,43 +1,37 @@
 # Chat 9 Report — Generated Art, Video & 3D Diorama (`s9-media`)
 
-Last updated: 2026-11-28 (Run 7, ~06:55 IST)
+Last updated: 2026-11-28 (Run 8, ~07:15 IST)
 
 ## Done
 
-### Run 7 — Full-Scenery 3D Cyclorama Framing, Sculptural Origami Paper Cutouts & Media Hardening (~06:11–06:55 IST)
+### Run 8 — Origami Lantern Silhouette, `STAGE_THEMES` Mood Precision, Coach Palette Bypass & Trending Kid-Genre Prompts (~07:00–07:15 IST)
 
-1. **Full-Scenery Desktop & Portrait 3D Cyclorama Framing + Flat-Fallback Parity (`public/scene3d.js`):**
-   - Fixed a major desktop visual crop where the previous `1.24×` overscan plus `+1.37` forward `zCurve` magnification zoomed `16:9` paintings by `~1.54×` on `1280×800` laptops, pushing most Gemini-painted perimeter scenery (desert mesas, botanical branches, coral fans, pastel ringed Saturn, fairytale castle spires, hanging parlor lanterns) off-screen.
-   - Softened `createCurvedBackdropGeometry()` (`zCurve = nx² × 0.58 + ny² × 0.14`) and replaced generic overscan in `applyArtMeshScale()` with exact edge-aware frustum projection (`distSide` / `distTop` × `1.065` sway-safe margin, plus a capped `1.12×` aspect-harmony fit on `16:10`/`4:3` displays), bringing ~94% of each painted world onto the visible wings while staying 100% seam-free across extreme 4-corner pointer sweeps.
-   - Refined portrait phone reframing in `buildPortraitBackdropCanvas()` (`bleedPad` tightened from `7.2%` to `3.2%`, `1.18×` vertical crown/foreground band presence) so mesas, coral, kelp, castle spires, and lantern arches sit clearly below the top HUD and above the bottom touch controls, and added automatic portrait wash re-framing on live Coach palette swaps (`recolorScene()`).
-   - Upgraded `mountFlatFallback()` (used when WebGL is unavailable or context is lost) to use the same portrait-aware reframing + resize handling so non-WebGL phones get identical storybook framing.
-   - **How to test:** Run `node test-results/verify-chat9-run7.mjs` and `npm run smoke -- --port 8089`; visually compare `test-results/desktop-turbo-drift-play.png`, `desktop-sky-jumper-play.png`, `desktop-pearl-reef-play.png`, `desktop-star-blaster-play.png`, `desktop-manor-detective-play.png`, `desktop-flappy-dragon-play.png`, and `phone-*-play.png`.
+1. **Upgraded Origami Hanging Lantern Cutout & Exact `STAGE_THEMES` Mood Classification (`public/scene3d.js`):**
+   - Redesigned `createPaperShape("lantern")` from a plain oval frame (which could read like a flat `"0"` at small phone sizes) into an iconic sculpted hanging lantern silhouette with top finial loop, flared overhanging roof eaves, cinched neck, smaller central arched cutout window, base rim, and bottom tassel tip.
+   - Fixed a dark-stage hue classification bug in `inferWorldMood()` where dark lavender/violet palettes without an explicit `theme` (specifically `STAGE_THEMES.pastel` at hue `258°` and `STAGE_THEMES.castle` at hue `268°`) fell into the `[205°, 278°]` `"space"` range and rendered planetary rings instead of `"dreamy"` clouds/sparkles. Narrowed the dark-space window to `[205°, 245°]` (with `bg` `[195°, 248°]`), keeping `space`/`star-blaster` (`222°–228°`) solidly `"space"` while keeping lavender/purple stages `"dreamy"`.
+   - Added full `THEME_ALIASES` parity (`spooky`/`haunted`/`midnight` → `"lantern"`, `underwater`/`reef`/`coral`/`lagoon` → `"ocean"`, `garden`/`orchard`/`farm` → `"nature"`, `volcano`/`magma`/`canyon` → `"warm"`, `crystal`/`ice`/`frost` → `"dreamy"`) and additive optional `{ theme, gameMode }` support on `SketchScene3D.setImage()` and `SketchScene3D.setPalette()`.
+   - **How to test:** Run `node test-results/verify-chat9-run8.mjs` and `npm run smoke -- --port 8089`; visually inspect `test-results/desktop-manor-detective-play.png`, `test-results/phone-manor-detective-play.png`, `test-results/verify-run8-desktop-manor.png`, and `test-results/verify-run8-phone-manor.png`.
 
-2. **Sculptural 3D Paper-Craft Cutouts & Rim Lighting (`public/scene3d.js`):**
-   - Carved openwork arched windows into `createPaperShape("lantern")` and central paper-cutout veins into `createPaperShape("leaf")` with deeper `3`-segment bevels (`depth: 0.045`, `bevelSegments: 3`).
-   - Rebalanced diorama lighting (lowered washout `ambient`/`emissiveIntensity`, strengthened warm top-left key light, added opposing cool-pastel rim `DirectionalLight`) and refined portrait cutout proportions (`lantern` & `space` moods) so floating 3D paper charms show tactile origami bevel depth without crowding the painted scenery.
-   - **How to test:** Inspect `test-results/desktop-manor-detective-play.png`, `phone-manor-detective-play.png`, `desktop-sky-jumper-play.png`, and `phone-sky-jumper-play.png`.
+2. **Coach Custom-Palette Static-World Guard & Concurrent Trailer Deduplication (`public/media.js`):**
+   - Stored each built-in showcase sample's baseline `bg` hex in `STATIC_WORLDS` and added `paletteMatchesStaticEntry()` in `resolveStaticWorldUrl()`. Simple `"Make Easier"` / `"Make Harder"` grid tweaks on a sample still get the instant 15ms static showcase world with zero API cost, whereas a Coach custom request that shifts a sample's `palette` (RGB distance > 58) or `title` cleanly bypasses the static world so `/api/art` paints a matching new backdrop.
+   - Upgraded `SketchMedia.trailer()` to deduplicate concurrent calls for the same level key (`activeTrailerKey` / `activeTrailerPromise` / `activeTrailerListeners`) so double-clicks or re-opens join the active poll and receive progress updates instead of failing with `null`, while preserving the strict 1-at-a-time per-visitor guard across different levels.
+   - **How to test:** Run `node test-results/verify-chat9-run8.mjs` (verifies unchanged sample static fast-path, Coach palette-divergence bypass, concurrent same-level trailer deduplication, and cross-level 1-at-a-time rejection).
 
-3. **Backend Theme Aliases, Palette-Aware Trailers & `no-store` Poll Headers (`lib/media.js`):**
-   - Added `res.set("Cache-Control", "no-store")` on `POST /api/art`, `POST /api/trailer`, and `GET /api/trailer/:id` so Cloud Run / CDN / mobile proxies never serve stale cached `"in_progress"` trailer poll ticks.
-   - Added `THEME_ALIASES` + `canonicalizeTheme()` + `resolveThemeSceneHint()` mapping 30+ Gemini/Coach theme aliases (`ice/frost/crystal/arctic`, `volcano/magma`, `underwater/reef/beach`, `spooky/haunted`, `garden/orchard`, `kingdom`, `bakery`, etc.) and honoring strong title/story world cues on default-`pastel` built-in modes (so a backyard *Treehouse Splash Blaster* paints botanical scenery instead of generic deep space).
-   - Wired `palette` + `resolveThemeSceneHint()` into `buildTrailerPrompt()` so text-only or fallback trailers harmonize with the game's world and palette.
-   - **How to test:** Run `node test-results/verify-chat9-run7.mjs` (verifies `Cache-Control: no-store`, `crystal`/`spooky`/`underwater` aliases, pastel blaster garden inference, and palette-aware trailer prompts).
+3. **Trending 2025–26 Kid-Genre Backdrop Scenery Cues & Cue Precedence (`lib/media.js`):**
+   - Expanded `inferCustomWorldMood()` and `THEME_ALIASES` with tailored low-contrast storybook scenery prompts for trending kid genres that previously fell through to generic fallback: **sports/stadium/soccer**, **music/rhythm/concert**, **pirate/island/lagoon**, **robot/inventor workshop**, and **wizard/potion/magic**.
+   - Ordered specific setting cues ahead of generic `star`/space matching so titles like *"Rhythm Star Beat Drop"* or *"All-Star Soccer"* paint a concert stage or sports park rather than outer space.
+   - **How to test:** Run `node test-results/verify-chat9-run8.mjs` (verifies all 5 new genre prompts, `Cache-Control: no-store`, and RFC 7233 `HEAD` suffix byte-range requests on `/api/trailer/:id/video`).
 
-4. **Client Sketch Style-Reference Recovery & Non-Cached Trailer Polls (`public/media.js`):**
-   - Updated `resolveSketchUrl(level)` so non-sample levels automatically recover the active uploaded/drawn sketch from Screen 2's `#sketchPreviewCard:not(.no-photo) #stampPhotoBox img[src^="data:image/"]` when the caller omits `level.sketchDataUrl` (resolving Critique 3 Issue #8's missing sketch style reference on photo builds immediately, while strictly skipping built-in static samples).
-   - Passed `cache: "no-store"` on `/api/media/status` and `/api/trailer/:id` fetches.
-   - **How to test:** Run `node test-results/verify-chat9-run7.mjs` (verifies DOM sketch auto-recovery for custom levels and static-world isolation for built-in samples).
-
-5. **Run 7 Verification:**
-   - Syntax check (`node --check` on all 5 owned scripts): **PASS**.
-   - `npm test` (`scripts/verify-core.js`): **ALL PASSED**.
-   - `node test-results/verify-chat9-run7.mjs`: **ALL PASSED (0 errors)** — backend checks + real Chrome desktop 4-corner pointer sweep, phone portrait framing + Coach palette swap, WebGL-less flat fallback portrait reframing, and DOM sketch recovery.
-   - `npm run smoke -- --port 8089` (desktop + phone across all 11 samples + `print.html`, spending `0` live image/video calls): **ALL PASSED, 0 errors**; visually inspected 12 updated desktop & phone screenshots.
+4. **Run 8 Verification:**
+   - Syntax check (`node --check lib/media.js public/media.js public/scene3d.js`): **PASS**.
+   - `node test-results/verify-chat9-run8.mjs` (0 live image/video API calls): **ALL RUN 8 CHECKS PASSED (0 errors)**.
+   - `npm test` (`scripts/verify-core.js`): **ALL HYBRID ANY-GAME VERIFICATIONS PASSED**.
+   - `npm run smoke -- --port 8089` (desktop + phone across all 11 samples + `print.html`, 0 live image/video calls): **ALL SMOKE CHECKS PASSED (0 errors)**; visually inspected updated desktop & phone screenshots (`desktop-manor-detective-play.png`, `phone-manor-detective-play.png`, `verify-run8-desktop-manor.png`, `verify-run8-phone-manor.png`, `desktop-sunlit-courtyard-play.png`, `desktop-landing.png`).
 
 ---
 
 ### Earlier Runs Summary
+- **Run 7 (~06:11–06:55 IST):** Edge-aware `1.065×` 3D cyclorama framing (revealing ~94% of outer painted scenery on desktop & portrait), WebGL-less flat fallback portrait parity, sculptural openwork bevels & rim lighting, 30+ `THEME_ALIASES`, `Cache-Control: no-store` headers, DOM sketch auto-recovery in `public/media.js`.
 - **Run 6 (~05:34–06:06 IST):** Portrait-aware 3D cyclorama reframing (`buildPortraitBackdropCanvas`), orientation-flip texture swapping, 20-theme art prompts, cached static asset probes, `title::theme::gameMode` static world matching, in-flight backdrop await for trailers.
 - **Run 5 (~04:55–05:30 IST):** Exported `mascotPoses` alongside `mascots` (lighting up all 5 transparent mascot poses), generated 7 pre-rendered showcase world backdrops (`public/media/worlds/*.jpg`) with instant static fast-path, added `lantern` 3D paper-craft mood and `palettesEqual` guard.
 - **Run 4 (~03:55–04:45 IST):** World-matched 3D diorama moods (`space`, `ocean`, `nature`, `warm`, `dreamy`), single shared `WebGLRenderer`, `X-Forwarded-For` Cloud Run multi-visitor trailer isolation, 12 MB byte cap on `artCache`, custom-genre art prompts, client trailer cache & `sketchmedia:ready` event.
@@ -47,17 +41,17 @@ Last updated: 2026-11-28 (Run 7, ~06:55 IST)
 
 ## Decisions
 
-- **Run 7 — Edge-aware `1.065×` cyclorama scaling with capped `1.12×` aspect-harmony fit:** Replacing the uniform `1.24×` overscan + steep `+1.37` forward curve revealed all outer Gemini-painted scenery on both `16:10` laptops (`1280×800`) and `16:9` monitors while still keeping >2.5× safety margin over the `±2.2%` max pointer parallax.
-- **Run 7 — Zero live image/video API calls spent:** Preserved the remaining ~2 image call headroom inside the ~20-call budget (`18/20` image calls, `3/3` video calls cumulative tonight).
-- **Run 7 — Safe DOM fallback for `sketchDataUrl` in `public/media.js`:** Recovers the uploaded/drawn sketch from `#sketchPreviewCard:not(.no-photo) #stampPhotoBox img[src^="data:image/"]` only for non-sample levels, ensuring photo builds already pass their sketch style reference to `/api/art` without touching `public/app.js` or leaking onto sample cards.
+- **Run 8 — Zero live image/video API calls spent:** Kept cumulative tonight usage within budget at `18/20` image calls and `3/3` video calls; all pre-rendered showcase worlds (`7/7`), mascot poses (`5/5`), and `hero.mp4`/`hero.jpg` are already committed and verified.
+- **Run 8 — Narrow dark-space HSL hue band (`205°–245°`) in `public/scene3d.js`:** Separates true cobalt/indigo space palettes (`space`, `star-blaster`) from dark lavender/violet stages (`STAGE_THEMES.pastel`, `STAGE_THEMES.castle`) without requiring any changes in `public/app.js`.
+- **Run 8 — RGB distance threshold (`58`) for Coach static-world bypass in `public/media.js`:** Preserves instant 15ms static backdrops for difficulty-only Coach tweaks (`Make Easier` / `Make Harder`) while triggering fresh Gemini world art whenever Coach changes a sample's palette mood or title.
 
 ## Requests for other chats
 
-- **Chat 7 (`public/app.js`):** *(Optional nice-to-have)* Everything works cleanly out of the box now (including automatic sketch style-reference recovery for photo builds!). Optionally passing `theme: levelRef.theme, gameMode: levelRef.gameMode` alongside `{ image, palette }` to `SketchScene3D.mount()` and `sketchDataUrl: uploadedDataUrl` to `SketchMedia.backdrop()` keeps both contracts explicit.
+- **Chat 7 (`public/app.js`):** *(Optional nice-to-have)* Everything works automatically out of the box. Optionally passing `{ theme: currentLevel.theme, gameMode: currentLevel.gameMode }` to `SketchScene3D.mount()` and `SketchScene3D.setPalette()` makes theme-mood syncing explicit even for custom neutral palettes.
 - **Chat 8 (`README.md`):**
   - Suggested bullet for **"How it uses Gemini 4"**:
     > - **Painted Game Worlds, Mascots & Intro Video (`gemini-3.1-flash-lite-image`, `gemini-nano-banana-2.1`, `gemini-omni-1.2-flash`):** Image generation paints a soft, low-contrast storybook backdrop for each game asynchronously after Play starts (zero added build latency, with 7 instant pre-rendered showcase worlds and a lazy Three.js 3D paper-craft diorama adapted for both desktop widescreen and portrait phones) and renders 5 transparent mascot poses, while Gemini Omni 1.2 Flash generates the pre-rendered looping Home intro clip plus optional stateless on-demand 5-second game trailers.
 
 ## Problems
 
-- None. All Chat 9 items plus Run 7 full-scenery 3D cyclorama framing, sculptural openwork paper cutouts & rim lighting, WebGL-less flat fallback portrait parity, theme aliases, `no-store` trailer poll headers, and automatic sketch style-reference recovery are complete and verified with `npm test`, `test-results/verify-chat9-run7.mjs`, and `npm run smoke -- --port 8089` (0 errors).
+- None. All Chat 9 items plus Run 8 origami lantern silhouette, `STAGE_THEMES` mood accuracy, Coach palette-divergence static-world bypass, concurrent trailer deduplication, and trending kid-genre art prompts are complete and verified with `npm test`, `test-results/verify-chat9-run8.mjs`, and `npm run smoke -- --port 8089` (0 errors).
