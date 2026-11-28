@@ -1,6 +1,25 @@
 # Chat 5 Report (Custom Arcade & Sharing)
 
 ## Done
+### Run 8 (2026-11-28 05:14–05:36)
+1. **Popup Contrast Halo Fix, Instant `sdk.hurt()` HUD Sync, `setup()` Guard, Non-Finite Draw Safety & Multi-Touch Isolation (`public/arcade.js`):**
+   - **Fixed muddy dark-outlined popups on light pastel canvases:** Computed true relative luminance (`colorLuminance`) against canvas darkness (`paletteIsDark`) so muted mid-tone popups (`#5D8768`, `#C96A7A`, `#B86B4B`) receive a crisp warm-white halo on light worlds (and a deep obsidian halo on dark worlds) with `800 14.5px` typography — visually confirmed on `Ouch!` in `test-results/phone-flappy-dragon-play.png`.
+   - **Instant `#hudDeaths` update on `sdk.hurt()` & `lastHudDeaths` persistence:** Emitted `postHudIfChanged(...)` immediately inside `sdk.hurt()` (since `app.js`'s `onDeath` only toasts at `>= 5` deaths and does not update `#hudDeaths`), and tracked `lastHudDeaths` so custom games reporting `deaths` via `sdk.hud()` never get overwritten back to `0` by the 1-second timer heartbeat or `sdk.win()`/`sdk.lose()`.
+   - **Suppressed premature `setup()` side effects & pre-ready restart race:** Added `inSetup` around `userSetup(sdk)` so accidental `sdk.sfx()`/`sdk.hurt()`/`sdk.win()` calls during initialization stay silenced while initial `sdk.hud({ score, total, timeLeftSec })` values are preserved for `arcade:ready`; also ignored redundant queued `arcade:restart` messages before `iframeReady` so a fresh iframe boot never restarts after a Stage `start` signal.
+   - **Non-finite coordinate guards, shake edge pre-clear & multi-touch drag isolation:** Guarded `drawBlock3D`, `shadow`, `rect`, `circle`, `line`, `text`, `drawHeroInternal`, `drawSprite`, `drawBar`, and `spawnParticles` against `NaN`/`Infinity` so stray division-by-zero frames never crash `CanvasRenderingContext2D` gradients; pre-cleared edge background during active camera shake; and tracked `activePointerId` on touch events so accidental palm taps or second-finger lifts never cancel an active drag on phones.
+   - **How to test:** Run `node test-results/verify-chat5.mjs` and `npm run smoke -- --port 8085`, and inspect `test-results/phone-flappy-dragon-play.png`.
+
+2. **Safe JSON Response Parsing & Share-Link Payload Hardening (`public/api.js`):**
+   - Added `parseJsonSafe()` across `buildLevel()`, `adaptLevel()`, `validateGrid()`, and `fetchSamples()` so HTML proxy/cold-start responses throw a kid-friendly retry message instead of raw `SyntaxError`, plus a clean guard on `downscaleImage(null)`.
+   - Sanitized `level.palette` with `sanitizeSharedPalette()` inside `buildCompactSharePayload()` to keep `#lvlz=` share payloads clean and compact, and guaranteed at least one `P` and one `F` in `hydrateSharedLevel()` so crafted/corrupted external share links opening directly on Play never spawn without start/goal tiles.
+   - **How to test:** Run `node --check public/arcade.js && node --check public/api.js && node --check lib/arcade-prompt.js` and `node test-results/verify-chat5.mjs`.
+
+3. **Verification (Run 8):**
+   - `node --check public/arcade.js && node --check public/api.js && node --check lib/arcade-prompt.js`: PASS.
+   - `node test-results/verify-chat5.mjs`: ALL CHAT 5 VERIFICATIONS PASSED (0 browser errors; covers `setup()` hurt/SFX guard, `NaN`/`Infinity` draw safety, instant `sdk.hurt()` HUD death sync, `lastHudDeaths` 1s heartbeat + `sdk.win()` persistence, pre-ready `arcade:restart` ignore, shared-grid `P`/`F` recovery, and all 4 custom sample QR SVGs).
+   - `npm run smoke -- --port 8085`: **0 errors** across all 11 samples on desktop (`1280×800`) and phone (`390×844`) + `print.html`.
+   - Visually inspected `test-results/desktop-flappy-dragon-play.png`, `test-results/phone-flappy-dragon-play.png` (confirmed crisp white-halo `Ouch!` popup), `test-results/desktop-fruit-catcher-play.png`, `test-results/phone-manor-detective-play.png`, and `test-results/verify-chat5-25d.png`.
+
 ### Run 7 (2026-11-28 04:49–05:12)
 1. **Fixed Pre-Ready Backdrop/Hero/Stage Queue Drop, Float `timeLeftSec` HUD Overflow & Stage-Exit Pause Lock (`public/arcade.js`):**
    - **Pre-ready state-replacement queue (`postToFrame`):** Fixed a subtle bug where `postToFrame` deduplicated messages before `iframeReady` by `last.type === msg.type && last.name === msg.name && last.down === msg.down`, which silently dropped cached `arcade:backdrop` (`null` → real image), `arcade:hero-image`, and `arcade:stage-mode` updates arriving during iframe boot. Now state-replacement messages keep the latest payload, pause/resume/start coalesce cleanly, and Chat 9's painted world backdrops appear immediately in Custom Arcade games (verified live in `desktop-manor-detective-play.png` and `phone-sunstone-runner-play.png`).
@@ -213,6 +232,7 @@
 - **Automatic palette-aware defaults & popup contrast halos (Run 6):** Defaulting `sdk.text`, `sdk.drawBar`, `sdk.rect`, `sdk.circle`, `sdk.line`, and `sdk.popup` to `sdk.palette` colors (and flipping popup outlines based on text luminance) prevents unreadable dark-on-dark HUD elements in generated dark-themed games without changing behavior for games that pass explicit colors.
 - **State-replacement queue & non-stage pause resume (Run 7):** Replacing stale queued `arcade:backdrop` / `arcade:hero-image` / `arcade:stage-mode` messages before `iframeReady` ensures cached backdrops and hero cutouts never get dropped on replay, and allowing tap/game-key resume when paused in non-stage normal Play view fixes the dead paused state after exiting Full-Screen Stage while preserving strict pause inside Stage Mode and behind modals.
 - **Avoid `sdk.time` in `lib/arcade-prompt.js` until `lib/gemini.js` `mockSdk` includes it (Run 7):** Switching the prompt's bobbing/timing guidance to `s.t += dt` on `sdk.state` immediately prevents server-side VM pre-flight `NaN` false rejections without removing `sdk.time` from `public/arcade.js`.
+- **Canvas-aware popup halo contrast & `lastHudDeaths` consistency (Run 8):** Choosing popup halo stroke color from both `paletteIsDark` and popup luminance (white halo on light worlds unless text luminance > 0.72; obsidian halo on dark worlds unless text luminance < 0.28) fixes muddy dark-outlined mid-tone popups (`+1 Gate`, `Ouch!`), while emitting HUD updates inside `sdk.hurt()` and tracking `lastHudDeaths` keeps `#hudDeaths` and win/lose stats accurate whether a game calls `sdk.hurt()`, `sdk.hud({ deaths })`, or both.
 
 ## Requests for other chats
 - **Chat 6 (`lib/gemini.js` `smokeTestArcadeCode` lines 718–794) — Add `time` & `pointer.justReleased` to `mockSdk`:**

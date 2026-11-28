@@ -49,7 +49,16 @@
     return "idea.webm";
   }
 
+  async function parseJsonSafe(res, fallbackMsg) {
+    try {
+      return await res.json();
+    } catch {
+      throw new Error(fallbackMsg || "The game studio returned an unexpected response — please try again!");
+    }
+  }
+
   function downscaleImage(file, maxDim = 1280) {
+    if (!file) return Promise.reject(new Error("No image selected"));
     return new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file);
       const img = new Image();
@@ -112,7 +121,7 @@
     if (!res.ok) {
       throw new Error(await friendlyHttpError(res, "Could not build level"));
     }
-    return res.json();
+    return parseJsonSafe(res, "Could not read the generated level — please try again!");
   }
 
   async function adaptLevel(payload) {
@@ -128,7 +137,7 @@
     if (!res.ok) {
       throw new Error(await friendlyHttpError(res, "Could not adapt level"));
     }
-    return res.json();
+    return parseJsonSafe(res, "Coach sent an unreadable update — please try again!");
   }
 
   async function validateGrid({ grid, mode = "quest" }) {
@@ -144,7 +153,7 @@
     if (!res.ok) {
       throw new Error(await friendlyHttpError(res, "Could not validate grid"));
     }
-    return res.json();
+    return parseJsonSafe(res, "Could not validate grid — please try again!");
   }
 
   async function transcribeVoice(audioBlob) {
@@ -188,7 +197,7 @@
       try {
         const res = await fetchWithTimeout("/api/samples", {}, 12000);
         if (res.ok) {
-          const data = await res.json();
+          const data = await parseJsonSafe(res, "Failed to read samples");
           return data.samples || [];
         }
         if (attempt === 1 || (res.status >= 400 && res.status < 500 && res.status !== 429)) {
@@ -343,7 +352,10 @@
     if (level.story) compact.s = level.story;
     if (level.theme && level.theme !== "pastel") compact.th = level.theme;
     if (level.twist) compact.tw = String(level.twist).slice(0, 140);
-    if (level.palette && typeof level.palette === "object") compact.pa = level.palette;
+    if (level.palette && typeof level.palette === "object") {
+      const cleanPa = sanitizeSharedPalette(level.palette);
+      if (cleanPa) compact.pa = cleanPa;
+    }
     if (mode !== "quest") compact.m = mode;
     if (mode === "custom" && level.fallbackGenre && level.fallbackGenre !== "quest") compact.fg = level.fallbackGenre;
     const ph = compactPhysics(level.physics);
@@ -391,6 +403,24 @@
       if (safe.length > width) return safe.slice(0, width);
       return safe + ".".repeat(width - safe.length);
     });
+    const hasP = cleanGrid.some(r => r.includes("P"));
+    const hasF = cleanGrid.some(r => r.includes("F"));
+    if (!hasP || !hasF) {
+      const rows = cleanGrid.length;
+      const mat = cleanGrid.map(r => [...r]);
+      if (!hasP) {
+        const px = width > 2 ? 1 : 0;
+        const py = rows > 2 ? 1 : 0;
+        mat[py][px] = "P";
+      }
+      if (!hasF) {
+        const fx = width > 2 ? width - 2 : width - 1;
+        const fy = rows > 2 ? rows - 2 : rows - 1;
+        mat[fy][fx] = mat[fy][fx] === "P" ? "P" : "F";
+        if (mat[fy][fx] !== "F") mat[Math.max(0, fy - 1)][fx] = "F";
+      }
+      for (let i = 0; i < rows; i++) cleanGrid[i] = mat[i].join("");
+    }
 
     const mode = ALLOWED_SHARED_MODES.has(obj.m) ? obj.m : "quest";
     const fallbackGenre = ALLOWED_SHARED_MODES.has(obj.fg) && obj.fg !== "custom" ? obj.fg : "quest";

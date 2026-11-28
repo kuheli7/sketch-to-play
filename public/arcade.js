@@ -631,9 +631,11 @@
   var flashDuration = 0.16;
   var flashColor = "#DE6B7D";
   var lastSfxTs = {};
+  var inSetup = false;
   var inSmokeTest = false;
   var lastHudScore = 0;
   var lastHudTotal = 0;
+  var lastHudDeaths = 0;
   var lastHudTimeLeft = null;
   var lastHudSec = -1;
   var lastPostedHudKey = "";
@@ -726,11 +728,15 @@
     return null;
   }
 
-  function isDarkColor(colorStr) {
+  function colorLuminance(colorStr) {
     var rgba = parseCssColor(colorStr);
-    if (!rgba) return false;
-    var lum = (0.2126 * rgba[0] + 0.7152 * rgba[1] + 0.0722 * rgba[2]) / 255;
-    return lum < 0.42;
+    if (!rgba) return null;
+    return (0.2126 * rgba[0] + 0.7152 * rgba[1] + 0.0722 * rgba[2]) / 255;
+  }
+
+  function isDarkColor(colorStr) {
+    var lum = colorLuminance(colorStr);
+    return lum !== null && lum < 0.42;
   }
   var paletteIsDark = isDarkColor((INIT.palette && INIT.palette.bg) || "#F6F3FB");
 
@@ -854,6 +860,7 @@
   var latchedPointerDown = false;
   var pendingPointerPress = false;
   var pendingPointerRelease = false;
+  var activePointerId = null;
   var gestureNotified = false;
 
   var inputState = {
@@ -933,7 +940,7 @@
   }
 
   function emitSfx(name, opts) {
-    if (inSmokeTest) return;
+    if (inSetup || inSmokeTest) return;
     var norm = normalizeSfxName(name);
     var now = performance.now();
     var minGap = norm === "coin" ? 30 : 45;
@@ -1029,6 +1036,7 @@
     latchedPointerDown = false;
     pendingPointerPress = false;
     pendingPointerRelease = false;
+    activePointerId = null;
     inputState.left = false;
     inputState.right = false;
     inputState.up = false;
@@ -1055,6 +1063,10 @@
     if (ended) return;
     if (paused && !resumeFromDirectInput()) return;
     beginPlayIfWaiting();
+    if (e.pointerType === "touch" && activePointerId !== null && e.pointerId !== activePointerId) {
+      return;
+    }
+    activePointerId = e.pointerId != null ? e.pointerId : null;
     var p = toCanvasCoords(e);
     inputState.pointer.x = p.x;
     inputState.pointer.y = p.y;
@@ -1069,16 +1081,27 @@
     } catch (err) {}
   });
   canvas.addEventListener("pointermove", function (e) {
+    if (e.pointerType === "touch" && activePointerId !== null && e.pointerId !== activePointerId) {
+      return;
+    }
     var p = toCanvasCoords(e);
     inputState.pointer.x = p.x;
     inputState.pointer.y = p.y;
   });
-  window.addEventListener("pointerup", function () {
+  window.addEventListener("pointerup", function (e) {
+    if (activePointerId !== null && e && e.pointerId != null && e.pointerId !== activePointerId) {
+      return;
+    }
+    activePointerId = null;
     if (rawPointerDown) pendingPointerRelease = true;
     rawPointerDown = false;
     inputState.pointer.down = latchedPointerDown;
   });
-  window.addEventListener("pointercancel", function () {
+  window.addEventListener("pointercancel", function (e) {
+    if (activePointerId !== null && e && e.pointerId != null && e.pointerId !== activePointerId) {
+      return;
+    }
+    activePointerId = null;
     rawPointerDown = false;
     latchedPointerDown = false;
     inputState.pointer.down = false;
@@ -1190,6 +1213,9 @@
   });
 
   function spawnParticles(x, y, opts, countArg) {
+    var px = Number(x);
+    var py = Number(y);
+    if (!isFinite(px) || !isFinite(py)) return;
     var cfg = typeof opts === "string" ? { color: opts, count: countArg } : (opts || {});
     var count = Math.max(1, Math.min(40, Math.round(Number(cfg.count != null ? cfg.count : countArg) || 12)));
     var speed = Number(cfg.speed);
@@ -1210,8 +1236,8 @@
         : baseAngle + (Math.random() - 0.5) * spread;
       var spd = speed * (0.55 + Math.random() * 0.85);
       particles.push({
-        x: Number(x) || 0,
-        y: Number(y) || 0,
+        x: px,
+        y: py,
         vx: Math.cos(a) * spd,
         vy: Math.sin(a) * spd,
         size: size,
@@ -1224,10 +1250,15 @@
   }
 
   function drawHeroInternal(x, y, size, angle) {
-    var s = Math.max(10, Number(size) || 32);
+    var hx = Number(x);
+    var hy = Number(y);
+    if (!isFinite(hx) || !isFinite(hy)) return;
+    var rawSize = Number(size);
+    var s = Math.max(10, isFinite(rawSize) && rawSize > 0 ? rawSize : 32);
+    var ang = isFinite(Number(angle)) ? Number(angle) : 0;
     ctx.save();
-    ctx.translate(x, y);
-    if (angle) ctx.rotate(angle);
+    ctx.translate(hx, hy);
+    if (ang) ctx.rotate(ang);
     if (heroImgReady && heroImg && heroImg.naturalWidth > 0) {
       var aspect = heroImg.naturalWidth / heroImg.naturalHeight;
       var maxDim = Math.max(12, s * 1.16);
@@ -1327,11 +1358,11 @@
       }
     },
     drawBlock3D: function (x, y, w, h, color, depth) {
-      var bx = Number(x) || 0;
-      var by = Number(y) || 0;
-      var bw = Number(w) || 0;
-      var bh = Number(h) || 0;
-      if (bw <= 0 || bh <= 0) return;
+      var bx = Number(x);
+      var by = Number(y);
+      var bw = Number(w);
+      var bh = Number(h);
+      if (!isFinite(bx) || !isFinite(by) || !isFinite(bw) || !isFinite(bh) || bw <= 0 || bh <= 0) return;
 
       var opts = (depth && typeof depth === "object") ? depth : null;
       var rawDepth = opts
@@ -1423,7 +1454,11 @@
       ctx.restore();
     },
     shadow: function (x, y, r, fourthArg) {
-      var rx = Math.max(2, Number(r) || 14);
+      var sx = Number(x);
+      var sy = Number(y);
+      var rawR = Number(r);
+      if (!isFinite(sx) || !isFinite(sy)) return;
+      var rx = Math.max(2, isFinite(rawR) && rawR > 0 ? rawR : 14);
       var ry = Math.max(1.5, rx * 0.38);
       var alpha = paletteIsDark ? 0.3 : 0.22;
       if (typeof fourthArg === "number" && isFinite(fourthArg)) {
@@ -1431,7 +1466,7 @@
         else alpha = Math.max(0.03, Math.min(0.55, fourthArg));
       }
       ctx.save();
-      ctx.translate(Number(x) || 0, Number(y) || 0);
+      ctx.translate(sx, sy);
       ctx.scale(1, ry / rx);
       var grad = ctx.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx);
       grad.addColorStop(0, "rgba(8, 6, 16, " + alpha.toFixed(3) + ")");
@@ -1444,15 +1479,20 @@
       ctx.restore();
     },
     rect: function (x, y, w, h, fill, opts) {
+      var rx = Number(x);
+      var ry = Number(y);
+      var rw = Number(w);
+      var rh = Number(h);
+      if (!isFinite(rx) || !isFinite(ry) || !isFinite(rw) || !isFinite(rh)) return;
       ctx.save();
       var cfg = typeof opts === "number" ? { r: opts } : (opts || {});
       if (typeof cfg.alpha === "number") ctx.globalAlpha = Math.max(0, Math.min(1, cfg.alpha));
       var r = Math.max(0, Number(cfg.r != null ? cfg.r : cfg.radius) || 0);
       ctx.beginPath();
       if (r > 0 && typeof ctx.roundRect === "function") {
-        ctx.roundRect(x, y, w, h, r);
+        ctx.roundRect(rx, ry, rw, rh, r);
       } else {
-        ctx.rect(x, y, w, h);
+        ctx.rect(rx, ry, rw, rh);
       }
       if (fill !== null && fill !== "none") {
         ctx.fillStyle = fill || (INIT.palette && INIT.palette.accent) || "#7B6FA8";
@@ -1468,10 +1508,10 @@
       if (
         fill &&
         fill !== "none" &&
-        Number(x) <= 0 &&
-        Number(y) <= 0 &&
-        Number(w) >= W &&
-        Number(h) >= H &&
+        rx <= 0 &&
+        ry <= 0 &&
+        rw >= W &&
+        rh >= H &&
         !cfg.stroke &&
         cfg.alpha == null
       ) {
@@ -1485,13 +1525,15 @@
       }
     },
     circle: function (x, y, r, fill, opts) {
-      var rad = Math.max(0, Number(r) || 0);
-      if (rad <= 0) return;
+      var cx = Number(x);
+      var cy = Number(y);
+      var rad = Number(r);
+      if (!isFinite(cx) || !isFinite(cy) || !isFinite(rad) || rad <= 0) return;
       ctx.save();
       var cfg = typeof opts === "string" ? { stroke: opts } : (opts || {});
       if (typeof cfg.alpha === "number") ctx.globalAlpha = Math.max(0, Math.min(1, cfg.alpha));
       ctx.beginPath();
-      ctx.arc(x, y, rad, 0, Math.PI * 2);
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
       if (fill !== null && fill !== "none") {
         ctx.fillStyle = fill || (INIT.palette && INIT.palette.accent2) || "#D6A85A";
         ctx.fill();
@@ -1504,17 +1546,22 @@
       ctx.restore();
     },
     line: function (x1, y1, x2, y2, color, width) {
+      var lx1 = Number(x1), ly1 = Number(y1), lx2 = Number(x2), ly2 = Number(y2);
+      if (!isFinite(lx1) || !isFinite(ly1) || !isFinite(lx2) || !isFinite(ly2)) return;
       ctx.save();
       ctx.strokeStyle = color || (INIT.palette && INIT.palette.accent) || "#7B6FA8";
       ctx.lineWidth = Math.max(0.5, Number(width) || 2);
       ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
+      ctx.moveTo(lx1, ly1);
+      ctx.lineTo(lx2, ly2);
       ctx.stroke();
       ctx.restore();
     },
     text: function (str, x, y, opts, fifthArg) {
+      var tx = Number(x);
+      var ty = Number(y);
+      if (!isFinite(tx) || !isFinite(ty)) return;
       ctx.save();
       var cfg;
       var size;
@@ -1539,64 +1586,75 @@
         ctx.strokeStyle = cfg.stroke;
         ctx.lineWidth = Number(cfg.lineWidth) || 3;
         ctx.lineJoin = "round";
-        if (cfg.maxWidth) ctx.strokeText(txt, x, y, cfg.maxWidth);
-        else ctx.strokeText(txt, x, y);
+        if (cfg.maxWidth) ctx.strokeText(txt, tx, ty, cfg.maxWidth);
+        else ctx.strokeText(txt, tx, ty);
       } else if (backdropImgReady) {
         ctx.shadowColor = paletteIsDark ? "rgba(10, 8, 18, 0.58)" : "rgba(255, 255, 255, 0.78)";
         ctx.shadowBlur = 4;
       }
       ctx.fillStyle = cfg.color || (INIT.palette && INIT.palette.ink) || "#23222B";
-      if (cfg.maxWidth) ctx.fillText(txt, x, y, cfg.maxWidth);
-      else ctx.fillText(txt, x, y);
+      if (cfg.maxWidth) ctx.fillText(txt, tx, ty, cfg.maxWidth);
+      else ctx.fillText(txt, tx, ty);
       ctx.restore();
     },
     drawHero: function (x, y, size, angle) {
       drawHeroInternal(x, y, size || 32, angle || 0);
     },
     drawSprite: function (emoji, x, y, size, angle) {
+      var sx = Number(x);
+      var sy = Number(y);
+      if (!isFinite(sx) || !isFinite(sy)) return;
       if (heroImgReady && emoji && INIT.sprites && emoji === INIT.sprites.hero) {
-        drawHeroInternal(x, y, size || 28, angle || 0);
+        drawHeroInternal(sx, sy, size || 28, angle || 0);
         return;
       }
+      var rawSize = Number(size);
+      var pxSize = Math.max(8, isFinite(rawSize) && rawSize > 0 ? rawSize : 28);
+      var ang = isFinite(Number(angle)) ? Number(angle) : 0;
       ctx.save();
-      ctx.translate(x, y);
-      if (angle) ctx.rotate(angle);
+      ctx.translate(sx, sy);
+      if (ang) ctx.rotate(ang);
       ctx.shadowColor = paletteIsDark ? "rgba(6, 5, 14, 0.34)" : "rgba(24, 22, 36, 0.2)";
       ctx.shadowBlur = 4;
       ctx.shadowOffsetX = 1;
       ctx.shadowOffsetY = 3;
-      ctx.font = Math.round(Number(size) || 28) + "px 'Apple Color Emoji','Segoe UI Emoji',sans-serif";
+      ctx.font = Math.round(pxSize) + "px 'Apple Color Emoji','Segoe UI Emoji',sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(String(emoji || "⭐"), 0, 0);
       ctx.restore();
     },
     drawBar: function (x, y, w, h, ratio, color) {
+      var bx = Number(x);
+      var by = Number(y);
+      var bw = Number(w);
+      var bh = Number(h);
+      if (!isFinite(bx) || !isFinite(by) || !isFinite(bw) || !isFinite(bh) || bw <= 0 || bh <= 0) return;
       var r = Math.max(0, Math.min(1, Number(ratio) || 0));
       var fillCol = color || (INIT.palette && INIT.palette.good) || "#589B7C";
-      var rad = Math.min(6, h / 2);
+      var rad = Math.min(6, bh / 2);
       ctx.save();
       ctx.fillStyle = paletteIsDark ? "rgba(255, 255, 255, 0.16)" : "rgba(35, 34, 43, 0.14)";
       if (typeof ctx.roundRect === "function") {
         ctx.beginPath();
-        ctx.roundRect(x, y, w, h, rad);
+        ctx.roundRect(bx, by, bw, bh, rad);
         ctx.fill();
-        if (w * r > 0) {
+        if (bw * r > 0) {
           ctx.fillStyle = fillCol;
           ctx.beginPath();
-          ctx.roundRect(x, y, w * r, h, rad);
+          ctx.roundRect(bx, by, bw * r, bh, rad);
           ctx.fill();
-          if (h >= 6) {
+          if (bh >= 6) {
             ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
             ctx.beginPath();
-            ctx.roundRect(x, y, w * r, Math.max(2, h * 0.42), rad);
+            ctx.roundRect(bx, by, bw * r, Math.max(2, bh * 0.42), rad);
             ctx.fill();
           }
         }
       } else {
-        ctx.fillRect(x, y, w, h);
+        ctx.fillRect(bx, by, bw, bh);
         ctx.fillStyle = fillCol;
-        ctx.fillRect(x, y, w * r, h);
+        ctx.fillRect(bx, by, bw * r, bh);
       }
       ctx.restore();
     },
@@ -1667,21 +1725,28 @@
     },
     hud: function (h) {
       var nextTotal = Number(h && h.total);
-      if (isFinite(nextTotal) && nextTotal >= 0) lastHudTotal = Math.round(nextTotal);
+      if (isFinite(nextTotal) && nextTotal >= 0) {
+        if (!inSmokeTest || lastHudTotal === 0) lastHudTotal = Math.round(nextTotal);
+      }
       if (h && h.timeLeftSec === null) {
-        lastHudTimeLeft = null;
+        if (!inSmokeTest) lastHudTimeLeft = null;
       } else if (typeof (h && h.timeLeftSec) === "number" && isFinite(h.timeLeftSec)) {
-        lastHudTimeLeft = Math.max(0, Math.ceil(h.timeLeftSec));
+        if (!inSmokeTest || lastHudTimeLeft === null) lastHudTimeLeft = Math.max(0, Math.ceil(h.timeLeftSec));
+      }
+      if (inSetup) {
+        var initScore = Number(h && h.score);
+        if (isFinite(initScore) && initScore >= 0) lastHudScore = Math.round(initScore);
+        return;
       }
       if (inSmokeTest) return;
       var elapsed = getElapsedPlaySec();
       var rawScore = Number(h && h.score);
       lastHudScore = isFinite(rawScore) ? Math.max(0, Math.round(rawScore)) : 0;
       lastHudSec = elapsed;
-      var hudDeaths =
-        typeof (h && h.deaths) === "number" && isFinite(h.deaths)
-          ? Math.max(0, Math.round(h.deaths))
-          : deaths;
+      if (typeof (h && h.deaths) === "number" && isFinite(h.deaths)) {
+        lastHudDeaths = Math.max(0, Math.round(h.deaths));
+      }
+      var hudDeaths = Math.max(deaths, lastHudDeaths);
       postHudIfChanged({
         coinsGot: lastHudScore,
         coinsTotal: lastHudTotal,
@@ -1691,33 +1756,41 @@
       });
     },
     hurt: function () {
-      if (inSmokeTest) return;
+      if (inSetup || inSmokeTest) return;
       deaths++;
+      if (deaths > lastHudDeaths) lastHudDeaths = deaths;
       sdk.shake(6, 0.16);
       sdk.flash("rgba(222, 107, 125, 0.35)", 0.16);
       emitSfx("hurt");
-      post("arcade:hurt", { deaths: deaths });
+      postHudIfChanged({
+        coinsGot: lastHudScore,
+        coinsTotal: lastHudTotal,
+        deaths: Math.max(deaths, lastHudDeaths),
+        timeSec: getElapsedPlaySec(),
+        timeLeftSec: lastHudTimeLeft
+      });
+      post("arcade:hurt", { deaths: Math.max(deaths, lastHudDeaths) });
     },
     win: function (stars) {
-      if (inSmokeTest || ended) return;
+      if (inSetup || inSmokeTest || ended) return;
       ended = true;
       syncStartHint();
       spawnWinConfetti();
       emitSfx("win");
       post("arcade:win", {
         stars: Math.max(1, Math.min(3, Math.round(Number(stars) || 3))),
-        deaths: deaths,
+        deaths: Math.max(deaths, lastHudDeaths),
         timeSec: getElapsedPlaySec()
       });
     },
     lose: function (reason) {
-      if (inSmokeTest || ended) return;
+      if (inSetup || inSmokeTest || ended) return;
       ended = true;
       syncStartHint();
       emitSfx("hurt");
       post("arcade:lose", {
         reason: String(reason || "Game Over!"),
-        deaths: deaths,
+        deaths: Math.max(deaths, lastHudDeaths),
         timeSec: getElapsedPlaySec()
       });
     }
@@ -1790,6 +1863,7 @@
     flashTimer = 0;
     lastHudScore = 0;
     lastHudTotal = 0;
+    lastHudDeaths = 0;
     lastHudTimeLeft = null;
     lastHudSec = 0;
     lastPostedHudKey = "";
@@ -1838,7 +1912,9 @@
       __loopOps = 0;
       __frameStartMs = performance.now();
       __frameBudgetMs = 1200;
+      inSetup = true;
       userSetup(sdk);
+      inSetup = false;
 
       var pristineState = null;
       try {
@@ -1908,6 +1984,7 @@
         }
       };
     } catch (err) {
+      inSetup = false;
       inSmokeTest = false;
       try { ctx.restore(); } catch (e) {}
       reportFatalError((err && err.message) || err, {
@@ -2012,6 +2089,11 @@
       }
 
       ctx.save();
+      if (sx !== 0 || sy !== 0) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = (INIT.palette && INIT.palette.bg) || "#F6F3FB";
+        ctx.fillRect(0, 0, W, H);
+      }
       ctx.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr);
       if (backdropImgReady && !gameCallsClear) {
         drawBackdropCover(null, backdropFade);
@@ -2075,18 +2157,20 @@
           if (q.life <= 0) continue;
           var age = (q.maxLife || 36) - q.life;
           var popScale = age < 6 ? 1 + (1 - age / 6) * 0.18 : 1;
-          var parsedPopupCol = parseCssColor(q.color);
-          var popupIsLight = parsedPopupCol ? !isDarkColor(q.color) : paletteIsDark;
+          var popLum = colorLuminance(q.color);
+          var useDarkStroke = paletteIsDark
+            ? (popLum === null || popLum >= 0.28)
+            : (popLum !== null && popLum > 0.72);
           ctx.save();
           ctx.translate(q.x, q.y);
           if (popScale !== 1) ctx.scale(popScale, popScale);
           ctx.globalAlpha = Math.max(0, Math.min(1, q.life / 14));
-          ctx.font = "700 13.5px system-ui, sans-serif";
+          ctx.font = "800 14.5px system-ui, -apple-system, sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.lineJoin = "round";
-          ctx.lineWidth = 3.6;
-          ctx.strokeStyle = popupIsLight ? "rgba(18, 16, 30, 0.88)" : "rgba(255, 255, 255, 0.92)";
+          ctx.lineWidth = 3.5;
+          ctx.strokeStyle = useDarkStroke ? "rgba(16, 14, 28, 0.9)" : "rgba(255, 255, 255, 0.94)";
           ctx.strokeText(q.text, 0, 0);
           ctx.fillStyle = q.color;
           ctx.fillText(q.text, 0, 0);
@@ -2116,7 +2200,7 @@
           postHudIfChanged({
             coinsGot: lastHudScore,
             coinsTotal: lastHudTotal,
-            deaths: deaths,
+            deaths: Math.max(deaths, lastHudDeaths),
             timeSec: elapsedNow,
             timeLeftSec: lastHudTimeLeft
           });
@@ -2398,6 +2482,8 @@
     function postToFrame(msg) {
       if (!active || !iframe?.contentWindow) return;
       if (!iframeReady) {
+        // Fresh iframe is already booting cleanly — never queue a stale restart that could fire after Stage start
+        if (msg.type === "arcade:restart") return;
         // State-replacement messages must keep the latest payload (never drop cached backdrop/hero/stage updates!)
         if (
           msg.type === "arcade:stage-mode" ||
