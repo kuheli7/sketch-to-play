@@ -1,19 +1,20 @@
 # Chat 9 Report — Generated Art, Video & 3D Diorama (`s9-media`)
 
-Last updated: 2026-11-28 (Run 11, ~07:46 IST — Extended Overnight Build)
+Last updated: 2026-11-28 (Run 12 — Final Wrap-Up / Feature Freeze)
 
-## Overnight Summary
+## Final Overnight Summary
 
-All Chat 9 deliverables are complete, polished, and committed cleanly on branch `s9-media` with zero console errors across desktop and phone smoke tests.
+Chat 9 work is **complete, verified, and frozen** on branch `s9-media`, ready for Chat 8's 08:15 final merge and deploy. No code changes were made during this wrap-up run, and the working tree had zero uncommitted work.
 
-- **Shipped across 11 overnight runs (02:20–07:46 IST):**
+- **Shipped across 11 build runs (02:20–07:46 IST):**
   - **Server Media API (`lib/media.js`, 2-line hook in `server.js`):** Fail-soft `POST /api/art` (`gemini-3.1-flash-lite-image` with `gemini-nano-banana-2.1` fallback, 20 s timeout, 12 MB LRU memory cache with case-insensitive title/story/twist/hex keys, `MEDIA_MOCK=1` support, 20+ themes + snow/desert/sunset/sports/music/pirate/robot world-cue refinements over coarse `ALLOWED_THEMES` buckets), `GET /api/media/status`, and stateless on-demand `POST /api/trailer` + `GET /api/trailer/:id` + RFC 7233 video streaming with Cloud Run `X-Forwarded-For` per-visitor locking (auto-released on poll errors) and a 20/hr server cap.
   - **Client Media Loader (`public/media.js`):** Async `window.SketchMedia` (`backdrop`, `trailer`, `available`, `mascotPoses`/`mascots`, `sketchmedia:ready`), zero added build latency, instant static fast-path for pre-rendered showcase worlds (bypassed when Coach supplies a custom palette), client-side sketch downscaling & DOM auto-recovery, and concurrent same-level trailer deduplication.
   - **3D Paper-Craft Diorama (`public/scene3d.js`, vendored Three.js `0.169.0` in `public/vendor/`):** Lazy `window.SketchScene3D` with shared `WebGLRenderer`, edge-aware `1.065×` cyclorama framing, safe-inset portrait phone reframing (`buildPortraitBackdropCanvas` with clamped 1px edge bleed so top planets/arches and bottom dunes/hills/coral sit 100% inside the phone viewport with zero seams), zero-flash dual-mesh WebGL + dual-layer flat cross-fade on world swaps, mood-matched atmospheric particle drift (`space` twinkling starfield, `ocean` rising bubbles, `lantern`/`warm` embers, `nature`/`dreamy` petals), mipmap-free textures (~33% VRAM savings), in-place `setImage()`/`setPalette()`, and 6 sculptural origami moods (`space` with ringed Saturn planets, `ocean`, `nature`, `lantern`, `warm`, `dreamy`).
   - **Pre-Rendered Assets (`public/media/`, `public/img/`, `scripts/make-media.mjs`, `scripts/make-mascots.mjs`):** Looping 6 s Home intro `public/media/hero.mp4` (1.92 MB) + `hero.jpg`, 7 showcase world backdrops (`public/media/worlds/*.jpg`), and 5 transparent mascot pose PNGs (`public/img/mascot-*.png`).
-- **Verification & Budget:**
-  - Verified on Run 11 with `node --check`, `npm test`, `verify-chat9-run8.mjs`, `verify-chat9-run9.mjs`, `verify-chat9-run11.mjs`, and full desktop + phone `npm run smoke -- --port 8089` (0 errors, screenshots visually inspected).
-  - Live API budget respected: `18/20` image calls and `3/3` video calls used total; `0` live image/video calls used in Run 11.
+- **Branch & Merge Readiness (`s9-media`):**
+  - Cleanly synced with `main` (merge commit `55acbbd`), with 5 post-merge polish commits ready for Chat 8's 08:15 final merge (`eb47d9f`, `595ff9e`, `9946c8b`, `bf6be1a`, `aee687d`) plus this final report update.
+  - Last verified in Run 11 via `node --check`, `npm test`, `verify-chat9-run8.mjs`, `verify-chat9-run9.mjs`, `verify-chat9-run11.mjs`, and full desktop + phone `npm run smoke -- --port 8089` (0 console/page errors, screenshots visually inspected).
+  - Live API budget respected: `18/20` image calls and `3/3` video calls used total; `0` live calls used in Runs 11–12.
 
 ## Done
 
