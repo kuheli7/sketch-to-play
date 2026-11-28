@@ -18,6 +18,7 @@ import {
   inferFallbackMode,
   inferDifficultyFromRequest,
   sanitizeBoundingBox,
+  sanitizeHeroEmoji,
   sanitizePalette,
   sanitizeTwist,
   getDefaultPaletteForTheme,
@@ -468,7 +469,7 @@ app.post(
         fallbackGenre,
         physics: clampPhysics(data.physics),
         sprites: {
-          hero: sanitizeSpriteEmoji(data.heroEmoji, modeSpriteDef.hero),
+          hero: sanitizeHeroEmoji(data.heroEmoji, modeSpriteDef.hero),
           coin: sanitizeSpriteEmoji(data.coinEmoji, modeSpriteDef.coin),
           foe: sanitizeSpriteEmoji(data.foeEmoji, modeSpriteDef.foe),
           goal: sanitizeSpriteEmoji(data.goalEmoji, modeSpriteDef.goal),
@@ -635,7 +636,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
     const spriteBase = sprites && typeof sprites === "object" ? sprites : {};
     let nextSprites = null;
     if (data.heroEmoji || data.coinEmoji || data.foeEmoji || data.goalEmoji) {
-      const nextHero = sanitizeSpriteEmoji(data.heroEmoji, null);
+      const nextHero = sanitizeHeroEmoji(data.heroEmoji, null);
       const nextCoin = sanitizeSpriteEmoji(data.coinEmoji, null);
       const nextFoe = sanitizeSpriteEmoji(data.foeEmoji, null);
       const nextGoal = sanitizeSpriteEmoji(data.goalEmoji, null);
