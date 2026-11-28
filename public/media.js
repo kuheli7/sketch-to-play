@@ -7,6 +7,8 @@
   const STATUS_WAIT_CAP_MS = 700;
   const TRAILER_POLL_MS = 3500;
   const TRAILER_MAX_WAIT_MS = 120000;
+  const TRAILER_CACHE_TTL_MS = 4 * 60 * 1000;
+  const TRAILER_CACHE_MAX = 8;
   const CACHE_MAX = 24;
   const SKETCH_DOWNSCALE_THRESHOLD = 100000; // ~75 KB binary
   const SKETCH_MAX_DIM = 384;
@@ -27,9 +29,88 @@
     sad: "/img/mascot-sad.png"
   });
 
+  // Pre-rendered Gemini-painted storybook backdrops for unmodified built-in sample worlds
+  // (instant ~15ms load, zero API wait, and still work if the lab API key is later disabled).
+  const STATIC_WORLDS = Object.freeze({
+    "turbo-drift": {
+      url: "/media/worlds/turbo-drift.jpg",
+      title: "turbo paper speedway",
+      theme: "terracotta",
+      gameMode: "racer"
+    },
+    "sunstone-runner": {
+      url: "/media/worlds/turbo-drift.jpg",
+      title: "sunstone jump runner",
+      theme: "terracotta",
+      gameMode: "custom"
+    },
+    "dino-dash": {
+      url: "/media/worlds/turbo-drift.jpg",
+      title: "volcano dino dash",
+      theme: "terracotta",
+      gameMode: "rush"
+    },
+    "sky-jumper": {
+      url: "/media/worlds/sky-jumper.jpg",
+      title: "cloud hop ledges",
+      theme: "moss",
+      gameMode: "platformer"
+    },
+    "fruit-catcher": {
+      url: "/media/worlds/sky-jumper.jpg",
+      title: "starfruit orchard catch",
+      theme: "moss",
+      gameMode: "custom"
+    },
+    "star-blaster": {
+      url: "/media/worlds/star-blaster.jpg",
+      title: "nebula laser arena",
+      theme: "space",
+      gameMode: "blaster"
+    },
+    "space-tag": {
+      url: "/media/worlds/star-blaster.jpg",
+      title: "starlight monster tag",
+      theme: "space",
+      gameMode: "chase"
+    },
+    "flappy-dragon": {
+      url: "/media/worlds/flappy-dragon.jpg",
+      title: "flappy candy dragon",
+      theme: "candy",
+      gameMode: "custom"
+    },
+    "manor-detective": {
+      url: "/media/worlds/manor-detective.jpg",
+      title: "lantern manor clues",
+      theme: "lantern",
+      gameMode: "custom"
+    },
+    "sunlit-courtyard": {
+      url: "/media/worlds/sunlit-courtyard.jpg",
+      title: "sunny notebook quest",
+      theme: "pastel",
+      gameMode: "quest"
+    },
+    "pearl-reef": {
+      url: "/media/worlds/pearl-reef.jpg",
+      title: "coral pearl lock",
+      theme: "coastal",
+      gameMode: "treasure"
+    }
+  });
+
+  const STATIC_WORLDS_BY_SIG = Object.freeze(
+    Object.values(STATIC_WORLDS).reduce((acc, entry) => {
+      acc[`${entry.title}::${entry.theme}::${entry.gameMode}`] = entry.url;
+      return acc;
+    }, {})
+  );
+
   const imageCache = new Map();
   const pendingCache = new Map();
   const dataUrlCache = new Map();
+  const trailerCache = new Map();
 
   let statusResolved = false;
   let statusKnown = false;
@@ -81,6 +162,13 @@
       // Fail soft; keep defaults
     } finally {
       statusResolved = true;
+      try {
+        if (typeof global.dispatchEvent === "function" && typeof CustomEvent === "function") {
+          global.dispatchEvent(new CustomEvent("sketchmedia:ready", { detail: { ...available } }));
+        }
+      } catch {
+        // Ignore event dispatch errors
+      }
     }
     return available;
   })();
@@ -227,15 +315,50 @@
     });
   }
 
+  function resolveStaticWorldUrl(level, options = {}) {
+    if (!level || typeof level !== "object" || options?.skipStatic) return null;
+    if (resolveSketchUrl(level)) return null;
+    const id = typeof level.id === "string" ? level.id.trim().toLowerCase() : "";
+    if (id) {
+      const entry = STATIC_WORLDS[id];
+      if (!entry) return null;
+      const theme = String(level.theme || entry.theme).trim().toLowerCase();
+      const gameMode = String(level.gameMode || entry.gameMode).trim().toLowerCase();
+      if (theme !== entry.theme || gameMode !== entry.gameMode) return null;
+      return entry.url;
+    }
+    // Also match unmodified built-in samples opened via shared QR links or server fallback (where id is omitted)
+    const title = String(level.title || "").trim().toLowerCase();
+    const theme = String(level.theme || "").trim().toLowerCase();
+    const gameMode = String(level.gameMode || "").trim().toLowerCase();
+    if (!title || !theme || !gameMode) return null;
+    return STATIC_WORLDS_BY_SIG[`${title}::${theme}::${gameMode}`] || null;
+  }
+
+  function imageToCompactDataUrl(img, maxDim = 512) {
+    try {
+      if (!img || !img.naturalWidth || !img.naturalHeight) return null;
+      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+      const tw = Math.max(64, Math.round(img.naturalWidth * scale));
+      const th = Math.max(36, Math.round(img.naturalHeight * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = tw;
+      canvas.height = th;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+      ctx.drawImage(img, 0, 0, tw, th);
+      const out = canvas.toDataURL("image/jpeg", 0.8);
+      return out && out.startsWith("data:image/") ? out : null;
+    } catch {
+      return null;
+    }
+  }
+
   async function backdrop(level, options = {}) {
     try {
       if (!level || typeof level !== "object") return null;
       const signal = options?.signal || null;
       if (signal?.aborted) return null;
-
-      await raceWithAbort(waitForStatusBriefly(), signal);
-      if (signal?.aborted) return null;
-      if (statusKnown && !available.art) return null;
 
       const key = makeCacheKey(level);
 
@@ -243,6 +366,43 @@
       if (cached) {
         return cached;
       }
+
+      // Fast path for unmodified showcase sample worlds: instant static Gemini-painted art
+      const staticUrl = resolveStaticWorldUrl(level, options);
+      if (staticUrl) {
+        const staticKey = `static::${staticUrl}`;
+        const staticPending = pendingCache.get(staticKey);
+        const staticWork =
+          staticPending ||
+          (async () => {
+            const img = await loadImageFromDataUrl(staticUrl);
+            if (!img) return null;
+            try {
+              img.dataset.model = "gemini-3.1-flash-lite-image";
+              img.dataset.source = "static-world";
+            } catch {
+              // Ignore dataset errors
+            }
+            return img;
+          })();
+        if (!staticPending) {
+          pendingCache.set(staticKey, staticWork);
+          staticWork.finally(() => {
+            if (pendingCache.get(staticKey) === staticWork) pendingCache.delete(staticKey);
+          });
+        }
+        const staticImg = await raceWithAbort(staticWork, signal);
+        if (signal?.aborted) return null;
+        if (staticImg) {
+          boundedSet(imageCache, key, staticImg);
+          return staticImg;
+        }
+      }
+
+      await raceWithAbort(waitForStatusBriefly(), signal);
+      if (signal?.aborted) return null;
+      if (statusKnown && !available.art) return null;
+
       if (pendingCache.has(key)) {
         return await raceWithAbort(pendingCache.get(key), signal);
       }
@@ -308,42 +468,103 @@
     }
   }
 
-  async function trailer(level, options = {}) {
-    if (trailerActive) return null;
-    trailerActive = true;
-    const onProgress = typeof options?.onProgress === "function" ? options.onProgress : null;
-    const signal = options?.signal || null;
+  function getCachedTrailer(key) {
+    const hit = trailerCache.get(key);
+    if (!hit) return null;
+    if (Date.now() - hit.ts > TRAILER_CACHE_TTL_MS) {
+      trailerCache.delete(key);
+      return null;
+    }
+    trailerCache.delete(key);
+    trailerCache.set(key, hit);
+    return { url: hit.url, model: hit.model };
+  }
+
+  function setCachedTrailer(key, result) {
+    if (!result?.url) return;
+    if (trailerCache.has(key)) {
+      trailerCache.delete(key);
+    } else if (trailerCache.size >= TRAILER_CACHE_MAX) {
+      const oldest = trailerCache.keys().next().value;
+      if (oldest !== undefined) trailerCache.delete(oldest);
+    }
+    trailerCache.set(key, {
+      url: result.url,
+      model: result.model || "gemini-omni-1.2-flash",
+      ts: Date.now()
+    });
+  }
+
+  function getCachedBackdrop(level) {
     try {
       if (!level || typeof level !== "object") return null;
-      if (signal?.aborted) return null;
+      return boundedGet(imageCache, makeCacheKey(level)) || null;
+    } catch {
+      return null;
+    }
+  }
 
-      await waitForStatusBriefly();
+  async function trailer(level, options = {}) {
+    if (trailerActive) return null;
+    const onProgress = typeof options?.onProgress === "function" ? options.onProgress : null;
+    const signal = options?.signal || null;
+    if (!level || typeof level !== "object" || signal?.aborted) return null;
+
+    const key = makeCacheKey(level);
+    const cachedTrailer = getCachedTrailer(key);
+    if (cachedTrailer) {
+      if (onProgress) onProgress("completed");
+      return cachedTrailer;
+    }
+
+    trailerActive = true;
+    try {
+      await raceWithAbort(waitForStatusBriefly(), signal);
       if (signal?.aborted) return null;
       if (statusKnown && !available.trailer) return null;
 
-      const key = makeCacheKey(level);
-      const artDataUrl =
+      let artDataUrl =
         (typeof level.artDataUrl === "string" && level.artDataUrl.startsWith("data:image/")
           ? level.artDataUrl
           : null) ||
         boundedGet(dataUrlCache, key) ||
         null;
+      if (!artDataUrl && pendingCache.has(key)) {
+        await raceWithAbort(
+          Promise.race([pendingCache.get(key).catch(() => null), sleepSoft(4000, signal)]),
+          signal
+        );
+        if (signal?.aborted) return null;
+        artDataUrl = boundedGet(dataUrlCache, key) || null;
+      }
+      if (!artDataUrl) {
+        const cachedImg = boundedGet(imageCache, key);
+        if (cachedImg) {
+          artDataUrl = imageToCompactDataUrl(cachedImg);
+          if (artDataUrl) boundedSet(dataUrlCache, key, artDataUrl);
+        }
+      }
 
       if (onProgress) onProgress("starting");
+
+      const body = {
+        title: level.title || "",
+        story: level.story || "",
+        theme: level.theme || "pastel",
+        gameMode: level.gameMode || "quest",
+        palette: level.palette || null,
+        artDataUrl
+      };
+      if (level.twist) {
+        body.twist = level.twist;
+      }
 
       const start = await fetchJsonSoft(
         "/api/trailer",
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: level.title || "",
-            story: level.story || "",
-            theme: level.theme || "pastel",
-            gameMode: level.gameMode || "quest",
-            palette: level.palette || null,
-            artDataUrl
-          })
+          body: JSON.stringify(body)
         },
         20000,
         signal
@@ -353,7 +574,10 @@
         return null;
       }
       if (start.status === "completed" && start.url) {
-        return { url: start.url, model: start.model || "gemini-omni-1.2-flash" };
+        const done = { url: start.url, model: start.model || "gemini-omni-1.2-flash" };
+        setCachedTrailer(key, done);
+        if (onProgress) onProgress("completed");
+        return done;
       }
       if (!start.id) {
         return null;
@@ -375,7 +599,10 @@
           return null;
         }
         if (poll.status === "completed" && poll.url) {
-          return { url: poll.url, model: start.model || "gemini-omni-1.2-flash" };
+          const done = { url: poll.url, model: start.model || "gemini-omni-1.2-flash" };
+          setCachedTrailer(key, done);
+          if (onProgress) onProgress("completed");
+          return done;
         }
       }
       return null;
@@ -388,6 +615,7 @@
 
   global.SketchMedia = {
     backdrop,
+    getCachedBackdrop,
     trailer,
     available,
     ready,
@@ -395,6 +623,8 @@
     scene3dModule: false,
     heroVideoUrl: "/media/hero.mp4",
     heroPosterUrl: "/media/hero.jpg",
-    mascots: MASCOTS
+    mascotPoses: MASCOTS,
+    mascots: MASCOTS,
+    staticWorlds: STATIC_WORLDS
   };
 })(window);
