@@ -124,6 +124,7 @@
     const t = String(theme || "").toLowerCase().trim();
     const gm = String(gameMode || "").toLowerCase().trim();
     if (t === "space" || t === "galaxy" || gm === "blaster") return "space";
+    if (t === "lantern" || t === "noir" || t === "detective") return "lantern";
     if (t === "ocean" || t === "coastal") return "ocean";
     if (t === "moss" || t === "jungle" || t === "forest" || t === "meadow") return "nature";
     if (t === "terracotta" || t === "lava" || t === "desert" || t === "sunset") return "warm";
@@ -136,6 +137,7 @@
       const bHsl = bgRgb ? rgbToHsl(bgRgb[0], bgRgb[1], bgRgb[2]) : null;
       if (aHsl.s > 0.16) {
         if (dark && aHsl.h >= 212 && aHsl.h <= 245 && aHsl.s > 0.24) return "space";
+        if (dark && aHsl.h >= 24 && aHsl.h <= 56 && aHsl.s > 0.22) return "lantern";
         if (aHsl.h >= 172 && aHsl.h <= 211) return "ocean";
         if (aHsl.h >= 82 && aHsl.h <= 171) return "nature";
         if ((aHsl.h <= 28 || aHsl.h >= 348) && (!bHsl || bHsl.h <= 42 || bHsl.h >= 340)) {
@@ -144,6 +146,11 @@
       }
     }
     return "dreamy";
+  }
+
+  function palettesEqual(a, b) {
+    if (!a || !b) return false;
+    return a.bg === b.bg && a.surface === b.surface && a.accent === b.accent && a.ink === b.ink;
   }
 
   function normalizePalette(raw) {
@@ -318,6 +325,17 @@
       const hole = new THREE.Path();
       hole.absarc(0, 0, 0.25, 0, Math.PI * 2, true);
       shape.holes.push(hole);
+    } else if (kind === "lantern") {
+      // Cozy paper lantern silhouette with small top cap and tapered base
+      shape.moveTo(-0.14, 0.44);
+      shape.lineTo(0.14, 0.44);
+      shape.lineTo(0.18, 0.34);
+      shape.bezierCurveTo(0.38, 0.22, 0.38, -0.2, 0.16, -0.34);
+      shape.lineTo(0.12, -0.44);
+      shape.lineTo(-0.12, -0.44);
+      shape.lineTo(-0.16, -0.34);
+      shape.bezierCurveTo(-0.38, -0.2, -0.38, 0.22, -0.18, 0.34);
+      shape.closePath();
     } else if (kind === "wave") {
       shape.moveTo(-1.65, -1.25);
       shape.quadraticCurveTo(-1.18, 0.28, -0.64, 0.08);
@@ -447,11 +465,11 @@
         secondary: baseSurface.clone().lerp(new THREE.Color("#ffffff"), 0.18),
         accent: baseAccent.clone().lerp(new THREE.Color("#fff5d6"), 0.25),
         particle: new THREE.Color("#fff6d6").lerp(baseAccent, 0.3),
-        ambientIntensity: 0.95,
-        hemiIntensity: 0.65,
-        dirIntensity: 0.65,
-        emissiveIntensity: 0.36,
-        opacityScale: 0.72
+        ambientIntensity: 0.98,
+        hemiIntensity: 0.68,
+        dirIntensity: 0.68,
+        emissiveIntensity: 0.42,
+        opacityScale: 0.78
       };
     }
     return {
@@ -472,13 +490,13 @@
     if (mood === "space") {
       if (portrait) {
         return [
-          { kind: "crescent", x: 1.28, y: 2.58, z: -2.6, s: 0.78, role: "primary", op: 0.86 },
-          { kind: "ring", x: -1.25, y: 2.42, z: -2.5, s: 0.76, role: "accent", op: 0.64 },
-          { kind: "ring", x: 1.28, y: -2.42, z: -2.7, s: 0.68, role: "secondary", op: 0.56 },
-          { kind: "star", x: -1.16, y: 1.78, z: -1.8, s: 0.36, role: "primary", op: 0.82 },
-          { kind: "sparkle", x: 1.18, y: 1.66, z: -1.9, s: 0.36, role: "primary", op: 0.78 },
-          { kind: "star", x: -1.22, y: -2.18, z: -2.0, s: 0.38, role: "accent", op: 0.74 },
-          { kind: "sparkle", x: 1.16, y: -1.78, z: -1.85, s: 0.36, role: "accent", op: 0.76 }
+          { kind: "crescent", x: 1.24, y: 2.68, z: -2.6, s: 0.74, role: "primary", op: 0.86 },
+          { kind: "ring", x: -1.22, y: 2.62, z: -2.55, s: 0.72, role: "accent", op: 0.64 },
+          { kind: "ring", x: 1.22, y: -2.68, z: -2.7, s: 0.66, role: "secondary", op: 0.56 },
+          { kind: "star", x: -0.64, y: 1.58, z: -1.85, s: 0.34, role: "primary", op: 0.82 },
+          { kind: "sparkle", x: 1.12, y: 1.56, z: -1.9, s: 0.34, role: "primary", op: 0.78 },
+          { kind: "star", x: -1.16, y: -2.26, z: -2.0, s: 0.36, role: "accent", op: 0.74 },
+          { kind: "sparkle", x: 0.58, y: -1.62, z: -1.85, s: 0.34, role: "accent", op: 0.76 }
         ];
       }
       return [
@@ -491,6 +509,31 @@
         { kind: "star", x: 5.65, y: -0.78, z: -1.85, s: 0.4, role: "primary", op: 0.78 },
         { kind: "diamond", x: -5.95, y: -2.35, z: -2.4, s: 0.44, role: "accent", op: 0.62 },
         { kind: "sparkle", x: 5.85, y: 3.15, z: -2.5, s: 0.38, role: "accent", op: 0.7 }
+      ];
+    }
+
+    if (mood === "lantern") {
+      if (portrait) {
+        return [
+          { kind: "crescent", x: 1.24, y: 2.68, z: -2.6, s: 0.74, role: "primary", op: 0.86 },
+          { kind: "lantern", x: -1.22, y: 2.62, z: -2.45, s: 0.68, role: "accent", op: 0.78 },
+          { kind: "lantern", x: 1.22, y: -2.62, z: -2.45, s: 0.66, role: "accent", op: 0.74 },
+          { kind: "sparkle", x: -0.62, y: 1.58, z: -1.85, s: 0.34, role: "primary", op: 0.82 },
+          { kind: "diamond", x: 1.12, y: 1.56, z: -1.9, s: 0.32, role: "accent", op: 0.72 },
+          { kind: "sparkle", x: -1.16, y: -2.22, z: -1.95, s: 0.34, role: "primary", op: 0.78 },
+          { kind: "star", x: 0.58, y: -1.62, z: -1.85, s: 0.32, role: "primary", op: 0.74 }
+        ];
+      }
+      return [
+        { kind: "crescent", x: 6.18, y: 2.48, z: -3.1, s: 0.94, role: "primary", op: 0.86 },
+        { kind: "lantern", x: -6.08, y: 2.22, z: -2.75, s: 0.92, role: "accent", op: 0.8 },
+        { kind: "lantern", x: 6.15, y: -2.02, z: -2.75, s: 0.86, role: "accent", op: 0.76 },
+        { kind: "lantern", x: -6.12, y: -2.18, z: -2.9, s: 0.74, role: "secondary", op: 0.62 },
+        { kind: "sparkle", x: -5.58, y: 0.95, z: -1.85, s: 0.44, role: "primary", op: 0.82 },
+        { kind: "sparkle", x: 5.58, y: 1.08, z: -1.95, s: 0.44, role: "primary", op: 0.8 },
+        { kind: "diamond", x: -5.72, y: -0.92, z: -1.8, s: 0.4, role: "accent", op: 0.72 },
+        { kind: "sparkle", x: 5.66, y: -0.78, z: -1.85, s: 0.4, role: "primary", op: 0.78 },
+        { kind: "star", x: 5.88, y: 3.12, z: -2.45, s: 0.36, role: "primary", op: 0.7 }
       ];
     }
 
@@ -670,7 +713,7 @@
     let artTargetOpacity = 0;
 
     function getArtMaxOpacity() {
-      return palCols.dark ? 0.84 : 0.94;
+      return palCols.dark ? 0.88 : 0.95;
     }
 
     function applyArtTexture(nextImage) {
@@ -735,6 +778,7 @@
       sparkle: createPaperShape(THREE, "sparkle"),
       diamond: createPaperShape(THREE, "diamond"),
       crescent: createPaperShape(THREE, "crescent"),
+      lantern: createPaperShape(THREE, "lantern"),
       leaf: createPaperShape(THREE, "leaf"),
       ring: createPaperShape(THREE, "ring"),
       wave: createPaperShape(THREE, "wave"),
@@ -1076,17 +1120,24 @@
       mode: "webgl",
       layer,
       update({ image: nextImage, palette: nextPalette, theme: nextTheme, gameMode: nextGameMode }) {
+        const themeChanged = nextTheme !== undefined && String(nextTheme || "") !== currentTheme;
+        const modeChanged = nextGameMode !== undefined && String(nextGameMode || "") !== currentGameMode;
         if (nextPalette) {
           const p = normalizePalette(nextPalette);
-          layer.style.background = `linear-gradient(180deg, ${p.bg} 0%, ${p.surface} 65%, ${p.bg} 100%)`;
-          const nextGrad = new THREE.CanvasTexture(makeGradientCanvas(p));
-          nextGrad.colorSpace = THREE.SRGBColorSpace;
-          backdropMat.map = nextGrad;
-          backdropMat.needsUpdate = true;
-          if (gradTex) gradTex.dispose();
-          gradTex = nextGrad;
-          recolorScene(p, nextTheme, nextGameMode);
-        } else if (nextTheme !== undefined || nextGameMode !== undefined) {
+          const palChanged = !palettesEqual(p, currentPalette);
+          if (palChanged) {
+            layer.style.background = `linear-gradient(180deg, ${p.bg} 0%, ${p.surface} 65%, ${p.bg} 100%)`;
+            const nextGrad = new THREE.CanvasTexture(makeGradientCanvas(p));
+            nextGrad.colorSpace = THREE.SRGBColorSpace;
+            backdropMat.map = nextGrad;
+            backdropMat.needsUpdate = true;
+            if (gradTex) gradTex.dispose();
+            gradTex = nextGrad;
+            recolorScene(p, nextTheme, nextGameMode);
+          } else if (themeChanged || modeChanged) {
+            recolorScene(currentPalette, nextTheme, nextGameMode);
+          }
+        } else if (themeChanged || modeChanged) {
           recolorScene(currentPalette, nextTheme, nextGameMode);
         }
         if (nextImage !== undefined) {

@@ -29,6 +29,22 @@
     sad: "/img/mascot-sad.png"
   });
 
+  // Pre-rendered Gemini-painted storybook backdrops for unmodified built-in sample worlds
+  // (instant ~15ms load, zero API wait, and still work if the lab API key is later disabled).
+  const STATIC_WORLDS = Object.freeze({
+    "turbo-drift": { url: "/media/worlds/turbo-drift.jpg", theme: "terracotta", gameMode: "racer" },
+    "sunstone-runner": { url: "/media/worlds/turbo-drift.jpg", theme: "terracotta", gameMode: "custom" },
+    "dino-dash": { url: "/media/worlds/turbo-drift.jpg", theme: "terracotta", gameMode: "rush" },
+    "sky-jumper": { url: "/media/worlds/sky-jumper.jpg", theme: "moss", gameMode: "platformer" },
+    "fruit-catcher": { url: "/media/worlds/sky-jumper.jpg", theme: "moss", gameMode: "custom" },
+    "star-blaster": { url: "/media/worlds/star-blaster.jpg", theme: "space", gameMode: "blaster" },
+    "space-tag": { url: "/media/worlds/star-blaster.jpg", theme: "space", gameMode: "chase" },
+    "flappy-dragon": { url: "/media/worlds/flappy-dragon.jpg", theme: "candy", gameMode: "custom" },
+    "manor-detective": { url: "/media/worlds/manor-detective.jpg", theme: "lantern", gameMode: "custom" },
+    "sunlit-courtyard": { url: "/media/worlds/sunlit-courtyard.jpg", theme: "pastel", gameMode: "quest" },
+    "pearl-reef": { url: "/media/worlds/pearl-reef.jpg", theme: "coastal", gameMode: "treasure" }
+  });
+
   const imageCache = new Map();
   const pendingCache = new Map();
   const dataUrlCache = new Map();
@@ -237,15 +253,43 @@
     });
   }
 
+  function resolveStaticWorldUrl(level, options = {}) {
+    if (!level || typeof level !== "object" || options?.skipStatic) return null;
+    if (resolveSketchUrl(level)) return null;
+    const id = typeof level.id === "string" ? level.id.trim().toLowerCase() : "";
+    if (!id) return null;
+    const entry = STATIC_WORLDS[id];
+    if (!entry) return null;
+    const theme = String(level.theme || entry.theme).trim().toLowerCase();
+    const gameMode = String(level.gameMode || entry.gameMode).trim().toLowerCase();
+    if (theme !== entry.theme || gameMode !== entry.gameMode) return null;
+    return entry.url;
+  }
+
+  function imageToCompactDataUrl(img, maxDim = 512) {
+    try {
+      if (!img || !img.naturalWidth || !img.naturalHeight) return null;
+      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+      const tw = Math.max(64, Math.round(img.naturalWidth * scale));
+      const th = Math.max(36, Math.round(img.naturalHeight * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = tw;
+      canvas.height = th;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+      ctx.drawImage(img, 0, 0, tw, th);
+      const out = canvas.toDataURL("image/jpeg", 0.8);
+      return out && out.startsWith("data:image/") ? out : null;
+    } catch {
+      return null;
+    }
+  }
+
   async function backdrop(level, options = {}) {
     try {
       if (!level || typeof level !== "object") return null;
       const signal = options?.signal || null;
       if (signal?.aborted) return null;
-
-      await raceWithAbort(waitForStatusBriefly(), signal);
-      if (signal?.aborted) return null;
-      if (statusKnown && !available.art) return null;
 
       const key = makeCacheKey(level);
 
@@ -253,6 +297,43 @@
       if (cached) {
         return cached;
       }
+
+      // Fast path for unmodified showcase sample worlds: instant static Gemini-painted art
+      const staticUrl = resolveStaticWorldUrl(level, options);
+      if (staticUrl) {
+        const staticKey = `static::${staticUrl}`;
+        const staticPending = pendingCache.get(staticKey);
+        const staticWork =
+          staticPending ||
+          (async () => {
+            const img = await loadImageFromDataUrl(staticUrl);
+            if (!img) return null;
+            try {
+              img.dataset.model = "gemini-3.1-flash-lite-image";
+              img.dataset.source = "static-world";
+            } catch {
+              // Ignore dataset errors
+            }
+            return img;
+          })();
+        if (!staticPending) {
+          pendingCache.set(staticKey, staticWork);
+          staticWork.finally(() => {
+            if (pendingCache.get(staticKey) === staticWork) pendingCache.delete(staticKey);
+          });
+        }
+        const staticImg = await raceWithAbort(staticWork, signal);
+        if (signal?.aborted) return null;
+        if (staticImg) {
+          boundedSet(imageCache, key, staticImg);
+          return staticImg;
+        }
+      }
+
+      await raceWithAbort(waitForStatusBriefly(), signal);
+      if (signal?.aborted) return null;
+      if (statusKnown && !available.art) return null;
+
       if (pendingCache.has(key)) {
         return await raceWithAbort(pendingCache.get(key), signal);
       }
@@ -373,12 +454,19 @@
       if (signal?.aborted) return null;
       if (statusKnown && !available.trailer) return null;
 
-      const artDataUrl =
+      let artDataUrl =
         (typeof level.artDataUrl === "string" && level.artDataUrl.startsWith("data:image/")
           ? level.artDataUrl
           : null) ||
         boundedGet(dataUrlCache, key) ||
         null;
+      if (!artDataUrl) {
+        const cachedImg = boundedGet(imageCache, key);
+        if (cachedImg) {
+          artDataUrl = imageToCompactDataUrl(cachedImg);
+          if (artDataUrl) boundedSet(dataUrlCache, key, artDataUrl);
+        }
+      }
 
       if (onProgress) onProgress("starting");
 
@@ -458,6 +546,8 @@
     scene3dModule: false,
     heroVideoUrl: "/media/hero.mp4",
     heroPosterUrl: "/media/hero.jpg",
-    mascots: MASCOTS
+    mascotPoses: MASCOTS,
+    mascots: MASCOTS,
+    staticWorlds: STATIC_WORLDS
   };
 })(window);
