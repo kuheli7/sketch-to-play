@@ -163,19 +163,27 @@
   let scene3dLoadPromise = null;
   let stageParallaxRaf = null;
 
-  // Muted atmospheric world palettes for the Full-Screen Game Stage
+  // Muted atmospheric world palettes for the Full-Screen Game Stage (all 20 themes)
   const STAGE_THEMES = {
     pastel: { bg: "#2B2542", bg2: "#413763", surface: "rgba(40, 34, 62, 0.76)", accent: "#A78DE6", accentDeep: "#7E62C4", ink: "#F6F3FF", glow: "rgba(167, 141, 230, 0.34)" },
     terracotta: { bg: "#34221F", bg2: "#50352D", surface: "rgba(50, 33, 29, 0.78)", accent: "#D98C6E", accentDeep: "#B5674A", ink: "#FCF4EE", glow: "rgba(217, 140, 110, 0.32)" },
     lava: { bg: "#34201E", bg2: "#522F2A", surface: "rgba(52, 31, 28, 0.78)", accent: "#D98266", accentDeep: "#B05D44", ink: "#FCF3EE", glow: "rgba(217, 130, 102, 0.34)" },
+    desert: { bg: "#3A291F", bg2: "#594030", surface: "rgba(56, 40, 30, 0.78)", accent: "#DCA06B", accentDeep: "#B57947", ink: "#FDF6EE", glow: "rgba(220, 160, 107, 0.32)" },
+    sunset: { bg: "#332236", bg2: "#53344A", surface: "rgba(50, 33, 52, 0.78)", accent: "#E09679", accentDeep: "#B96F54", ink: "#FDF4F2", glow: "rgba(224, 150, 121, 0.34)" },
     moss: { bg: "#1E2E26", bg2: "#2F483C", surface: "rgba(28, 44, 36, 0.78)", accent: "#7EB896", accentDeep: "#579271", ink: "#F1F8F3", glow: "rgba(126, 184, 150, 0.3)" },
     jungle: { bg: "#1D2E25", bg2: "#2E493A", surface: "rgba(27, 44, 35, 0.78)", accent: "#7CB792", accentDeep: "#558F6C", ink: "#F0F8F2", glow: "rgba(124, 183, 146, 0.32)" },
+    forest: { bg: "#1D2D27", bg2: "#2D473D", surface: "rgba(27, 43, 37, 0.78)", accent: "#82B89B", accentDeep: "#5A9274", ink: "#F1F8F4", glow: "rgba(130, 184, 155, 0.3)" },
+    meadow: { bg: "#22312A", bg2: "#354D41", surface: "rgba(32, 47, 40, 0.78)", accent: "#8FC09E", accentDeep: "#679A77", ink: "#F3FAF5", glow: "rgba(143, 192, 158, 0.3)" },
     coastal: { bg: "#1C2E3B", bg2: "#2C485B", surface: "rgba(26, 44, 57, 0.78)", accent: "#79B5CC", accentDeep: "#518CA4", ink: "#EEF8FC", glow: "rgba(121, 181, 204, 0.32)" },
     ocean: { bg: "#1A2C3A", bg2: "#28455A", surface: "rgba(24, 42, 56, 0.78)", accent: "#73B2CC", accentDeep: "#4B89A3", ink: "#EDF7FC", glow: "rgba(115, 178, 204, 0.34)" },
+    snow: { bg: "#212D3F", bg2: "#344862", surface: "rgba(33, 45, 63, 0.78)", accent: "#98C4E4", accentDeep: "#6E9CC0", ink: "#F2F8FD", glow: "rgba(152, 196, 228, 0.34)" },
+    winter: { bg: "#202B3D", bg2: "#32455F", surface: "rgba(32, 43, 61, 0.78)", accent: "#94C0E2", accentDeep: "#6B98BD", ink: "#F1F7FD", glow: "rgba(148, 192, 226, 0.34)" },
     lantern: { bg: "#1D1F33", bg2: "#2E3150", surface: "rgba(28, 31, 51, 0.8)", accent: "#C9A86A", accentDeep: "#A28146", ink: "#F8F4EC", glow: "rgba(201, 168, 106, 0.3)" },
     space: { bg: "#171C30", bg2: "#272F4F", surface: "rgba(23, 28, 48, 0.8)", accent: "#8DA4E0", accentDeep: "#637BBF", ink: "#EFF3FD", glow: "rgba(141, 164, 224, 0.34)" },
+    galaxy: { bg: "#1B1834", bg2: "#2E2857", surface: "rgba(27, 24, 52, 0.8)", accent: "#A095E4", accentDeep: "#766AC0", ink: "#F3F0FE", glow: "rgba(160, 149, 228, 0.36)" },
     castle: { bg: "#242133", bg2: "#39344F", surface: "rgba(35, 32, 50, 0.8)", accent: "#B59AD4", accentDeep: "#8B6FB0", ink: "#F6F2FC", glow: "rgba(181, 154, 212, 0.3)" },
     candy: { bg: "#352336", bg2: "#50354F", surface: "rgba(52, 34, 53, 0.78)", accent: "#DF8FB2", accentDeep: "#BA698D", ink: "#FDF3F8", glow: "rgba(223, 143, 178, 0.34)" },
+    detective: { bg: "#1E2028", bg2: "#313441", surface: "rgba(30, 32, 41, 0.82)", accent: "#C6A876", accentDeep: "#9C7E4F", ink: "#F4F1EA", glow: "rgba(198, 168, 118, 0.28)" },
     noir: { bg: "#1E2028", bg2: "#313441", surface: "rgba(30, 32, 41, 0.82)", accent: "#C6A876", accentDeep: "#9C7E4F", ink: "#F4F1EA", glow: "rgba(198, 168, 118, 0.28)" }
   };
 
@@ -372,6 +380,25 @@
     return DAILY_CHALLENGES[daySeed % DAILY_CHALLENGES.length];
   }
 
+  function syncIdeaClearBtn() {
+    const inp = $("ideaInput");
+    const clr = $("ideaClearBtn");
+    if (clr && inp) {
+      clr.hidden = !inp.value.trim();
+    }
+  }
+
+  $("ideaInput")?.addEventListener("input", syncIdeaClearBtn);
+  $("ideaClearBtn")?.addEventListener("click", () => {
+    sfxClick();
+    const inp = $("ideaInput");
+    if (inp) {
+      inp.value = "";
+      inp.focus();
+    }
+    syncIdeaClearBtn();
+  });
+
   function initDailyChallenge() {
     const ch = getTodayChallenge();
     const textEl = $("dailyChallengeText");
@@ -380,6 +407,7 @@
       sfxClick();
       const input = $("ideaInput");
       if (input) input.value = ch.text;
+      syncIdeaClearBtn();
       preferredMode = ch.mode || "auto";
       $("modePills")?.querySelectorAll(".mode-pill").forEach(b => {
         b.classList.toggle("active", b.dataset.mode === preferredMode);
@@ -520,7 +548,12 @@
   document.querySelectorAll(".swatch").forEach(btn => {
     btn.addEventListener("click", () => {
       sfxClick();
-      applyTheme(btn.dataset.swatch);
+      const sw = btn.dataset.swatch;
+      applyTheme(sw);
+      if (currentLevel && sw) {
+        currentLevel.theme = sw;
+        currentLevel.palette = null;
+      }
     });
   });
 
@@ -622,6 +655,7 @@
         }
         inp.scrollLeft = 0;
       }
+      syncIdeaClearBtn();
       preferredMode = mode;
       $("modePills")?.querySelectorAll(".mode-pill").forEach(b => {
         b.classList.toggle("active", b.dataset.mode === preferredMode);
@@ -699,6 +733,7 @@
           if (transcript) {
             speechProducedText = true;
             $("ideaInput").value = transcript;
+            syncIdeaClearBtn();
           }
         };
         speechRec.onerror = () => {};
@@ -1212,6 +1247,7 @@
       sfxClick();
       if (btn.dataset.prompt !== undefined) {
         $("ideaInput").value = btn.dataset.prompt;
+        syncIdeaClearBtn();
       }
       if (btn.dataset.mode) {
         preferredMode = btn.dataset.mode;
@@ -1651,8 +1687,15 @@
 
     if (currentLevel.decision) {
       const engine = T.modeLabels[currentLevel.decision.bestEngine] || currentLevel.decision.bestEngine || modeName;
-      const pct = Math.round((currentLevel.decision.confidence || 0.5) * 100);
-      chips.innerHTML += `<span class="info-chip decision">🎯 ${engine} · ${pct}% confidence</span>`;
+      if (currentLevel.decision.modeOverride) {
+        const routerNote = currentLevel.decision.routerBestEngine
+          ? ` (Router suggested ${T.modeLabels[currentLevel.decision.routerBestEngine] || currentLevel.decision.routerBestEngine})`
+          : "";
+        chips.innerHTML += `<span class="info-chip decision" title="Explicit mode selected${routerNote}">🎯 ${engine} · Chosen by you</span>`;
+      } else {
+        const pct = Math.round((currentLevel.decision.confidence || 0.5) * 100);
+        chips.innerHTML += `<span class="info-chip decision">🎯 ${engine} · ${pct}% confidence</span>`;
+      }
       if (currentLevel.decision.escalated || /neon/i.test(realModel)) {
         chips.innerHTML += `<span class="info-chip neon">⚡ Escalated to Gemini 4 Neon</span>`;
       }
@@ -1703,7 +1746,7 @@
     const solverTextEl = $("solverBadgeText");
     const solverBanner = $("solverBadge");
     if (gm === "custom") {
-      const hasVmCheck = verChecks.some(c => /[34]-frame sandbox/i.test(String(c)));
+      const vmMatch = verChecks.map(String).join(" ").match(/(\d+)-frame sandbox/i);
       const customChecks = verChecks.length
         ? verChecks
         : [
@@ -1712,8 +1755,8 @@
             "50k-loop freeze guard",
             "60fps smoke check"
           ];
-      const customBadgeText = hasVmCheck
-        ? "Sandbox verified: syntax, 4-frame VM & 50k-loop guard passed"
+      const customBadgeText = vmMatch
+        ? `Sandbox verified: syntax, ${vmMatch[1]}-frame VM & 50k-loop guard passed`
         : "Sandbox verified: syntax, 50k-loop guard & 60fps smoke check passed";
       if (solverTextEl) solverTextEl.textContent = customBadgeText;
       if (solverBanner) solverBanner.title = customChecks.join(" · ");
@@ -1836,7 +1879,7 @@
     }
     if (editorSub) {
       editorSub.textContent = isCustom
-        ? "Sandboxed 60fps game — jump right in or remix this layout into another engine!"
+        ? "Sandboxed 60fps game — play now or remix into another engine!"
         : "Start (P) and Goal (F) stay protected so your game always works.";
     }
   }
@@ -2461,16 +2504,16 @@
     ensureScene3DLoaded()
       .then(async scene3d => {
         if (!inStageMode || currentLevel !== levelRef || !scene3d?.mount) return;
-        if (stageScene3dMounted && typeof scene3d.setImage === "function") {
-          try {
-            scene3d.setImage(image || null, paletteArg);
-            backdrop?.classList.add("has-3d");
-            return;
-          } catch {}
-        }
         try {
-          // Chat 9's SketchScene3D.mount() updates the curved cyclorama texture in-place when called again on el
-          const res = await Promise.resolve(scene3d.mount(el, { image: image || null, palette: paletteArg }));
+          // Chat 9's SketchScene3D.mount() updates the curved cyclorama & mood in-place when called again on el
+          const res = await Promise.resolve(
+            scene3d.mount(el, {
+              image: image || null,
+              palette: paletteArg,
+              theme: String(levelRef.theme || ""),
+              gameMode: String(levelRef.gameMode || "")
+            })
+          );
           if (!inStageMode || currentLevel !== levelRef) {
             if (res) {
               try { scene3d.unmount?.(); } catch {}
@@ -2482,6 +2525,13 @@
             backdrop?.classList.add("has-3d");
           }
         } catch {
+          if (stageScene3dMounted && typeof scene3d.setImage === "function") {
+            try {
+              scene3d.setImage(image || null, paletteArg);
+              backdrop?.classList.add("has-3d");
+              return;
+            } catch {}
+          }
           stageScene3dMounted = false;
           backdrop?.classList.remove("has-3d");
         }
@@ -3180,18 +3230,15 @@
       if ($("coachNote")) $("coachNote").classList.remove("is-safety");
       currentLevel.grid = res.grid;
       currentLevel.hint = res.hint;
-      let paletteChanged = false;
       if (res.theme) {
         if (res.theme !== currentLevel.theme && !res.palette) {
           currentLevel.palette = null;
         }
         currentLevel.theme = res.theme;
         applyTheme(res.theme);
-        paletteChanged = true;
       }
       if (res.palette && typeof res.palette === "object") {
         currentLevel.palette = res.palette;
-        paletteChanged = true;
       }
       if (res.sprites && typeof res.sprites === "object") {
         currentLevel.sprites = { ...(currentLevel.sprites || {}), ...res.sprites };
@@ -3212,17 +3259,6 @@
       editGrid = res.grid.map(r => [...r]);
       if ($("coachRequestInput")) $("coachRequestInput").value = "";
       launchPlay({ showStart: false, openStage: inStageMode });
-      if (paletteChanged && inStageMode && stageScene3dMounted && typeof window.SketchScene3D?.setPalette === "function") {
-        const pal = resolveStagePalette(currentLevel);
-        try {
-          window.SketchScene3D.setPalette({
-            bg: pal.bg,
-            surface: pal.bg2,
-            accent: pal.accent,
-            ink: pal.ink
-          });
-        } catch {}
-      }
       toast(`Coach updated game (${currentLevel.coachTag})`);
     } catch (err) {
       toast(err.message || "Coach could not adapt right now");
@@ -3327,7 +3363,12 @@
     }
     const qrSub = $("qrSubText");
     if (qrSub) {
-      const runSec = lastCompletedStats?.won ? lastCompletedStats.timeSec : null;
+      const savedBest = loadLocalRecords().bests[computeLevelKey(currentLevel)];
+      const runSec = lastCompletedStats?.won
+        ? lastCompletedStats.timeSec
+        : typeof savedBest?.bestTime === "number"
+          ? savedBest.bestTime
+          : null;
       if (typeof runSec === "number" && runSec >= 0) {
         const m = Math.floor(runSec / 60);
         const s = String(runSec % 60).padStart(2, "0");
@@ -3412,10 +3453,19 @@
     loadSharedHashIfPresent();
   });
 
+  window.addEventListener("sketchmedia:ready", () => {
+    refreshAllMascotPoses();
+    const trailerBtn = $("winTrailerBtn");
+    if (trailerBtn && !trailerBtn.disabled) {
+      trailerBtn.hidden = !Boolean(window.SketchMedia?.available?.trailer);
+    }
+  });
+
   (async () => {
     refreshAllMascotPoses();
     initHomeHeroVideo();
     initDailyChallenge();
+    syncIdeaClearBtn();
     syncHomeStickerPill();
     await Promise.all([
       loadSharedHashIfPresent(),

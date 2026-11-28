@@ -1,8 +1,26 @@
 # Chat 7 Report — UI (`s7-ui`)
 
-Last updated: 2026-11-28 (Run 10, ~06:30 IST)
+Last updated: 2026-11-28 (Run 11, ~06:58 IST)
 
 ## Done
+
+### Run 11 — Chat 9 3D Mood & 20-Theme Parity, Chat 6 20-Frame VM Proof, Screen 2 Custom Alignment & Standard/Create Polish (`public/index.html`, `public/style.css`, `public/app.js`)
+1. **Chat 9 Run 6 3D Diorama Moods (`theme` + `gameMode`) & Full 20-Theme Stage/Swatch Parity (`public/app.js`, `public/style.css`)**
+   - Updated `mountStageScene3D()` to pass `{ image, palette, theme: levelRef.theme, gameMode: levelRef.gameMode }` directly to `window.SketchScene3D.mount()` (which updates Chat 9's curved cyclorama & 3D mood in-place without recreating WebGL), keeping 3D diorama moods exact across initial loads, async `/api/art` cross-fades, and Coach theme swaps.
+   - Expanded `STAGE_THEMES` (`public/app.js`) and `body[data-swatch]` (`public/style.css`) across all 20 themes supported by Chat 9 (`desert`, `sunset`, `forest`, `meadow`, `snow`, `winter`, `galaxy`, `detective`, `noir` alongside existing palettes).
+   - Wired topbar `.swatch` clicks to sync `currentLevel.theme` (clearing stale `currentLevel.palette`) so manually picking a theme on Standard Play carries cleanly into Full-Screen Stage, and added a `window.addEventListener("sketchmedia:ready", ...)` listener so `#winTrailerBtn` and mascot poses sync immediately if `/api/media/status` resolves after page boot.
+   - **How to test:** Enter Stage Mode on any world → exit to Standard Play → click Terracotta swatch → re-enter Stage → confirm `--stage-bg` updates to `#34221F` and `SketchScene3D.mount()` receives `{ theme: "terracotta", gameMode }`. Verified in `test-results/verify-run11.mjs`.
+
+2. **Chat 6 Run 12–13 20-Frame VM Proof & Explicit-Mode Decision Chip (`public/app.js`)**
+   - Updated `renderDecisionCard()` to dynamically parse `/(\d+)-frame sandbox/i` from `verification.checks` so Chat 6's upgraded 20-frame server pre-flight renders **`Sandbox verified: syntax, 20-frame VM & 50k-loop guard passed`** (instead of only matching 3/4-frame).
+   - Added explicit-mode awareness for `decision.modeOverride`: when a player explicitly selects a mode pill or taps **"Any game ✨"**, `#geminiMetaChips` renders **`🎯 <Engine> · Chosen by you`** (with router suggestion in `title`) instead of an artificial `100% confidence`.
+   - **How to test:** Verified via mocked 20-frame `POST /api/level` response in `test-results/verify-run11.mjs` and inspected `test-results/verify-run11-desktop-20frame-review.png`.
+
+3. **Screen 2 Desktop Custom Arcade Alignment, Standard Coach Header Fit, Create Clear Button & Accessibility (`public/index.html`, `public/style.css`, `public/app.js`)**
+   - Fixed two desktop Screen 2 Custom Arcade alignment rough edges spotted in `desktop-flappy-dragon-screen2.png`: kept `#screen2 .editor-card .panel-head` `flex-wrap: nowrap; align-items: flex-start;` on desktop (`>= 641px`) so `🪄 Custom Arcade v` stays pinned top-right beside `Custom Arcade Ready`, and added `margin-left: auto` to `.editor-footer .primary-pill` on desktop (`>= 900px`) so **`▶ Play Game`** stays right-aligned even when `#resetGridBtn` is hidden.
+   - Fixed Run 10's two Standard Mode follow-ups: removed background-color transition delay on `.circle-tool-btn` (crisp zero-flicker exit from Stage Mode) and tightened `.coach-card` padding (`16px`), `.coach-mascot` (`30px`), `.coach-head h3` (`0.84rem`), and `#coachModeTag` (`0.7rem`) so `"✨ Coach · Custom Arcade"` fits with zero truncation (`scrollW: 171 === clientW: 171`) next to `"Gentle Path"`.
+   - Added a 1-tap `✕` clear button (`#ideaClearBtn`) inside `#ideaInput` (hidden when empty, synced across typing, idea chips, voice transcripts, and Daily Challenge), aligned phone Home's `.section-head` (`Play a Game World` + `View All (11) →`, `diff: 0px`), fell back to saved local personal best time in `#qrSubText` when sharing a previously cleared level, and added `role="dialog" aria-modal="true"` / `role="status" aria-live="polite"` accessibility attributes to modals and `#toast`.
+   - **How to test:** `node --check public/app.js`, `node test-results/verify-run11.mjs` (**ALL RUN 11 CHECKS PASSED, 0 errors**), and `MEDIA_MOCK=1 npm run smoke -- --port 8087` (**ALL SMOKE CHECKS PASSED, 0 errors** across all 11 samples on desktop + phone and `print.html`). Visually inspected `test-results/verify-run11-desktop-custom-screen2.png`, `verify-run11-desktop-standard-play.png`, `verify-run11-desktop-create-clear.png`, `verify-run11-desktop-20frame-review.png`, `verify-run11-phone-home.png`, `desktop-flappy-dragon-screen2.png`, and `phone-landing.png`.
 
 ### Run 10 — All Critique 3 (`reviews/critique-0423.md`) UI & Stage Fixes (`public/index.html`, `public/style.css`, `public/app.js`)
 1. **Stage `#winSheet` Stacking, Defeat `"Make Easier"`, `"💬 Ask Coach…"` & Clean Exit/Escape Dismissal (Critique 3 #4)**
@@ -260,6 +278,8 @@ Last updated: 2026-11-28 (Run 10, ~06:30 IST)
 
 ## Decisions
 
+- **Call `window.SketchScene3D.mount(el, { image, palette, theme, gameMode })` directly on updates instead of `setImage()` shortcut:** `public/scene3d.js`'s `mount()` already handles in-place updates when `active.el === el` without recreating WebGL AND forwards `theme`/`gameMode` to `inferWorldMood()`, whereas `setImage()` omits `theme`/`gameMode`. Calling `mount()` directly keeps 3D diorama moods exact across initial load, async `/api/art` cross-fades, and Coach theme swaps while falling back to `setImage()` only on catch.
+- **Show `🎯 <Engine> · Chosen by you` when `decision.modeOverride` is true:** More transparent for judges than showing `100% confidence` when the player manually selected a mode pill or clicked **"Any game ✨"**, while preserving the router's original suggestion in the chip's tooltip.
 - **Keep `#winSheet` open behind `#coachCard` (`z-index: 36 > 34 > 32`) when opening Coach from Win/Loss:** Rather than destroying `#winSheet` on `openCoachDrawer()`, letting `#coachCard` slide over `#winSheet` means tapping `✕` or the scrim without adapting returns the player cleanly to their Victory/Defeat card, while asking Coach to adapt closes both via `launchPlay()`.
 - **Keep `exitGameStage()` pause non-silent while using `{ silent: true }` for `#shareBtn`:** Opening `#qrModal` inside Stage should never paint `"⏸ Paused"` behind the QR code, whereas exiting Stage back to Standard Play intentionally preserves Chat 1 Run 10's `"⏸ Paused / ▶ Tap to resume"` tap-to-resume prompt on the canvas.
 - **Share `buildMediaLevelPayload(level)` between `SketchMedia.backdrop()` and `SketchMedia.trailer()`:** Passing `sketchDataUrl: uploadedDataUrl` into both calls ensures photo builds send the kid's sketch as a style reference to `/api/art` AND keeps `media.js`'s `makeCacheKey(level)` identical so trailer generation hits the cached art.
@@ -295,7 +315,5 @@ Last updated: 2026-11-28 (Run 10, ~06:30 IST)
 
 ## Problems
 
-- None! `node --check public/app.js`, `node test-results/verify-run10.mjs`, and `MEDIA_MOCK=1 npm run smoke -- --port 8087` all passed with **0 errors**, and all browsers/servers exited cleanly. All Chat 7 items from `reviews/critique-0423.md` (Critique 3 #1, #3, #4, #8) are now resolved on `s7-ui`.
-- **Next run (Run 11) ideas:**
-  1. Check `SESSIONS.md` and `reviews/` after Chat 8 merges & deploys Round 5 for any fresh Critique 4 items or cross-chat requests.
-  2. Minor visual polish spotted on Standard Mode after Stage Exit: remove background color transition delay on `.circle-tool-btn` when leaving Stage Mode and slightly tighten desktop Standard Coach header font size (`0.9rem`) so `"✨ Coach · Custom Arcade"` never truncates next to `"Gentle Path"`.
+- None! `node --check public/app.js`, `node test-results/verify-run11.mjs`, and `MEDIA_MOCK=1 npm run smoke -- --port 8087` all passed with **0 errors**, and all browsers/servers exited cleanly. All Chat 7 items from `SESSIONS.md`, `reviews/critique-0423.md`, Chat 9 Run 6 (`theme`/`gameMode` 3D moods + 20 themes), and Chat 6 Run 12–13 (20-frame VM proof + `modeOverride`) are complete and verified on `s7-ui`.
+- **Next run (Run 12 / post-07:30 wrap-up):** Check `Get-Date` (if `>= 07:30`, write final summary only) and check `SESSIONS.md` / `reviews/` for any fresh Critique 4 items after Chat 8's next merge round.

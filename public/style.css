@@ -47,7 +47,9 @@ body[data-swatch="pastel"] {
 }
 
 body[data-swatch="terracotta"],
-body[data-swatch="lava"] {
+body[data-swatch="lava"],
+body[data-swatch="desert"],
+body[data-swatch="sunset"] {
   --desk: #F8EFE8;
   --paper: rgba(255, 252, 248, 0.9);
   --paper-soft: #FBF4EC;
@@ -65,7 +67,9 @@ body[data-swatch="lava"] {
 }
 
 body[data-swatch="moss"],
-body[data-swatch="jungle"] {
+body[data-swatch="jungle"],
+body[data-swatch="forest"],
+body[data-swatch="meadow"] {
   --desk: #EDF6EF;
   --paper: rgba(255, 255, 255, 0.9);
   --paper-soft: #F1F8F2;
@@ -83,7 +87,9 @@ body[data-swatch="jungle"] {
 }
 
 body[data-swatch="coastal"],
-body[data-swatch="ocean"] {
+body[data-swatch="ocean"],
+body[data-swatch="snow"],
+body[data-swatch="winter"] {
   --desk: #EBF3FA;
   --paper: rgba(255, 255, 255, 0.9);
   --paper-soft: #F1F7FC;
@@ -102,7 +108,10 @@ body[data-swatch="ocean"] {
 
 body[data-swatch="lantern"],
 body[data-swatch="space"],
-body[data-swatch="castle"] {
+body[data-swatch="galaxy"],
+body[data-swatch="castle"],
+body[data-swatch="detective"],
+body[data-swatch="noir"] {
   --desk: #EDE9F7;
   --paper: rgba(253, 251, 255, 0.9);
   --paper-soft: #F2EEF9;
@@ -1178,9 +1187,15 @@ h1, h2, h3 {
   border: 1px solid var(--line);
 }
 
+.idea-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
 .idea-input {
   width: 100%;
-  padding: 13px 16px;
+  padding: 13px 40px 13px 16px;
   border-radius: 16px;
   border: 1.5px solid var(--line);
   background: rgba(255, 255, 255, 0.95);
@@ -1192,6 +1207,26 @@ h1, h2, h3 {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px rgba(125, 76, 224, 0.16);
+}
+.idea-clear-btn {
+  position: absolute;
+  right: 9px;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: none;
+  background: var(--paper-soft);
+  color: var(--ink-soft);
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.idea-clear-btn:hover {
+  background: var(--accent-light);
+  color: var(--accent-deep);
 }
 
 .mic-btn {
@@ -1649,6 +1684,15 @@ h1, h2, h3 {
   margin-top: 2px;
 }
 
+.editor-card .panel-head {
+  align-items: flex-start;
+  flex-wrap: nowrap;
+}
+.editor-card .panel-head > div {
+  flex: 1;
+  min-width: 0;
+}
+
 .mode-select {
   border: 1.5px solid var(--line);
   background: var(--paper-soft);
@@ -1659,6 +1703,7 @@ h1, h2, h3 {
   padding: 8px 14px;
   border-radius: 999px;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .remix-bar {
@@ -1913,6 +1958,9 @@ h1, h2, h3 {
   gap: 10px;
   flex-wrap: wrap;
 }
+.editor-footer .primary-pill {
+  margin-left: auto;
+}
 
 /* SCREEN 5 (DESIGN): PLAY (#screen3) */
 .play-header {
@@ -1991,6 +2039,7 @@ h1, h2, h3 {
 }
 .coach-card {
   grid-area: coach;
+  padding: 16px;
 }
 .dpad-card {
   grid-area: dpad;
@@ -2107,7 +2156,7 @@ canvas#playCanvas {
   font-weight: 700;
   cursor: pointer;
   box-shadow: 0 8px 18px -12px rgba(72, 43, 138, 0.3);
-  transition: transform 0.14s ease, background 0.14s ease;
+  transition: transform 0.14s ease;
 }
 .circle-tool-btn:hover { background: var(--accent-light); transform: translateY(-1px); }
 .circle-tool-btn[aria-pressed="true"] {
@@ -2214,16 +2263,17 @@ canvas#playCanvas {
 .coach-head {
   margin-bottom: 6px;
   flex-wrap: nowrap;
+  gap: 6px;
 }
 .coach-title-row {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 .coach-mascot {
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   border-width: 1.5px;
   box-shadow: 0 6px 14px -8px rgba(72, 43, 138, 0.35);
 }
@@ -2263,10 +2313,16 @@ canvas#playCanvas {
   display: block;
 }
 .coach-head h3 {
-  font-size: 0.96rem;
+  font-size: 0.84rem;
+  letter-spacing: -0.02em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+#coachModeTag {
+  padding: 3px 8px;
+  font-size: 0.7rem;
+  white-space: nowrap;
 }
 
 .coach-note {
@@ -2546,6 +2602,7 @@ canvas#playCanvas {
   }
   #screen2 .editor-footer .primary-pill {
     flex: 1;
+    margin-left: 0;
     padding: 12px 18px;
     font-size: 0.95rem;
   }
@@ -2621,10 +2678,17 @@ canvas#playCanvas {
   .sticker-grid {
     grid-template-columns: 1fr;
   }
+  .section-head {
+    align-items: flex-start;
+  }
+  .section-head h2 {
+    font-size: 1.12rem;
+  }
   .review-head {
     margin-bottom: 10px;
   }
   .editor-card .panel-head {
+    flex-wrap: wrap;
     gap: 8px;
     margin-bottom: 10px;
   }

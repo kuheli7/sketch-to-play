@@ -241,13 +241,16 @@
             </button>
           </div>
 
-          <input
-            type="text"
-            id="ideaInput"
-            class="idea-input"
-            maxlength="400"
-            placeholder='e.g. "Catch falling fruit in a cozy garden" or "F1 drift track"'
-          />
+          <div class="idea-input-wrap">
+            <input
+              type="text"
+              id="ideaInput"
+              class="idea-input"
+              maxlength="400"
+              placeholder='e.g. "Catch falling fruit in a cozy garden" or "F1 drift track"'
+            />
+            <button type="button" class="idea-clear-btn" id="ideaClearBtn" title="Clear idea" aria-label="Clear idea" hidden>✕</button>
+          </div>
 
           <div class="idea-examples" id="ideaExamples" aria-label="Example game ideas">
             <button type="button" class="idea-example-chip" data-idea="A cozy fruit catcher game where I catch falling strawberries and dodge bees" data-mode="auto">🍓 Fruit Catcher</button>
@@ -696,9 +699,9 @@
     </section>
   </main>
 
-  <div class="modal-bg" id="qrModal">
+  <div class="modal-bg" id="qrModal" role="dialog" aria-modal="true" aria-labelledby="qrModalTitle">
     <div class="modal-panel">
-      <h2>Share This Game</h2>
+      <h2 id="qrModalTitle">Share This Game</h2>
       <p class="modal-sub" id="qrSubText">Scan with a phone camera or copy the link!</p>
       <div id="qrBox" class="qr-box"></div>
       <div id="qrMeta" class="qr-meta" hidden></div>
@@ -709,7 +712,7 @@
     </div>
   </div>
 
-  <div class="modal-bg" id="trustModal" role="dialog" aria-labelledby="trustModalTitle">
+  <div class="modal-bg" id="trustModal" role="dialog" aria-modal="true" aria-labelledby="trustModalTitle">
     <div class="modal-panel trust-modal-panel">
       <div class="trust-modal-head">
         <span class="mascot-badge trust-mascot"><img src="/img/mascot-waving.png" alt="" data-mascot-pose="waving" /></span>
@@ -727,7 +730,7 @@
     </div>
   </div>
 
-  <div class="modal-bg" id="stickersModal" role="dialog" aria-labelledby="stickersModalTitle">
+  <div class="modal-bg" id="stickersModal" role="dialog" aria-modal="true" aria-labelledby="stickersModalTitle">
     <div class="modal-panel stickers-modal-panel">
       <div class="trust-modal-head">
         <span class="mascot-badge trust-mascot"><img src="/img/mascot-cheering.png" alt="" data-mascot-pose="cheering" /></span>
@@ -743,7 +746,7 @@
     </div>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
   <script src="/api.js"></script>
