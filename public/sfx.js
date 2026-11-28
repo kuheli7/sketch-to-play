@@ -172,8 +172,9 @@
 
   function resolveVolume(opts) {
     if (!opts || typeof opts !== "object" || typeof opts.volume !== "number") return 1;
-    if (!Number.isFinite(opts.volume) || opts.volume <= 0) return 1;
-    return Math.max(0.1, Math.min(1.2, opts.volume));
+    if (!Number.isFinite(opts.volume)) return 1;
+    if (opts.volume <= 0) return 0;
+    return Math.max(0.08, Math.min(1.2, opts.volume));
   }
 
   const SOUNDS = {
@@ -270,12 +271,14 @@
     shoot: "laser",
     fire: "laser",
     zap: "laser",
+    splash: "laser",
     hit: "hurt",
     crash: "hurt",
     lose: "hurt",
     oof: "hurt",
     victory: "win",
     clear: "win",
+    goal: "win",
     tap: "click",
     bump: "click",
     retry: "click",
@@ -284,7 +287,9 @@
     star: "coin",
     key: "coin",
     pearl: "coin",
-    gem: "coin"
+    gem: "coin",
+    collect: "coin",
+    pickup: "coin"
   };
 
   function runSynthSafe(ctx, synth, pitchMult, volMult = 1) {
@@ -347,6 +352,7 @@
       lastPlayed[key] = now;
       const pitchMult = resolvePitch(opts);
       const volMult = resolveVolume(opts);
+      if (volMult <= 0) return;
       const ctx = ensureContext();
       if (!ctx) return;
       if (ctx.state === "running") {

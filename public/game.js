@@ -235,6 +235,11 @@
     let hiddenStartTs = null;
     let arcadeHost = null;
     let stageActiveOverride = null;
+    let touchOrigin = null;
+    const reducedMotionQuery =
+      typeof global.matchMedia === "function"
+        ? global.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
 
     let wallStampCache = null;
 
@@ -382,6 +387,7 @@
     }
 
     function shake(strength = 6) {
+      if (reducedMotionQuery?.matches) return;
       const raw = strength === undefined ? 6 : Number(strength) || 0;
       if (raw <= 0) return;
       const mag = Math.max(1.5, Math.min(20, raw));
@@ -505,7 +511,7 @@
       if (S.finished) return;
       S.finished = true;
       stopFoeTicker();
-      S.elapsed = Math.floor((Date.now() - S.startTs) / 1000);
+      S.elapsed = Math.max(0, Math.floor((Date.now() - S.startTs) / 1000));
       const stars =
         starsOverride ??
         (S.deaths === 0 && (S.coinsTotal === 0 || S.coinsGot >= S.coinsTotal)
@@ -539,7 +545,7 @@
       if (S.finished) return;
       S.finished = true;
       stopFoeTicker();
-      S.elapsed = Math.floor((Date.now() - S.startTs) / 1000);
+      S.elapsed = Math.max(0, Math.floor((Date.now() - S.startTs) / 1000));
       S.lossData = {
         reason: String(reason || "Time's up!"),
         timeSec: S.elapsed,
@@ -612,6 +618,7 @@
 
     function buildPlayState() {
       stopFoeTicker();
+      touchOrigin = null;
       global.SketchSFX?.resetCoinStreak?.();
       S.finished = false;
       S.paused = false;
@@ -712,17 +719,14 @@
       const isNewLevel = levelObj !== S.currentLevelObj;
       const nextTheme = (levelObj?.theme || "pastel").toLowerCase();
       const nextPal = levelObj?.palette || null;
-      if (isNewLevel) {
-        S.paletteOriginTheme = nextTheme;
-        S.lastPaletteRef = nextPal;
-        S.ignoreStalePalette = false;
-      } else if (nextPal !== S.lastPaletteRef) {
-        S.paletteOriginTheme = nextTheme;
-        S.lastPaletteRef = nextPal;
-        S.ignoreStalePalette = false;
-      } else if (nextTheme !== S.paletteOriginTheme && nextPal) {
+      if (nextPal && nextPal === S.lastPaletteRef && nextTheme !== S.paletteOriginTheme) {
         // Coach changed level.theme (e.g. pastel -> lava) without issuing a new level.palette
+        // (covers both in-place mutation and shallow-cloned level objects)
         S.ignoreStalePalette = true;
+      } else if (isNewLevel || nextPal !== S.lastPaletteRef) {
+        S.paletteOriginTheme = nextTheme;
+        S.lastPaletteRef = nextPal;
+        S.ignoreStalePalette = false;
       }
       S.currentLevelObj = levelObj;
       if (isNewLevel) {
@@ -771,10 +775,11 @@
         }
         hiddenStartTs = null;
       }
-      if (!S.finished && !S.awaitingFirstMove && isMazeMode()) {
+      if (!S.finished && !S.awaitingFirstMove && S.mode !== "custom") {
         S.elapsed = Math.max(0, Math.floor((Date.now() - S.startTs) / 1000));
       }
       S.paused = true;
+      touchOrigin = null;
       pauseStartTs = Date.now();
       stopFoeTicker();
       clearHeldInputs();
@@ -1989,7 +1994,6 @@
     }
 
     // Touch swipe, continuous drag-to-trace, tap-to-step (maze) & canvas tap/aim (60fps modes)
-    let touchOrigin = null;
     function onPointerDown(e) {
       if (S.paused) {
         if (canResumeFromCanvasTap()) {
@@ -1998,10 +2002,15 @@
         }
         return;
       }
+      // Keep multi-touch drags clean: ignore stray secondary pointers while a primary drag is active
+      if (touchOrigin && e.pointerId !== undefined && touchOrigin.pointerId !== e.pointerId) {
+        return;
+      }
       const r = canvas.getBoundingClientRect();
       const cx = ((e.clientX - r.left) / Math.max(1, r.width)) * viewW;
       const cy = ((e.clientY - r.top) / Math.max(1, r.height)) * viewH;
       touchOrigin = {
+        pointerId: e.pointerId,
         x: e.clientX,
         y: e.clientY,
         dragX: e.clientX,
@@ -2015,6 +2024,7 @@
     }
     function onPointerMove(e) {
       if (!touchOrigin || S.paused || S.finished || !isMazeMode()) return;
+      if (e.pointerId !== undefined && touchOrigin.pointerId !== e.pointerId) return;
       if (canvas.id === "lensCanvas" || !S.playGrid.length) return;
       const r = canvas.getBoundingClientRect();
       const { tile } = getLayout();
@@ -2023,10 +2033,21 @@
       const dx = e.clientX - touchOrigin.dragX;
       const dy = e.clientY - touchOrigin.dragY;
       if (Math.hypot(dx, dy) >= stepThresh) {
-        if (Math.abs(dx) >= Math.abs(dy)) {
-          step(dx > 0 ? 1 : -1, 0);
+        const horizFirst = Math.abs(dx) >= Math.abs(dy);
+        const primary = horizFirst ? [dx > 0 ? 1 : -1, 0] : [0, dy > 0 ? 1 : -1];
+        const secondaryMag = horizFirst ? Math.abs(dy) : Math.abs(dx);
+        const secondary =
+          secondaryMag >= stepThresh * 0.45
+            ? horizFirst
+              ? [0, dy > 0 ? 1 : -1]
+              : [dx > 0 ? 1 : -1, 0]
+            : null;
+        if (!isWallAt(S.player.x + primary[0], S.player.y + primary[1])) {
+          step(primary[0], primary[1]);
+        } else if (secondary && !isWallAt(S.player.x + secondary[0], S.player.y + secondary[1])) {
+          step(secondary[0], secondary[1]);
         } else {
-          step(0, dy > 0 ? 1 : -1);
+          step(primary[0], primary[1]);
         }
         touchOrigin.dragX = e.clientX;
         touchOrigin.dragY = e.clientY;
@@ -2035,6 +2056,7 @@
     }
     function onPointerUp(e) {
       if (!touchOrigin) return;
+      if (e.pointerId !== undefined && touchOrigin.pointerId !== e.pointerId) return;
       const dx = e.clientX - touchOrigin.x;
       const dy = e.clientY - touchOrigin.y;
       const origin = touchOrigin;
@@ -2051,7 +2073,9 @@
       if (Math.abs(dx) > Math.abs(dy)) step(dx > 0 ? 1 : -1, 0);
       else step(0, dy > 0 ? 1 : -1);
     }
-    function onPointerCancel() {
+    function onPointerCancel(e) {
+      if (!touchOrigin) return;
+      if (e && e.pointerId !== undefined && touchOrigin.pointerId !== e.pointerId) return;
       touchOrigin = null;
     }
     function restart() {

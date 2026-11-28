@@ -235,9 +235,9 @@
         S.player.lastDashCdPopTs = now;
         api.pop(
           S.player.x + 0.5,
-          S.player.y + 0.15,
+          S.player.y + 0.08,
           `⚡ ${Math.ceil(S.player.dashCooldown)}s`,
-          "#6C4EC4"
+          "#5B3EB8"
         );
         global.SketchSFX?.play("click", { volume: 0.5 });
       }
@@ -329,8 +329,10 @@
     }
 
     if (moved === 0) {
+      S.player.bumpX = dx * 0.14;
+      S.player.bumpY = dy * 0.14;
       api.pop(S.player.x + 0.5, S.player.y + 0.15, "Blocked!", "#8A82A6");
-      global.SketchSFX?.play("click");
+      global.SketchSFX?.play("click", { volume: 0.5 });
       return;
     }
 
@@ -846,7 +848,9 @@
         const distMap = computeBfsDistances(S.playGrid, S.player.x, S.player.y);
         const occupied = new Set(S.foes.map(f => `${f.x},${f.y}`));
 
-        S.foes.forEach((f, idx) => {
+        let diedThisTick = false;
+        for (let idx = 0; idx < S.foes.length; idx++) {
+          const f = S.foes[idx];
           // Fair rhythm: each chaser pauses 1 out of 3 beats so kids can outmaneuver them
           if ((S.chaseBeat + idx) % 3 === 0) {
             const preview = pickChaseStep(S, f, distMap, new Set());
@@ -854,7 +858,7 @@
               f.nextX = preview.x;
               f.nextY = preview.y;
             }
-            return;
+            continue;
           }
           occupied.delete(`${f.x},${f.y}`);
           const next = pickChaseStep(S, f, distMap, occupied);
@@ -870,8 +874,11 @@
 
           if ((S.player.invulnTimer || 0) <= 0 && f.x === S.player.x && f.y === S.player.y) {
             api.triggerDeath(true);
+            diedThisTick = true;
+            break;
           }
-        });
+        }
+        if (diedThisTick) return;
         // Update closest BFS distance from any chaser to hero for the chase alert badge
         let minDist = 99;
         S.foes.forEach(f => {
@@ -884,7 +891,8 @@
 
       if ((S.foeRespawnGrace || 0) > 0) return;
 
-      S.foes.forEach(f => {
+      for (let idx = 0; idx < S.foes.length; idx++) {
+        const f = S.foes[idx];
         if (f.max > f.min) {
           if (f.axis === "x") {
             const nx = f.x + f.dir;
@@ -898,8 +906,9 @@
         }
         if ((S.player.invulnTimer || 0) <= 0 && f.x === S.player.x && f.y === S.player.y) {
           api.triggerDeath(true);
+          break;
         }
-      });
+      }
     },
 
     update(S, api, dt) {
@@ -1257,26 +1266,27 @@
           ctx.stroke();
           ctx.restore();
         }
+        const compactTile = tile < 34;
         if (hasCustomCoinEmoji(S)) {
-          const by = cy + bob - 1.5;
+          const by = cy + bob + (compactTile ? 1 : -1.5);
           ctx.save();
           ctx.fillStyle = "rgba(75, 159, 120, 0.22)";
           ctx.beginPath();
-          ctx.arc(cx, by, tile * 0.3, 0, Math.PI * 2);
+          ctx.arc(cx, by, tile * (compactTile ? 0.27 : 0.3), 0, Math.PI * 2);
           ctx.fill();
           ctx.strokeStyle = "rgba(91, 155, 126, 0.52)";
           ctx.lineWidth = 1.5;
           ctx.stroke();
-          api.drawEmoji(S.sprites.coin.trim(), cx, by + 1, tile * 0.43);
+          api.drawEmoji(S.sprites.coin.trim(), cx, by + 1, tile * (compactTile ? 0.39 : 0.43));
           ctx.restore();
         } else {
           const spin = Math.max(0.45, Math.abs(Math.cos(ts / 320 + x * 0.7)));
           ctx.save();
-          ctx.translate(cx, cy + bob - 1.5);
+          ctx.translate(cx, cy + bob + (compactTile ? 1 : -1.5));
           ctx.scale(spin, 1);
           ctx.fillStyle = "rgba(75, 159, 120, 0.22)";
           ctx.beginPath();
-          ctx.arc(0, 0, tile * 0.3, 0, Math.PI * 2);
+          ctx.arc(0, 0, tile * (compactTile ? 0.27 : 0.3), 0, Math.PI * 2);
           ctx.fill();
           ctx.strokeStyle = colors.goldCol;
           ctx.lineWidth = Math.max(3, tile * 0.1);
@@ -1289,15 +1299,16 @@
         // Crisp +3s hint tag (hide while a foe is standing directly on top of the coin)
         const coveredByFoe = S.foes.some(f => Math.round(f.vx) === x && Math.round(f.vy) === y);
         if (!coveredByFoe) {
+          const tagY = py + tile * (compactTile ? 0.1 : 0.16);
           ctx.save();
-          ctx.font = `700 ${Math.max(9, Math.round(tile * 0.22))}px 'DM Sans', sans-serif`;
+          ctx.font = `700 ${Math.max(8.5, Math.round(tile * 0.22))}px 'DM Sans', sans-serif`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.lineWidth = 2.8;
           ctx.strokeStyle = "rgba(255,255,255,0.94)";
-          ctx.strokeText("+3s", cx, py + tile * 0.16);
+          ctx.strokeText("+3s", cx, tagY);
           ctx.fillStyle = "#2E855E";
-          ctx.fillText("+3s", cx, py + tile * 0.16);
+          ctx.fillText("+3s", cx, tagY);
           ctx.restore();
         }
         return true;
@@ -1391,6 +1402,17 @@
               ctx.fill();
             }
           }
+          ctx.restore();
+        } else if ((S.foeRespawnGrace || 0) > 0) {
+          // Subtle golden pause arc while patrolling foes wait briefly after a player respawn
+          const frac = Math.max(0, Math.min(1, S.foeRespawnGrace / FOE_RESPAWN_GRACE_SEC));
+          ctx.save();
+          ctx.strokeStyle = "rgba(223, 170, 68, 0.72)";
+          ctx.lineWidth = 2.1;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.arc(fx, fy, tile * 0.35, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+          ctx.stroke();
           ctx.restore();
         }
 

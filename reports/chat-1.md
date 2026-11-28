@@ -202,11 +202,26 @@
       - Added `leap`/`vault` → `boost` and `retry`/`resume` → `click` aliases, and ramped `masterNode.gain` over `15ms` in `setMuted()` so toggling sound mid-note never clicks.
     - **How to test:** Open Sunny Maze / Coral Pearl Lock / Volcano Dino Dash in Stage Mode and inspect the airy luminous frosted corridors; exit Stage right from the Start overlay or from the Coach drawer and tap `"▶ Tap to play"` / `"⏸ Paused / ▶ Tap to resume"` on `#playCanvas`; open `#stickersModal` or `#trustModal` and press `R` to confirm retry is blocked; hold Right + pre-hold Down approaching a turn to feel uninterrupted Pac-Man corner-turn gliding; Dash across an enemy on tile 1 to see `"⚡ LEAP!"` + landing grace shield.
 
-18. **Verification**
+18. **Run 12 Post-Death Foe-Loop Fix, Multi-Touch/Corner Drag-to-Trace, Clone-Safe Stale Palette, Reduced-Motion Shake, Mobile Time Dash Spacing & SFX Polish (`public/game.js`, `public/modes/maze.js`, `public/sfx.js`)**
+    - **Eliminated Phantom Post-Death Foe Steps (`public/modes/maze.js`):**
+      - Fixed `tickFoes()` in both `chase` and patrol (`quest`/`treasure`/`rush`) modes where `S.foes.forEach(...)` kept stepping later foes on the exact same tick after an earlier foe caught the player and `onDeath()` reset all foes to spawn. Both loops now `break` immediately on `api.triggerDeath(true)` (preserving `S.chaseMinDist = 99` during `chaseGrace`), and patrolling foes now display a subtle shrinking golden pause arc during `S.foeRespawnGrace` (`0.65s`).
+    - **Multi-Touch `pointerId` Isolation, Mid-Drag Pause Cleanup & L-Corner Drag-to-Trace (`public/game.js`):**
+      - Tracked `pointerId` on `touchOrigin` so stray secondary fingers/palms on phones and tablets never hijack active drags or trigger bogus swipes, and cleared `touchOrigin` in `pause()` and `buildPlayState()` so pausing mid-drag never fires a phantom swipe upon `pointerup`.
+      - Upgraded `onPointerMove()` continuous maze drag-to-trace with L-corner secondary-axis assist (`>= 45%` of step threshold when primary axis is a wall), making finger-tracing around corners effortless.
+    - **Engine Robustness, Reduced Motion & Shallow-Clone Theme Swap (`public/game.js`):**
+      - Updated `loadLevel()` stale-palette detection so both in-place Coach mutations and shallow-cloned level objects (`{ ...level, theme: newTheme }` sharing the old `palette` reference) immediately switch board themes.
+      - Flushed `S.elapsed` on `pause()` for all non-custom modes (`racer`, `platformer`, `blaster`, and maze) and clamped `S.elapsed >= 0` on `triggerWin`/`triggerLoss`.
+      - Respected `prefers-reduced-motion: reduce` in `api.shake()`.
+    - **Tactile Blocked-Dash Nudge, Phone Time Dash `+3s` Spacing & SFX Polish (`public/modes/maze.js`, `public/sfx.js`):**
+      - Added elastic wall-bump nudge + soft volume (`0.5`) when Dash is blocked by a wall (`moved === 0`), sharpened cooldown popup contrast (`#5B3EB8`), and tightened compact-tile (`tile < 34px`) `+3s` spacing above strawberries on `390×844` phones.
+      - Fixed `SketchSFX.play(name, { volume: 0 })` to stay silent instead of falling back to `1`, and added `"splash"` → `"laser"`, `"goal"` → `"win"`, and `"collect"`/`"pickup"` → `"coin"` aliases.
+    - **How to test:** Let a chaser or patrolling foe catch the hero when 2+ foes exist and verify every foe resets strictly to spawn with golden grace arcs; drag across a maze L-corner with a second finger touching the screen, and pause/resume mid-drag to confirm zero phantom swipes; load a shallow-cloned level with a changed `theme` and unchanged `palette` reference to verify live wall recoloring; inspect `phone-dino-dash-play.png` for crisp `+3s` spacing.
+
+19. **Verification**
     - Ran syntax checks (`node --check`) on `public/sfx.js`, `public/game.js`, and `public/modes/maze.js`.
-    - Ran Run 11 headless Chrome DPR=2 verification suite (`test-results/verify-chat1-run11.mjs`, closing browser & server cleanly in `finally`): `VERIFY_RUN11_PASS` (0 browser errors) confirming fresh Stage-exit `"▶ Tap to play"` unpause (`coinsAfterTapPlay: 1 / 3`), Coach-drawer silent-pause → Stage-exit `"⏸ Paused / ▶ Tap to resume"`, `#stickersModal` / `#trustModal` `R`-key blocking (`1 / 3` → `1 / 3` → `1 / 3` → `0 / 3`), Pac-Man corner-turn assist under 35ms blocked OS repeats (`coinsGot: 1`), `"⚡ LEAP!"` foe vaulting + `0.55s` grace shield surviving a 440ms foe tick (`deaths: 0`), and `SketchSFX` new aliases + mute ramp.
+    - Ran Run 12 headless Chrome DPR=2 verification suite (`test-results/verify-chat1-run12.mjs`, closing browser & server cleanly in `finally`): `VERIFY_RUN12_PASS` (0 browser errors) confirming `chase` & `quest` post-death foe-loop `break`, `blockedDashBumped` without wasting cooldown, multi-touch `pointerId` isolation + L-corner drag-to-trace coin pickup + mid-drag pause cleanup, shallow-clone stale-palette swap (`rgb(95,71,145)` → `rgb(182,69,44)`), and `SketchSFX` `{ volume: 0 }` + new aliases.
     - Ran `npm run smoke -- --port 8081` across all **11 samples** on desktop (`1280×800`) and phone (`390×844`) plus `print.html`: `Errors: 0`, `ALL SMOKE CHECKS PASSED`.
-    - Visually inspected fresh screenshots in `test-results/` (`desktop-sunlit-courtyard-play.png`, `desktop-pearl-reef-play.png`, `desktop-space-tag-play.png`, `desktop-dino-dash-play.png`, `phone-sunlit-courtyard-play.png`, `chat1-run11-exit-fresh-tap-to-play.png`, `chat1-run11-exit-coach-paused.png`, and `chat1-run11-leap.png`).
+    - Visually inspected fresh screenshots in `test-results/` (`chat1-run12-phone-dino.png`, `desktop-sunlit-courtyard-play.png`, `desktop-space-tag-play.png`, `phone-dino-dash-play.png`, and `phone-space-tag-play.png`).
 
 ## Decisions
 - Added a 55ms per-sound debounce in `SketchSFX.play()` so `triggerDeath` can safely play `"hurt"` centrally without double-playing if a mode file also calls `SketchSFX.play("hurt")`.
@@ -244,6 +259,8 @@
 - Used `ctx.clip("evenodd")` around the board silhouette when drawing the 2.5D tabletop shadow and bottom lip on backdrop-backed mazes so light frosted corridors stay warm and luminous instead of getting tinted grey by the outer drop shadow slab.
 - Cleared `S.silentPause = Boolean(opts && opts.silent)` on every `pause(opts)` call (even when already paused) and enabled tap-to-play on fresh non-stage exits (`!S.hasActivePlay` outside `is-stage-mode`) while guarding against `#stickersModal.open` and `#trustModal.open`, eliminating soft-locks when exiting Full-Screen Stage from the Start screen or Coach drawer.
 - Granted a brief `0.55s` landing grace shield specifically on clean `"⚡ LEAP!"` Dash vaults over a tile-1 foe so the `440ms` foe ticker cannot unfairly clip the hero the instant they land.
+- Broke immediately out of both `chase` and patrol `tickFoes()` loops when any foe catches the player so `onDeath()`'s spawn reset and grace periods are never undone by a remaining foe stepping on the same tick.
+- Added `pointerId` tracking and L-corner secondary-axis assist (`>= 45%` threshold) to `game.js`'s drag-to-trace pointer handlers, cleared `touchOrigin` on `pause()`/`buildPlayState()`, respected `prefers-reduced-motion: reduce` in `shake()`, and made `{ volume: 0 }` silent in `SketchSFX.play()`.
 
 ## Requests for other chats
 - **Chats 2, 3, and 4 (`public/modes/racer.js`, `platformer.js`, `blaster.js`):**
