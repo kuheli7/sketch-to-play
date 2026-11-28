@@ -3904,7 +3904,19 @@
           ctx.stroke();
         }
         if (typeof api.drawHero === "function") {
-          api.drawHero(0, 1, S.heroImage ? tile * 0.78 : tile * 0.6, tilt * plat.face + flipAngle);
+          const heroStr = String(S.sprites?.hero || "🐸");
+          const leftFacingSideEmoji =
+            !S.heroImage &&
+            /(?:🐉|🐲|🏃|🚶|🚴|🏇|🤺|🦄|🦅|🐦|🐤|🦆|🦢|🦜|🦩|🐟|🐠|🐡|🦈|🐬|🐳|🐋|🦕|🦖|🐕|🐩|🐈|🐇|🦘|🐎|🦌|🐆|🐅|🐘|🦔)/u.test(heroStr) &&
+            !/➡️/.test(heroStr);
+          if (leftFacingSideEmoji) {
+            ctx.save();
+            ctx.scale(-1, 1);
+            api.drawHero(0, 1, tile * 0.6, -(tilt * plat.face + flipAngle));
+            ctx.restore();
+          } else {
+            api.drawHero(0, 1, S.heroImage ? tile * 0.78 : tile * 0.6, tilt * plat.face + flipAngle);
+          }
         } else {
           api.drawEmoji(S.sprites.hero || "🐸", 0, 1, tile * 0.56);
         }

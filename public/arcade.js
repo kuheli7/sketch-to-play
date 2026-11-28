@@ -1277,10 +1277,22 @@
     }
   }
 
-  function drawHeroInternal(x, y, size, angle) {
+  // Standard Unicode side-profile emojis natively face LEFT (-X); mirror them when facing/moving RIGHT (+X)
+  var LEFT_FACING_EMOJI_RE = /(?:🐉|🐲|🏃|🚶|🚴|🏇|🤺|🏄|🏊|🦄|🦅|🐦|🐤|🦆|🦢|🦜|🦩|🐝|🐛|🐟|🐠|🐡|🦈|🐬|🐳|🐋|🦕|🦖|🐕|🐩|🐈|🐇|🦘|🐎|🦌|🐆|🐅|🐘|🦏|🦛|🐪|🐫|🦙|🐐|🐑|🐖|🐀|🐿|🦔|🚗|🏎|🚙|🚌|🚎|🚓|🚑|🚒|🚐|🛻|🚚|🚛|🚜|🛵|🏍|🚲|🛴|🚁|🚂|🚤|🛥)/u;
+  var heroLastX = null;
+  var heroFaceDir = 1;
+
+  function drawHeroInternal(x, y, size, angle, flipX) {
     var hx = Number(x);
     var hy = Number(y);
     if (!isFinite(hx) || !isFinite(hy)) return;
+    if (!inSetup && !inSmokeTest) {
+      if (heroLastX !== null) {
+        if (hx - heroLastX > 0.6) heroFaceDir = 1;
+        else if (hx - heroLastX < -0.6) heroFaceDir = -1;
+      }
+      heroLastX = hx;
+    }
     var rawSize = Number(size);
     var s = Math.max(10, isFinite(rawSize) && rawSize > 0 ? rawSize : 32);
     var ang = isFinite(Number(angle)) ? Number(angle) : 0;
@@ -1288,6 +1300,7 @@
     ctx.translate(hx, hy);
     if (ang) ctx.rotate(ang);
     if (heroImgReady && heroImg && heroImg.naturalWidth > 0) {
+      if (flipX === true || (flipX == null && heroFaceDir < 0)) ctx.scale(-1, 1);
       var aspect = heroImg.naturalWidth / heroImg.naturalHeight;
       var maxDim = Math.max(12, s * 1.16);
       var dw = aspect >= 1 ? maxDim : maxDim * aspect;
@@ -1306,6 +1319,11 @@
       ctx.restore();
       ctx.drawImage(heroImg, -dw / 2, -dh / 2, dw, dh);
     } else {
+      var heroGlyph = String((INIT.sprites && INIT.sprites.hero) || "🦊");
+      var mirrorGlyph = typeof flipX === "boolean"
+        ? flipX
+        : (!LEFT_FACING_EMOJI_RE.test(heroGlyph) ? false : heroFaceDir >= 0 && !/➡️/.test(heroGlyph));
+      if (mirrorGlyph) ctx.scale(-1, 1);
       ctx.shadowColor = paletteIsDark ? "rgba(6, 5, 14, 0.36)" : "rgba(24, 22, 36, 0.22)";
       ctx.shadowBlur = 4;
       ctx.shadowOffsetX = 1;
@@ -1313,7 +1331,7 @@
       ctx.font = Math.round(s) + "px 'Apple Color Emoji','Segoe UI Emoji',sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(String((INIT.sprites && INIT.sprites.hero) || "🦊"), 0, 0);
+      ctx.fillText(heroGlyph, 0, 0);
     }
     ctx.restore();
   }
@@ -1336,6 +1354,9 @@
     },
     get backdrop() {
       return backdropImgReady ? backdropImg : null;
+    },
+    get hasCustomHero() {
+      return Boolean(heroImgReady && heroImg && heroImg.naturalWidth > 0);
     },
     sketchEntities: function () {
       var g = INIT.grid || [];
@@ -1667,15 +1688,15 @@
       }
       ctx.restore();
     },
-    drawHero: function (x, y, size, angle) {
-      drawHeroInternal(x, y, size || 32, angle || 0);
+    drawHero: function (x, y, size, angle, flipX) {
+      drawHeroInternal(x, y, size || 32, angle || 0, flipX);
     },
-    drawSprite: function (emoji, x, y, size, angle) {
+    drawSprite: function (emoji, x, y, size, angle, flipX) {
       var sx = Number(x);
       var sy = Number(y);
       if (!isFinite(sx) || !isFinite(sy)) return;
-      if (heroImgReady && emoji && INIT.sprites && emoji === INIT.sprites.hero) {
-        drawHeroInternal(sx, sy, size || 28, angle || 0);
+      if (emoji && INIT.sprites && emoji === INIT.sprites.hero) {
+        drawHeroInternal(sx, sy, size || 28, angle || 0, flipX);
         return;
       }
       var rawSize = Number(size);
@@ -1684,6 +1705,7 @@
       ctx.save();
       ctx.translate(sx, sy);
       if (ang) ctx.rotate(ang);
+      if (flipX === true) ctx.scale(-1, 1);
       ctx.shadowColor = paletteIsDark ? "rgba(6, 5, 14, 0.34)" : "rgba(24, 22, 36, 0.2)";
       ctx.shadowBlur = 4;
       ctx.shadowOffsetX = 1;
@@ -2041,6 +2063,8 @@
     lastHudTotal = 0;
     lastHudDeaths = 0;
     lastHudTimeLeft = null;
+    heroLastX = null;
+    heroFaceDir = 1;
     countdownArmed = false;
     zeroTimeLeftSince = null;
     lastHudSec = 0;
