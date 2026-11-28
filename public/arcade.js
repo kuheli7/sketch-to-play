@@ -641,6 +641,8 @@
   var lastSfxTs = {};
   var inSetup = false;
   var inSmokeTest = false;
+  var inUserTick = false;
+  var pendingEndPost = null;
   var lastHudScore = 0;
   var lastHudTotal = 0;
   var lastHudDeaths = 0;
@@ -1508,6 +1510,8 @@
       var rw = Number(w);
       var rh = Number(h);
       if (!isFinite(rx) || !isFinite(ry) || !isFinite(rw) || !isFinite(rh)) return;
+      if (rw < 0) { rx += rw; rw = -rw; }
+      if (rh < 0) { ry += rh; rh = -rh; }
       ctx.save();
       var fillVal = fill;
       var cfg;
@@ -1628,7 +1632,7 @@
       ctx.textBaseline = cfg.baseline || "middle";
       var txt = String(str == null ? "" : str);
       var fillCol = cfg.color || (INIT.palette && INIT.palette.ink) || "#23222B";
-      var lines = txt.indexOf("\\n") !== -1 ? txt.split("\\n") : [txt];
+      var lines = txt.indexOf("\\n") !== -1 ? txt.split(/\\r?\\n/) : [txt];
       var lineStep = size * 1.22;
       var baseLine = cfg.baseline || "middle";
       var startY = ty;
@@ -1880,7 +1884,7 @@
       });
     },
     hurt: function () {
-      if (inSetup || inSmokeTest) return;
+      if (inSetup || inSmokeTest || ended) return;
       deaths++;
       if (deaths > lastHudDeaths) lastHudDeaths = deaths;
       sdk.shake(6, 0.16);
@@ -1901,22 +1905,32 @@
       syncStartHint();
       spawnWinConfetti();
       emitSfx("win");
-      post("arcade:win", {
+      var winPayload = {
         stars: Math.max(1, Math.min(3, Math.round(Number(stars) || 3))),
         deaths: Math.max(deaths, lastHudDeaths),
         timeSec: getElapsedPlaySec()
-      });
+      };
+      if (inUserTick) {
+        pendingEndPost = { type: "arcade:win", data: winPayload };
+      } else {
+        post("arcade:win", winPayload);
+      }
     },
     lose: function (reason) {
       if (inSetup || inSmokeTest || ended) return;
       ended = true;
       syncStartHint();
       emitSfx("hurt");
-      post("arcade:lose", {
+      var losePayload = {
         reason: String(reason || "Game Over!"),
         deaths: Math.max(deaths, lastHudDeaths),
         timeSec: getElapsedPlaySec()
-      });
+      };
+      if (inUserTick) {
+        pendingEndPost = { type: "arcade:lose", data: losePayload };
+      } else {
+        post("arcade:lose", losePayload);
+      }
     }
   };
 
@@ -1992,6 +2006,8 @@
     silentPaused = false;
     setWaitingForStart(false);
     ended = false;
+    inUserTick = false;
+    pendingEndPost = null;
     fatalReported = false;
     asyncErrorCount = 0;
     shakeTimer = 0;
@@ -2198,7 +2214,7 @@
         }
       }
 
-      if (paused || ended || waitingForStart) {
+      if (paused || ended || waitingForStart || document.hidden) {
         if (waitingForStart) startTs = Date.now();
         rafId = requestAnimationFrame(loop);
         return;
@@ -2259,13 +2275,27 @@
         ctx.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr);
       }
 
+      function flushPendingEndPost() {
+        if (!pendingEndPost) return;
+        var ev = pendingEndPost;
+        pendingEndPost = null;
+        ev.data.deaths = Math.max(deaths, lastHudDeaths);
+        ev.data.timeSec = getElapsedPlaySec();
+        post(ev.type, ev.data);
+      }
+
       try {
         __loopOps = 0;
         __frameStartMs = performance.now();
         __frameBudgetMs = 450;
+        inUserTick = true;
         userTick(dt, inputState, sdk);
+        inUserTick = false;
         consecutiveErrors = 0;
+        flushPendingEndPost();
       } catch (err) {
+        inUserTick = false;
+        flushPendingEndPost();
         ctx.restore();
         var isFreeze = Boolean(err && err.__arcadeFreeze);
         consecutiveErrors++;
@@ -2481,8 +2511,44 @@
     let lastMountedTheme = null;
     let lastMountedPaletteRef = null;
     let silentPaused = false;
+    let autoPausedByOverlay = false;
+    let overlayObserver = null;
     let silentCheckRaf = null;
     let silentCheckTimer = null;
+
+    function syncOverlayAutoPause() {
+      if (!active || lastStats.finished) return;
+      const blockedNow = !isFrameVisible() || isOverlayBlockingKeys();
+      if (blockedNow && !paused) {
+        autoPausedByOverlay = true;
+        paused = true;
+        silentPaused = true;
+        clearSilentPauseChecks();
+        resetSentInputs();
+        postToFrame({ type: "arcade:pause", silent: true });
+      } else if (!blockedNow && paused && autoPausedByOverlay) {
+        autoPausedByOverlay = false;
+        paused = false;
+        silentPaused = false;
+        postToFrame({ type: "arcade:resume" });
+      }
+    }
+
+    function ensureOverlayObserver() {
+      if (overlayObserver || typeof MutationObserver !== "function") return;
+      const targets = [
+        document.getElementById("screen3"),
+        document.getElementById("qrModal"),
+        document.getElementById("trustModal"),
+        document.getElementById("stickersModal"),
+        document.getElementById("winSheet")
+      ].filter(Boolean);
+      if (!targets.length) return;
+      overlayObserver = new MutationObserver(() => syncOverlayAutoPause());
+      for (const el of targets) {
+        overlayObserver.observe(el, { attributes: true, attributeFilter: ["class", "hidden"] });
+      }
+    }
 
     function clearSilentPauseChecks() {
       if (silentCheckRaf !== null && typeof cancelAnimationFrame === "function") {
@@ -2600,6 +2666,7 @@
       }
       paused = false;
       silentPaused = false;
+      autoPausedByOverlay = false;
       clearSilentPauseChecks();
       pausedWithStartOverlay = false;
       global.SketchSFX?.unlock?.();
@@ -2902,6 +2969,7 @@
     return {
       mount(levelObj) {
         const frame = ensureIframe();
+        ensureOverlayObserver();
         clearFriendlyNotice();
         global.SketchSFX?.resetCoinStreak?.();
         const nextTheme = String(levelObj?.theme || "pastel").toLowerCase().trim();
@@ -2991,11 +3059,13 @@
           clearSilentPauseChecks();
         }
         if (paused) {
+          autoPausedByOverlay = false;
           if (nextSilent) postToFrame({ type: "arcade:pause", silent: true });
           else if (!silentPaused) scheduleSilentPauseChecks();
           return;
         }
         paused = true;
+        autoPausedByOverlay = false;
         resetSentInputs();
         postToFrame({ type: "arcade:pause", silent: silentPaused });
         if (!silentPaused) scheduleSilentPauseChecks();
@@ -3006,6 +3076,7 @@
         const shouldAutoStart = pausedWithStartOverlay && !isStartOverlayVisible() && !isOverlayBlockingKeys();
         pausedWithStartOverlay = false;
         silentPaused = false;
+        autoPausedByOverlay = false;
         if (paused) {
           paused = false;
           postToFrame({ type: "arcade:resume" });
@@ -3124,6 +3195,10 @@
         if (resizeObserver) {
           resizeObserver.disconnect();
           resizeObserver = null;
+        }
+        if (overlayObserver) {
+          overlayObserver.disconnect();
+          overlayObserver = null;
         }
         window.removeEventListener("message", onMessage);
         window.removeEventListener("keydown", onParentKeyDown, true);

@@ -1,6 +1,23 @@
 # Chat 5 Report (Custom Arcade & Sharing)
 
 ## Done
+### Run 12 (2026-11-28 07:11–07:22)
+1. **Modal/Screen Auto-Pause Safety Guard, Same-Frame `sdk.win()`/`sdk.hud()` Sync, Post-End `sdk.hurt()` Guard & Rendering Polish (`public/arcade.js`):**
+   - **Overlay & screen-hide auto-pause guard (`ensureOverlayObserver`, `syncOverlayAutoPause`):** Attached a lightweight `MutationObserver` (scoped strictly to `["class", "hidden"]` attributes on `#screen3`, `#qrModal`, `#trustModal`, `#stickersModal`, `#winSheet`, disconnected cleanly in `destroy()`) so even if a player exits Full-Screen Stage, resumes a Custom Arcade game directly via Space/tap (leaving `S.paused === true` in `public/game.js`), and then opens **Share** (`#qrModal`) or leaves `#screen3`, `arcadeHost` automatically pauses silently (`autoPausedByOverlay = true`) and resumes cleanly when the modal closes — preventing background deaths behind `#qrModal` or off-screen.
+   - **Same-frame `sdk.win()`/`sdk.lose()` flush after `sdk.hud()` (`inUserTick`, `flushPendingEndPost`) & post-end `sdk.hurt()` guard:** Deferred `arcade:win` / `arcade:lose` posting until the end of the current `userTick()` frame (0 ms synchronous flush inside `loop()` with `catch` fallback) so games that call `sdk.win()` before `sdk.hud({ score: s.total })` still deliver the exact final coin count (`N / N`) to `#winSheet` and the **All Coins** sticker; guarded `sdk.hurt()` with `|| ended` so touching a hazard on the winning frame never triggers a phantom death or `"hurt"` SFX over `"win"`; and skipped `userTick()` when `document.hidden` is true.
+   - **Forgiving `sdk.rect()` negative dimensions & CRLF `sdk.text()`:** Normalized negative `w`/`h` in `sdk.rect()` for cross-browser `roundRect()` safety, and split multi-line `sdk.text()` on `/\r?\n/`.
+   - **How to test:** Run `node --check public/arcade.js && node test-results/verify-chat5.mjs && npm run smoke -- --port 8085`, and inspect `test-results/desktop-flappy-dragon-play.png`, `test-results/phone-flappy-dragon-play.png`, `test-results/desktop-manor-detective-play.png`, `test-results/phone-sunstone-runner-play.png`, and `test-results/verify-chat5-dark-25d.png`.
+
+2. **WebP Upload Filename & Shared `customGame` Control-Character Sanitization (`public/api.js`):**
+   - Preserved `sketch.webp` filename for `image/webp` uploads in `buildLevel()`, and sanitized hydrated `customGame.genreLabel` and `customGame.controlsHint` through `cleanText()` in `hydrateSharedLevel()`.
+   - **How to test:** Run `node --check public/api.js && node test-results/verify-chat5.mjs`.
+
+3. **Verification (Run 12):**
+   - `node --check public/arcade.js && node --check public/api.js && node --check lib/arcade-prompt.js`: PASS.
+   - `node test-results/verify-chat5.mjs`: ALL CHAT 5 VERIFICATIONS PASSED (0 browser errors; verified live Flappy Dragon Stage-Exit → Space resume → `#qrModal` silent auto-pause + close auto-resume, same-frame `sdk.win()` + `sdk.hud({ score: 33 })` exact final `coinsGot=33` + post-win `sdk.hurt()` suppression, negative-dimension `sdk.rect()`, CRLF `sdk.text()`, and all 4 custom sample QR SVGs).
+   - `npm run smoke -- --port 8085`: **0 errors** across all 11 samples on desktop (`1280×800`) and phone (`390×844`) + `print.html`.
+   - Visually inspected `test-results/desktop-flappy-dragon-play.png`, `test-results/phone-flappy-dragon-play.png`, `test-results/desktop-manor-detective-play.png`, `test-results/phone-sunstone-runner-play.png`, and `test-results/verify-chat5-dark-25d.png`.
+
 ### Run 11 (2026-11-28 06:54–07:12)
 1. **Victory Confetti Behind `#winSheet`, Deferred Modal Silent-Pause Sync, Gold Popup Legibility, Multi-Line `sdk.text()` & Object-Arg `sdk.circleRect()` (`public/arcade.js`):**
    - **Victory confetti animation while paused on win (`loop`):** Updated the post-win confetti branch from `if (ended && confetti.length > 0 && !paused)` to `if (ended && confetti.length > 0 && !document.hidden)` so when `app.js`'s `onWin` immediately calls `game.pause({ silent: true })`, the 3-second auto-settling celebration confetti still animates smoothly over the winning-frame snapshot behind `#winSheet` (while `userTick` remains permanently stopped).
@@ -306,6 +323,7 @@
 - **Stale-palette guard & silent pause parity with `public/game.js` (Run 10):** Matching Chat 1's `lastMountedLevelRef`/`lastMountedTheme`/`lastMountedPaletteRef` check and `pause({ silent: true })` contract inside `SketchArcade.createHost` keeps Custom Arcade games consistent with built-in engines during Coach theme swaps and modal pauses without cross-file edits.
 - **Unpaused post-win confetti & deferred modal silent-pause check (Run 11):** Letting the 3-second auto-settling win confetti animate while `ended && !document.hidden` (even after `app.js`'s `onWin` calls `game.pause({ silent: true })`) restores victory confetti behind `#winSheet` with zero gameplay side effects, while a lightweight RAF + `120ms` check in `createHost.pause()` catches async modals like `#qrModal` opening after `pause()` even while `game.js` drops `opts`.
 - **Light-world gold popup halo threshold (`0.60`, Run 11):** All five light-theme muted golds (`accent2`) sit at luminance `0.65–0.68`, whereas all light-theme `good`/`hazard`/`accent` colors sit `<= 0.56`; switching light-canvas dark halos from `> 0.72` to `>= 0.60` (soft plum-slate `rgba(34, 28, 48, 0.82)`) keeps `Sparkle!` / combo gold popups crisp over pale skies without muddying green/coral popups.
+- **Targeted `MutationObserver` auto-pause & synchronous end-of-tick `sdk.win()` flush (Run 12):** Observing strictly `["class", "hidden"]` (never `"style"`, avoiding pointermove `--stage-px`/`--stage-py` churn) on `#screen3` and modal roots closes the Stage-Exit direct-resume → Share modal pause gap without editing `public/game.js`, while flushing `pendingEndPost` right after `userTick()` finishes guarantees same-frame `sdk.hud()` updates arrive before `arcade:win` with 0 ms delay.
 
 ## Requests for other chats
 - **Chat 1 (`public/game.js` `createHost` options ~lines 626–645 & `pause()` line 784) — Optional sync of `S.paused` on Custom Arcade resume & forward `pause(opts)`:**
