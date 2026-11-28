@@ -209,10 +209,7 @@
     if (S?.canvas?.id === "lensCanvas") return false;
     if (!document.body?.classList?.contains("is-stage-mode")) return false;
     const stageBg = document.getElementById("stageBackdrop");
-    if (!stageBg) return false;
-    if (stageBg.classList.contains("has-3d")) return true;
-    const bgImg = document.getElementById("stageBackdropImg");
-    return Boolean(bgImg && !bgImg.hidden && bgImg.classList.contains("loaded"));
+    return Boolean(stageBg);
   }
 
   function resolveBackdropAlpha(S, colors, api, ts, advanceFade = false) {
@@ -224,10 +221,9 @@
       return 0;
     }
 
-    // In Full-Screen Stage mode (SketchScene3D or #stageBackdropImg behind canvas),
+    // In Full-Screen Stage mode (#stageBackdrop gradient, ambient motes, SketchScene3D, or painted art),
     // game.js keeps S.backdropAlpha at 0 to avoid double-painting a 2D backdrop.
-    // Snap cleanly on initial paused Stage Start screen so zero green box appears over the 3D diorama,
-    // and smoothly cross-fade 0 -> 1 at 2.1/s if a painted backdrop arrives live during play!
+    // Snap cleanly on entry so zero boxed grass rectangle flashes before Three.js or /api/art finishes loading!
     if (isExternalStageBackdrop(S)) {
       const externalDirect =
         typeof S?.backdropAlpha === "number" ? Math.max(0, Math.min(1, S.backdropAlpha)) : 0;
@@ -235,14 +231,11 @@
       const car = S.car;
       if (advanceFade) {
         const now = typeof ts === "number" && Number.isFinite(ts) ? ts : performance.now();
-        if (S.paused && car.extBackdropLastTs === null) {
+        if (car.extBackdropLastTs === null) {
           car.extBackdropAlpha = 1;
           car.extBackdropLastTs = now;
         } else {
-          const dtSec =
-            car.extBackdropLastTs !== null
-              ? Math.max(0.016, Math.min(0.08, (now - car.extBackdropLastTs) / 1000))
-              : 0.016;
+          const dtSec = Math.max(0.016, Math.min(0.08, (now - car.extBackdropLastTs) / 1000));
           car.extBackdropLastTs = now;
           car.extBackdropAlpha = Math.min(1, (car.extBackdropAlpha || 0) + dtSec * 2.1);
         }
@@ -982,11 +975,11 @@
         finishVerticalRoad = dV <= dH;
       }
       if (finishVerticalRoad) {
-        if (fwLeft) finishPylonEdges.push([-0.46, 0]);
-        if (fwRight) finishPylonEdges.push([0.46, 0]);
+        if (fwLeft) finishPylonEdges.push([-0.43, 0]);
+        if (fwRight) finishPylonEdges.push([0.43, 0]);
       } else {
-        if (fwTop) finishPylonEdges.push([0, -0.46]);
-        if (fwBot) finishPylonEdges.push([0, 0.46]);
+        if (fwTop) finishPylonEdges.push([0, -0.43]);
+        if (fwBot) finishPylonEdges.push([0, 0.43]);
       }
     }
 
@@ -1999,9 +1992,8 @@
       const rIn = tile * 0.23;
       const vergePad = Math.max(3, tile * 0.11);
 
-      function traceConcaveFillet(px, py, corner, centerInset, arcRad, yShift = 0) {
+      function addConcaveFilletPath(px, py, corner, centerInset, arcRad, yShift = 0) {
         const y0 = py + yShift;
-        ctx.beginPath();
         if (corner === 0) {
           ctx.moveTo(px - 0.5, y0 - 0.5);
           ctx.lineTo(px + centerInset, y0 - 0.5);
@@ -2033,10 +2025,11 @@
         }
       }
 
-      // 2. 2.5D top-left-lit outer embankment drop shadow (cast bottom-right) & sandy gravel verge
+      // 2. 2.5D top-left-lit outer embankment drop shadow (single-pass union -> zero tile-seam lines!)
       const shadowShiftX = Math.max(2, tile * 0.065);
       const shadowShiftY = Math.max(3, tile * 0.095);
-      ctx.fillStyle = backdropActive ? "rgba(12, 16, 26, 0.36)" : pal.grassShadow;
+      ctx.fillStyle = backdropActive ? "rgba(12, 16, 26, 0.34)" : pal.grassShadow;
+      ctx.beginPath();
       for (const rt of meta.roadTiles) {
         const px = offX + rt.x * tile;
         const py = offY + rt.y * tile;
@@ -2045,24 +2038,23 @@
         const w = tile + (rt.wLeft ? vergePad : 0.8) + (rt.wRight ? vergePad : 0.8);
         const h = tile + (rt.wTop ? vergePad : 0.8) + (rt.wBot ? vergePad : 0.8);
         const rV = rOut + vergePad * 0.65;
-        ctx.beginPath();
         ctx.roundRect(x0 + shadowShiftX, y0 + shadowShiftY, w, h, [
           rt.rTL ? rV : 0,
           rt.rTR ? rV : 0,
           rt.rBR ? rV : 0,
           rt.rBL ? rV : 0
         ]);
-        ctx.fill();
       }
       const shadowFilletR = Math.max(1.5, rIn - vergePad);
       for (const f of meta.innerFillets) {
-        traceConcaveFillet(offX + f.x * tile + shadowShiftX * 0.6, offY + f.y * tile, f.corner, rIn, shadowFilletR, shadowShiftY);
-        ctx.fill();
+        addConcaveFilletPath(offX + f.x * tile + shadowShiftX * 0.6, offY + f.y * tile, f.corner, rIn, shadowFilletR, shadowShiftY);
       }
+      ctx.fill();
 
-      // 2.5D Darker south/east extruded road apron lip (gives the whole speedway tactile raised slab depth)
+      // 2.5D Darker south/east extruded road apron lip (single-pass union -> spotless raised slab edge!)
       const apronDepth = Math.max(2.8, tile * (backdropAlpha > 0.5 ? 0.095 : 0.075));
       ctx.fillStyle = backdropAlpha > 0.5 ? "rgba(18, 22, 34, 0.72)" : "rgba(18, 22, 32, 0.56)";
+      ctx.beginPath();
       for (const rt of meta.roadTiles) {
         if (!rt.wBot && !rt.wRight) continue;
         const px = offX + rt.x * tile;
@@ -2071,20 +2063,20 @@
         const y0 = py - (rt.wTop ? 0 : 0.75);
         const w = tile + (rt.wLeft ? 0 : 0.75) + (rt.wRight ? apronDepth * 0.48 : 0.75);
         const h = tile + (rt.wTop ? 0 : 0.75) + (rt.wBot ? apronDepth : 0.75);
-        ctx.beginPath();
         ctx.roundRect(x0, y0, w, h, [
           rt.rTL ? rOut : 0,
           rt.rTR ? rOut : 0,
           rt.rBR ? rOut + apronDepth * 0.4 : 0,
           rt.rBL ? rOut + apronDepth * 0.4 : 0
         ]);
-        ctx.fill();
       }
+      ctx.fill();
 
-      // Crisp 2.5D sunlit top-left floating-slab rim when hovering over a painted 3D backdrop
+      // Crisp 2.5D sunlit top-left floating-slab rim when hovering over a painted 3D backdrop (single-pass union)
       if (backdropAlpha > 0.4) {
         const rimPad = Math.max(1.5, tile * 0.042);
-        ctx.fillStyle = `rgba(255, 255, 255, ${(0.28 * backdropAlpha).toFixed(3)})`;
+        ctx.fillStyle = `rgba(255, 255, 255, ${(0.3 * backdropAlpha).toFixed(3)})`;
+        ctx.beginPath();
         for (const rt of meta.roadTiles) {
           if (!rt.wTop && !rt.wLeft) continue;
           const px = offX + rt.x * tile;
@@ -2093,20 +2085,20 @@
           const y0 = py - (rt.wTop ? rimPad : 0.5);
           const w = tile + (rt.wLeft ? rimPad : 0.5) + (rt.wRight ? 0 : 0.5);
           const h = tile + (rt.wTop ? rimPad : 0.5) + (rt.wBot ? 0 : 0.5);
-          ctx.beginPath();
           ctx.roundRect(x0, y0, w, h, [
             rt.rTL ? rOut + rimPad * 0.6 : 0,
             rt.rTR ? rOut : 0,
             rt.rBR ? rOut : 0,
             rt.rBL ? rOut : 0
           ]);
-          ctx.fill();
         }
+        ctx.fill();
       }
 
       const vp = vergePad * 0.72;
       ctx.fillStyle = pal.verge;
       ctx.globalAlpha = backdropActive ? 0.56 : 0.46;
+      ctx.beginPath();
       for (const rt of meta.roadTiles) {
         const px = offX + rt.x * tile;
         const py = offY + rt.y * tile;
@@ -2115,24 +2107,23 @@
         const w = tile + (rt.wLeft ? vp : 0.8) + (rt.wRight ? vp : 0.8);
         const h = tile + (rt.wTop ? vp : 0.8) + (rt.wBot ? vp : 0.8);
         const rV = rOut + vp * 0.65;
-        ctx.beginPath();
         ctx.roundRect(x0, y0, w, h, [
           rt.rTL ? rV : 0,
           rt.rTR ? rV : 0,
           rt.rBR ? rV : 0,
           rt.rBL ? rV : 0
         ]);
-        ctx.fill();
       }
       const vergeFilletR = Math.max(2, rIn - vp);
       for (const f of meta.innerFillets) {
-        traceConcaveFillet(offX + f.x * tile, offY + f.y * tile, f.corner, rIn, vergeFilletR, 0);
-        ctx.fill();
+        addConcaveFilletPath(offX + f.x * tile, offY + f.y * tile, f.corner, rIn, vergeFilletR, 0);
       }
+      ctx.fill();
       ctx.globalAlpha = 1;
 
-      // 3. Continuous smooth dark asphalt roadway (rounded outer corners, zero grid lines!)
+      // 3. Continuous smooth dark asphalt roadway (rounded outer corners + inner fillets, zero grid lines!)
       ctx.fillStyle = pal.asphalt;
+      ctx.beginPath();
       for (const rt of meta.roadTiles) {
         const px = offX + rt.x * tile;
         const py = offY + rt.y * tile;
@@ -2140,22 +2131,17 @@
         const y0 = py - (rt.wTop ? 0 : 0.75);
         const w = tile + (rt.wLeft ? 0 : 0.75) + (rt.wRight ? 0 : 0.75);
         const h = tile + (rt.wTop ? 0 : 0.75) + (rt.wBot ? 0 : 0.75);
-        ctx.beginPath();
         ctx.roundRect(x0, y0, w, h, [
           rt.rTL ? rOut : 0,
           rt.rTR ? rOut : 0,
           rt.rBR ? rOut : 0,
           rt.rBL ? rOut : 0
         ]);
-        ctx.fill();
       }
-
-      // 4. Inner concave corner fillets (rounds sharp 90° grass island corners smoothly!)
-      ctx.fillStyle = pal.asphalt;
       for (const f of meta.innerFillets) {
-        traceConcaveFillet(offX + f.x * tile, offY + f.y * tile, f.corner, rIn, rIn, 0);
-        ctx.fill();
+        addConcaveFilletPath(offX + f.x * tile, offY + f.y * tile, f.corner, rIn, rIn, 0);
       }
+      ctx.fill();
 
       // 5. Subtle tactile asphalt mineral speckles + faint worn-rubber corner racing grooves
       const speckSz = Math.max(1.8, tile * 0.052);
@@ -2430,17 +2416,17 @@
       const cols = S.playGrid[0].length;
       const car = S.car;
 
-      // 1. Oriented F1 starting grid bracket + twin staggered tarmac hash marks under P
+      // 1. Oriented F1 starting grid bracket + twin staggered tarmac hash marks under P (cleanly inset from kerbs)
       if (S.startPos) {
         const scx = offX + (S.startPos.x + 0.5) * tile;
         const scy = offY + (S.startPos.y + 0.5) * tile;
         const initAng = car ? car.initAngle : 0;
-        const half = tile * 0.34;
+        const half = tile * 0.295;
         ctx.save();
         ctx.translate(scx, scy);
         ctx.rotate(initAng);
         ctx.strokeStyle = "rgba(255, 255, 255, 0.52)";
-        ctx.lineWidth = Math.max(2, tile * 0.065);
+        ctx.lineWidth = Math.max(2, tile * 0.06);
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
         ctx.beginPath();
@@ -2452,7 +2438,7 @@
 
         // Subtle twin starting-box tarmac ticks + painted P1 pole-position stencil behind nose line
         ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
-        ctx.lineWidth = Math.max(1.5, tile * 0.045);
+        ctx.lineWidth = Math.max(1.5, tile * 0.042);
         ctx.beginPath();
         ctx.moveTo(-half * 0.72, -half * 0.48);
         ctx.lineTo(-half * 0.32, -half * 0.48);
@@ -2461,7 +2447,7 @@
         ctx.stroke();
 
         ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
-        ctx.font = `800 ${Math.max(7, Math.round(tile * 0.2))}px 'DM Sans', sans-serif`;
+        ctx.font = `800 ${Math.max(7, Math.round(tile * 0.19))}px 'DM Sans', sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText("P1", -half * 0.56, 0.5);
@@ -2471,7 +2457,7 @@
           const beat = car.countdown <= 0 ? 0 : Math.ceil(car.countdown / COUNTDOWN_BEAT_SEC);
           const ledCol =
             beat === 0 ? "#4CE08A" : beat === 1 ? "#FFD166" : "#FF5C72";
-          const ledR = Math.max(2, tile * 0.068);
+          const ledR = Math.max(2, tile * 0.052);
           for (const side of [-1, 1]) {
             ctx.fillStyle = ledCol;
             ctx.beginPath();
@@ -2914,9 +2900,18 @@
         const vertRoad = car?.trackMeta?.finishVerticalRoad ?? true;
 
         ctx.save();
-        // Checkered finish strip spanning full road width
+        // Checkered finish strip clipped cleanly inside asphalt kerbs & track-limit lines (never overlaps kerbs!)
+        const kerbInset = Math.max(3, tile * 0.105) + Math.max(1.2, tile * 0.032) + 0.5;
+        const inL = api.isWallAt(x - 1, y) ? kerbInset : 0;
+        const inR = api.isWallAt(x + 1, y) ? kerbInset : 0;
+        const inT = api.isWallAt(x, y - 1) ? kerbInset : 0;
+        const inB = api.isWallAt(x, y + 1) ? kerbInset : 0;
         const cells = 4;
         const sq = tile / cells;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(px + inL, py + inT, Math.max(2, tile - inL - inR), Math.max(2, tile - inT - inB));
+        ctx.clip();
         ctx.globalAlpha = locked ? 0.52 : 0.82;
         for (let r = 0; r < cells; r++) {
           for (let c = 0; c < cells; c++) {
@@ -2926,7 +2921,7 @@
             ctx.fillRect(px + c * sq, py + r * sq, sq + 0.3, sq + 0.3);
           }
         }
-        ctx.globalAlpha = 1;
+        ctx.restore();
 
         // 2.5D top-left-lit Finish Gantry Pylons mounted strictly on kerb/wall edges (never floating in open road)
         const pylonR = Math.max(2.6, tile * 0.088);
@@ -3337,20 +3332,25 @@
               : car.driftCharge > 0.2
                 ? "#6CE0FF"
                 : colors.heroCol;
+      const hasCustomDoodle = Boolean(S.heroImage);
+      const glowRx = hasCustomDoodle ? tile * 0.43 : tile * 0.35;
+      const glowRy = hasCustomDoodle ? tile * 0.35 : tile * 0.185;
       ctx.fillStyle = underGlow;
       ctx.strokeStyle = underStroke;
       ctx.lineWidth = Math.max(1.6, tile * 0.055);
       ctx.beginPath();
-      ctx.ellipse(0, 0, tile * 0.35, tile * 0.185, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, glowRx, glowRy, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Tiny forward nose chevron at front of chassis
+      // Tiny forward nose chevron at front of chassis (clears custom doodle sticker cleanly)
+      const noseTip = hasCustomDoodle ? tile * 0.5 : tile * 0.38;
+      const noseBase = hasCustomDoodle ? tile * 0.39 : tile * 0.27;
       ctx.fillStyle = "#FFFFFF";
       ctx.beginPath();
-      ctx.moveTo(tile * 0.38, 0);
-      ctx.lineTo(tile * 0.27, -tile * 0.08);
-      ctx.lineTo(tile * 0.27, tile * 0.08);
+      ctx.moveTo(noseTip, 0);
+      ctx.lineTo(noseBase, -tile * 0.08);
+      ctx.lineTo(noseBase, tile * 0.08);
       ctx.closePath();
       ctx.fill();
 
@@ -3386,7 +3386,7 @@
       ctx.save();
       ctx.globalAlpha = blinkAlpha;
       if (!S.heroImage && isLeftFacingVehicle(S.sprites?.hero)) {
-        const roofShift = heroSize * 0.155;
+        const roofShift = heroSize * 0.085;
         if (Math.cos(drawAngle) >= 0) {
           ctx.translate(cx, heroY);
           ctx.scale(-1, 1);
@@ -3841,7 +3841,7 @@
 
   function drawCountdownOverlay(car, ctx, canvas) {
     const cx = canvas.width / 2;
-    const cy = canvas.height * 0.455;
+    const cy = canvas.height * 0.415;
     const refDim = Math.min(canvas.width, canvas.height * 1.52);
     const isGo = car.countdown <= 0;
     const beat = isGo ? 0 : Math.ceil(car.countdown / COUNTDOWN_BEAT_SEC);
@@ -3862,7 +3862,7 @@
     const spacing = lightR * 2.8;
     const barW = spacing * 3 + lightR * 1.4;
     const barH = lightR * 3.1;
-    const barY = cy - lightR * 5.2;
+    const barY = cy - lightR * 4.55;
 
     ctx.fillStyle = "rgba(18, 20, 30, 0.9)";
     ctx.strokeStyle = "rgba(255, 255, 255, 0.26)";
@@ -3897,7 +3897,7 @@
       ctx.font = `700 ${tipFont}px 'DM Sans', sans-serif`;
       const tipW = Math.ceil(ctx.measureText(tipText).width) + Math.round(tipFont * 1.8);
       const tipH = Math.round(tipFont * 1.9);
-      const tipY = cy + Math.max(34, refDim * 0.075);
+      const tipY = cy + Math.max(28, refDim * 0.064);
 
       ctx.fillStyle = car.revving ? "rgba(32, 114, 78, 0.92)" : "rgba(18, 22, 32, 0.86)";
       ctx.strokeStyle = car.revving ? "rgba(123, 247, 178, 0.88)" : "rgba(255, 255, 255, 0.22)";
