@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 48" width="220" height="48" role="img" aria-label="2025–26 Youth Study">
+  <rect x="3" y="4" width="214" height="40" rx="20" fill="#1E1636" stroke="#78551E" stroke-width="1.5" />
+  <circle cx="26" cy="24" r="12" fill="#3B2A12" />
+  <g transform="translate(14, 12)" color="#FCD34D">
+    <path d="M6 17V12M12 17V7M18 17V10" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+  <text x="46" y="29" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#F3ECFF">2025–26 Youth Study</text>
+</svg>

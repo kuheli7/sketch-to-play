@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 296 54" width="296" height="54" role="img" aria-label="Play It Live on Cloud Run">
+  <defs>
+    <linearGradient id="ctaGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8957EB" />
+      <stop offset="100%" stop-color="#6232C4" />
+    </linearGradient>
+  </defs>
+  <!-- 3D Tactile Bottom Lip -->
+  <rect x="4" y="7" width="288" height="44" rx="22" fill="#441E92" />
+  <!-- Main Pill Face -->
+  <rect x="4" y="3" width="288" height="44" rx="22" fill="url(#ctaGrad)" stroke="#A78BFA" stroke-opacity="0.45" stroke-width="1" />
+  <!-- Play Icon Circle -->
+  <circle cx="34" cy="25" r="13" fill="#FFFFFF" fill-opacity="0.20" />
+  <polygon points="31,19.5 40.5,25 31,30.5" fill="#FFFFFF" />
+  <text x="57" y="30.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15.5" font-weight="800" fill="#FFFFFF" letter-spacing="0.1">Play It Live on Cloud Run</text>
+</svg>

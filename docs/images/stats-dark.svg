@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 154" width="1200" height="154" role="img" aria-label="9 Gemini Models, 100% Solvable, 0 ms Added Wait, Zero Accounts">
+  <defs>
+    <filter id="statShadow" x="-3%" y="-6%" width="106%" height="118%">
+      <feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#2C1A57" flood-opacity="0.32" />
+    </filter>
+    <style>
+      .f-sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    </style>
+  </defs>
+  
+  <g filter="url(#statShadow)">
+    <rect x="10" y="8" width="286" height="136" rx="22" fill="#1E1636" stroke="#4B3680" stroke-width="1.3" />
+    <!-- Top Accent Line -->
+    <path d="M 32 8.7 L 102 8.7" stroke="#A78BFA" stroke-width="3" stroke-linecap="round" />
+    <!-- Icon Box -->
+    <rect x="30" y="26" width="40" height="40" rx="13" fill="#2E2054" />
+    <g transform="translate(30, 26)" color="#A78BFA">
+      <path d="M19 9l1.8 4.4L25 15l-4.2 1.6L19 21l-1.8-4.4L13 15l4.2-1.6L19 9z" fill="currentColor"/><circle cx="26" cy="24" r="2" fill="currentColor"/>
+    </g>
+    <!-- Tag Pill -->
+    <rect x="180" y="31" width="96" height="24" rx="12" fill="#2D1F52" />
+    <text x="228" y="47" text-anchor="middle" class="f-sans" font-size="10.5" font-weight="800" letter-spacing="0.6" fill="#DDD0FF">AI STACK</text>
+    <!-- Metric & Sub -->
+    <text x="30" y="98" class="f-sans" font-size="23" font-weight="800" letter-spacing="-0.4" fill="#F8F5FF">9 Gemini Models</text>
+    <text x="30" y="122" class="f-sans" font-size="13" font-weight="600" fill="#C4B5E8">Decision 1 · Hydrogen · Neon · Omni</text>
+  </g>
+
+  <g filter="url(#statShadow)">
+    <rect x="308" y="8" width="286" height="136" rx="22" fill="#1E1636" stroke="#4B3680" stroke-width="1.3" />
+    <!-- Top Accent Line -->
+    <path d="M 330 8.7 L 400 8.7" stroke="#4ADE80" stroke-width="3" stroke-linecap="round" />
+    <!-- Icon Box -->
+    <rect x="328" y="26" width="40" height="40" rx="13" fill="#163829" />
+    <g transform="translate(328, 26)" color="#4ADE80">
+      <path d="M14 20.2l3.8 3.8 7.6-8" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <!-- Tag Pill -->
+    <rect x="478" y="31" width="96" height="24" rx="12" fill="#163829" />
+    <text x="526" y="47" text-anchor="middle" class="f-sans" font-size="10.5" font-weight="800" letter-spacing="0.6" fill="#86EFAC">VERIFIED</text>
+    <!-- Metric & Sub -->
+    <text x="328" y="98" class="f-sans" font-size="23" font-weight="800" letter-spacing="-0.4" fill="#F8F5FF">100% Solvable</text>
+    <text x="328" y="122" class="f-sans" font-size="13" font-weight="600" fill="#C4B5E8">0-1 BFS + 20-Frame VM Pre-Flight</text>
+  </g>
+
+  <g filter="url(#statShadow)">
+    <rect x="606" y="8" width="286" height="136" rx="22" fill="#1E1636" stroke="#4B3680" stroke-width="1.3" />
+    <!-- Top Accent Line -->
+    <path d="M 628 8.7 L 698 8.7" stroke="#FBBF24" stroke-width="3" stroke-linecap="round" />
+    <!-- Icon Box -->
+    <rect x="626" y="26" width="40" height="40" rx="13" fill="#3B2A12" />
+    <g transform="translate(626, 26)" color="#FBBF24">
+      <path d="M21 10l-7 10h5l-1 8 7-10h-5l1-8z" fill="currentColor"/>
+    </g>
+    <!-- Tag Pill -->
+    <rect x="776" y="31" width="96" height="24" rx="12" fill="#3B2A12" />
+    <text x="824" y="47" text-anchor="middle" class="f-sans" font-size="10.5" font-weight="800" letter-spacing="0.6" fill="#FDE68A">60 FPS STAGE</text>
+    <!-- Metric & Sub -->
+    <text x="626" y="98" class="f-sans" font-size="23" font-weight="800" letter-spacing="-0.4" fill="#F8F5FF">0 ms Added Wait</text>
+    <text x="626" y="122" class="f-sans" font-size="13" font-weight="600" fill="#C4B5E8">Painted Worlds &amp; 3D Stream Async</text>
+  </g>
+
+  <g filter="url(#statShadow)">
+    <rect x="904" y="8" width="286" height="136" rx="22" fill="#1E1636" stroke="#4B3680" stroke-width="1.3" />
+    <!-- Top Accent Line -->
+    <path d="M 926 8.7 L 996 8.7" stroke="#F472B6" stroke-width="3" stroke-linecap="round" />
+    <!-- Icon Box -->
+    <rect x="924" y="26" width="40" height="40" rx="13" fill="#3D1A2E" />
+    <g transform="translate(924, 26)" color="#F472B6">
+      <path d="M20 11l7 3v5c0 4.6-3 8.4-7 9.8-4-1.4-7-5.2-7-9.8v-5l7-3z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
+    </g>
+    <!-- Tag Pill -->
+    <rect x="1074" y="31" width="96" height="24" rx="12" fill="#3D1A2E" />
+    <text x="1122" y="47" text-anchor="middle" class="f-sans" font-size="10.5" font-weight="800" letter-spacing="0.6" fill="#FBCFE8">KID-SAFE</text>
+    <!-- Metric & Sub -->
+    <text x="924" y="98" class="f-sans" font-size="23" font-weight="800" letter-spacing="-0.4" fill="#F8F5FF">Zero Accounts</text>
+    <text x="924" y="122" class="f-sans" font-size="13" font-weight="600" fill="#C4B5E8">No Ads · No Chat · QR Share</text>
+  </g>
+</svg>
