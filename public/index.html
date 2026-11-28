@@ -98,7 +98,7 @@
               <svg class="sparkle sp-left" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" fill="#FDE047" stroke="#EAB308" stroke-width="1.4" stroke-linejoin="round" />
               </svg>
-              <img src="/img/mascot-laptop.png" alt="Sketch-to-Play cat fairy mascot creating a game on a laptop" class="home-mascot" id="homeMascotImg" data-mascot-pose="waving" />
+              <img src="/img/mascot-waving.png" alt="Sketch-to-Play cat fairy mascot waving" class="home-mascot" id="homeMascotImg" data-mascot-pose="waving" />
               <svg class="sparkle sp-right" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" fill="#FDE047" stroke="#EAB308" stroke-width="1.4" stroke-linejoin="round" />
               </svg>
@@ -208,13 +208,18 @@
     <!-- SCREEN 2 (DESIGN): CREATE — CHOOSE INPUT -->
     <section class="screen" id="screenCreate">
       <div class="create-shell">
-        <div class="centered-head">
-          <h1 class="hero-title sm">
-            Create a Game
-            <svg class="title-rays" width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-              <path d="M7 13L11 4M14 17L24 9M17 24L27 22" stroke="#F6B72E" stroke-width="3.6" stroke-linecap="round" />
-            </svg>
-          </h1>
+        <div class="centered-head create-head">
+          <div class="create-head-row">
+            <span class="mascot-badge create-mascot">
+              <img src="/img/mascot-pencil.png" alt="" id="createMascotImg" data-mascot-pose="pencil" />
+            </span>
+            <h1 class="hero-title sm">
+              Create a Game
+              <svg class="title-rays" width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                <path d="M7 13L11 4M14 17L24 9M17 24L27 22" stroke="#F6B72E" stroke-width="3.6" stroke-linecap="round" />
+              </svg>
+            </h1>
+          </div>
           <p class="hero-sub">Combine an idea + a sketch, or use either one on its own.</p>
         </div>
 
@@ -340,7 +345,7 @@
     <section class="screen" id="screenGenerating">
       <div class="gen-shell">
         <div class="gen-mascot-wrap">
-          <img src="/img/mascot-laptop.png" alt="Mascot building your game" class="gen-mascot" />
+          <img src="/img/mascot-laptop.png" alt="Mascot building your game" class="gen-mascot" id="genMascotImg" data-mascot-pose="laptop" />
         </div>
         <h1 class="hero-title sm">Generating Your Game...</h1>
         <p class="hero-sub">Turning your sketch into a playable game with AI.</p>
@@ -392,7 +397,12 @@
           <!-- Gemini's Decision Card (judges score this!) -->
           <div class="panel decision-card" id="decisionCard">
             <div class="decision-head">
-              <h2>✨ Gemini's Decision</h2>
+              <div class="decision-title-row">
+                <span class="mascot-badge decision-mascot">
+                  <img src="/img/mascot-thinking.png" alt="" id="decisionMascotImg" data-mascot-pose="thinking" />
+                </span>
+                <h2>✨ Gemini's Decision</h2>
+              </div>
               <span class="decision-safe" id="decisionSafeBadge">✓ Kid-safe</span>
             </div>
             <div class="decision-badges" id="geminiMetaChips"></div>
@@ -575,7 +585,7 @@
           <div class="stage-start-overlay stage-start" id="stageStartOverlay" data-testid="stage-start-overlay" hidden>
             <div class="stage-start-inner">
               <div class="mascot-badge stage-start-mascot">
-                <img src="/img/mascot-laptop.png" alt="" id="stageStartMascotImg" data-mascot-pose="waving" />
+                <img src="/img/mascot-waving.png" alt="" id="stageStartMascotImg" data-mascot-pose="waving" />
               </div>
               <span class="stage-start-mode" id="stageStartMode">Drift Racer</span>
               <div class="stage-start-best" id="stageStartBest" hidden></div>
@@ -597,7 +607,7 @@
             <button class="icon-pill win-close-btn" type="button" id="winCloseBtn" title="Dismiss result card" aria-label="Close result card">✕</button>
             <div class="win-hero-cluster">
               <div class="mascot-badge win-mascot">
-                <img src="/img/mascot-laptop.png" alt="" id="winMascotImg" data-mascot-pose="cheering" />
+                <img src="/img/mascot-cheering.png" alt="" id="winMascotImg" data-mascot-pose="cheering" />
               </div>
               <div class="win-badge" id="winBadge" aria-hidden="true">🏆</div>
             </div>
@@ -608,6 +618,7 @@
             <div class="win-actions">
               <button class="primary-pill" type="button" id="winReplayBtn">Play Again</button>
               <button class="ghost-btn" type="button" id="winHarderBtn">Make Harder</button>
+              <button class="ghost-btn" type="button" id="winAskCoachBtn">💬 Ask Coach…</button>
               <button class="ghost-btn" type="button" id="winShareBtn">📤 Challenge a Friend</button>
               <button class="ghost-btn" type="button" id="winAdaptBtn" data-testid="coach-win-adapt">✨ Coach: Adapt My Game</button>
               <button class="ghost-btn" type="button" id="winTrailerBtn" hidden>🎬 Make a trailer</button>
@@ -629,7 +640,7 @@
           <div class="panel-head coach-head">
             <div class="coach-title-row">
               <span class="mascot-badge coach-mascot">
-                <img src="/img/mascot-laptop.png" alt="" id="coachMascotImg" data-mascot-pose="thinking" />
+                <img src="/img/mascot-thinking.png" alt="" id="coachMascotImg" data-mascot-pose="thinking" />
               </span>
               <h3 id="coachTitle">✨ Coach</h3>
             </div>
@@ -651,6 +662,12 @@
               placeholder="Ask Coach (e.g. add coins, faster)"
             />
             <button class="ghost-btn coach-send-btn" type="button" id="coachRequestBtn" title="Send request to Coach">Ask</button>
+          </div>
+          <div class="coach-quick-chips" id="coachQuickChips" aria-label="Quick Coach ideas">
+            <button type="button" class="coach-quick-chip" data-coach-req="add lava theme">🌋 Lava</button>
+            <button type="button" class="coach-quick-chip" data-coach-req="make me faster">⚡ Faster</button>
+            <button type="button" class="coach-quick-chip" data-coach-req="make my hero a dinosaur">🦕 Hero Dino</button>
+            <button type="button" class="coach-quick-chip" data-coach-req="add more coins">🪙 More Coins</button>
           </div>
           <button class="primary-pill full-pill" id="adaptAutoBtn" data-testid="coach-auto" type="button">
             ✨ Coach: Adapt My Game
@@ -695,7 +712,7 @@
   <div class="modal-bg" id="trustModal" role="dialog" aria-labelledby="trustModalTitle">
     <div class="modal-panel trust-modal-panel">
       <div class="trust-modal-head">
-        <span class="mascot-badge trust-mascot"><img src="/img/mascot-laptop.png" alt="" data-mascot-pose="waving" /></span>
+        <span class="mascot-badge trust-mascot"><img src="/img/mascot-waving.png" alt="" data-mascot-pose="waving" /></span>
         <h2 id="trustModalTitle">Safe for Kids &amp; Classrooms</h2>
       </div>
       <ul class="trust-list">
@@ -713,7 +730,7 @@
   <div class="modal-bg" id="stickersModal" role="dialog" aria-labelledby="stickersModalTitle">
     <div class="modal-panel stickers-modal-panel">
       <div class="trust-modal-head">
-        <span class="mascot-badge trust-mascot"><img src="/img/mascot-laptop.png" alt="" data-mascot-pose="cheering" /></span>
+        <span class="mascot-badge trust-mascot"><img src="/img/mascot-cheering.png" alt="" data-mascot-pose="cheering" /></span>
         <div>
           <h2 id="stickersModalTitle">Your Sticker Album</h2>
           <p class="modal-sub stickers-sub" id="stickersModalSub">Saved only on this device — zero login needed!</p>
@@ -731,7 +748,6 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
   <script src="/api.js"></script>
   <script src="/media.js"></script>
-  <script src="/scene3d.js"></script>
   <script src="/sfx.js"></script>
   <script src="/doodle.js"></script>
   <script src="/sketchpad.js"></script>
