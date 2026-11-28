@@ -190,13 +190,19 @@
     const br = averageBrightestFraction(quadSamples[3], globalPaper, 0.45);
 
     // Guard against a corner quadrant being covered by dark OR brightly-colored doodle ink touching the crop edge,
-    // while preserving genuine neutral phone/hand cast shadows (55-90 luma steps darker than the lit side of paper).
+    // while preserving genuine phone/hand cast shadows even on warm tungsten-lit or yellow legal-pad paper.
+    const paperChroma = Math.max(globalPaper.r, globalPaper.g, globalPaper.b) - Math.min(globalPaper.r, globalPaper.g, globalPaper.b);
     const clampCorner = c => {
-      const cDist = Math.hypot(c.r - globalPaper.r, c.g - globalPaper.g, c.b - globalPaper.b);
+      const dr = c.r - globalPaper.r;
+      const dg = c.g - globalPaper.g;
+      const db = c.b - globalPaper.b;
+      const cDist = Math.hypot(dr, dg, db);
       const cChroma = Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
+      const relCornerChroma = Math.max(dr, dg, db) - Math.min(dr, dg, db);
+      const excessCornerChroma = Math.max(0, cChroma - paperChroma);
       if (c.luma < 115 || c.luma < globalPaper.luma - 95) return globalPaper;
-      if (c.luma < globalPaper.luma - 50 && cChroma > 34) return globalPaper;
-      if (cDist > 58 && cChroma > 36) return globalPaper;
+      if (c.luma < globalPaper.luma - 50 && (relCornerChroma > 34 || excessCornerChroma > 30)) return globalPaper;
+      if (cDist > 58 && (relCornerChroma > 36 || excessCornerChroma > 32)) return globalPaper;
       return c;
     };
 
@@ -278,6 +284,12 @@
               (r - g > 12 && r - b > 6 && darkness < 30) ||
               (g - r > 7 && g - b > 3 && luma > 172 && darkness < 44 && relChroma < 54 && excessChroma < 46) ||
               (b - g > 10 && b - r > 6 && luma > 178 && darkness < 45 && relChroma < 52 && excessChroma < 46))) ||
+          (luma > 130 &&
+            darkness < 26 &&
+            relChroma < 66 &&
+            excessChroma < 24 &&
+            db - dr > 14 &&
+            dg - dr > 4) ||
           (luma > 186 && darkness < 48 && relChroma < 18 && excessChroma < 18);
         const paleLineWeight = isPaleGraphOrRuled
           ? 0.36 + 0.34 * Math.min(1, darkness / 46)

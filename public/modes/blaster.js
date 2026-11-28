@@ -925,6 +925,7 @@
     onDeath(S, api, respawn) {
       S.blasterStreak = 0;
       S.blasterStreakTimer = 0;
+      S.actionQueued = false;
       if (respawn) {
         S.ship.x = S.startPos.x + 0.5;
         S.ship.y = S.startPos.y + 0.5;
@@ -1399,8 +1400,10 @@
         }
       }
 
-      // Enemy shots (dodgeable plasma orbs)
-      S.foeBullets = S.foeBullets.filter(b => {
+      // Enemy shots (dodgeable plasma orbs; explicit loop preserves onDeath's near-spawn bullet clear!)
+      const nextFoeBullets = [];
+      for (let i = 0; i < S.foeBullets.length; i++) {
+        const b = S.foeBullets[i];
         b.life -= dt;
         b.x += b.vx * dt;
         b.y += b.vy * dt;
@@ -1410,15 +1413,18 @@
             recordRockHit(S, b.x, b.y, "foe");
             spawnSpaceSparks(S, b.x, b.y, 4, ["#E58A9C", "#B8B2D4", "#F2D188"], [1.0, 2.8]);
           }
-          return false;
+          continue;
         }
         if (ship.invuln <= 0 && Math.hypot(b.x - ship.x, b.y - ship.y) < 0.33) {
           S.blasterHitRings.push({ x: ship.x, y: ship.y, r: 0.2, maxR: 1.0, life: 0.28, maxLife: 0.28, color: "#DE6B7D" });
+          // Remove the hitting bullet before triggerDeath so onDeath filters all remaining bullets cleanly
+          S.foeBullets = nextFoeBullets.concat(S.foeBullets.slice(i + 1));
           api.triggerDeath(true);
-          return false;
+          return;
         }
-        return true;
-      });
+        nextFoeBullets.push(b);
+      }
+      S.foeBullets = nextFoeBullets;
 
       // Reach unlocked warp gate to win
       if (Math.hypot(ship.x - (S.finishPos.x + 0.5), ship.y - (S.finishPos.y + 0.5)) < 0.62) {
@@ -1763,9 +1769,10 @@
         const bob = Math.sin(ts / 220 + x * 0.9 + y * 0.5) * 2.4;
         const pulse = 1 + Math.sin(ts / 190 + x) * 0.1;
         const shadowScale = 1 - bob * 0.03;
+        const lightArena = Boolean(getSpacePalette(S).isLight);
         ctx.save();
         // Soft floating drop shadow beneath power cell
-        ctx.fillStyle = "rgba(6, 5, 18, 0.36)";
+        ctx.fillStyle = lightArena ? "rgba(28, 42, 36, 0.22)" : "rgba(6, 5, 18, 0.36)";
         ctx.beginPath();
         ctx.ellipse(cx + 2, cy + tile * 0.27, tile * 0.22 * shadowScale, tile * 0.09 * shadowScale, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -1812,9 +1819,10 @@
       if (ch === "F") {
         const locked = S.foesRemaining > 0;
         const pulse = 1 + Math.sin(ts / 240) * 0.08;
+        const lightArena = Boolean(getSpacePalette(S).isLight);
         ctx.save();
         // Soft 2.5D floating pedestal shadow
-        ctx.fillStyle = "rgba(6, 5, 18, 0.40)";
+        ctx.fillStyle = lightArena ? "rgba(28, 42, 36, 0.22)" : "rgba(6, 5, 18, 0.40)";
         ctx.beginPath();
         ctx.ellipse(cx + 2.5, cy + tile * 0.36, tile * 0.36, tile * 0.13, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -1833,7 +1841,6 @@
           ctx.setLineDash([]);
 
           // Lock icon (dark plum shackle on sunlit light arenas so it stays 100% readable)
-          const lightArena = Boolean(getSpacePalette(S).isLight);
           ctx.strokeStyle = lightArena ? "#3B2D5C" : "#F0E6FF";
           ctx.lineWidth = Math.max(2.4, tile * 0.08);
           ctx.beginPath();
@@ -1977,7 +1984,7 @@
         const shadowScale = 1 - bob * 0.035;
         ctx.save();
         // Floating 2.5D shadow beneath orb
-        ctx.fillStyle = "rgba(6, 5, 18, 0.38)";
+        ctx.fillStyle = isLightArena ? "rgba(28, 42, 36, 0.22)" : "rgba(6, 5, 18, 0.38)";
         ctx.beginPath();
         ctx.ellipse(px + 2, baseY + tile * 0.37, tile * 0.28 * shadowScale, tile * 0.11 * shadowScale, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -2058,7 +2065,7 @@
 
         // Soft 2.5D floating drop shadow beneath UFO
         ctx.save();
-        ctx.fillStyle = "rgba(6, 5, 18, 0.42)";
+        ctx.fillStyle = isLightArena ? "rgba(28, 42, 36, 0.24)" : "rgba(6, 5, 18, 0.42)";
         ctx.beginPath();
         ctx.ellipse(fx + 2.5, fy + baseRad + 4 - bob * 0.5, baseRad * 0.82, baseRad * 0.32, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -2184,7 +2191,7 @@
           const totalW = f.maxHp * pipW + (f.maxHp - 1) * gap;
           const startX = fx - totalW / 2;
           const crestH = Math.max(4.5, tile * 0.11);
-          const barY = fy - baseRad - (f.isCommander ? Math.max(16, Math.round(crestH * 1.45 + 9)) : 10);
+          const barY = Math.max(4, fy - baseRad - (f.isCommander ? Math.max(16, Math.round(crestH * 1.45 + 9)) : 10));
           ctx.save();
           ctx.fillStyle = "rgba(22, 18, 48, 0.72)";
           ctx.beginPath();
@@ -2416,7 +2423,7 @@
 
       // Soft 2.5D floating drop shadow beneath ship
       ctx.save();
-      ctx.fillStyle = "rgba(6, 5, 18, 0.42)";
+      ctx.fillStyle = isLightArena ? "rgba(28, 42, 36, 0.24)" : "rgba(6, 5, 18, 0.42)";
       ctx.beginPath();
       ctx.ellipse(sx + 2.5, sy + tile * 0.38 - shipBob * 0.5, tile * 0.3, tile * 0.12, 0, 0, Math.PI * 2);
       ctx.fill();

@@ -1008,9 +1008,14 @@
 
     function cancelInFlightStroke() {
       if (!currentStroke) return;
+      const wasEraser = currentStroke.tool === "eraser";
       currentStroke = null;
       activePointerId = null;
       previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      if (wasEraser) {
+        // Eraser writes directly to drawCtx during drag; resync drawCanvas to committed strokes on cancel
+        redrawAllStrokes();
+      }
     }
 
     function setNotice(msg, isInfo = false) {
@@ -1441,7 +1446,7 @@
     }
 
     function handleDone() {
-      if (settled) return;
+      if (settled || doneBtn.disabled) return;
       cancelInFlightStroke();
       const visible = getActiveStrokes(strokes);
       if (visible.length === 0 || !hasVisibleInk(drawCanvas)) {
@@ -1488,11 +1493,15 @@
     }
 
     function onKeyDown(e) {
-      // Isolate SketchPad from any background game keyboard listeners
+      // Isolate SketchPad from any background game keyboard listeners; block all shortcuts while export is in flight
+      if (settled || doneBtn.disabled) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        if (settled || doneBtn.disabled) return;
         playClick();
         finishWithResult(null);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
