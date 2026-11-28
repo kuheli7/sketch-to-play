@@ -421,7 +421,7 @@
     }
 
     function hasBackdrop() {
-      return Boolean(S.backdropExternal) || isDrawableImage(S.backdrop);
+      return hasExternalStageBackdrop() || isDrawableImage(S.backdrop);
     }
 
     function getViewSize() {
@@ -751,6 +751,9 @@
         // Coach changed level.theme (e.g. pastel -> lava) without issuing a new level.palette
         // (covers both in-place mutation and shallow-cloned level objects)
         S.ignoreStalePalette = true;
+      } else if (nextPal && nextPal === S.lastPaletteRef && nextTheme === S.paletteOriginTheme) {
+        // Reverted back to the palette's original theme
+        S.ignoreStalePalette = false;
       } else if (isNewLevel || nextPal !== S.lastPaletteRef) {
         S.paletteOriginTheme = nextTheme;
         S.lastPaletteRef = nextPal;
@@ -760,9 +763,10 @@
       if (isNewLevel) {
         backdropToken++;
         S.backdrop = null;
-        S.backdropAlpha = 0;
         S.backdropExternal = false;
-        S.hasBackdrop = false;
+        const keepExternal = hasExternalStageBackdrop();
+        S.backdropAlpha = keepExternal ? Math.max(S.backdropAlpha, 1) : 0;
+        S.hasBackdrop = keepExternal;
         arcadeHost?.setBackdrop?.(null);
       }
       S.sourceGrid = Array.isArray(levelObj.grid) ? levelObj.grid.slice() : [];
@@ -795,7 +799,11 @@
     }
 
     function pause(opts = null) {
-      S.silentPause = Boolean(opts && opts.silent);
+      if (opts && typeof opts.silent === "boolean") {
+        S.silentPause = opts.silent;
+      } else if (!(S.paused && S.silentPause && hasBlockingUiOverlay())) {
+        S.silentPause = false;
+      }
       if (S.paused) return;
       if (hiddenStartTs !== null) {
         if (!S.finished) {
@@ -862,9 +870,10 @@
       const token = ++backdropToken;
       if (!imageOrNull) {
         S.backdrop = null;
-        S.backdropAlpha = 0;
         S.backdropExternal = false;
-        S.hasBackdrop = false;
+        const keepExternal = hasExternalStageBackdrop();
+        S.backdropAlpha = keepExternal ? Math.max(S.backdropAlpha, 1) : 0;
+        S.hasBackdrop = keepExternal;
         arcadeHost?.setBackdrop?.(null);
         return;
       }
@@ -881,6 +890,7 @@
       }
 
       S.backdropExternal = false;
+      const externalActive = hasExternalStageBackdrop();
 
       if (typeof imageOrNull === "string") {
         const src = imageOrNull.trim();
@@ -895,15 +905,17 @@
         img.onload = () => {
           if (token !== backdropToken) return;
           S.backdrop = img;
-          S.backdropAlpha = 0;
-          S.hasBackdrop = isDrawableImage(img);
+          const stillExternal = hasExternalStageBackdrop();
+          S.backdropAlpha = stillExternal ? Math.max(S.backdropAlpha, 1) : 0;
+          S.hasBackdrop = stillExternal || isDrawableImage(img);
           arcadeHost?.setBackdrop?.(img);
         };
         img.onerror = () => {
           if (token !== backdropToken) return;
           S.backdrop = null;
-          S.backdropAlpha = 0;
-          S.hasBackdrop = false;
+          const stillExternal = hasExternalStageBackdrop();
+          S.backdropAlpha = stillExternal ? Math.max(S.backdropAlpha, 1) : 0;
+          S.hasBackdrop = stillExternal;
           arcadeHost?.setBackdrop?.(null);
         };
         img.src = src;
@@ -913,17 +925,20 @@
       const prev = S.backdrop;
       S.backdrop = imageOrNull;
       if (imageOrNull !== prev) {
-        S.backdropAlpha = 0;
+        // When an external 3D/stage backdrop is already visible behind the canvas, keep backdropAlpha continuous
+        // so modes like Blaster/Racer/Platformer never flash opaque sky when /api/art arrives.
+        S.backdropAlpha = externalActive ? Math.max(S.backdropAlpha, 1) : 0;
       }
-      S.hasBackdrop = isDrawableImage(imageOrNull);
-      if (!S.hasBackdrop && typeof imageOrNull.addEventListener === "function") {
+      S.hasBackdrop = externalActive || isDrawableImage(imageOrNull);
+      if (!isDrawableImage(imageOrNull) && typeof imageOrNull.addEventListener === "function") {
         imageOrNull.addEventListener(
           "load",
           () => {
             if (token !== backdropToken) return;
-            S.hasBackdrop = isDrawableImage(S.backdrop);
+            const stillExternal = hasExternalStageBackdrop();
+            S.hasBackdrop = stillExternal || isDrawableImage(S.backdrop);
             if (S.hasBackdrop) {
-              S.backdropAlpha = 0;
+              S.backdropAlpha = stillExternal ? Math.max(S.backdropAlpha, 1) : 0;
               arcadeHost?.setBackdrop?.(S.backdrop);
             }
           },
@@ -1424,8 +1439,9 @@
       }
 
       // Centered celebration card (scales cleanly on compact phone canvases too)
+      const showReplayHint = canvas.id !== "lensCanvas";
       const cardW = Math.min(340, Math.max(240, viewW - 32));
-      const cardH = 156;
+      const cardH = showReplayHint ? 176 : 156;
       const fitScale = Math.min(1, (viewW - 20) / cardW, (viewH - 20) / cardH);
       const cx = viewW / 2;
       const cy = viewH / 2;
@@ -1446,7 +1462,7 @@
       ctx.stroke();
 
       // Stars row with playful staggered pop-in
-      const starY = -36;
+      const starY = showReplayHint ? -46 : -36;
       for (let i = 0; i < 3; i++) {
         const sx = (i - 1) * 44;
         const earned = i < (w.stars || 1);
@@ -1458,6 +1474,7 @@
         ctx.font = "30px 'Apple Color Emoji','Segoe UI Emoji',sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
+        ctx.fillStyle = "#000000";
         ctx.globalAlpha = earned ? 1 : 0.24;
         ctx.fillText("⭐", 0, 0);
         ctx.restore();
@@ -1471,7 +1488,7 @@
       ctx.font = "700 22px 'Fraunces', Georgia, serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(heading, 0, 8);
+      ctx.fillText(heading, 0, showReplayHint ? -4 : 8);
 
       // Stats pills (time, deaths, coins)
       const mins = Math.floor(w.timeSec / 60);
@@ -1486,15 +1503,22 @@
       const gap = Math.min(10, Math.max(6, Math.floor((cardW - 32) * 0.03)));
       const pillW = Math.min(88, Math.floor((cardW - 36 - gap * (pills.length - 1)) / pills.length));
       const startX = -((pills.length * pillW + (pills.length - 1) * gap) / 2);
+      const pillY = showReplayHint ? 22 : 34;
       pills.forEach((label, idx) => {
         const px = startX + idx * (pillW + gap);
         ctx.fillStyle = idx === 0 ? "#EAF5EE" : idx === 1 ? "#FBF0F2" : "#FBF4E4";
         ctx.beginPath();
-        ctx.roundRect(px, 34, pillW, 28, 14);
+        ctx.roundRect(px, pillY, pillW, 28, 14);
         ctx.fill();
         ctx.fillStyle = "#342852";
-        ctx.fillText(label, px + pillW / 2, 48);
+        ctx.fillText(label, px + pillW / 2, pillY + 14);
       });
+
+      if (showReplayHint) {
+        ctx.fillStyle = "#7A5FA8";
+        ctx.font = "700 11.5px 'DM Sans', sans-serif";
+        ctx.fillText("↻ Tap or press R to play again", 0, 68);
+      }
 
       ctx.restore();
     }
@@ -1503,6 +1527,7 @@
       const l = S.lossData;
       if (!l) return;
       l.t = Math.min(1, l.t + dt * 3.0);
+      l.elapsed = (l.elapsed || 0) + dt;
       const ease = 1 - Math.pow(1 - l.t, 3);
       const htmlSheetActive = isHtmlWinSheetVisible();
 
@@ -1516,8 +1541,9 @@
         return;
       }
 
+      const showReplayHint = canvas.id !== "lensCanvas";
       const cardW = Math.min(320, Math.max(230, viewW - 32));
-      const cardH = 136;
+      const cardH = showReplayHint ? 156 : 136;
       const fitScale = Math.min(1, (viewW - 20) / cardW, (viewH - 20) / cardH);
       ctx.translate(viewW / 2, viewH / 2);
       ctx.scale(fitScale * (0.88 + 0.12 * ease), fitScale * (0.88 + 0.12 * ease));
@@ -1539,7 +1565,7 @@
       ctx.font = "700 22px 'Fraunces', Georgia, serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(l.reason || "Time's Up!", 0, -20);
+      ctx.fillText(l.reason || "Time's Up!", 0, showReplayHint ? -30 : -20);
 
       const coinIcon = (S.sprites?.coin && S.sprites.coin.trim()) || "🪙";
       const pills = [`${coinIcon} ${l.coinsGot}/${l.coinsTotal}`, `💀 ${l.deaths}`];
@@ -1547,15 +1573,22 @@
       const pillW = 94;
       const gap = 12;
       const startX = -((pills.length * pillW + (pills.length - 1) * gap) / 2);
+      const pillY = showReplayHint ? 6 : 16;
       pills.forEach((label, idx) => {
         const px = startX + idx * (pillW + gap);
         ctx.fillStyle = idx === 0 ? "#FBF4E4" : "#FBF0F2";
         ctx.beginPath();
-        ctx.roundRect(px, 16, pillW, 28, 14);
+        ctx.roundRect(px, pillY, pillW, 28, 14);
         ctx.fill();
         ctx.fillStyle = "#342852";
-        ctx.fillText(label, px + pillW / 2, 30);
+        ctx.fillText(label, px + pillW / 2, pillY + 14);
       });
+
+      if (showReplayHint) {
+        ctx.fillStyle = "#8C3245";
+        ctx.font = "700 11.5px 'DM Sans', sans-serif";
+        ctx.fillText("↻ Tap or press R to try again", 0, 54);
+      }
 
       ctx.restore();
     }
@@ -1618,13 +1651,16 @@
         const colors = resolveThemeColors();
 
         // Advance backdrop fade-in even while paused (and during external 3D/Stage backdrops so
-        // modes like Blaster, Racer, and Platformer cross-fade cleanly to reveal the painted world)
+        // modes like Blaster, Racer, Platformer, and Maze immediately reveal Chat 9's live 3D diorama
+        // and cross-fade cleanly as /api/art painted worlds arrive)
         const hasDrawableBackdrop = isDrawableImage(S.backdrop);
-        const externalBackdrop = Boolean(S.backdropExternal) || (hasDrawableBackdrop && hasExternalStageBackdrop());
-        const backdropReady = Boolean(S.backdropExternal) || hasDrawableBackdrop;
+        const externalBackdrop = hasExternalStageBackdrop();
+        const backdropReady = externalBackdrop || hasDrawableBackdrop;
         S.hasBackdrop = backdropReady;
         if (backdropReady && S.backdropAlpha < 1) {
           S.backdropAlpha = Math.min(1, S.backdropAlpha + Math.max(0.016, dt) * 2.1);
+        } else if (!backdropReady && S.backdropAlpha > 0) {
+          S.backdropAlpha = 0;
         }
 
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2047,6 +2083,21 @@
 
     // Touch swipe, continuous drag-to-trace, tap-to-step (maze) & canvas tap/aim (60fps modes)
     function onPointerDown(e) {
+      if (S.finished) {
+        const settledElapsed = S.winData?.elapsed ?? S.lossData?.elapsed ?? 0;
+        if (canvas.id !== "lensCanvas" && !hasBlockingUiOverlay() && settledElapsed >= 0.4) {
+          const screen3 = document.getElementById("screen3");
+          const winReplayBtn = document.getElementById("winReplayBtn");
+          if (screen3?.classList?.contains("active") && winReplayBtn) {
+            winReplayBtn.click();
+          } else {
+            global.SketchSFX?.play("click");
+            restart();
+            callbacks.onRestart?.({ mode: S.mode });
+          }
+        }
+        return;
+      }
       if (S.paused) {
         if (canResumeFromCanvasTap()) {
           global.SketchSFX?.play("click");
@@ -2190,7 +2241,11 @@
       if (S.mode === "custom") {
         arcadeHost?.start?.();
       } else {
-        pop(S.startPos.x + 0.5, S.startPos.y + 0.12, "↻ Retry!", "#7A5FA8");
+        const heroPos = getModeHandler()?.getHeroPos?.(S) || {
+          x: S.startPos.x + 0.5,
+          y: S.startPos.y + 0.5
+        };
+        pop(heroPos.x, Math.max(0.35, heroPos.y - 0.35), "↻ Retry!", "#7A5FA8");
       }
       callbacks.onRestart?.({ mode: S.mode });
     }

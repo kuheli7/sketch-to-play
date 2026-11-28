@@ -16,6 +16,7 @@ import {
   transcribeIdeaAudio,
   synthesizeSpeech,
   inferFallbackMode,
+  inferDifficultyFromRequest,
   sanitizeBoundingBox,
   sanitizePalette,
   sanitizeTwist,
@@ -39,6 +40,9 @@ app.use("/samples", express.static(path.join(__dirname, "samples")));
 
 // Lightweight in-memory per-IP rate limiter to protect hackathon quota
 const rateBuckets = new Map();
+export function __resetRateLimitForTest() {
+  rateBuckets.clear();
+}
 function apiRateLimit(req, res, next) {
   const ip = req.ip || req.socket?.remoteAddress || "local";
   const now = Date.now();
@@ -259,7 +263,7 @@ app.post("/api/validate", (req, res) => {
         : "quest"
       : safeMode;
 
-  const validated = validateGrid(grid, { gameMode: gridMode });
+  const validated = validateGrid(grid, { gameMode: gridMode, preserveGoalPosition: true });
   if (!validated.ok) {
     return res.status(400).json({ error: "Invalid grid provided for validation." });
   }
@@ -446,6 +450,10 @@ app.post(
         })
       );
 
+      const modeSpriteDef =
+        MODE_REMIX_DEFAULTS[chosenMode]?.sprites ||
+        MODE_REMIX_DEFAULTS[fallbackGenre]?.sprites ||
+        MODE_REMIX_DEFAULTS.quest.sprites;
       return res.json({
         title: cleanSingleLine(data.title, "My Sketch Game", 40),
         story: cleanSingleLine(
@@ -460,12 +468,12 @@ app.post(
         fallbackGenre,
         physics: clampPhysics(data.physics),
         sprites: {
-          hero: sanitizeSpriteEmoji(data.heroEmoji, "🦊"),
-          coin: sanitizeSpriteEmoji(data.coinEmoji, "🪙"),
-          foe: sanitizeSpriteEmoji(data.foeEmoji, "👾"),
-          goal: sanitizeSpriteEmoji(data.goalEmoji, "🏁"),
-          coinLabel: cleanSingleLine(data.coinLabel, "Coins", 24),
-          foeLabel: cleanSingleLine(data.foeLabel, "Foes", 24)
+          hero: sanitizeSpriteEmoji(data.heroEmoji, modeSpriteDef.hero),
+          coin: sanitizeSpriteEmoji(data.coinEmoji, modeSpriteDef.coin),
+          foe: sanitizeSpriteEmoji(data.foeEmoji, modeSpriteDef.foe),
+          goal: sanitizeSpriteEmoji(data.goalEmoji, modeSpriteDef.goal),
+          coinLabel: cleanSingleLine(data.coinLabel, modeSpriteDef.coinLabel, 24),
+          foeLabel: cleanSingleLine(data.foeLabel, modeSpriteDef.foeLabel, 24)
         },
         grid: validated.grid,
         fixes: validated.fixes,
@@ -550,7 +558,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
         : "quest"
       : safeMode;
   const cleanRequest = String(request || "").trim().slice(0, CONFIG.MAX_PROMPT_CHARS);
-  const baseCheck = validateGrid(grid, { gameMode: gridMode });
+  const baseCheck = validateGrid(grid, { gameMode: gridMode, preserveGoalPosition: true });
   if (!baseCheck.ok) {
     return res.status(400).json({ error: "Invalid grid provided for adaptation." });
   }
@@ -580,12 +588,14 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
         request: cleanRequest
       });
 
-    let candidate = Array.isArray(data.grid) ? data.grid : [];
+    let candidate = Array.isArray(data.grid)
+      ? data.grid.map(r => (typeof r === "string" ? r.trim() : r))
+      : [];
     if (
       candidate.length >= 3 &&
-      candidate.every(r => typeof r === "string" && /^[^\s](?: [^\s])+$/.test(r.trim()))
+      candidate.every(r => typeof r === "string" && /^[^\s](?: [^\s])+$/.test(r))
     ) {
-      candidate = candidate.map(r => r.trim().replace(/ /g, ""));
+      candidate = candidate.map(r => r.replace(/ /g, ""));
     }
     const expectedCols = origGrid[0].length;
     const salvageableShape =
@@ -602,15 +612,20 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       const pinned = normalizedRows.map(r => [...r.replace(/[PF]/g, ".")]);
       if (origP) pinned[origP.y][origP.x] = "P";
       if (origF) pinned[origF.y][origF.x] = "F";
-      validated = validateGrid(pinned.map(r => r.join("")), { gameMode: gridMode });
+      validated = validateGrid(pinned.map(r => r.join("")), {
+        gameMode: gridMode,
+        preserveGoalPosition: true
+      });
     }
 
+    const safeCurrentTheme = CONFIG.ALLOWED_THEMES.includes(theme) ? theme : "pastel";
     const nextTheme = CONFIG.ALLOWED_THEMES.includes(data.theme) ? data.theme : undefined;
-    const baseTheme = nextTheme || (CONFIG.ALLOWED_THEMES.includes(theme) ? theme : "pastel");
+    const themeChanged = Boolean(nextTheme && nextTheme !== safeCurrentTheme);
+    const baseTheme = nextTheme || safeCurrentTheme;
     const nextPalette =
       data.palette && typeof data.palette === "object"
         ? sanitizePalette(data.palette, baseTheme)
-        : nextTheme
+        : themeChanged
           ? getDefaultPaletteForTheme(nextTheme)
           : undefined;
     const nextPhysics = clampPhysics(data.physics || physics);
@@ -661,7 +676,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
         gameMode: safeMode,
         difficultyChange: change,
         hasRequest: Boolean(cleanRequest),
-        hasThemeChange: Boolean(nextTheme),
+        hasThemeChange: themeChanged,
         buildMs
       })
     );
@@ -685,7 +700,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       if (change === "easier") parts.push("Slowed the pace to give you breathing room");
       else if (change === "harder") parts.push("cranked up the speed for a tougher run");
       else parts.push("Kept your arcade controls crisp");
-      if (nextTheme) parts.push(`switched to the ${nextTheme} look`);
+      if (themeChanged) parts.push(`switched to the ${nextTheme} look`);
       if (nextSprites) parts.push("updated your sprites");
       const sentence =
         parts.length <= 2
@@ -754,24 +769,18 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       });
     }
     console.warn(`[api/adapt] fallback triggered: ${safeErrorMessage(err)}`);
+    const inferredFromReq = inferDifficultyFromRequest(cleanRequest);
     const target =
       requestedMode === "easier" || requestedMode === "harder"
         ? requestedMode
         : cleanRequest
-          ? "balanced"
+          ? inferredFromReq || "balanced"
           : deaths >= 3 || !won
             ? "easier"
             : "harder";
-    const fbTarget =
-      target === "balanced"
-        ? /\b(hard|harder|tougher|challenging|more\s+(?:foes?|enem\w+|monster\w+|hazard\w+|ufo\w+|shark\w+)|lava|trap)\b/i.test(
-            cleanRequest
-          )
-          ? "harder"
-          : "easier"
-        : target;
+    const fbTarget = target === "balanced" ? "easier" : target;
     const fb = adaptGridFallback(origGrid, fbTarget, gridMode, cleanRequest);
-    const fbValidated = validateGrid(fb.grid, { gameMode: gridMode });
+    const fbValidated = validateGrid(fb.grid, { gameMode: gridMode, preserveGoalPosition: true });
     const nextTheme = inferThemeFromRequest(cleanRequest);
     const difficultyScale = target === "easier" ? 0.8 : target === "harder" ? 1.22 : 1.0;
     return res.json({
