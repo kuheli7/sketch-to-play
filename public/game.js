@@ -235,8 +235,26 @@
     let hiddenStartTs = null;
     let arcadeHost = null;
     let stageActiveOverride = null;
+    let touchOrigin = null;
+    const tapPulseTimers = Object.create(null);
+    let customStepReleaseTimer = null;
+    const reducedMotionQuery =
+      typeof global.matchMedia === "function"
+        ? global.matchMedia("(prefers-reduced-motion: reduce)")
+        : null;
 
     let wallStampCache = null;
+
+    function clearTapPulseTimers() {
+      for (const k of Object.keys(tapPulseTimers)) {
+        clearTimeout(tapPulseTimers[k]);
+        delete tapPulseTimers[k];
+      }
+      if (customStepReleaseTimer) {
+        clearTimeout(customStepReleaseTimer);
+        customStepReleaseTimer = null;
+      }
+    }
 
     function hasExternalStageBackdrop() {
       if (S.backdropExternal) return true;
@@ -259,6 +277,7 @@
     }
 
     function clearHeldInputs() {
+      clearTapPulseTimers();
       S.held = { left: false, right: false, up: false, down: false, action: false };
       S.heldOrder = [];
       S.isRepeatInput = false;
@@ -382,6 +401,7 @@
     }
 
     function shake(strength = 6) {
+      if (reducedMotionQuery?.matches) return;
       const raw = strength === undefined ? 6 : Number(strength) || 0;
       if (raw <= 0) return;
       const mag = Math.max(1.5, Math.min(20, raw));
@@ -480,16 +500,22 @@
           const scale = maxDim / Math.max(iw, ih);
           const dw = iw * scale;
           const dh = ih * scale;
-          // Soft die-cut paper sticker backing so dark-ink kid doodles pop on dark asphalt/space backgrounds too
-          const stickerR = Math.max(dw, dh) * 0.56;
+          // Soft die-cut vinyl sticker backing hugging the kid's drawing aspect ratio
+          const minAxis = Math.max(dw, dh) * 0.42;
+          const stickerRx = Math.max(minAxis, dw * 0.56);
+          const stickerRy = Math.max(minAxis, dh * 0.56);
           ctx.save();
-          ctx.shadowColor = "rgba(35, 34, 43, 0.22)";
+          ctx.shadowColor = "rgba(35, 34, 43, 0.24)";
           ctx.shadowBlur = 5;
           ctx.shadowOffsetY = 2;
-          ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+          ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
           ctx.beginPath();
-          ctx.arc(0, 0, stickerR, 0, Math.PI * 2);
+          ctx.ellipse(0, 0, stickerRx, stickerRy, 0, 0, Math.PI * 2);
           ctx.fill();
+          ctx.shadowColor = "transparent";
+          ctx.strokeStyle = "rgba(131, 104, 174, 0.28)";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
           ctx.restore();
           ctx.drawImage(S.heroImage, -dw / 2, -dh / 2, dw, dh);
         } catch {
@@ -505,7 +531,7 @@
       if (S.finished) return;
       S.finished = true;
       stopFoeTicker();
-      S.elapsed = Math.floor((Date.now() - S.startTs) / 1000);
+      S.elapsed = Math.max(0, Math.floor((Date.now() - S.startTs) / 1000));
       const stars =
         starsOverride ??
         (S.deaths === 0 && (S.coinsTotal === 0 || S.coinsGot >= S.coinsTotal)
@@ -539,7 +565,7 @@
       if (S.finished) return;
       S.finished = true;
       stopFoeTicker();
-      S.elapsed = Math.floor((Date.now() - S.startTs) / 1000);
+      S.elapsed = Math.max(0, Math.floor((Date.now() - S.startTs) / 1000));
       S.lossData = {
         reason: String(reason || "Time's up!"),
         timeSec: S.elapsed,
@@ -563,6 +589,7 @@
     }
 
     function triggerDeath(respawn = true) {
+      if (S.finished) return;
       S.deaths++;
       global.SketchSFX?.resetCoinStreak?.();
       if (isMazeMode()) {
@@ -612,6 +639,7 @@
 
     function buildPlayState() {
       stopFoeTicker();
+      touchOrigin = null;
       global.SketchSFX?.resetCoinStreak?.();
       S.finished = false;
       S.paused = false;
@@ -626,6 +654,13 @@
           arcadeHost = global.SketchArcade.createHost(canvas, {
             onHud: h => callbacks.onHudUpdate?.({ ...h, mode: "custom", locked: false }),
             onHurt: d => callbacks.onDeath?.(d),
+            onResume: () => {
+              if (S.mode === "custom" && S.paused) {
+                S.paused = false;
+                S.silentPause = false;
+                pauseStartTs = null;
+              }
+            },
             onWin: w => {
               S.finished = true;
               callbacks.onWin?.(w);
@@ -712,17 +747,14 @@
       const isNewLevel = levelObj !== S.currentLevelObj;
       const nextTheme = (levelObj?.theme || "pastel").toLowerCase();
       const nextPal = levelObj?.palette || null;
-      if (isNewLevel) {
-        S.paletteOriginTheme = nextTheme;
-        S.lastPaletteRef = nextPal;
-        S.ignoreStalePalette = false;
-      } else if (nextPal !== S.lastPaletteRef) {
-        S.paletteOriginTheme = nextTheme;
-        S.lastPaletteRef = nextPal;
-        S.ignoreStalePalette = false;
-      } else if (nextTheme !== S.paletteOriginTheme && nextPal) {
+      if (nextPal && nextPal === S.lastPaletteRef && nextTheme !== S.paletteOriginTheme) {
         // Coach changed level.theme (e.g. pastel -> lava) without issuing a new level.palette
+        // (covers both in-place mutation and shallow-cloned level objects)
         S.ignoreStalePalette = true;
+      } else if (isNewLevel || nextPal !== S.lastPaletteRef) {
+        S.paletteOriginTheme = nextTheme;
+        S.lastPaletteRef = nextPal;
+        S.ignoreStalePalette = false;
       }
       S.currentLevelObj = levelObj;
       if (isNewLevel) {
@@ -763,7 +795,7 @@
     }
 
     function pause(opts = null) {
-      if (opts && opts.silent) S.silentPause = true;
+      S.silentPause = Boolean(opts && opts.silent);
       if (S.paused) return;
       if (hiddenStartTs !== null) {
         if (!S.finished) {
@@ -771,10 +803,11 @@
         }
         hiddenStartTs = null;
       }
-      if (!S.finished && !S.awaitingFirstMove && isMazeMode()) {
+      if (!S.finished && !S.awaitingFirstMove && S.mode !== "custom") {
         S.elapsed = Math.max(0, Math.floor((Date.now() - S.startTs) / 1000));
       }
       S.paused = true;
+      touchOrigin = null;
       pauseStartTs = Date.now();
       stopFoeTicker();
       clearHeldInputs();
@@ -949,7 +982,13 @@
     }
 
     function setInput(name, down) {
-      if (S.paused) return;
+      if (S.paused) {
+        if (down && canResumeFromDirectInput()) {
+          resume();
+        } else {
+          return;
+        }
+      }
       if (down) S.hasActivePlay = true;
       if (S.mode === "custom" && arcadeHost) {
         arcadeHost.sendInput(name, down);
@@ -979,7 +1018,11 @@
     }
 
     function triggerAction() {
-      if (S.paused || S.finished) return;
+      if (S.finished) return;
+      if (S.paused) {
+        if (canResumeFromDirectInput()) resume();
+        else return;
+      }
       S.hasActivePlay = true;
       if (S.mode === "custom" && arcadeHost) {
         arcadeHost.triggerAction();
@@ -991,14 +1034,19 @@
     }
 
     function step(dx, dy) {
-      if (S.paused) return;
+      if (S.paused) {
+        if (canResumeFromDirectInput()) resume();
+        else return;
+      }
       S.hasActivePlay = true;
       if (S.mode === "custom") {
         if (dx < 0) arcadeHost?.sendInput("left", true);
         if (dx > 0) arcadeHost?.sendInput("right", true);
         if (dy < 0) arcadeHost?.sendInput("up", true);
         if (dy > 0) arcadeHost?.sendInput("down", true);
-        setTimeout(() => {
+        if (customStepReleaseTimer) clearTimeout(customStepReleaseTimer);
+        customStepReleaseTimer = setTimeout(() => {
+          customStepReleaseTimer = null;
           arcadeHost?.sendInput("left", false);
           arcadeHost?.sendInput("right", false);
           arcadeHost?.sendInput("up", false);
@@ -1015,32 +1063,20 @@
         return;
       }
 
-      // Quick tap pulse for touch buttons in 60fps modes
+      // Quick tap pulse for touch buttons in 60fps modes (cancellable per direction so rapid taps extend cleanly)
+      const pulseDir = dirName => {
+        S.held[dirName] = true;
+        if (tapPulseTimers[dirName]) clearTimeout(tapPulseTimers[dirName]);
+        tapPulseTimers[dirName] = setTimeout(() => {
+          delete tapPulseTimers[dirName];
+          S.held[dirName] = false;
+        }, 130);
+      };
       if (dy < 0) S.jumpQueued = true;
-      if (dx < 0) {
-        S.held.left = true;
-        setTimeout(() => {
-          S.held.left = false;
-        }, 130);
-      }
-      if (dx > 0) {
-        S.held.right = true;
-        setTimeout(() => {
-          S.held.right = false;
-        }, 130);
-      }
-      if (dy < 0) {
-        S.held.up = true;
-        setTimeout(() => {
-          S.held.up = false;
-        }, 130);
-      }
-      if (dy > 0) {
-        S.held.down = true;
-        setTimeout(() => {
-          S.held.down = false;
-        }, 130);
-      }
+      if (dx < 0) pulseDir("left");
+      if (dx > 0) pulseDir("right");
+      if (dy < 0) pulseDir("up");
+      if (dy > 0) pulseDir("down");
     }
 
     function moveFoes() {
@@ -1304,19 +1340,38 @@
       return r.width >= 1 && r.height >= 1;
     }
 
-    function canResumeFromCanvasTap() {
-      if (!S.paused || S.finished || S.silentPause || S.awaitingFirstMove || !S.hasActivePlay) return false;
-      if (canvas.id === "lensCanvas") return false;
+    function hasBlockingUiOverlay() {
+      if (canvas.id === "lensCanvas") return true;
       const screen3 = document.getElementById("screen3");
-      if (screen3 && screen3.classList.contains("coach-open")) return false;
-      const qrModal = document.getElementById("qrModal");
-      if (qrModal && qrModal.classList.contains("open")) return false;
-      if (isHtmlWinSheetVisible()) return false;
+      if (screen3 && screen3.classList.contains("coach-open")) return true;
+      const blockingModalIds = ["qrModal", "stickersModal", "trustModal"];
+      for (const id of blockingModalIds) {
+        const el = document.getElementById(id);
+        if (el && el.classList.contains("open")) return true;
+      }
+      if (isHtmlWinSheetVisible()) return true;
       const stageStart = document.getElementById("stageStartOverlay");
       if (stageStart && !stageStart.hidden) {
         const sr = stageStart.getBoundingClientRect();
-        if (sr.width >= 1 && sr.height >= 1) return false;
+        if (sr.width >= 1 && sr.height >= 1) return true;
       }
+      return false;
+    }
+
+    function canResumeFromCanvasTap() {
+      if (!S.paused || S.finished || S.silentPause) return false;
+      if (hasBlockingUiOverlay()) return false;
+      const inStage = Boolean(document.body?.classList?.contains("is-stage-mode"));
+      if (inStage && !S.hasActivePlay) return false;
+      return true;
+    }
+
+    function canResumeFromDirectInput() {
+      if (!canResumeFromCanvasTap()) return false;
+      if (document.body?.classList?.contains("is-stage-mode")) return false;
+      const screen3 = document.getElementById("screen3");
+      if (!screen3 || !screen3.classList.contains("active")) return false;
+      if (S.mode !== "custom" && isCanvasHidden()) return false;
       return true;
     }
 
@@ -1324,6 +1379,7 @@
       const w = S.winData;
       if (!w) return;
       w.t = Math.min(1, w.t + dt * 2.8);
+      w.elapsed = (w.elapsed || 0) + dt;
       const ease = 1 - Math.pow(1 - w.t, 3);
       const htmlSheetActive = isHtmlWinSheetVisible();
 
@@ -1334,14 +1390,23 @@
         : `rgba(247, 244, 251, ${(0.58 * ease).toFixed(3)})`;
       ctx.fillRect(0, 0, viewW, viewH);
 
-      // Update & draw confetti
+      // Update & draw confetti (gentle low-motion scatter under reduced motion; settles cleanly after 3.5s)
+      const reducedMotion = Boolean(reducedMotionQuery?.matches);
+      const motionScale = reducedMotion ? 0.14 : 1;
+      const allowRespawn = w.elapsed <= 3.5;
       S.confetti.forEach(c => {
-        c.x += c.vx * dt;
-        c.y += c.vy * dt;
-        c.rot += c.vrot * dt;
+        if (c.done) return;
+        c.x += c.vx * dt * motionScale;
+        c.y += c.vy * dt * motionScale;
+        c.rot += c.vrot * dt * motionScale;
         if (c.y > viewH + 16) {
-          c.y = -12;
-          c.x = Math.random() * viewW;
+          if (allowRespawn) {
+            c.y = -12;
+            c.x = Math.random() * viewW;
+          } else {
+            c.done = true;
+            return;
+          }
         }
         ctx.save();
         ctx.translate(c.x, c.y);
@@ -1497,12 +1562,14 @@
 
     function drawPausedOverlay() {
       const tappable = canResumeFromCanvasTap();
+      const keyResume = canResumeFromDirectInput() && viewW >= 340;
+      const freshExit = tappable && !S.hasActivePlay;
       ctx.save();
-      ctx.fillStyle = "rgba(247, 244, 251, 0.34)";
+      ctx.fillStyle = freshExit ? "rgba(247, 244, 251, 0.22)" : "rgba(247, 244, 251, 0.34)";
       ctx.fillRect(0, 0, viewW, viewH);
 
-      const pillW = tappable ? 176 : 132;
-      const pillH = tappable ? 50 : 38;
+      const pillW = freshExit ? (keyResume ? 210 : 168) : tappable ? (keyResume ? 208 : 176) : 132;
+      const pillH = freshExit ? 44 : tappable ? 50 : 38;
       const cx = viewW / 2;
       const cy = viewH / 2;
 
@@ -1511,24 +1578,30 @@
       ctx.shadowOffsetY = 4;
       ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
       ctx.beginPath();
-      ctx.roundRect(cx - pillW / 2, cy - pillH / 2, pillW, pillH, tappable ? 22 : 19);
+      ctx.roundRect(cx - pillW / 2, cy - pillH / 2, pillW, pillH, 22);
       ctx.fill();
       ctx.shadowColor = "transparent";
 
-      ctx.strokeStyle = "rgba(150, 123, 191, 0.36)";
+      ctx.strokeStyle = freshExit ? "rgba(122, 95, 168, 0.52)" : "rgba(150, 123, 191, 0.36)";
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      ctx.fillStyle = "#342852";
-      ctx.font = "700 14px 'DM Sans', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      if (tappable) {
+      if (freshExit) {
+        ctx.fillStyle = "#4A367A";
+        ctx.font = "700 13.5px 'DM Sans', sans-serif";
+        ctx.fillText(keyResume ? "▶ Tap or press a key" : "▶ Tap to play", cx, cy + 0.5);
+      } else if (tappable) {
+        ctx.fillStyle = "#342852";
+        ctx.font = "700 14px 'DM Sans', sans-serif";
         ctx.fillText("⏸ Paused", cx, cy - 8);
         ctx.fillStyle = "#7A5FA8";
         ctx.font = "700 11px 'DM Sans', sans-serif";
-        ctx.fillText("▶ Tap to resume", cx, cy + 10);
+        ctx.fillText(keyResume ? "▶ Tap or press a key" : "▶ Tap to resume", cx, cy + 10);
       } else {
+        ctx.fillStyle = "#342852";
+        ctx.font = "700 14px 'DM Sans', sans-serif";
         ctx.fillText("⏸ Paused", cx, cy + 0.5);
       }
       ctx.restore();
@@ -1544,12 +1617,13 @@
         const { tile, offX, offY } = layout;
         const colors = resolveThemeColors();
 
-        // Advance backdrop fade-in even while paused (so painted worlds fade in smoothly behind start screens)
+        // Advance backdrop fade-in even while paused (and during external 3D/Stage backdrops so
+        // modes like Blaster, Racer, and Platformer cross-fade cleanly to reveal the painted world)
         const hasDrawableBackdrop = isDrawableImage(S.backdrop);
         const externalBackdrop = Boolean(S.backdropExternal) || (hasDrawableBackdrop && hasExternalStageBackdrop());
         const backdropReady = Boolean(S.backdropExternal) || hasDrawableBackdrop;
         S.hasBackdrop = backdropReady;
-        if (!externalBackdrop && hasDrawableBackdrop && S.backdropAlpha < 1) {
+        if (backdropReady && S.backdropAlpha < 1) {
           S.backdropAlpha = Math.min(1, S.backdropAlpha + Math.max(0.016, dt) * 2.1);
         }
 
@@ -1577,17 +1651,29 @@
         if (handler?.drawBackground) {
           handler.drawBackground(S, api, ctx, layout, colors, ts);
         } else {
-          // Soft 2.5D board shadow + subtle bottom thickness lip so the maze reads as a tactile tabletop diorama
+          // Soft 2.5D board shadow + subtle bottom thickness lip so the maze reads as a tactile tabletop diorama.
+          // When backdropVisible is true, clip out the interior board silhouette using evenodd so the shadow/lip
+          // stays strictly outside the translucent frosted glass instead of muddying light corridors grey.
           const lipH = Math.max(3, Math.min(5, Math.round(tile * 0.1)));
           ctx.save();
+          if (backdropVisible) {
+            ctx.beginPath();
+            ctx.rect(0, 0, viewW, viewH);
+            ctx.roundRect(offX, offY, boardW, boardH, boardR);
+            ctx.clip("evenodd");
+          }
           ctx.shadowColor = backdropVisible
-            ? "rgba(18, 12, 34, 0.34)"
+            ? colors.isDarkFloor
+              ? "rgba(8, 10, 22, 0.42)"
+              : "rgba(44, 32, 74, 0.22)"
             : "rgba(48, 34, 82, 0.12)";
           ctx.shadowBlur = backdropVisible ? 18 : 12;
           ctx.shadowOffsetX = 2;
           ctx.shadowOffsetY = 6;
           ctx.fillStyle = backdropVisible
-            ? "rgba(28, 22, 46, 0.32)"
+            ? colors.isDarkFloor
+              ? "rgba(16, 18, 34, 0.58)"
+              : colorToRgba(colors.wallFront || "#6B5494", 0.34)
             : colorToRgba(colors.wallFront || "#6B5494", colors.isDefaultTheme ? 0.18 : 0.2);
           ctx.beginPath();
           ctx.roundRect(offX, offY + lipH, boardW, boardH, boardR);
@@ -1595,14 +1681,16 @@
           ctx.restore();
 
           if (backdropVisible) {
-            // Translucent frosted board veil so the painted world shines gently through the corridors
-            const boardAlpha = colors.isDefaultTheme ? 0.44 : 0.38;
+            // Luminous frosted glass board veil so the painted world shines gently through without dulling colors
+            const boardAlpha = colors.isDarkFloor ? 0.72 : colors.isDefaultTheme ? 0.64 : 0.6;
             ctx.fillStyle = colorToRgba(colors.floorA, boardAlpha);
             ctx.beginPath();
             ctx.roundRect(offX, offY, boardW, boardH, boardR);
             ctx.fill();
 
-            ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
+            ctx.strokeStyle = colors.isDarkFloor
+              ? "rgba(210, 224, 255, 0.14)"
+              : colorToRgba(colors.wallTop || "#8368AE", 0.15);
             ctx.lineWidth = 1;
             ctx.beginPath();
             for (let x = 1; x < cols; x++) {
@@ -1617,8 +1705,10 @@
             }
             ctx.stroke();
 
-            ctx.strokeStyle = "rgba(255, 255, 255, 0.34)";
-            ctx.lineWidth = 1.4;
+            ctx.strokeStyle = colors.isDarkFloor
+              ? "rgba(216, 228, 255, 0.26)"
+              : "rgba(255, 255, 255, 0.58)";
+            ctx.lineWidth = 1.5;
             ctx.beginPath();
             ctx.roundRect(offX + 0.5, offY + 0.5, boardW - 1, boardH - 1, boardR);
             ctx.stroke();
@@ -1673,7 +1763,7 @@
           // Subtle 2.5D top-left wall-to-floor ambient occlusion strips inside open corridors
           const aoH = Math.max(3, Math.round(tile * 0.12));
           const aoW = Math.max(2, Math.round(tile * 0.085));
-          const aoAlpha = backdropVisible ? 0.14 : colors.isDarkFloor ? 0.24 : 0.085;
+          const aoAlpha = colors.isDarkFloor ? 0.24 : backdropVisible ? 0.1 : 0.085;
           ctx.save();
           ctx.fillStyle = `rgba(26, 18, 48, ${aoAlpha})`;
           for (let y = 0; y < rows; y++) {
@@ -1894,6 +1984,7 @@
         }
 
         // Canvas Win / Loss / Pause overlays
+        const inStageMode = Boolean(document.body?.classList?.contains("is-stage-mode"));
         if (S.finished && S.winData) {
           drawWinOverlay(dt);
         } else if (S.finished && S.lossData) {
@@ -1901,9 +1992,9 @@
         } else if (
           S.paused &&
           !S.silentPause &&
-          !S.awaitingFirstMove &&
-          S.hasActivePlay &&
-          canvas.id !== "lensCanvas"
+          canvas.id !== "lensCanvas" &&
+          !hasBlockingUiOverlay() &&
+          (!inStageMode || S.hasActivePlay)
         ) {
           drawPausedOverlay();
         }
@@ -1955,7 +2046,6 @@
     }
 
     // Touch swipe, continuous drag-to-trace, tap-to-step (maze) & canvas tap/aim (60fps modes)
-    let touchOrigin = null;
     function onPointerDown(e) {
       if (S.paused) {
         if (canResumeFromCanvasTap()) {
@@ -1964,10 +2054,15 @@
         }
         return;
       }
+      // Keep multi-touch drags clean: ignore stray secondary pointers while a primary drag is active
+      if (touchOrigin && e.pointerId !== undefined && touchOrigin.pointerId !== e.pointerId) {
+        return;
+      }
       const r = canvas.getBoundingClientRect();
       const cx = ((e.clientX - r.left) / Math.max(1, r.width)) * viewW;
       const cy = ((e.clientY - r.top) / Math.max(1, r.height)) * viewH;
       touchOrigin = {
+        pointerId: e.pointerId,
         x: e.clientX,
         y: e.clientY,
         dragX: e.clientX,
@@ -1981,6 +2076,7 @@
     }
     function onPointerMove(e) {
       if (!touchOrigin || S.paused || S.finished || !isMazeMode()) return;
+      if (e.pointerId !== undefined && touchOrigin.pointerId !== e.pointerId) return;
       if (canvas.id === "lensCanvas" || !S.playGrid.length) return;
       const r = canvas.getBoundingClientRect();
       const { tile } = getLayout();
@@ -1989,10 +2085,21 @@
       const dx = e.clientX - touchOrigin.dragX;
       const dy = e.clientY - touchOrigin.dragY;
       if (Math.hypot(dx, dy) >= stepThresh) {
-        if (Math.abs(dx) >= Math.abs(dy)) {
-          step(dx > 0 ? 1 : -1, 0);
+        const horizFirst = Math.abs(dx) >= Math.abs(dy);
+        const primary = horizFirst ? [dx > 0 ? 1 : -1, 0] : [0, dy > 0 ? 1 : -1];
+        const secondaryMag = horizFirst ? Math.abs(dy) : Math.abs(dx);
+        const secondary =
+          secondaryMag >= stepThresh * 0.45
+            ? horizFirst
+              ? [0, dy > 0 ? 1 : -1]
+              : [dx > 0 ? 1 : -1, 0]
+            : null;
+        if (!isWallAt(S.player.x + primary[0], S.player.y + primary[1])) {
+          step(primary[0], primary[1]);
+        } else if (secondary && !isWallAt(S.player.x + secondary[0], S.player.y + secondary[1])) {
+          step(secondary[0], secondary[1]);
         } else {
-          step(0, dy > 0 ? 1 : -1);
+          step(primary[0], primary[1]);
         }
         touchOrigin.dragX = e.clientX;
         touchOrigin.dragY = e.clientY;
@@ -2001,6 +2108,7 @@
     }
     function onPointerUp(e) {
       if (!touchOrigin) return;
+      if (e.pointerId !== undefined && touchOrigin.pointerId !== e.pointerId) return;
       const dx = e.clientX - touchOrigin.x;
       const dy = e.clientY - touchOrigin.y;
       const origin = touchOrigin;
@@ -2017,7 +2125,9 @@
       if (Math.abs(dx) > Math.abs(dy)) step(dx > 0 ? 1 : -1, 0);
       else step(0, dy > 0 ? 1 : -1);
     }
-    function onPointerCancel() {
+    function onPointerCancel(e) {
+      if (!touchOrigin) return;
+      if (e && e.pointerId !== undefined && touchOrigin.pointerId !== e.pointerId) return;
       touchOrigin = null;
     }
     function restart() {
@@ -2040,8 +2150,11 @@
       const screen3 = document.getElementById("screen3");
       if (screen3 && !screen3.classList.contains("active")) return false;
       if (screen3 && screen3.classList.contains("coach-open")) return false;
-      const qrModal = document.getElementById("qrModal");
-      if (qrModal && qrModal.classList.contains("open")) return false;
+      const blockingModalIds = ["qrModal", "stickersModal", "trustModal"];
+      for (const id of blockingModalIds) {
+        const el = document.getElementById(id);
+        if (el && el.classList.contains("open")) return false;
+      }
       const stageStart = document.getElementById("stageStartOverlay");
       if (stageStart && !stageStart.hidden) {
         const sr = stageStart.getBoundingClientRect();
@@ -2140,6 +2253,8 @@
       destroy: () => {
         if (rafId) cancelAnimationFrame(rafId);
         stopFoeTicker();
+        clearTapPulseTimers();
+        getModeHandler()?.destroy?.(S);
         wallStampCache = null;
         arcadeHost?.destroy();
         resizeObserver?.disconnect();
