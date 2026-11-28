@@ -18,3 +18,5 @@ research/
 PROMPT_FOR_ANTIGRAVITY.md
 test-results*/
 POST_HACKATHON_CD_SETUP.md
+.github/
+cloudbuild.yaml

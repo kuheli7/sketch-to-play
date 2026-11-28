@@ -1,0 +1,57 @@
+name: Deploy to Cloud Run
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: cloudrun-sketch-to-play-main
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build & Deploy to Cloud Run (asia-south1)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Syntax pre-flight check
+        run: |
+          node --check server.js
+          node --check lib/grid.js
+          node --check lib/gemini.js
+          node --check lib/media.js
+          node --check public/app.js
+          node --check public/game.js
+          node --check public/arcade.js
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy sketch-to-play to Cloud Run
+        run: |
+          gcloud run deploy sketch-to-play \
+            --source . \
+            --region asia-south1 \
+            --project gen-lang-client-0501598664 \
+            --allow-unauthenticated \
+            --quiet
+
+      - name: Verify live health endpoint
+        run: |
+          STATUS=$(curl -fsSL https://sketch-to-play-1097141934092.asia-south1.run.app/health)
+          echo "Health response: $STATUS"
+          test "$STATUS" = "ok"

@@ -1,0 +1,15 @@
+steps:
+  - name: "gcr.io/google.com/cloudsdktool/cloud-sdk:slim"
+    entrypoint: gcloud
+    args:
+      - "run"
+      - "deploy"
+      - "sketch-to-play"
+      - "--source"
+      - "."
+      - "--region"
+      - "asia-south1"
+      - "--allow-unauthenticated"
+      - "--quiet"
+options:
+  logging: CLOUD_LOGGING_ONLY
