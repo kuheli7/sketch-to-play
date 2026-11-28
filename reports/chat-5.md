@@ -14,9 +14,15 @@
    - Extended `normalizeShareHash()` to strip trailing chat/markdown wrappers (`>`, `"`, `'`, `]`) alongside `.,;!?)`, and wired `synthesizeSpeech()` to use `friendlyHttpError()` for consistent `429`/`503` messaging.
    - **How to test:** Run `node --check public/arcade.js && node --check public/api.js && node --check lib/arcade-prompt.js` and `node test-results/verify-chat5.mjs`.
 
-3. **Verification (Run 9):**
+3. **Critique 0423 #6 / 0338 #5 Fix — Stop No-Sketch Custom Games From Drawing Maze Wall Borders (`lib/arcade-prompt.js`):**
+   - Updated `ARCADE_SDK_SPEC` so Gemini ONLY uses `sdk.sketchEntities().walls` when a sketch photo was uploaded, and NEVER wraps text/voice-only custom games (like *Pizza Scooter Dash* or *Attic Clue Detective*) in grey tile-grid perimeter walls — painting open roads, lanes, arenas, fields, or rooms directly instead.
+   - Added concise fairness guidance for generous pickup/clue hitboxes (`>= 28px`) and forgiving spacing/lives (`>= 5` hits if finite lives) without bloating the code-size budget (`<= 115 lines`).
+   - **How to test:** Run `node --check lib/arcade-prompt.js && npm test`.
+
+4. **Verification (Run 9):**
    - `node --check public/arcade.js && node --check public/api.js && node --check lib/arcade-prompt.js`: PASS.
    - `node test-results/verify-chat5.mjs`: ALL CHAT 5 VERIFICATIONS PASSED (0 browser errors; covers `runId` restart HUD reset, `#winSheet.show` `R`-key pass-through, `handlers.onResume()`, win `getStats()` exact final `deaths`/`timeSec`, forgiving `sdk.popup`/`sdk.particles`/`sdk.rect`/`sdk.dist`, `postMessage`/`alert` scope shadowing, exact single `P`/`F` deduplication, `<...>`/`"..."` wrapped share URLs, and all 4 custom sample QR SVGs).
+   - `npm test`: ALL HYBRID ANY-GAME VERIFICATIONS PASSED (live Gemini 4 Brick Breaker generated on attempt 1 with `selfHealed=false`, `fixesCount=0`, `codeChars=4755`).
    - `npm run smoke -- --port 8085`: **0 errors** across all 11 samples on desktop (`1280×800`) and phone (`390×844`) + `print.html`.
    - Visually inspected `test-results/phone-flappy-dragon-play.png`, `test-results/phone-fruit-catcher-play.png`, `test-results/phone-sunstone-runner-play.png`, `test-results/desktop-manor-detective-play.png`, and `test-results/verify-chat5-dark-25d.png` (confirmed crisp bordered `sdk.drawBar` tracks, white-halo `+1 Sunstone`/`Oof!`/`+1` popups, painted backdrops, and dark-world 2.5D rendering).
 
