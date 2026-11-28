@@ -1,6 +1,6 @@
 # Chat 4 Report (SketchPad, Doodle Cutout, Space Blaster)
 
-**Branch:** `s4-blaster` | **Port:** `8084` | **Last Run:** Run 11 (2026-11-28 05:35–05:58 IST)
+**Branch:** `s4-blaster` | **Port:** `8084` | **Last Run:** Run 11 (2026-11-28 05:35–06:16 IST)
 
 ## Done
 
@@ -19,25 +19,26 @@
      - **Faint Graphite Pencil Contrast Deepening (`enhanceFaintPencil`):** Automatically deepens pure low-contrast graphite cutouts (`avgLuma > 96 && minLuma > 62 && avgChroma < 22`) so light #2 pencil hero sketches read crisply on dark and colorful stages while leaving colored markers 100% untouched.
    - **How to test:** Run `node test-results/verify-chat4.mjs` and inspect `test-results/chat4-doodle-cutouts.png` across all 20 cases (all `halo=0`, including new `corner-wall` and `faint-pencil` cases).
 
-3. **Space Blaster (`public/modes/blaster.js`)**
+3. **Space Blaster & Theme-Aware Blaster Arenas (`public/modes/blaster.js`)**
    - **Runs 1–10:** 2-wave UFO battles with Wave 2 Commander mini-boss, telegraphed dodgeable enemy plasma shots with comet trails & dark contrast rims, aim-assist lock-on corner reticle, true 360° `🚀` aim rotation (keeping custom doodle cutouts upright), smart initial arena-facing aim, tapered laser wakes, Triple-Laser `3×` power-up + Rapid-Fire cells, deep-space twinkling starfield with 2.5D cratered asteroids, seamless dark full-screen stage transparency, `api.drawHero` custom hero doodle support, smooth `S.backdropAlpha` crossfade, Gemini `level.palette` derivation, Wave 2 hyperspace arrival beam, unlocked Warp Gate ripple, and pitched `SketchSFX` audio.
-   - **Run 11 upgrades (arcade corner-sliding, reactive asteroid cover glints, Commander crest/low-HP shield, Coach sprite swaps & light-backdrop contrast veil):**
-     - **Arcade Corner-Sliding Assist (`update`):** When moving purely horizontally or vertically is slightly clipped by an asteroid corner, smoothly nudges the ship around the edge so weaving through cover asteroids feels silky instead of snagging dead.
-     - **Reactive Cover-Asteroid Impact Glints (`recordRockHit` / `drawTile`):** Interior cover asteroids flash a subtle color-matched rim glint (`0.24s`) when blocking player lasers or enemy plasma bolts, reinforcing that asteroids act as real shields.
+   - **Run 11 upgrades (Critique 3 `04:23` Issue #7 fix + arcade feel & boss polish):**
+     - **Critique 3 (`04:23`) Issue #7 — Wider `±34°` Keyboard/D-Pad Aim-Assist (`findAimAssistTarget`):** Widened keyboard/D-pad lock-on cone from `0.28 rad` (`±16°`, which left `29°` dead zones between 8-way `45°` directions) to **`0.60 rad` (`±34°`)** within `8.8` tiles with clear line of sight (tap/click pointer aim keeps exact `useAssist = false`).
+     - **Critique 3 (`04:23`) Issue #7 — Theme-Aware Non-Space Blaster Arenas (`isSpaceThemed`, `ARENA_PALETTES`, `buildNonSpacePaletteFromLevel`):** Non-space prompts like *Treehouse Splash Blaster* (`theme: "moss"`, `sprites: { hero: "💦", coin: "🎈", foe: "🐿️", goal: "🏡" }`) now render a sunlit muted moss/ocean/candy/terracotta/pastel arena with gentle sunlight motes and organic sunlit 2.5D boulders (no outer-space night sky, no Saturn, no shooting stars, no lunar craters), display custom `S.sprites.coin` (`🎈`) inside pickups and `S.sprites.goal` (`🏡`) inside a glowing emerald sanctuary goal ring, and use `"GOAL OPEN!"` / `"ALL CLEAR • REACH GOAL"` copy — while space-themed levels (`star-blaster`, space/galaxy/ufo/rocket/nebula prompts) keep the full cosmic starfield, ringed planet, and hyperspace Warp Gate!
+     - **Arcade Corner-Sliding Assist & Reactive Cover Glints (`update`, `recordRockHit`, `drawTile`):** Smoothly glides around off-center cover boulder corners when moving cardinally instead of snagging dead, and flashes a subtle color-matched rim glint (`0.24s`) when cover blocks lasers or enemy plasma bolts.
      - **Wave 2 Commander Golden Crest & 1-HP Cracked Shield (`drawActors`):** Added a crisp 3-point golden Commander crest above the mini-boss UFO (with raised HP pip headroom) and an amber-rose flickering dashed shield when down to `1 HP`.
-     - **Coach Custom Sprite Support & Light-Stage Veil (`drawTile` / `drawBackground`):** Respects Coach custom `sprites.coin` (preserving the crisp vector lightning bolt for defaults `⚡`/`🔋`/`🪙`/`o`) and custom `sprites.goal` inside the unlocked Warp Portal, and adds a subtle translucent dark-navy arena veil over `stage-light` painted/3D backdrops so lasers and stars stay vivid.
-   - **How to test:** Run `node test-results/verify-chat4.mjs` and `npm run smoke -- --port 8084` (**0 errors** across all 11 sample cards on desktop `1280×800` and phone `390×844` + `print.html`), and inspect `test-results/desktop-star-blaster-play.png`, `phone-star-blaster-play.png`, and `chat4-blaster-action2.png`.
+   - **How to test:** Run `node test-results/verify-chat4.mjs` and `npm run smoke -- --port 8084` (**0 errors** across all 11 sample cards on desktop `1280×800` and phone `390×844` + `print.html`), and inspect `test-results/desktop-star-blaster-play.png`, `phone-star-blaster-play.png`, `chat4-blaster-action2.png`, and `chat4-blaster-treehouse.png`.
 
 ## Decisions
 
-- **Keep `"🔋"` in Space Blaster's default vector lightning-bolt list (`["⚡", "🔋", "🪙", "o"]`):** After visually checking `chat4-blaster-action2.png`, the built-in `star-blaster` sample uses `coin: "🔋"` whose tiny green Windows emoji had weaker contrast on the honey-gold orb than our vector lightning bolt; keeping the vector bolt for default battery/bolt icons while rendering any Coach-swapped custom emoji (`💎`, `🌟`, `🍕`, etc.) gives the best of both worlds.
-- **Only deepen cutouts in `enhanceFaintPencil` when `avgChroma < 22 && minLuma > 62 && avgLuma > 96`:** Ensures soft pastel markers and colored crayons keep their exact hue/brightness while faded #2 graphite pencil doodles gain crisp readability.
-- **Show `#ideaInput` inside SketchPad's existing `.sp-subtitle` line (via safe `textContent`) rather than adding a new banner:** Lets kids who clicked "Today's Sketch Challenge" read their prompt while drawing while adding **0px** vertical height on compact phones.
+- **Address Critique 3 (`04:23`) Issue #7 proactively right after merging `main`:** Both fixes (`±34°` keyboard aim-assist and theme-aware non-space blaster arenas) are strictly inside `public/modes/blaster.js`, zero build-time impact, and directly address a top-8 judge/critic issue (*Treehouse Splash Blaster* rendering Saturn + missing 83% of keyboard shots).
+- **Keep `"🔋"` in Space Blaster's default vector lightning-bolt list (`["⚡", "🔋", "🪙", "o"]`):** Built-in `star-blaster` uses `coin: "🔋"`, whose tiny green Windows emoji had weaker contrast on the honey-gold orb than our crisp vector lightning bolt; keeping the vector bolt for default battery/bolt icons while rendering any themed or Coach-swapped sprite (`🎈`, `💎`, `🌟`, `🍕`, etc.) gives the sharpest look everywhere.
+- **Only deepen cutouts in `enhanceFaintPencil` when `avgChroma < 22 && minLuma > 62 && avgLuma > 96`:** Preserves exact hue/brightness on pastel markers and crayons while making faded #2 graphite pencil doodles crisp and unmistakable.
+- **Show `#ideaInput` inside SketchPad's existing `.sp-subtitle` line (via safe `textContent`):** Lets kids who clicked "Today's Sketch Challenge" read their prompt while drawing while adding **0px** vertical height on compact phones.
 
 ## Requests for other chats
 
-- None. All Chat 4 prompt items, 02:10/02:20/02:35/02:50 user requests, Chat 7's Round 2 request, and Chat 10's audience research request #6 are complete and verified.
+- None. All Chat 4 prompt items, 02:10/02:20/02:35/02:50 user requests, Chat 7's Round 2 request, Chat 10's audience research request #6, and Critique 3 (`04:23`) Issue #7 are complete and verified.
 
 ## Problems
 
-- None. `node --check`, `node test-results/verify-chat4.mjs` (SketchPad on 4 viewports incl. `x=8` Fine-pen stride fix, challenge subtitle & `r`-key isolation; 20 Doodle cutout cases incl. `corner-wall` & `faint-pencil`; Space Blaster corner-sliding, Commander crest, reactive asteroid glints, seamless dark stage, doodle hero, `lava`/`lantern` themes, real `setBackdrop` crossfade & portrait custom palette), and `npm run smoke -- --port 8084` (all 11 samples on desktop + phone + `print.html`) all passed with **0 console/page errors**, and all browsers/servers exited cleanly.
+- None. `node --check`, `node test-results/verify-chat4.mjs` (SketchPad on 4 viewports incl. `x=8` Fine-pen stride fix, challenge subtitle & `r`-key isolation; 20 Doodle cutout cases incl. `corner-wall` & `faint-pencil`; Space Blaster corner-sliding, Commander crest, reactive asteroid glints, `±34°` keyboard aim-assist, non-space *Treehouse Splash Blaster* moss garden arena, seamless dark stage, doodle hero, `lava`/`lantern` themes, real `setBackdrop` crossfade & portrait custom palette), and `npm run smoke -- --port 8084` (all 11 samples on desktop + phone + `print.html`) all passed with **0 console/page errors**, and all browsers/servers exited cleanly.
