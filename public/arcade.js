@@ -599,6 +599,7 @@
   var particles = [];
   var popups = [];
   var confetti = [];
+  var confettiElapsed = 0;
   var winSnapshot = null;
   var deaths = 0;
   var startTs = Date.now();
@@ -631,9 +632,11 @@
   var flashDuration = 0.16;
   var flashColor = "#DE6B7D";
   var lastSfxTs = {};
+  var inSetup = false;
   var inSmokeTest = false;
   var lastHudScore = 0;
   var lastHudTotal = 0;
+  var lastHudDeaths = 0;
   var lastHudTimeLeft = null;
   var lastHudSec = -1;
   var lastPostedHudKey = "";
@@ -726,11 +729,15 @@
     return null;
   }
 
-  function isDarkColor(colorStr) {
+  function colorLuminance(colorStr) {
     var rgba = parseCssColor(colorStr);
-    if (!rgba) return false;
-    var lum = (0.2126 * rgba[0] + 0.7152 * rgba[1] + 0.0722 * rgba[2]) / 255;
-    return lum < 0.42;
+    if (!rgba) return null;
+    return (0.2126 * rgba[0] + 0.7152 * rgba[1] + 0.0722 * rgba[2]) / 255;
+  }
+
+  function isDarkColor(colorStr) {
+    var lum = colorLuminance(colorStr);
+    return lum !== null && lum < 0.42;
   }
   var paletteIsDark = isDarkColor((INIT.palette && INIT.palette.bg) || "#F6F3FB");
 
@@ -793,7 +800,9 @@
 
   function drawBackdropCover(washColor, alphaScale) {
     if (!backdropImgReady || !backdropImg || backdropImg.naturalWidth <= 0) return false;
-    var a = alphaScale != null ? alphaScale : Math.max(0.15, Math.min(1, backdropFade || 1));
+    var rawAlpha = alphaScale != null ? alphaScale : (backdropFade != null ? backdropFade : 1);
+    var a = Math.max(0, Math.min(1, rawAlpha));
+    if (a <= 0.005) return false;
     var iw = backdropImg.naturalWidth;
     var ih = backdropImg.naturalHeight;
     var scale = Math.max(W / iw, H / ih);
@@ -854,6 +863,7 @@
   var latchedPointerDown = false;
   var pendingPointerPress = false;
   var pendingPointerRelease = false;
+  var activePointerId = null;
   var gestureNotified = false;
 
   var inputState = {
@@ -862,8 +872,10 @@
     pointer: { x: 320, y: 210, down: false, justPressed: false, justReleased: false }
   };
 
+  var activeRunId = 0;
+  var compiledFactory = null;
   function post(type, data) {
-    try { parent.postMessage({ type: type, data: data }, "*"); } catch (e) {}
+    try { parent.postMessage({ type: type, data: data, runId: activeRunId }, "*"); } catch (e) {}
   }
 
   function notifyGesture() {
@@ -933,7 +945,7 @@
   }
 
   function emitSfx(name, opts) {
-    if (inSmokeTest) return;
+    if (inSetup || inSmokeTest) return;
     var norm = normalizeSfxName(name);
     var now = performance.now();
     var minGap = norm === "coin" ? 30 : 45;
@@ -951,11 +963,43 @@
 
   var lastFrameTs = performance.now();
 
+  function getElapsedPlaySec() {
+    if (inSmokeTest || waitingForStart) return 0;
+    var refNow = pausedAt || hiddenAt || Date.now();
+    return Math.max(0, Math.floor((refNow - startTs) / 1000));
+  }
+
+  function syncStartHint() {
+    if (!startHintEl) return;
+    if (ended || hideStartHint) {
+      startHintEl.style.display = "none";
+      return;
+    }
+    if (waitingForStart) {
+      startHintEl.textContent = "Press an arrow or tap to start";
+      startHintEl.style.display = "block";
+    } else if (paused) {
+      startHintEl.textContent = "Paused — tap or press a key to resume";
+      startHintEl.style.display = "block";
+    } else {
+      startHintEl.style.display = "none";
+    }
+  }
+
   function setWaitingForStart(waiting) {
     waitingForStart = Boolean(waiting);
-    if (startHintEl) {
-      startHintEl.style.display = (waitingForStart && !hideStartHint) ? "block" : "none";
-    }
+    syncStartHint();
+  }
+
+  function resumeFromDirectInput() {
+    if (!paused || ended || fatalReported || hideStartHint) return false;
+    paused = false;
+    if (pausedAt && !waitingForStart) startTs += Date.now() - pausedAt;
+    pausedAt = null;
+    lastFrameTs = performance.now();
+    syncStartHint();
+    post("arcade:resumed", {});
+    return true;
   }
 
   function beginPlayIfWaiting() {
@@ -970,7 +1014,8 @@
     if (!(name in rawHeld)) return;
     var next = Boolean(isDown);
     if (next) {
-      if (paused || ended) return;
+      if (ended) return;
+      if (paused && !resumeFromDirectInput()) return;
       beginPlayIfWaiting();
       if (!rawHeld[name]) {
         pendingPress[name] = true;
@@ -996,6 +1041,7 @@
     latchedPointerDown = false;
     pendingPointerPress = false;
     pendingPointerRelease = false;
+    activePointerId = null;
     inputState.left = false;
     inputState.right = false;
     inputState.up = false;
@@ -1019,8 +1065,13 @@
   canvas.addEventListener("pointerdown", function (e) {
     if (e.pointerType === "touch") e.preventDefault();
     notifyGesture();
-    if (paused || ended) return;
+    if (ended) return;
+    if (paused && !resumeFromDirectInput()) return;
     beginPlayIfWaiting();
+    if (e.pointerType === "touch" && activePointerId !== null && e.pointerId !== activePointerId) {
+      return;
+    }
+    activePointerId = e.pointerId != null ? e.pointerId : null;
     var p = toCanvasCoords(e);
     inputState.pointer.x = p.x;
     inputState.pointer.y = p.y;
@@ -1035,16 +1086,27 @@
     } catch (err) {}
   });
   canvas.addEventListener("pointermove", function (e) {
+    if (e.pointerType === "touch" && activePointerId !== null && e.pointerId !== activePointerId) {
+      return;
+    }
     var p = toCanvasCoords(e);
     inputState.pointer.x = p.x;
     inputState.pointer.y = p.y;
   });
-  window.addEventListener("pointerup", function () {
+  window.addEventListener("pointerup", function (e) {
+    if (activePointerId !== null && e && e.pointerId != null && e.pointerId !== activePointerId) {
+      return;
+    }
+    activePointerId = null;
     if (rawPointerDown) pendingPointerRelease = true;
     rawPointerDown = false;
     inputState.pointer.down = latchedPointerDown;
   });
-  window.addEventListener("pointercancel", function () {
+  window.addEventListener("pointercancel", function (e) {
+    if (activePointerId !== null && e && e.pointerId != null && e.pointerId !== activePointerId) {
+      return;
+    }
+    activePointerId = null;
     rawPointerDown = false;
     latchedPointerDown = false;
     inputState.pointer.down = false;
@@ -1122,10 +1184,11 @@
         paused = false;
         pausedAt = null;
       }
+      syncStartHint();
       beginPlayIfWaiting();
     } else if (msg.type === "arcade:stage-mode") {
       hideStartHint = Boolean(msg.active);
-      setWaitingForStart(waitingForStart);
+      syncStartHint();
     } else if (msg.type === "arcade:backdrop") {
       loadBackdropImage(msg.dataUrl || null);
     } else if (msg.type === "arcade:clear-input") {
@@ -1140,19 +1203,29 @@
         pausedAt = Date.now();
         clearInputs();
       }
+      syncStartHint();
     } else if (msg.type === "arcade:resume") {
       if (paused) {
         paused = false;
         if (pausedAt && !waitingForStart) startTs += Date.now() - pausedAt;
         pausedAt = null;
+        lastFrameTs = performance.now();
       }
+      syncStartHint();
     } else if (msg.type === "arcade:restart") {
-      bootUserGame();
+      bootUserGame(typeof msg.runId === "number" ? msg.runId : undefined);
     }
   });
 
   function spawnParticles(x, y, opts, countArg) {
-    var cfg = typeof opts === "string" ? { color: opts, count: countArg } : (opts || {});
+    var px = Number(x);
+    var py = Number(y);
+    if (!isFinite(px) || !isFinite(py)) return;
+    var cfg = typeof opts === "string"
+      ? { color: opts, count: countArg }
+      : typeof opts === "number"
+        ? { count: opts, color: (typeof countArg === "string" || Array.isArray(countArg)) ? countArg : undefined }
+        : (opts || {});
     var count = Math.max(1, Math.min(40, Math.round(Number(cfg.count != null ? cfg.count : countArg) || 12)));
     var speed = Number(cfg.speed);
     if (!isFinite(speed) || speed <= 0) speed = 2.4;
@@ -1172,8 +1245,8 @@
         : baseAngle + (Math.random() - 0.5) * spread;
       var spd = speed * (0.55 + Math.random() * 0.85);
       particles.push({
-        x: Number(x) || 0,
-        y: Number(y) || 0,
+        x: px,
+        y: py,
         vx: Math.cos(a) * spd,
         vy: Math.sin(a) * spd,
         size: size,
@@ -1186,10 +1259,15 @@
   }
 
   function drawHeroInternal(x, y, size, angle) {
-    var s = Math.max(10, Number(size) || 32);
+    var hx = Number(x);
+    var hy = Number(y);
+    if (!isFinite(hx) || !isFinite(hy)) return;
+    var rawSize = Number(size);
+    var s = Math.max(10, isFinite(rawSize) && rawSize > 0 ? rawSize : 32);
+    var ang = isFinite(Number(angle)) ? Number(angle) : 0;
     ctx.save();
-    ctx.translate(x, y);
-    if (angle) ctx.rotate(angle);
+    ctx.translate(hx, hy);
+    if (ang) ctx.rotate(ang);
     if (heroImgReady && heroImg && heroImg.naturalWidth > 0) {
       var aspect = heroImg.naturalWidth / heroImg.naturalHeight;
       var maxDim = Math.max(12, s * 1.16);
@@ -1262,6 +1340,9 @@
     clear: function (bg) {
       gameCallsClear = true;
       var fill = bg || (INIT.palette && INIT.palette.bg) || "#F6F3FB";
+      if (typeof fill === "string" && parseCssColor(fill)) {
+        paletteIsDark = isDarkColor(fill);
+      }
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!backdropImgReady && typeof fill === "string") {
@@ -1286,11 +1367,11 @@
       }
     },
     drawBlock3D: function (x, y, w, h, color, depth) {
-      var bx = Number(x) || 0;
-      var by = Number(y) || 0;
-      var bw = Number(w) || 0;
-      var bh = Number(h) || 0;
-      if (bw <= 0 || bh <= 0) return;
+      var bx = Number(x);
+      var by = Number(y);
+      var bw = Number(w);
+      var bh = Number(h);
+      if (!isFinite(bx) || !isFinite(by) || !isFinite(bw) || !isFinite(bh) || bw <= 0 || bh <= 0) return;
 
       var opts = (depth && typeof depth === "object") ? depth : null;
       var rawDepth = opts
@@ -1382,7 +1463,11 @@
       ctx.restore();
     },
     shadow: function (x, y, r, fourthArg) {
-      var rx = Math.max(2, Number(r) || 14);
+      var sx = Number(x);
+      var sy = Number(y);
+      var rawR = Number(r);
+      if (!isFinite(sx) || !isFinite(sy)) return;
+      var rx = Math.max(2, isFinite(rawR) && rawR > 0 ? rawR : 14);
       var ry = Math.max(1.5, rx * 0.38);
       var alpha = paletteIsDark ? 0.3 : 0.22;
       if (typeof fourthArg === "number" && isFinite(fourthArg)) {
@@ -1390,7 +1475,7 @@
         else alpha = Math.max(0.03, Math.min(0.55, fourthArg));
       }
       ctx.save();
-      ctx.translate(Number(x) || 0, Number(y) || 0);
+      ctx.translate(sx, sy);
       ctx.scale(1, ry / rx);
       var grad = ctx.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx);
       grad.addColorStop(0, "rgba(8, 6, 16, " + alpha.toFixed(3) + ")");
@@ -1403,15 +1488,20 @@
       ctx.restore();
     },
     rect: function (x, y, w, h, fill, opts) {
+      var rx = Number(x);
+      var ry = Number(y);
+      var rw = Number(w);
+      var rh = Number(h);
+      if (!isFinite(rx) || !isFinite(ry) || !isFinite(rw) || !isFinite(rh)) return;
       ctx.save();
-      var cfg = typeof opts === "number" ? { r: opts } : (opts || {});
+      var cfg = typeof opts === "number" ? { r: opts } : typeof opts === "string" ? { stroke: opts } : (opts || {});
       if (typeof cfg.alpha === "number") ctx.globalAlpha = Math.max(0, Math.min(1, cfg.alpha));
       var r = Math.max(0, Number(cfg.r != null ? cfg.r : cfg.radius) || 0);
       ctx.beginPath();
       if (r > 0 && typeof ctx.roundRect === "function") {
-        ctx.roundRect(x, y, w, h, r);
+        ctx.roundRect(rx, ry, rw, rh, r);
       } else {
-        ctx.rect(x, y, w, h);
+        ctx.rect(rx, ry, rw, rh);
       }
       if (fill !== null && fill !== "none") {
         ctx.fillStyle = fill || (INIT.palette && INIT.palette.accent) || "#7B6FA8";
@@ -1423,30 +1513,36 @@
         ctx.stroke();
       }
       ctx.restore();
-      // If a game clears the whole screen with sdk.rect(0, 0, W, H, bg), still reveal the painted backdrop
+      // If a game clears the whole screen with sdk.rect(0, 0, W, H, bg), adapt darkness & reveal painted backdrop
       if (
-        backdropImgReady &&
         fill &&
         fill !== "none" &&
-        Number(x) <= 0 &&
-        Number(y) <= 0 &&
-        Number(w) >= W &&
-        Number(h) >= H &&
+        rx <= 0 &&
+        ry <= 0 &&
+        rw >= W &&
+        rh >= H &&
         !cfg.stroke &&
         cfg.alpha == null
       ) {
-        gameCallsClear = true;
-        drawBackdropCover(typeof fill === "string" ? fill : null, backdropFade);
+        if (typeof fill === "string" && parseCssColor(fill)) {
+          paletteIsDark = isDarkColor(fill);
+        }
+        if (backdropImgReady) {
+          gameCallsClear = true;
+          drawBackdropCover(typeof fill === "string" ? fill : null, backdropFade);
+        }
       }
     },
     circle: function (x, y, r, fill, opts) {
-      var rad = Math.max(0, Number(r) || 0);
-      if (rad <= 0) return;
+      var cx = Number(x);
+      var cy = Number(y);
+      var rad = Number(r);
+      if (!isFinite(cx) || !isFinite(cy) || !isFinite(rad) || rad <= 0) return;
       ctx.save();
       var cfg = typeof opts === "string" ? { stroke: opts } : (opts || {});
       if (typeof cfg.alpha === "number") ctx.globalAlpha = Math.max(0, Math.min(1, cfg.alpha));
       ctx.beginPath();
-      ctx.arc(x, y, rad, 0, Math.PI * 2);
+      ctx.arc(cx, cy, rad, 0, Math.PI * 2);
       if (fill !== null && fill !== "none") {
         ctx.fillStyle = fill || (INIT.palette && INIT.palette.accent2) || "#D6A85A";
         ctx.fill();
@@ -1459,17 +1555,22 @@
       ctx.restore();
     },
     line: function (x1, y1, x2, y2, color, width) {
+      var lx1 = Number(x1), ly1 = Number(y1), lx2 = Number(x2), ly2 = Number(y2);
+      if (!isFinite(lx1) || !isFinite(ly1) || !isFinite(lx2) || !isFinite(ly2)) return;
       ctx.save();
       ctx.strokeStyle = color || (INIT.palette && INIT.palette.accent) || "#7B6FA8";
       ctx.lineWidth = Math.max(0.5, Number(width) || 2);
       ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
+      ctx.moveTo(lx1, ly1);
+      ctx.lineTo(lx2, ly2);
       ctx.stroke();
       ctx.restore();
     },
     text: function (str, x, y, opts, fifthArg) {
+      var tx = Number(x);
+      var ty = Number(y);
+      if (!isFinite(tx) || !isFinite(ty)) return;
       ctx.save();
       var cfg;
       var size;
@@ -1490,65 +1591,85 @@
       ctx.textAlign = cfg.align || "center";
       ctx.textBaseline = cfg.baseline || "middle";
       var txt = String(str == null ? "" : str);
+      var fillCol = cfg.color || (INIT.palette && INIT.palette.ink) || "#23222B";
       if (cfg.stroke) {
         ctx.strokeStyle = cfg.stroke;
         ctx.lineWidth = Number(cfg.lineWidth) || 3;
         ctx.lineJoin = "round";
-        if (cfg.maxWidth) ctx.strokeText(txt, x, y, cfg.maxWidth);
-        else ctx.strokeText(txt, x, y);
+        if (cfg.maxWidth) ctx.strokeText(txt, tx, ty, cfg.maxWidth);
+        else ctx.strokeText(txt, tx, ty);
+      } else if (backdropImgReady) {
+        var txtLum = colorLuminance(fillCol);
+        var darkHalo = txtLum !== null ? txtLum > 0.55 : paletteIsDark;
+        ctx.shadowColor = darkHalo ? "rgba(10, 8, 18, 0.62)" : "rgba(255, 255, 255, 0.82)";
+        ctx.shadowBlur = 4;
       }
-      ctx.fillStyle = cfg.color || (INIT.palette && INIT.palette.ink) || "#23222B";
-      if (cfg.maxWidth) ctx.fillText(txt, x, y, cfg.maxWidth);
-      else ctx.fillText(txt, x, y);
+      ctx.fillStyle = fillCol;
+      if (cfg.maxWidth) ctx.fillText(txt, tx, ty, cfg.maxWidth);
+      else ctx.fillText(txt, tx, ty);
       ctx.restore();
     },
     drawHero: function (x, y, size, angle) {
       drawHeroInternal(x, y, size || 32, angle || 0);
     },
     drawSprite: function (emoji, x, y, size, angle) {
+      var sx = Number(x);
+      var sy = Number(y);
+      if (!isFinite(sx) || !isFinite(sy)) return;
       if (heroImgReady && emoji && INIT.sprites && emoji === INIT.sprites.hero) {
-        drawHeroInternal(x, y, size || 28, angle || 0);
+        drawHeroInternal(sx, sy, size || 28, angle || 0);
         return;
       }
+      var rawSize = Number(size);
+      var pxSize = Math.max(8, isFinite(rawSize) && rawSize > 0 ? rawSize : 28);
+      var ang = isFinite(Number(angle)) ? Number(angle) : 0;
       ctx.save();
-      ctx.translate(x, y);
-      if (angle) ctx.rotate(angle);
+      ctx.translate(sx, sy);
+      if (ang) ctx.rotate(ang);
       ctx.shadowColor = paletteIsDark ? "rgba(6, 5, 14, 0.34)" : "rgba(24, 22, 36, 0.2)";
       ctx.shadowBlur = 4;
       ctx.shadowOffsetX = 1;
       ctx.shadowOffsetY = 3;
-      ctx.font = Math.round(Number(size) || 28) + "px 'Apple Color Emoji','Segoe UI Emoji',sans-serif";
+      ctx.font = Math.round(pxSize) + "px 'Apple Color Emoji','Segoe UI Emoji',sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(String(emoji || "⭐"), 0, 0);
       ctx.restore();
     },
     drawBar: function (x, y, w, h, ratio, color) {
+      var bx = Number(x);
+      var by = Number(y);
+      var bw = Number(w);
+      var bh = Number(h);
+      if (!isFinite(bx) || !isFinite(by) || !isFinite(bw) || !isFinite(bh) || bw <= 0 || bh <= 0) return;
       var r = Math.max(0, Math.min(1, Number(ratio) || 0));
       var fillCol = color || (INIT.palette && INIT.palette.good) || "#589B7C";
-      var rad = Math.min(6, h / 2);
+      var rad = Math.min(6, bh / 2);
       ctx.save();
       ctx.fillStyle = paletteIsDark ? "rgba(255, 255, 255, 0.16)" : "rgba(35, 34, 43, 0.14)";
       if (typeof ctx.roundRect === "function") {
         ctx.beginPath();
-        ctx.roundRect(x, y, w, h, rad);
+        ctx.roundRect(bx, by, bw, bh, rad);
         ctx.fill();
-        if (w * r > 0) {
+        ctx.strokeStyle = paletteIsDark ? "rgba(255, 255, 255, 0.22)" : "rgba(35, 34, 43, 0.14)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        if (bw * r > 0) {
           ctx.fillStyle = fillCol;
           ctx.beginPath();
-          ctx.roundRect(x, y, w * r, h, rad);
+          ctx.roundRect(bx, by, bw * r, bh, rad);
           ctx.fill();
-          if (h >= 6) {
+          if (bh >= 6) {
             ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
             ctx.beginPath();
-            ctx.roundRect(x, y, w * r, Math.max(2, h * 0.42), rad);
+            ctx.roundRect(bx, by, bw * r, Math.max(2, bh * 0.42), rad);
             ctx.fill();
           }
         }
       } else {
-        ctx.fillRect(x, y, w, h);
+        ctx.fillRect(bx, by, bw, bh);
         ctx.fillStyle = fillCol;
-        ctx.fillRect(x, y, w * r, h);
+        ctx.fillRect(bx, by, bw * r, bh);
       }
       ctx.restore();
     },
@@ -1574,6 +1695,12 @@
       emitSfx(name, opts);
     },
     popup: function (x, y, text, color) {
+      if (typeof x === "string" && typeof y === "number") {
+        var swapTxt = x;
+        x = y;
+        y = text;
+        text = swapTxt;
+      }
       if (popups.length >= 24) popups.shift();
       var px = Math.max(46, Math.min(W - 46, isFinite(Number(x)) ? Number(x) : W / 2));
       var py = Math.max(22, Math.min(H - 18, isFinite(Number(y)) ? Number(y) : H / 2));
@@ -1606,7 +1733,12 @@
       if (max == null) { hi = lo; lo = 0; }
       return lo + Math.random() * (hi - lo);
     },
-    dist: function (x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); },
+    dist: function (x1, y1, x2, y2) {
+      if (x1 && typeof x1 === "object" && y1 && typeof y1 === "object") {
+        return Math.hypot((Number(y1.x) || 0) - (Number(x1.x) || 0), (Number(y1.y) || 0) - (Number(x1.y) || 0));
+      }
+      return Math.hypot(x2 - x1, y2 - y1);
+    },
     overlap: function (ax, ay, ar, bx, by, br) { return Math.hypot(bx - ax, by - ay) < (ar + br); },
     hitRect: function (ax, ay, aw, ah, bx, by, bw, bh) {
       return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
@@ -1619,49 +1751,73 @@
     },
     hud: function (h) {
       var nextTotal = Number(h && h.total);
-      if (isFinite(nextTotal) && nextTotal >= 0) lastHudTotal = nextTotal;
-      if (typeof (h && h.timeLeftSec) === "number" && isFinite(h.timeLeftSec)) {
-        lastHudTimeLeft = h.timeLeftSec;
+      if (isFinite(nextTotal) && nextTotal >= 0) {
+        if (!inSmokeTest || lastHudTotal === 0) lastHudTotal = Math.round(nextTotal);
+      }
+      if (h && h.timeLeftSec === null) {
+        if (!inSmokeTest) lastHudTimeLeft = null;
+      } else if (typeof (h && h.timeLeftSec) === "number" && isFinite(h.timeLeftSec)) {
+        if (!inSmokeTest || lastHudTimeLeft === null) lastHudTimeLeft = Math.max(0, Math.ceil(h.timeLeftSec));
+      }
+      if (inSetup) {
+        var initScore = Number(h && h.score);
+        if (isFinite(initScore) && initScore >= 0) lastHudScore = Math.round(initScore);
+        return;
       }
       if (inSmokeTest) return;
-      var elapsed = Math.max(0, Math.floor((Date.now() - startTs) / 1000));
-      lastHudScore = Number(h && h.score) || 0;
+      var elapsed = getElapsedPlaySec();
+      var rawScore = Number(h && h.score);
+      lastHudScore = isFinite(rawScore) ? Math.max(0, Math.round(rawScore)) : 0;
       lastHudSec = elapsed;
+      if (typeof (h && h.deaths) === "number" && isFinite(h.deaths)) {
+        lastHudDeaths = Math.max(0, Math.round(h.deaths));
+      }
+      var hudDeaths = Math.max(deaths, lastHudDeaths);
       postHudIfChanged({
         coinsGot: lastHudScore,
         coinsTotal: lastHudTotal,
-        deaths: typeof (h && h.deaths) === "number" ? h.deaths : deaths,
+        deaths: hudDeaths,
         timeSec: elapsed,
         timeLeftSec: lastHudTimeLeft
       });
     },
     hurt: function () {
-      if (inSmokeTest) return;
+      if (inSetup || inSmokeTest) return;
       deaths++;
+      if (deaths > lastHudDeaths) lastHudDeaths = deaths;
       sdk.shake(6, 0.16);
       sdk.flash("rgba(222, 107, 125, 0.35)", 0.16);
       emitSfx("hurt");
-      post("arcade:hurt", { deaths: deaths });
+      postHudIfChanged({
+        coinsGot: lastHudScore,
+        coinsTotal: lastHudTotal,
+        deaths: Math.max(deaths, lastHudDeaths),
+        timeSec: getElapsedPlaySec(),
+        timeLeftSec: lastHudTimeLeft
+      });
+      post("arcade:hurt", { deaths: Math.max(deaths, lastHudDeaths) });
     },
     win: function (stars) {
-      if (inSmokeTest || ended) return;
+      if (inSetup || inSmokeTest || ended) return;
       ended = true;
+      syncStartHint();
       spawnWinConfetti();
       emitSfx("win");
       post("arcade:win", {
         stars: Math.max(1, Math.min(3, Math.round(Number(stars) || 3))),
-        deaths: deaths,
-        timeSec: Math.max(0, Math.floor((Date.now() - startTs) / 1000))
+        deaths: Math.max(deaths, lastHudDeaths),
+        timeSec: getElapsedPlaySec()
       });
     },
     lose: function (reason) {
-      if (inSmokeTest || ended) return;
+      if (inSetup || inSmokeTest || ended) return;
       ended = true;
+      syncStartHint();
       emitSfx("hurt");
       post("arcade:lose", {
         reason: String(reason || "Game Over!"),
-        deaths: deaths,
-        timeSec: Math.max(0, Math.floor((Date.now() - startTs) / 1000))
+        deaths: Math.max(deaths, lastHudDeaths),
+        timeSec: getElapsedPlaySec()
       });
     }
   };
@@ -1689,6 +1845,7 @@
   function spawnWinConfetti() {
     var palette = ["#8B5CF6", "#F6B51E", "#4B9F78", "#2EA4E0", "#F472B6", "#FB923C"];
     confetti = [];
+    confettiElapsed = 0;
     for (var i = 0; i < 42; i++) {
       confetti.push({
         x: Math.random() * W,
@@ -1712,12 +1869,14 @@
     }
   }
 
-  function bootUserGame() {
+  function bootUserGame(nextRunId) {
     if (rafId) cancelAnimationFrame(rafId);
+    activeRunId = typeof nextRunId === "number" && nextRunId > activeRunId ? nextRunId : (activeRunId + 1);
     clearUserTimers();
     particles = [];
     popups = [];
     confetti = [];
+    confettiElapsed = 0;
     winSnapshot = null;
     deaths = 0;
     startTs = Date.now();
@@ -1733,6 +1892,7 @@
     flashTimer = 0;
     lastHudScore = 0;
     lastHudTotal = 0;
+    lastHudDeaths = 0;
     lastHudTimeLeft = null;
     lastHudSec = 0;
     lastPostedHudKey = "";
@@ -1749,29 +1909,35 @@
       if (typeof INIT.code !== "string" || !INIT.code.trim() || INIT.code.length > 24000) {
         throw new Error("Custom game code is empty or too large");
       }
-      var guardedCode = instrumentLoops(INIT.code);
-      var factory = new Function(
-        "__stpLoopGuard",
-        "setTimeout",
-        "clearTimeout",
-        "setInterval",
-        "clearInterval",
-        "parent",
-        "top",
-        "opener",
-        "fetch",
-        "XMLHttpRequest",
-        "WebSocket",
-        "EventSource",
-        "localStorage",
-        "sessionStorage",
-        "indexedDB",
-        "document",
-        "location",
-        "navigator",
-        guardedCode + "\\nreturn { setup: typeof setup === 'function' ? setup : null, tick: typeof tick === 'function' ? tick : null };"
-      );
-      var fns = factory(__stpLoopGuard, safeSetTimeout, safeClearTimeout, safeSetInterval, safeClearInterval);
+      if (!compiledFactory) {
+        var guardedCode = instrumentLoops(INIT.code);
+        compiledFactory = new Function(
+          "__stpLoopGuard",
+          "setTimeout",
+          "clearTimeout",
+          "setInterval",
+          "clearInterval",
+          "parent",
+          "top",
+          "opener",
+          "fetch",
+          "XMLHttpRequest",
+          "WebSocket",
+          "EventSource",
+          "localStorage",
+          "sessionStorage",
+          "indexedDB",
+          "document",
+          "location",
+          "navigator",
+          "postMessage",
+          "alert",
+          "confirm",
+          "prompt",
+          guardedCode + "\\nreturn { setup: typeof setup === 'function' ? setup : null, tick: typeof tick === 'function' ? tick : null };"
+        );
+      }
+      var fns = compiledFactory(__stpLoopGuard, safeSetTimeout, safeClearTimeout, safeSetInterval, safeClearInterval);
       if (!fns || typeof fns.setup !== "function" || typeof fns.tick !== "function") {
         throw new Error("Custom game missing setup or tick");
       }
@@ -1781,7 +1947,9 @@
       __loopOps = 0;
       __frameStartMs = performance.now();
       __frameBudgetMs = 1200;
+      inSetup = true;
       userSetup(sdk);
+      inSetup = false;
 
       var pristineState = null;
       try {
@@ -1851,6 +2019,7 @@
         }
       };
     } catch (err) {
+      inSetup = false;
       inSmokeTest = false;
       try { ctx.restore(); } catch (e) {}
       reportFatalError((err && err.message) || err, {
@@ -1880,19 +2049,29 @@
       lastFrameTs = now;
 
       if (ended && confetti.length > 0 && winSnapshot && !paused) {
+        confettiElapsed += dt;
+        var allowRespawn = confettiElapsed < 3.0;
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.drawImage(winSnapshot, 0, 0);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        var activeConfetti = 0;
         for (var ci = 0; ci < confetti.length; ci++) {
           var cf = confetti[ci];
+          if (cf.done) continue;
           cf.x += cf.vx * dt;
           cf.y += cf.vy * dt;
           cf.rot += cf.vrot * dt;
           if (cf.y > H + 16) {
-            cf.y = -12;
-            cf.x = Math.random() * W;
+            if (allowRespawn) {
+              cf.y = -12;
+              cf.x = Math.random() * W;
+            } else {
+              cf.done = true;
+              continue;
+            }
           }
+          activeConfetti++;
           ctx.save();
           ctx.translate(cf.x, cf.y);
           ctx.rotate(cf.rot);
@@ -1901,6 +2080,10 @@
           ctx.restore();
         }
         ctx.restore();
+        if (activeConfetti === 0) {
+          confetti = [];
+          winSnapshot = null;
+        }
         rafId = requestAnimationFrame(loop);
         return;
       }
@@ -1955,6 +2138,11 @@
       }
 
       ctx.save();
+      if (sx !== 0 || sy !== 0) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = (INIT.palette && INIT.palette.bg) || "#F6F3FB";
+        ctx.fillRect(0, 0, W, H);
+      }
       ctx.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr);
       if (backdropImgReady && !gameCallsClear) {
         drawBackdropCover(null, backdropFade);
@@ -1990,48 +2178,55 @@
       ctx.setTransform(dpr, 0, 0, dpr, sx * dpr, sy * dpr);
 
       var step = dt * 60;
-      particles = particles.filter(function (p) { return p.life > 0; });
-      for (var i = 0; i < particles.length; i++) {
-        var p = particles[i];
-        p.x += p.vx * step;
-        p.y += p.vy * step;
-        if (p.gravity) p.vy += p.gravity * step;
-        p.life -= step;
-        if (p.life <= 0) continue;
-        ctx.globalAlpha = Math.max(0, Math.min(1, p.life / (p.maxLife || 22)));
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size || 4, 0, Math.PI * 2);
-        ctx.fill();
+      if (particles.length > 0) {
+        particles = particles.filter(function (p) { return p.life > 0; });
+        for (var i = 0; i < particles.length; i++) {
+          var p = particles[i];
+          p.x += p.vx * step;
+          p.y += p.vy * step;
+          if (p.gravity) p.vy += p.gravity * step;
+          p.life -= step;
+          if (p.life <= 0) continue;
+          var pAlpha = Math.max(0, Math.min(1, p.life / (p.maxLife || 22)));
+          ctx.globalAlpha = pAlpha;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, (p.size || 4) * (0.45 + 0.55 * pAlpha), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
       }
-      ctx.globalAlpha = 1;
 
-      popups = popups.filter(function (p) { return p.life > 0; });
-      for (var j = 0; j < popups.length; j++) {
-        var q = popups[j];
-        q.y -= 0.7 * step;
-        q.life -= step;
-        if (q.life <= 0) continue;
-        var age = (q.maxLife || 36) - q.life;
-        var popScale = age < 6 ? 1 + (1 - age / 6) * 0.18 : 1;
-        var parsedPopupCol = parseCssColor(q.color);
-        var popupIsLight = parsedPopupCol ? !isDarkColor(q.color) : paletteIsDark;
-        ctx.save();
-        ctx.translate(q.x, q.y);
-        if (popScale !== 1) ctx.scale(popScale, popScale);
-        ctx.globalAlpha = Math.max(0, Math.min(1, q.life / 14));
-        ctx.font = "700 13.5px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.lineJoin = "round";
-        ctx.lineWidth = 3.6;
-        ctx.strokeStyle = popupIsLight ? "rgba(18, 16, 30, 0.88)" : "rgba(255, 255, 255, 0.92)";
-        ctx.strokeText(q.text, 0, 0);
-        ctx.fillStyle = q.color;
-        ctx.fillText(q.text, 0, 0);
-        ctx.restore();
+      if (popups.length > 0) {
+        popups = popups.filter(function (p) { return p.life > 0; });
+        for (var j = 0; j < popups.length; j++) {
+          var q = popups[j];
+          q.y -= 0.7 * step;
+          q.life -= step;
+          if (q.life <= 0) continue;
+          var age = (q.maxLife || 36) - q.life;
+          var popScale = age < 6 ? 1 + (1 - age / 6) * 0.18 : 1;
+          var popLum = colorLuminance(q.color);
+          var useDarkStroke = paletteIsDark
+            ? (popLum === null || popLum >= 0.28)
+            : (popLum !== null && popLum > 0.72);
+          ctx.save();
+          ctx.translate(q.x, q.y);
+          if (popScale !== 1) ctx.scale(popScale, popScale);
+          ctx.globalAlpha = Math.max(0, Math.min(1, q.life / 14));
+          ctx.font = "800 14.5px system-ui, -apple-system, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.lineJoin = "round";
+          ctx.lineWidth = 3.5;
+          ctx.strokeStyle = useDarkStroke ? "rgba(16, 14, 28, 0.9)" : "rgba(255, 255, 255, 0.94)";
+          ctx.strokeText(q.text, 0, 0);
+          ctx.fillStyle = q.color;
+          ctx.fillText(q.text, 0, 0);
+          ctx.restore();
+        }
+        ctx.globalAlpha = 1;
       }
-      ctx.globalAlpha = 1;
 
       if (flashTimer > 0) {
         flashTimer = Math.max(0, flashTimer - dt);
@@ -2048,13 +2243,13 @@
 
       // 1-second HUD clock heartbeat so the top timer ticks smoothly in every custom game
       if (!ended) {
-        var elapsedNow = Math.max(0, Math.floor((Date.now() - startTs) / 1000));
+        var elapsedNow = getElapsedPlaySec();
         if (elapsedNow > lastHudSec) {
           lastHudSec = elapsedNow;
           postHudIfChanged({
             coinsGot: lastHudScore,
             coinsTotal: lastHudTotal,
-            deaths: deaths,
+            deaths: Math.max(deaths, lastHudDeaths),
             timeSec: elapsedNow,
             timeLeftSec: lastHudTimeLeft
           });
@@ -2114,10 +2309,11 @@
     return false;
   }
 
-  function isOverlayBlockingKeys() {
-    const blocking = document.querySelectorAll(
-      '.modal-bg.open, .win-sheet.show, #stageStartOverlay:not([hidden]), [data-testid="stage-start-overlay"]:not([hidden]), .stage-start-overlay:not([hidden]), .stage-start:not([hidden]), [data-testid="stage-start"]:not([hidden]), #screen3.coach-open .coach-card, .stage-coach.open, .coach-drawer.open, [role="dialog"]:not([hidden])'
-    );
+  function isOverlayBlockingKeys({ allowWinSheet = false } = {}) {
+    const selector = allowWinSheet
+      ? '.modal-bg.open, #stageStartOverlay:not([hidden]), [data-testid="stage-start-overlay"]:not([hidden]), .stage-start-overlay:not([hidden]), .stage-start:not([hidden]), [data-testid="stage-start"]:not([hidden]), #screen3.coach-open .coach-card, .stage-coach.open, .coach-drawer.open, [role="dialog"]:not([hidden])'
+      : '.modal-bg.open, .win-sheet.show, #stageStartOverlay:not([hidden]), [data-testid="stage-start-overlay"]:not([hidden]), .stage-start-overlay:not([hidden]), .stage-start:not([hidden]), [data-testid="stage-start"]:not([hidden]), #screen3.coach-open .coach-card, .stage-coach.open, .coach-drawer.open, [role="dialog"]:not([hidden])';
+    const blocking = document.querySelectorAll(selector);
     for (const el of blocking) {
       if (isElementEffectivelyVisible(el, { requirePointerEvents: true })) return true;
     }
@@ -2154,6 +2350,7 @@
     let paused = false;
     let pausedWithStartOverlay = false;
     let iframeReady = false;
+    let expectedRunId = 1;
     let pendingQueue = [];
     let currentFallbackGenre = "blaster";
     let heroImageDataUrl = null;
@@ -2177,6 +2374,7 @@
         canvasEl.parentNode.insertBefore(iframe, canvasEl.nextSibling);
         if (wasActive) {
           iframeReady = false;
+          expectedRunId = 1;
           pendingQueue = [];
           resetSentInputs();
           postToFrame({ type: "arcade:stage-mode", active: isStageActive() });
@@ -2201,8 +2399,10 @@
       if (stageActive && parent) {
         const rect = parent.getBoundingClientRect();
         const cs = getComputedStyle(parent);
-        const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
-        const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+        const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) +
+          (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+        const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) +
+          (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
         const availW = Math.max(0, rect.width - padX);
         const availH = Math.max(0, rect.height - padY);
         if (availW > 80 && availH > 80) {
@@ -2336,9 +2536,31 @@
     function postToFrame(msg) {
       if (!active || !iframe?.contentWindow) return;
       if (!iframeReady) {
-        const last = pendingQueue[pendingQueue.length - 1];
-        if (last && last.type === msg.type && last.name === msg.name && last.down === msg.down) {
-          return;
+        // Fresh iframe is already booting cleanly — never queue a stale restart that could fire after Stage start
+        if (msg.type === "arcade:restart") return;
+        // State-replacement messages must keep the latest payload (never drop cached backdrop/hero/stage updates!)
+        if (
+          msg.type === "arcade:stage-mode" ||
+          msg.type === "arcade:backdrop" ||
+          msg.type === "arcade:hero-image"
+        ) {
+          const idx = pendingQueue.findIndex(item => item.type === msg.type);
+          if (idx !== -1) {
+            pendingQueue[idx] = msg;
+            return;
+          }
+        } else if (msg.type === "arcade:pause" || msg.type === "arcade:resume" || msg.type === "start") {
+          for (let i = pendingQueue.length - 1; i >= 0; i--) {
+            const t = pendingQueue[i].type;
+            if (t === "arcade:pause" || t === "arcade:resume" || (msg.type === "arcade:pause" && t === "start")) {
+              pendingQueue.splice(i, 1);
+            }
+          }
+        } else if (msg.type === "arcade:input") {
+          const last = pendingQueue[pendingQueue.length - 1];
+          if (last && last.type === "arcade:input" && last.name === msg.name && last.down === msg.down) {
+            return;
+          }
         }
         if (pendingQueue.length < 32) pendingQueue.push(msg);
         return;
@@ -2366,11 +2588,21 @@
     }
 
     function onParentKeyDown(e) {
-      if (!active || paused || lastStats.finished || !isFrameVisible()) return;
+      if (!active || lastStats.finished || !isFrameVisible()) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (isTypingElement(document.activeElement) || isOverlayBlockingKeys()) return;
       const mapped = mapParentKey(e);
       if (!mapped) return;
+      if (paused) {
+        // Stay paused inside Stage Mode; in normal Play view (e.g. after Exit Stage) let a game key resume cleanly
+        if (isStageActive()) return;
+        paused = false;
+        pausedWithStartOverlay = false;
+        global.SketchSFX?.unlock?.();
+        postToFrame({ type: "arcade:resume" });
+        handlers.onResume?.();
+        try { canvasEl.dispatchEvent(new CustomEvent("stp:arcade-resumed", { bubbles: true })); } catch {}
+      }
       e.preventDefault();
       if (!e.repeat) {
         sendInputInternal(mapped, true, { bypassOverlayCheck: true });
@@ -2398,6 +2630,19 @@
     function onMessage(ev) {
       if (!active || !iframe || ev.source !== iframe.contentWindow) return;
       const msg = ev.data || {};
+      if (
+        typeof msg.runId === "number" &&
+        msg.runId < expectedRunId &&
+        (msg.type === "arcade:hud" ||
+          msg.type === "arcade:hurt" ||
+          msg.type === "arcade:win" ||
+          msg.type === "arcade:lose" ||
+          msg.type === "arcade:sfx" ||
+          msg.type === "arcade:ready" ||
+          msg.type === "arcade:started")
+      ) {
+        return;
+      }
       if (msg.type === "arcade:ready") {
         iframeReady = true;
         if (pendingQueue.length > 0 && iframe.contentWindow) {
@@ -2413,14 +2658,19 @@
       } else if (msg.type === "arcade:escape") {
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
       } else if (msg.type === "arcade:retry-key") {
-        if (!isOverlayBlockingKeys() && !isTypingElement(document.activeElement)) {
+        if (!isOverlayBlockingKeys({ allowWinSheet: true }) && !isTypingElement(document.activeElement)) {
           window.dispatchEvent(new KeyboardEvent("keydown", { key: "r", code: "KeyR", bubbles: true, cancelable: true }));
         }
-      } else if (msg.type === "arcade:started") {
+      } else if (msg.type === "arcade:started" || msg.type === "arcade:resumed") {
+        const wasPaused = paused;
         paused = false;
         pausedWithStartOverlay = false;
         global.SketchSFX?.unlock?.();
         releaseButtonFocus();
+        if (msg.type === "arcade:resumed" || wasPaused) {
+          handlers.onResume?.();
+          try { canvasEl.dispatchEvent(new CustomEvent("stp:arcade-resumed", { bubbles: true })); } catch {}
+        }
       } else if (msg.type === "arcade:sfx") {
         global.SketchSFX?.unlock?.();
         const pitchOpts = typeof msg.data?.pitch === "number" ? { pitch: msg.data.pitch } : undefined;
@@ -2434,22 +2684,26 @@
         handlers.onHurt?.({ deaths: lastStats.deaths });
       } else if (msg.type === "arcade:win") {
         lastStats.finished = true;
+        if (typeof msg.data?.deaths === "number") lastStats.deaths = msg.data.deaths;
+        if (typeof msg.data?.timeSec === "number") lastStats.timeSec = msg.data.timeSec;
         handlers.onWin?.({
           coinsGot: lastStats.coinsGot,
           coinsTotal: lastStats.coinsTotal,
-          deaths: msg.data?.deaths ?? lastStats.deaths,
-          timeSec: msg.data?.timeSec ?? lastStats.timeSec,
+          deaths: lastStats.deaths,
+          timeSec: lastStats.timeSec,
           stars: msg.data?.stars ?? 3,
           mode: "custom"
         });
       } else if (msg.type === "arcade:lose") {
         lastStats.finished = true;
+        if (typeof msg.data?.deaths === "number") lastStats.deaths = msg.data.deaths;
+        if (typeof msg.data?.timeSec === "number") lastStats.timeSec = msg.data.timeSec;
         handlers.onLoss?.({
           reason: msg.data?.reason || "Game Over!",
           coinsGot: lastStats.coinsGot,
           coinsTotal: lastStats.coinsTotal,
-          deaths: msg.data?.deaths ?? lastStats.deaths,
-          timeSec: msg.data?.timeSec ?? lastStats.timeSec,
+          deaths: lastStats.deaths,
+          timeSec: lastStats.timeSec,
           mode: "custom"
         });
       } else if (msg.type === "arcade:error") {
@@ -2484,6 +2738,7 @@
         paused = false;
         pausedWithStartOverlay = false;
         iframeReady = false;
+        expectedRunId = 1;
         pendingQueue = [];
         currentFallbackGenre = levelObj?.fallbackGenre || "blaster";
         lastStats = { coinsGot: 0, coinsTotal: 0, deaths: 0, timeSec: 0, finished: false };
@@ -2504,6 +2759,7 @@
         paused = false;
         pausedWithStartOverlay = false;
         iframeReady = false;
+        expectedRunId = 1;
         pendingQueue = [];
         resetSentInputs();
         if (iframe) {
@@ -2637,9 +2893,14 @@
         global.SketchSFX?.resetCoinStreak?.();
         paused = false;
         pausedWithStartOverlay = false;
-        lastStats = { coinsGot: 0, coinsTotal: 0, deaths: 0, timeSec: 0, finished: false };
+        const prevTotal = lastStats.coinsTotal || 0;
+        lastStats = { coinsGot: 0, coinsTotal: prevTotal, deaths: 0, timeSec: 0, finished: false };
+        handlers.onHud?.(lastStats);
         resetSentInputs();
-        postToFrame({ type: "arcade:restart" });
+        if (iframeReady) {
+          expectedRunId++;
+          postToFrame({ type: "arcade:restart", runId: expectedRunId });
+        }
         releaseButtonFocus();
       },
       getStats() {
