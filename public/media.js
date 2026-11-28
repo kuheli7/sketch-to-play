@@ -220,11 +220,13 @@
   function makeCacheKey(level) {
     if (!level || typeof level !== "object") return "default";
     const pal = level.palette
-      ? `${level.palette.bg || ""}|${level.palette.surface || ""}|${level.palette.accent || ""}`
+      ? [level.palette.bg, level.palette.surface, level.palette.accent]
+          .map(v => String(v || "").trim().toLowerCase())
+          .join("|")
       : "";
     const sketchUrl = resolveSketchUrl(level);
     return [
-      String(level.title || "").trim().slice(0, 60),
+      String(level.title || "").trim().toLowerCase().slice(0, 60),
       String(level.theme || "pastel").trim().toLowerCase(),
       String(level.gameMode || "quest").trim().toLowerCase(),
       String(level.story || "").trim().slice(0, 100),

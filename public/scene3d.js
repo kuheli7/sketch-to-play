@@ -149,9 +149,9 @@
       const aHsl = rgbToHsl(accentRgb[0], accentRgb[1], accentRgb[2]);
       const bHsl = bgRgb ? rgbToHsl(bgRgb[0], bgRgb[1], bgRgb[2]) : null;
       if (aHsl.s > 0.16) {
-        // Deep cobalt/indigo-blue palettes map to "space" (205-245 deg), while lavender/violet
-        // dark stages like STAGE_THEMES.pastel (258 deg) & castle (268 deg) stay "dreamy".
-        if (dark && aHsl.h >= 205 && aHsl.h <= 245 && aHsl.s > 0.22 && (!bHsl || (bHsl.h >= 195 && bHsl.h <= 248))) {
+        // Deep cobalt/indigo-blue palettes map to "space" (214-245 deg), while deep sea-blue
+        // palettes (172-213 deg) stay "ocean" and lavender/violet dark stages stay "dreamy".
+        if (dark && aHsl.h >= 214 && aHsl.h <= 245 && aHsl.s > 0.22 && (!bHsl || (bHsl.h >= 210 && bHsl.h <= 248))) {
           return "space";
         }
         if (dark && aHsl.h >= 24 && aHsl.h <= 56 && aHsl.s > 0.22) return "lantern";
@@ -330,127 +330,60 @@
       ctx.drawImage(imgObj, (cw - ambW) / 2, (ch - ambH) / 2, ambW, ambH);
       ctx.restore();
 
-      const drawFeatheredBand = ({ srcY, srcBandH, destY, destW, fadeEdge }) => {
-        const destH = Math.max(1, Math.round((srcBandH / srcW) * destW));
+      const drawFeatheredBand = ({ srcY, srcBandH, destY, destW, destH, fadeEdge }) => {
+        const bandH = Math.max(1, destH || Math.round((srcBandH / srcW) * destW));
         const strip = document.createElement("canvas");
         strip.width = cw;
-        strip.height = destH;
+        strip.height = bandH;
         const sctx = strip.getContext("2d");
-        if (!sctx) return destH;
+        if (!sctx) return bandH;
         const dx = Math.round((cw - destW) / 2);
-        sctx.drawImage(imgObj, 0, srcY, srcW, srcBandH, dx, 0, destW, destH);
+        sctx.drawImage(imgObj, 0, srcY, srcW, srcBandH, dx, 0, destW, bandH);
         sctx.globalCompositeOperation = "destination-in";
-        const mask = sctx.createLinearGradient(0, 0, 0, destH);
+        const mask = sctx.createLinearGradient(0, 0, 0, bandH);
         if (fadeEdge === "bottom") {
-          mask.addColorStop(0, "rgba(0,0,0,1)");
-          mask.addColorStop(0.56, "rgba(0,0,0,0.95)");
-          mask.addColorStop(0.84, "rgba(0,0,0,0.36)");
-          mask.addColorStop(1, "rgba(0,0,0,0)");
-        } else {
-          mask.addColorStop(0, "rgba(0,0,0,0)");
-          mask.addColorStop(0.16, "rgba(0,0,0,0.36)");
-          mask.addColorStop(0.44, "rgba(0,0,0,0.95)");
-          mask.addColorStop(1, "rgba(0,0,0,1)");
-        }
-        sctx.fillStyle = mask;
-        sctx.fillRect(0, 0, cw, destH);
-        ctx.drawImage(strip, 0, destY);
-        return destH;
-      };
-
-      const destW = cw;
-      const bleedPad = Math.round(ch * 0.032);
-      const bandPresence = 1.18;
-      const dx = 0;
-
-      // 3. Top scenery crown (arches, lanterns, clouds, mesas, planets, coral)
-      const topSrcH = Math.round(srcH * 0.74);
-      const topDestH = Math.round((topSrcH / srcW) * destW * bandPresence);
-      if (bleedPad > 0) {
-        const mirH = Math.min(bleedPad + 4, topDestH);
-        const mirSrcH = Math.max(4, Math.round((mirH / (destW * bandPresence)) * srcW));
-        ctx.save();
-        ctx.translate(0, bleedPad);
-        ctx.scale(1, -1);
-        ctx.drawImage(imgObj, 0, 0, srcW, mirSrcH, dx, 0, destW, mirH);
-        ctx.restore();
-      }
-      {
-        const strip = document.createElement("canvas");
-        strip.width = cw;
-        strip.height = Math.max(1, topDestH);
-        const sctx = strip.getContext("2d");
-        if (sctx) {
-          sctx.drawImage(imgObj, 0, 0, srcW, topSrcH, dx, 0, destW, topDestH);
-          sctx.globalCompositeOperation = "destination-in";
-          const mask = sctx.createLinearGradient(0, 0, 0, topDestH);
           mask.addColorStop(0, "rgba(0,0,0,1)");
           mask.addColorStop(0.58, "rgba(0,0,0,0.94)");
           mask.addColorStop(0.84, "rgba(0,0,0,0.34)");
           mask.addColorStop(1, "rgba(0,0,0,0)");
-          sctx.fillStyle = mask;
-          sctx.fillRect(0, 0, cw, topDestH);
-          ctx.drawImage(strip, 0, bleedPad);
         } else {
-          drawFeatheredBand({
-            srcY: 0,
-            srcBandH: topSrcH,
-            destY: bleedPad,
-            destW,
-            fadeEdge: "bottom"
-          });
-        }
-      }
-
-      // 4. Bottom foreground scenery (hills, dunes, kelp, parlor rug, garden flowers)
-      const botSrcH = Math.round(srcH * 0.74);
-      const botDestH = Math.round((botSrcH / srcW) * destW * bandPresence);
-      const botY = ch - bleedPad - botDestH;
-      if (bleedPad > 0) {
-        const mirH = Math.min(bleedPad + 4, botDestH);
-        const mirSrcH = Math.max(4, Math.round((mirH / (destW * bandPresence)) * srcW));
-        ctx.save();
-        ctx.translate(0, ch - bleedPad);
-        ctx.scale(1, -1);
-        ctx.drawImage(
-          imgObj,
-          0,
-          Math.max(0, srcH - mirSrcH),
-          srcW,
-          mirSrcH,
-          dx,
-          -mirH,
-          destW,
-          mirH
-        );
-        ctx.restore();
-      }
-      {
-        const strip = document.createElement("canvas");
-        strip.width = cw;
-        strip.height = Math.max(1, botDestH);
-        const sctx = strip.getContext("2d");
-        if (sctx) {
-          sctx.drawImage(imgObj, 0, Math.max(0, srcH - botSrcH), srcW, botSrcH, dx, 0, destW, botDestH);
-          sctx.globalCompositeOperation = "destination-in";
-          const mask = sctx.createLinearGradient(0, 0, 0, botDestH);
           mask.addColorStop(0, "rgba(0,0,0,0)");
           mask.addColorStop(0.16, "rgba(0,0,0,0.34)");
           mask.addColorStop(0.42, "rgba(0,0,0,0.94)");
           mask.addColorStop(1, "rgba(0,0,0,1)");
-          sctx.fillStyle = mask;
-          sctx.fillRect(0, 0, cw, botDestH);
-          ctx.drawImage(strip, 0, botY);
-        } else {
-          drawFeatheredBand({
-            srcY: Math.max(0, srcH - botSrcH),
-            srcBandH: botSrcH,
-            destY: botY,
-            destW,
-            fadeEdge: "top"
-          });
         }
-      }
+        sctx.fillStyle = mask;
+        sctx.fillRect(0, 0, cw, bandH);
+        ctx.drawImage(strip, 0, destY);
+        return bandH;
+      };
+
+      const destW = cw;
+      const bandPresence = 1.18;
+
+      // 3. Top scenery crown flush to y=0 (arches, lanterns, clouds, mesas, planets, coral)
+      const topSrcH = Math.round(srcH * 0.74);
+      const topDestH = Math.round((topSrcH / srcW) * destW * bandPresence);
+      drawFeatheredBand({
+        srcY: 0,
+        srcBandH: topSrcH,
+        destY: 0,
+        destW,
+        destH: topDestH,
+        fadeEdge: "bottom"
+      });
+
+      // 4. Bottom foreground scenery flush to y=ch (hills, dunes, kelp, parlor rug, garden flowers)
+      const botSrcH = Math.round(srcH * 0.74);
+      const botDestH = Math.round((botSrcH / srcW) * destW * bandPresence);
+      drawFeatheredBand({
+        srcY: Math.max(0, srcH - botSrcH),
+        srcBandH: botSrcH,
+        destY: ch - botDestH,
+        destW,
+        destH: botDestH,
+        fadeEdge: "top"
+      });
 
       return c;
     } catch {
@@ -520,6 +453,29 @@
       const hole = new THREE.Path();
       hole.absarc(0, 0, 0.26, 0, Math.PI * 2, true);
       shape.holes.push(hole);
+    } else if (kind === "planet") {
+      // Iconic ringed storybook planet silhouette: central globe + sweeping tilted Saturn ring wings
+      shape.moveTo(-0.26, 0.14);
+      shape.bezierCurveTo(-0.18, 0.37, 0.18, 0.37, 0.27, 0.14);
+      shape.quadraticCurveTo(0.64, 0.11, 0.66, -0.02);
+      shape.quadraticCurveTo(0.64, -0.15, 0.26, -0.14);
+      shape.bezierCurveTo(0.18, -0.37, -0.18, -0.37, -0.27, -0.14);
+      shape.quadraticCurveTo(-0.64, -0.11, -0.66, 0.02);
+      shape.quadraticCurveTo(-0.64, 0.15, -0.26, 0.14);
+      shape.closePath();
+      // Openwork crescent ring-gap slots on left and right wings so the Saturn ring pops clearly
+      const leftGap = new THREE.Path();
+      leftGap.moveTo(-0.34, 0.05);
+      leftGap.quadraticCurveTo(-0.5, 0.05, -0.52, 0.01);
+      leftGap.quadraticCurveTo(-0.5, -0.04, -0.34, -0.04);
+      leftGap.closePath();
+      shape.holes.push(leftGap);
+      const rightGap = new THREE.Path();
+      rightGap.moveTo(0.34, 0.04);
+      rightGap.quadraticCurveTo(0.5, 0.04, 0.52, -0.01);
+      rightGap.quadraticCurveTo(0.5, -0.05, 0.34, -0.05);
+      rightGap.closePath();
+      shape.holes.push(rightGap);
     } else if (kind === "lantern") {
       // Iconic origami hanging lantern: top finial loop, flared roof eaves, cinched neck,
       // rounded lantern chamber with small arched cutout window, base rim, and bottom tassel tip
@@ -803,8 +759,8 @@
       if (portrait) {
         return [
           { kind: "crescent", x: 1.24, y: 2.55, z: -2.6, s: 0.56, role: "primary", op: 0.84 },
-          { kind: "ring", x: -1.22, y: 2.48, z: -2.55, s: 0.54, role: "accent", op: 0.62 },
-          { kind: "ring", x: 1.22, y: -2.55, z: -2.7, s: 0.52, role: "secondary", op: 0.56 },
+          { kind: "planet", x: -1.16, y: 2.48, z: -2.55, s: 0.56, role: "accent", op: 0.72 },
+          { kind: "planet", x: 1.18, y: -2.52, z: -2.7, s: 0.52, role: "secondary", op: 0.64 },
           { kind: "star", x: -0.68, y: 1.56, z: -1.85, s: 0.3, role: "primary", op: 0.82 },
           { kind: "sparkle", x: 1.12, y: 1.54, z: -1.9, s: 0.3, role: "primary", op: 0.78 },
           { kind: "star", x: -1.16, y: -2.18, z: -2.0, s: 0.32, role: "accent", op: 0.74 },
@@ -813,8 +769,8 @@
       }
       return [
         { kind: "crescent", x: 6.18, y: 2.48, z: -3.1, s: 0.84, role: "primary", op: 0.86 },
-        { kind: "ring", x: -6.15, y: 2.28, z: -3.0, s: 0.82, role: "accent", op: 0.64 },
-        { kind: "ring", x: 6.22, y: -2.1, z: -2.85, s: 0.76, role: "secondary", op: 0.56 },
+        { kind: "planet", x: -6.12, y: 2.28, z: -3.0, s: 0.84, role: "accent", op: 0.74 },
+        { kind: "planet", x: 6.18, y: -2.1, z: -2.85, s: 0.76, role: "secondary", op: 0.66 },
         { kind: "star", x: -5.62, y: 1.05, z: -1.9, s: 0.4, role: "primary", op: 0.82 },
         { kind: "sparkle", x: 5.58, y: 1.15, z: -2.0, s: 0.4, role: "primary", op: 0.78 },
         { kind: "sparkle", x: -5.72, y: -0.92, z: -1.8, s: 0.38, role: "accent", op: 0.74 },
@@ -1002,6 +958,8 @@
     const backdropGeo = createCurvedBackdropGeometry(THREE);
     let gradTex = new THREE.CanvasTexture(makeGradientCanvas(palette));
     gradTex.colorSpace = THREE.SRGBColorSpace;
+    gradTex.minFilter = THREE.LinearFilter;
+    gradTex.generateMipmaps = false;
     const backdropMat = new THREE.MeshBasicMaterial({
       map: gradTex,
       transparent: true,
@@ -1105,6 +1063,10 @@
           ? new THREE.CanvasTexture(texSource)
           : new THREE.Texture(texSource);
       tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.minFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
       tex.needsUpdate = true;
       if (activeArtTex) activeArtTex.dispose();
       activeArtTex = tex;
@@ -1187,6 +1149,7 @@
       lantern: createPaperShape(THREE, "lantern"),
       leaf: createPaperShape(THREE, "leaf"),
       ring: createPaperShape(THREE, "ring"),
+      planet: createPaperShape(THREE, "planet"),
       wave: createPaperShape(THREE, "wave"),
       hill: createPaperShape(THREE, "hill")
     };
@@ -1235,7 +1198,8 @@
         const mesh = new THREE.Mesh(geoCache[cfg.kind] || geoCache.cloud, mat);
         mesh.position.set(cfg.x, cfg.y, cfg.z);
         mesh.scale.setScalar(cfg.s);
-        mesh.rotation.z = cfg.grounded ? 0 : (idx % 2 === 0 ? 1 : -1) * 0.14;
+        const tilt = cfg.kind === "planet" ? 0.34 : 0.14;
+        mesh.rotation.z = cfg.grounded ? 0 : (idx % 2 === 0 ? 1 : -1) * tilt;
         cutoutGroup.add(mesh);
         cutouts.push({
           mesh,
@@ -1542,6 +1506,8 @@
             layer.style.background = `linear-gradient(180deg, ${p.bg} 0%, ${p.surface} 65%, ${p.bg} 100%)`;
             const nextGrad = new THREE.CanvasTexture(makeGradientCanvas(p));
             nextGrad.colorSpace = THREE.SRGBColorSpace;
+            nextGrad.minFilter = THREE.LinearFilter;
+            nextGrad.generateMipmaps = false;
             backdropMat.map = nextGrad;
             backdropMat.needsUpdate = true;
             if (gradTex) gradTex.dispose();
