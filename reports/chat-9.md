@@ -1,6 +1,20 @@
 # Chat 9 Report — Generated Art, Video & 3D Diorama (`s9-media`)
 
-Last updated: 2026-11-28 (Run 9, ~07:25 IST)
+Last updated: 2026-11-28 (Final Wrap-Up — Feature Freeze, ~07:30 IST)
+
+## Final Overnight Summary
+
+All Chat 9 deliverables are complete, committed cleanly on branch `s9-media`, and ready for Chat 8's final 07:45 merge and deploy. No new code changes were made during this wrap-up run, and the working tree had zero uncommitted edits.
+
+- **Shipped across 9 overnight runs (02:20–07:25 IST):**
+  - **Server Media API (`lib/media.js`, 2-line hook in `server.js`):** Fail-soft `POST /api/art` (`gemini-3.1-flash-lite-image` with `gemini-nano-banana-2.1` fallback, 20 s timeout, 12 MB LRU memory cache with case-insensitive hex/title keys, `MEDIA_MOCK=1` support, 20+ theme & trending 2025–26 genre prompts), `GET /api/media/status`, and stateless on-demand `POST /api/trailer` + `GET /api/trailer/:id` + RFC 7233 video streaming with Cloud Run `X-Forwarded-For` per-visitor locking (auto-released on poll errors) and a 20/hr server cap.
+  - **Client Media Loader (`public/media.js`):** Async `window.SketchMedia` (`backdrop`, `trailer`, `available`, `mascotPoses`/`mascots`, `sketchmedia:ready`), zero added build latency, instant static fast-path for pre-rendered showcase worlds (bypassed when Coach supplies a custom palette), client-side sketch downscaling & DOM auto-recovery, and concurrent same-level trailer deduplication.
+  - **3D Paper-Craft Diorama (`public/scene3d.js`, vendored Three.js `0.169.0` in `public/vendor/`):** Lazy `window.SketchScene3D` with shared `WebGLRenderer`, edge-aware `1.065×` cyclorama framing, seam-free portrait phone reframing (`buildPortraitBackdropCanvas`), mipmap-free textures (~33% VRAM savings), in-place `setImage()`/`setPalette()`, WebGL-less flat fallback parity, and 6 sculptural origami moods (`space` with ringed Saturn planets, `ocean`, `nature`, `lantern`, `warm`, `dreamy`).
+  - **Pre-Rendered Assets (`public/media/`, `public/img/`, `scripts/make-media.mjs`, `scripts/make-mascots.mjs`):** Looping 6 s Home intro `public/media/hero.mp4` (1.92 MB) + `hero.jpg`, 7 showcase world backdrops (`public/media/worlds/*.jpg`), and 5 transparent mascot pose PNGs (`public/img/mascot-*.png`).
+- **Verification & Budget:**
+  - Verified on Run 9 (`9946c8b`) with `node --check`, `npm test`, `verify-chat9-run8.mjs`, `verify-chat9-run9.mjs`, and full desktop + phone `npm run smoke -- --port 8089` (0 errors, screenshots visually inspected).
+  - Live API budget respected: `18/20` image calls and `3/3` video calls used total; `0` live calls used during freeze wrap-up.
+  - Pending merge into `main`: commits `eb47d9f`, `595ff9e`, `9946c8b`, plus this final report commit (touching only `lib/media.js`, `public/media.js`, `public/scene3d.js`, and `reports/chat-9.md`).
 
 ## Done
 
