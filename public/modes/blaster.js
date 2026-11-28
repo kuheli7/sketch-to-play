@@ -665,6 +665,30 @@
         S.blasterFoes = [];
         S.foesRemaining = 0;
       }
+
+      // Face toward the nearest Wave 1 foe (or arena center) so levels where P starts on the right/bottom aim into the arena
+      const rows = S.playGrid.length || 1;
+      const cols = S.playGrid[0]?.length || 1;
+      let aimTarget = { x: cols * 0.5, y: rows * 0.5 };
+      if (S.blasterFoes.length > 0) {
+        let nearest = null;
+        let bestD = Infinity;
+        for (const f of S.blasterFoes) {
+          const d = Math.hypot(f.x - S.ship.x, f.y - S.ship.y);
+          if (d < bestD) {
+            bestD = d;
+            nearest = f;
+          }
+        }
+        if (nearest) aimTarget = nearest;
+      }
+      const initDx = aimTarget.x - S.ship.x;
+      const initDy = aimTarget.y - S.ship.y;
+      if (Math.hypot(initDx, initDy) > 0.25) {
+        const snapAng = Math.round(Math.atan2(initDy, initDx) / (Math.PI / 4)) * (Math.PI / 4);
+        S.ship.faceX = Math.cos(snapAng);
+        S.ship.faceY = Math.sin(snapAng);
+      }
     },
 
     isGoalLocked(S) {
@@ -1544,6 +1568,14 @@
             ctx.arc(Math.cos(ang) * sr, Math.sin(ang) * sr, Math.max(1.8, tile * 0.055), 0, Math.PI * 2);
             ctx.fill();
           }
+
+          // Expanding soft hyperspace beacon ripple so kids spot the unlocked exit immediately
+          const rip = (ts % 1400) / 1400;
+          ctx.strokeStyle = `rgba(114, 206, 222, ${((1 - rip) * 0.55).toFixed(3)})`;
+          ctx.lineWidth = 1.8 * (1 - rip * 0.5);
+          ctx.beginPath();
+          ctx.arc(0, 0, tile * (0.4 + rip * 0.48), 0, Math.PI * 2);
+          ctx.stroke();
         }
         ctx.restore();
         return true;
@@ -1629,7 +1661,17 @@
 
         if (f.warpTimer > 0) {
           const progress = 1 - f.warpTimer / 0.85;
+          const beamHalfW = Math.max(3, tile * 0.24 * (1 - progress * 0.72));
           ctx.save();
+          // Vertical hyperspace arrival beam fading out as the UFO materializes
+          const beamGrad = ctx.createLinearGradient(fx, fy - tile * 2.2, fx, fy + tile * 0.45);
+          beamGrad.addColorStop(0, "rgba(255, 255, 255, 0)");
+          beamGrad.addColorStop(0.75, f.isCommander ? "rgba(244, 182, 61, 0.34)" : "rgba(138, 220, 235, 0.30)");
+          beamGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+          ctx.globalAlpha = Math.max(0, 1 - progress * 0.85);
+          ctx.fillStyle = beamGrad;
+          ctx.fillRect(fx - beamHalfW, fy - tile * 2.2, beamHalfW * 2, tile * 2.65);
+
           ctx.strokeStyle = f.isCommander ? "#F4B63D" : "#7C74BD";
           ctx.lineWidth = 3;
           ctx.globalAlpha = 0.4 + progress * 0.6;
@@ -1847,9 +1889,12 @@
         ctx.arc(0, 0, 8.6 * pulse, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = b.isCommander ? "#C55C96" : "#DF6B7F";
+        ctx.strokeStyle = "rgba(18, 14, 38, 0.48)";
+        ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.arc(0, 0, 5.3, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
         ctx.fillStyle = "#FFF4F6";
         ctx.beginPath();
         ctx.arc(0, 0, 2.3, 0, Math.PI * 2);
@@ -2052,9 +2097,12 @@
         }
         ctx.restore();
 
-        // Subtle upright tilt so a kid's hand-drawn hero stays upright instead of flipping upside down
-        const tilt = Math.max(-0.22, Math.min(0.22, ship.faceX * 0.18));
-        api.drawHero(sx, sy, tile * 0.54, tilt);
+        // Default rocket emoji (🚀 natively points -45deg) rotates directly along aimAng so nose matches aim chevron & exhaust;
+        // custom kid doodles (S.heroImage) & character emojis keep a gentle upright tilt so faces never flip upside-down.
+        const heroEmoji = S.sprites?.hero || "🚀";
+        const isRocket = !S.heroImage && heroEmoji === "🚀";
+        const heroAngle = isRocket ? aimAng + Math.PI / 4 : Math.max(-0.22, Math.min(0.22, ship.faceX * 0.18));
+        api.drawHero(sx, sy, tile * 0.54, heroAngle);
 
         if (ship.hitFlash > 0) {
           ctx.save();

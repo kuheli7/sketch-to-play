@@ -117,6 +117,16 @@
         letter-spacing: -0.02em;
       }
 
+      .sp-mascot-badge {
+        width: 42px;
+        height: 42px;
+        justify-self: end;
+        object-fit: contain;
+        filter: drop-shadow(0 4px 8px rgba(60, 38, 120, 0.14));
+        pointer-events: none;
+        user-select: none;
+      }
+
       .sp-header {
         text-align: center;
         margin-top: -2px;
@@ -864,6 +874,7 @@
     overlay.setAttribute("aria-label", "Sketch Your Game drawing pad");
     overlay.dataset.testid = "sketchpad-overlay";
 
+    const mascotUrl = global.SketchMedia?.mascots?.pencil || "/img/mascot-pencil.png";
     overlay.innerHTML = `
       <div class="sp-shell">
         <div class="sp-topbar">
@@ -874,7 +885,7 @@
             ${catLogoSvg()}
             <span>Sketch-to-Play</span>
           </div>
-          <div></div>
+          <img class="sp-mascot-badge" src="${mascotUrl}" alt="" aria-hidden="true" onerror="this.style.display='none'">
         </div>
 
         <div class="sp-header">
@@ -1251,6 +1262,26 @@
         currentStroke.x1 = pt.x;
         currentStroke.y1 = pt.y;
         drawRectPreview(currentStroke);
+      } else if (currentStroke.tool === "pen" && e.shiftKey) {
+        // Hold Shift on desktop to draw crisp straight walls, ledges, or corridors (snaps near H/V/45deg)
+        const start = currentStroke.points[0];
+        const dx = pt.x - start.x;
+        const dy = pt.y - start.y;
+        const dist = Math.hypot(dx, dy);
+        let endPt = pt;
+        if (dist >= 6) {
+          const ang = Math.atan2(dy, dx);
+          const snapAng = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);
+          if (Math.abs(ang - snapAng) <= 0.16) {
+            endPt = {
+              x: Math.max(0, Math.min(LOGICAL_W, start.x + Math.cos(snapAng) * dist)),
+              y: Math.max(0, Math.min(LOGICAL_H, start.y + Math.sin(snapAng) * dist))
+            };
+          }
+        }
+        currentStroke.points = [start, endPt];
+        previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+        renderStroke(previewCtx, currentStroke, false);
       } else {
         const samples = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : null;
         const events = samples && samples.length > 0 ? samples : [e];

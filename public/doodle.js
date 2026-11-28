@@ -189,11 +189,14 @@
     const bl = averageBrightestFraction(quadSamples[2], globalPaper, 0.45);
     const br = averageBrightestFraction(quadSamples[3], globalPaper, 0.45);
 
-    // Guard against a corner quadrant being covered by dark OR brightly-colored doodle ink touching the crop edge
+    // Guard against a corner quadrant being covered by dark OR brightly-colored doodle ink touching the crop edge,
+    // while preserving genuine neutral phone/hand cast shadows (55-90 luma steps darker than the lit side of paper).
     const clampCorner = c => {
       const cDist = Math.hypot(c.r - globalPaper.r, c.g - globalPaper.g, c.b - globalPaper.b);
-      if (c.luma < globalPaper.luma - 50) return globalPaper;
-      if (cDist > 58 && (Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b)) > 36) return globalPaper;
+      const cChroma = Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
+      if (c.luma < 115 || c.luma < globalPaper.luma - 95) return globalPaper;
+      if (c.luma < globalPaper.luma - 50 && cChroma > 34) return globalPaper;
+      if (cDist > 58 && cChroma > 36) return globalPaper;
       return c;
     };
 
@@ -595,7 +598,9 @@
         c.minX > mainComp.maxX + padX ||
         c.maxY < mainComp.minY - padY ||
         c.minY > mainComp.maxY + padY;
-      const isStraySpeckle = c.count <= 5 && mainComp.count >= 36 && farFromMain;
+      const isStraySpeckle =
+        farFromMain &&
+        ((c.count <= 5 && mainComp.count >= 36) || (c.count <= 8 && mainComp.count >= 64));
 
       if (isThinBorderSliver || isStraySpeckle) {
         dropLabels.add(c.label);
