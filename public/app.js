@@ -2799,15 +2799,15 @@
 
     const expandAll = showingAllTemplates || activeTemplateFilter !== "all";
     gridEl.classList.toggle("show-all", expandAll);
-    if (filtersEl) filtersEl.hidden = false;
+    if (filtersEl) filtersEl.hidden = !expandAll;
     if (moreBtn) {
       const totalCount = samples.length;
       moreBtn.hidden = totalCount <= FEATURED_SAMPLE_IDS.length && !showingAllTemplates;
       moreBtn.textContent = showingAllTemplates
         ? "Show Less"
         : totalCount > FEATURED_SAMPLE_IDS.length
-          ? `View All (${totalCount})`
-          : "View All";
+          ? `View All (${totalCount}) →`
+          : "View All →";
     }
 
     gridEl.querySelectorAll(".sample-card").forEach(card => {
