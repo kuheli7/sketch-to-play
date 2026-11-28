@@ -8,6 +8,7 @@
   const LOGICAL_H = 720; // Exact 4:3 notebook proportion (matches 3-sketch.png & grid aspect)
   const DEFAULT_INK = "#2A214A";
   const PEN_WIDTH = 16;
+  const PEN_FINE_WIDTH = 8;
   const RECT_WIDTH = 16;
   const ERASER_WIDTH = 40;
   const MARGIN_X_RATIO = 0.118;
@@ -114,6 +115,16 @@
         font-size: 1.08rem;
         color: #291B54;
         letter-spacing: -0.02em;
+      }
+
+      .sp-mascot-badge {
+        width: 42px;
+        height: 42px;
+        justify-self: end;
+        object-fit: contain;
+        filter: drop-shadow(0 4px 8px rgba(60, 38, 120, 0.14));
+        pointer-events: none;
+        user-select: none;
       }
 
       .sp-header {
@@ -396,6 +407,11 @@
         border: 2px solid #FFFFFF;
         box-shadow: 0 1px 4px rgba(41, 27, 84, 0.4);
         pointer-events: none;
+        transition: transform 0.14s ease;
+      }
+
+      .sp-ink-dot.sp-fine {
+        transform: scale(0.68);
       }
 
       .sp-tool-btn {
@@ -806,8 +822,8 @@
     const ctx = drawCanvas.getContext("2d", { willReadFrequently: true });
     const data = ctx.getImageData(0, 0, drawCanvas.width, drawCanvas.height).data;
     let count = 0;
-    // Stride by 16 pixels for instant check
-    for (let i = 3; i < data.length; i += 64) {
+    // Prime pixel stride (7px, coprime to 960px width) samples every column diagonally with zero blind spots
+    for (let i = 3; i < data.length; i += 28) {
       if (data[i] > 40) {
         count++;
         if (count >= 6) return true;
@@ -833,6 +849,7 @@
     injectStyles();
 
     let tool = "pen";
+    let finePen = false;
     let inkColor = DEFAULT_INK;
     let showGrid = true;
     let guideIdx = 0;
@@ -842,6 +859,8 @@
     let activePointerId = null;
     let settled = false;
     let noticeTimer = null;
+
+    const getPenWidth = () => (finePen ? PEN_FINE_WIDTH : PEN_WIDTH);
 
     const prevOverflow = document.body.style.overflow;
     const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -855,6 +874,11 @@
     overlay.setAttribute("aria-label", "Sketch Your Game drawing pad");
     overlay.dataset.testid = "sketchpad-overlay";
 
+    const mascotUrl = global.SketchMedia?.mascots?.pencil || "/img/mascot-pencil.png";
+    const activeIdea = (document.getElementById("ideaInput")?.value || "").trim();
+    const subtitleText = activeIdea
+      ? `Idea: “${activeIdea.length > 52 ? activeIdea.slice(0, 51).trimEnd() + "…" : activeIdea}”`
+      : "Draw a track, ledges, space arena, or maze.";
     overlay.innerHTML = `
       <div class="sp-shell">
         <div class="sp-topbar">
@@ -865,7 +889,7 @@
             ${catLogoSvg()}
             <span>Sketch-to-Play</span>
           </div>
-          <div></div>
+          <img class="sp-mascot-badge" src="${mascotUrl}" alt="" aria-hidden="true" onerror="this.style.display='none'">
         </div>
 
         <div class="sp-header">
@@ -873,23 +897,23 @@
             <h2 class="sp-title">Sketch Your Game</h2>
             ${sparkleSvg()}
           </div>
-          <p class="sp-subtitle">Draw a track, ledges, space arena, or maze.</p>
+          <p class="sp-subtitle" data-role="subtitle"></p>
         </div>
 
         <div class="sp-legend" aria-label="Symbol guide and marker ink colors">
-          <button type="button" class="sp-legend-btn active" data-ink="#2A214A" title="Dark marker for walls &amp; outlines">
+          <button type="button" class="sp-legend-btn active" data-ink="#2A214A" aria-pressed="true" title="Dark marker for walls &amp; outlines (1)">
             <span class="sp-legend-swatch"></span> Walls
           </button>
-          <button type="button" class="sp-legend-btn" data-ink="#D48A18" title="Gold marker for coins">
+          <button type="button" class="sp-legend-btn" data-ink="#D48A18" aria-pressed="false" title="Gold marker for coins (2)">
             <span class="sp-legend-coin"></span> Coins
           </button>
-          <button type="button" class="sp-legend-btn" data-ink="#D93E53" title="Red marker for foes">
+          <button type="button" class="sp-legend-btn" data-ink="#D93E53" aria-pressed="false" title="Red marker for foes (3)">
             <strong style="color:#D93E53">✕</strong> Foe
           </button>
-          <button type="button" class="sp-legend-btn" data-ink="#1877B5" title="Blue marker for P start">
+          <button type="button" class="sp-legend-btn" data-ink="#1877B5" aria-pressed="false" title="Blue marker for P start (4)">
             <strong style="color:#1877B5">P</strong> Start
           </button>
-          <button type="button" class="sp-legend-btn" data-ink="#268757" title="Green marker for F goal">
+          <button type="button" class="sp-legend-btn" data-ink="#268757" aria-pressed="false" title="Green marker for F goal (5)">
             <strong style="color:#268757">F</strong> Goal
           </button>
         </div>
@@ -905,16 +929,16 @@
         <div class="sp-notice sp-tip" data-role="notice" aria-live="polite">${HERO_TIP}</div>
 
         <div class="sp-tools-row" role="toolbar" aria-label="Drawing tools">
-          <button type="button" class="sp-tool-btn active" data-tool="pen" data-testid="sketchpad-tool-pen" aria-label="Marker pen" title="Pen (P)">
+          <button type="button" class="sp-tool-btn active" data-tool="pen" data-testid="sketchpad-tool-pen" aria-label="Marker pen (tap again for fine detail tip)" aria-pressed="true" title="Pen (P) · Tap again or [ / ] for Fine/Bold">
             <span class="sp-ink-dot" data-role="ink-dot" style="background:${DEFAULT_INK}"></span>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
-            <span class="sp-tool-lbl">Pen</span>
+            <span class="sp-tool-lbl" data-role="pen-label">Pen</span>
           </button>
-          <button type="button" class="sp-tool-btn" data-tool="eraser" data-testid="sketchpad-tool-eraser" aria-label="Eraser" title="Eraser (E)">
+          <button type="button" class="sp-tool-btn" data-tool="eraser" data-testid="sketchpad-tool-eraser" aria-label="Eraser" aria-pressed="false" title="Eraser (E)">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
             <span class="sp-tool-lbl">Erase</span>
           </button>
-          <button type="button" class="sp-tool-btn" data-tool="rect" data-testid="sketchpad-tool-rect" aria-label="Wall box tool" title="Wall Box (B)">
+          <button type="button" class="sp-tool-btn" data-tool="rect" data-testid="sketchpad-tool-rect" aria-label="Wall box tool" aria-pressed="false" title="Wall Box (B)">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="16.2" cy="16.2" r="1.2" fill="currentColor" stroke="none"/></svg>
             <span class="sp-tool-lbl">Box</span>
           </button>
@@ -950,6 +974,8 @@
 
     const paperCard = overlay.querySelector('[data-role="paper-card"]');
     const stage = overlay.querySelector('[data-role="stage"]');
+    const subtitleEl = overlay.querySelector('[data-role="subtitle"]');
+    if (subtitleEl) subtitleEl.textContent = subtitleText;
     const noticeEl = overlay.querySelector('[data-role="notice"]');
     const bgCanvas = overlay.querySelector(".sp-bg-canvas");
     const drawCanvas = overlay.querySelector(".sp-draw-canvas");
@@ -964,6 +990,7 @@
     const guideLabelEl = overlay.querySelector('[data-role="guide-label"]');
     const doneBtn = overlay.querySelector('[data-action="done"]');
     const inkDotEl = overlay.querySelector('[data-role="ink-dot"]');
+    const penLabelEl = overlay.querySelector('[data-role="pen-label"]');
     const toolBtns = Array.from(overlay.querySelectorAll("[data-tool]"));
     const legendBtns = Array.from(overlay.querySelectorAll("[data-ink]"));
 
@@ -994,7 +1021,12 @@
       noticeEl.textContent = msg;
       noticeEl.classList.remove("sp-tip");
       noticeEl.classList.toggle("sp-info", Boolean(isInfo));
-      paperCard.classList.toggle("sp-warn", !isInfo);
+      paperCard.classList.remove("sp-warn");
+      if (!isInfo) {
+        // Force reflow so repeated empty-canvas taps replay the gentle shake feedback
+        void paperCard.offsetWidth;
+        paperCard.classList.add("sp-warn");
+      }
       if (isInfo) {
         noticeTimer = setTimeout(() => {
           noticeEl.textContent = HERO_TIP;
@@ -1015,6 +1047,30 @@
         renderStroke(drawCtx, s, false);
       }
       syncActionStates();
+    }
+
+    function syncPenSizeUi() {
+      if (inkDotEl) {
+        inkDotEl.classList.toggle("sp-fine", finePen);
+      }
+      if (penLabelEl) {
+        penLabelEl.textContent = finePen ? "Fine" : "Pen";
+      }
+    }
+
+    function setFinePen(nextFine) {
+      finePen = Boolean(nextFine);
+      syncPenSizeUi();
+      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      setNotice(
+        finePen ? "Fine pen — great for doodling your hero!" : "Bold pen — great for walls & symbols!",
+        true
+      );
+      if (tool !== "pen") {
+        setTool("pen");
+      } else {
+        playClick();
+      }
     }
 
     function setTool(nextTool) {
@@ -1054,6 +1110,7 @@
       if (INK_HINTS[inkColor]) {
         setNotice(INK_HINTS[inkColor], true);
       }
+      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       // Symbol colors (Coins, Foe, P, F) always switch to Pen so kids draw symbols instead of boxes;
       // Walls keeps Box if Box was chosen, or switches Eraser back to Pen.
       if (tool === "eraser" || (tool === "rect" && inkColor !== DEFAULT_INK)) {
@@ -1076,17 +1133,18 @@
     function drawPenCursor(pt) {
       previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       if (!pt || tool !== "pen") return;
+      const w = getPenWidth();
       previewCtx.save();
       previewCtx.fillStyle = inkColor || DEFAULT_INK;
       previewCtx.globalAlpha = 0.28;
       previewCtx.beginPath();
-      previewCtx.arc(pt.x, pt.y, PEN_WIDTH * 0.5, 0, Math.PI * 2);
+      previewCtx.arc(pt.x, pt.y, w * 0.5, 0, Math.PI * 2);
       previewCtx.fill();
       previewCtx.globalAlpha = 0.82;
       previewCtx.strokeStyle = inkColor || DEFAULT_INK;
       previewCtx.lineWidth = 2;
       previewCtx.beginPath();
-      previewCtx.arc(pt.x, pt.y, PEN_WIDTH * 0.5 + 1.5, 0, Math.PI * 2);
+      previewCtx.arc(pt.x, pt.y, w * 0.5 + 1.5, 0, Math.PI * 2);
       previewCtx.stroke();
       previewCtx.restore();
     }
@@ -1150,6 +1208,12 @@
       // Palm / multi-touch rejection: ignore secondary touches while a stroke is active
       if (activePointerId !== null) return;
       e.preventDefault();
+      // Return focus to modal shell when drawing so Space/Enter can't re-trigger the last clicked toolbar button
+      if (document.activeElement && document.activeElement !== overlay && overlay.contains(document.activeElement)) {
+        try {
+          overlay.focus({ preventScroll: true });
+        } catch {}
+      }
       setNotice("");
       activePointerId = e.pointerId;
       try {
@@ -1180,7 +1244,7 @@
         currentStroke = {
           tool: "pen",
           color: inkColor,
-          width: PEN_WIDTH,
+          width: getPenWidth(),
           points: [pt]
         };
         previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
@@ -1201,9 +1265,38 @@
       e.preventDefault();
 
       if (currentStroke.tool === "rect") {
-        currentStroke.x1 = pt.x;
-        currentStroke.y1 = pt.y;
+        if (e.shiftKey) {
+          // Hold Shift while dragging Box to snap to a crisp perfect square
+          const dx = pt.x - currentStroke.x0;
+          const dy = pt.y - currentStroke.y0;
+          const side = Math.min(Math.abs(dx), Math.abs(dy));
+          currentStroke.x1 = Math.max(0, Math.min(LOGICAL_W, currentStroke.x0 + (dx >= 0 ? side : -side)));
+          currentStroke.y1 = Math.max(0, Math.min(LOGICAL_H, currentStroke.y0 + (dy >= 0 ? side : -side)));
+        } else {
+          currentStroke.x1 = pt.x;
+          currentStroke.y1 = pt.y;
+        }
         drawRectPreview(currentStroke);
+      } else if (currentStroke.tool === "pen" && e.shiftKey) {
+        // Hold Shift on desktop to draw crisp straight walls, ledges, or corridors (snaps near H/V/45deg)
+        const start = currentStroke.points[0];
+        const dx = pt.x - start.x;
+        const dy = pt.y - start.y;
+        const dist = Math.hypot(dx, dy);
+        let endPt = pt;
+        if (dist >= 6) {
+          const ang = Math.atan2(dy, dx);
+          const snapAng = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);
+          if (Math.abs(ang - snapAng) <= 0.16) {
+            endPt = {
+              x: Math.max(0, Math.min(LOGICAL_W, start.x + Math.cos(snapAng) * dist)),
+              y: Math.max(0, Math.min(LOGICAL_H, start.y + Math.sin(snapAng) * dist))
+            };
+          }
+        }
+        currentStroke.points = [start, endPt];
+        previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+        renderStroke(previewCtx, currentStroke, false);
       } else {
         const samples = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : null;
         const events = samples && samples.length > 0 ? samples : [e];
@@ -1372,9 +1465,19 @@
         e.preventDefault();
         e.stopPropagation();
         handleRedo();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        handleDone();
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
         const k = e.key.toLowerCase();
-        if (k === "g") {
+        if (k === "1" || k === "2" || k === "3" || k === "4" || k === "5") {
+          const btn = legendBtns[Number(k) - 1];
+          if (btn?.dataset?.ink) {
+            e.stopPropagation();
+            setInkColor(btn.dataset.ink);
+          }
+        } else if (k === "g") {
           e.stopPropagation();
           handleToggleGrid();
         } else if (k === "t") {
@@ -1383,6 +1486,12 @@
         } else if (k === "p") {
           e.stopPropagation();
           setTool("pen");
+        } else if (k === "[") {
+          e.stopPropagation();
+          setFinePen(true);
+        } else if (k === "]") {
+          e.stopPropagation();
+          setFinePen(false);
         } else if (k === "e") {
           e.stopPropagation();
           setTool("eraser");
@@ -1398,7 +1507,8 @@
           k === "w" ||
           k === "a" ||
           k === "s" ||
-          k === "d"
+          k === "d" ||
+          k === "r"
         ) {
           const activeEl = document.activeElement;
           const isOwnButton = activeEl && overlay.contains(activeEl) && activeEl.tagName === "BUTTON";
@@ -1423,7 +1533,13 @@
     window.addEventListener("blur", onWindowBlur);
 
     toolBtns.forEach(btn => {
-      btn.addEventListener("click", () => setTool(btn.dataset.tool));
+      btn.addEventListener("click", () => {
+        if (btn.dataset.tool === "pen" && tool === "pen") {
+          setFinePen(!finePen);
+        } else {
+          setTool(btn.dataset.tool);
+        }
+      });
     });
     legendBtns.forEach(btn => {
       btn.addEventListener("click", () => setInkColor(btn.dataset.ink));
