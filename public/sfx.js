@@ -96,6 +96,7 @@
     global.addEventListener("pointerdown", onGesture, opts);
     global.addEventListener("keydown", onGesture, opts);
     global.addEventListener("touchstart", onGesture, opts);
+    global.addEventListener("click", onGesture, opts);
   }
   if (typeof document !== "undefined" && document.addEventListener) {
     document.addEventListener("visibilitychange", () => {
@@ -172,8 +173,9 @@
 
   function resolveVolume(opts) {
     if (!opts || typeof opts !== "object" || typeof opts.volume !== "number") return 1;
-    if (!Number.isFinite(opts.volume) || opts.volume <= 0) return 1;
-    return Math.max(0.1, Math.min(1.2, opts.volume));
+    if (!Number.isFinite(opts.volume)) return 1;
+    if (opts.volume <= 0) return 0;
+    return Math.max(0.08, Math.min(1.2, opts.volume));
   }
 
   const SOUNDS = {
@@ -258,29 +260,46 @@
 
   const SOUND_ALIASES = {
     dash: "boost",
+    leap: "boost",
+    vault: "boost",
     turbo: "boost",
     checkpoint: "boost",
     powerup: "boost",
     unlock: "boost",
+    gate: "boost",
+    shield: "boost",
+    combo: "boost",
+    levelup: "win",
     stomp: "jump",
     bounce: "jump",
     flap: "jump",
     shoot: "laser",
     fire: "laser",
     zap: "laser",
+    splash: "laser",
+    pop: "click",
+    tick: "click",
+    countdown: "click",
     hit: "hurt",
     crash: "hurt",
+    thud: "hurt",
     lose: "hurt",
     oof: "hurt",
     victory: "win",
     clear: "win",
+    goal: "win",
     tap: "click",
     bump: "click",
+    retry: "click",
+    resume: "click",
     ding: "coin",
+    chime: "coin",
     star: "coin",
     key: "coin",
     pearl: "coin",
-    gem: "coin"
+    gem: "coin",
+    collect: "coin",
+    pickup: "coin"
   };
 
   function runSynthSafe(ctx, synth, pitchMult, volMult = 1) {
@@ -314,7 +333,10 @@
       }
       if (masterNode && audioCtx) {
         try {
-          masterNode.gain.setValueAtTime(muted ? 0 : MASTER_GAIN, audioCtx.currentTime);
+          const t = audioCtx.currentTime;
+          masterNode.gain.cancelScheduledValues?.(t);
+          masterNode.gain.setValueAtTime(masterNode.gain.value, t);
+          masterNode.gain.linearRampToValueAtTime(muted ? 0 : MASTER_GAIN, t + 0.015);
         } catch {
           masterNode.gain.value = muted ? 0 : MASTER_GAIN;
         }
@@ -340,6 +362,7 @@
       lastPlayed[key] = now;
       const pitchMult = resolvePitch(opts);
       const volMult = resolveVolume(opts);
+      if (volMult <= 0) return;
       const ctx = ensureContext();
       if (!ctx) return;
       if (ctx.state === "running") {
