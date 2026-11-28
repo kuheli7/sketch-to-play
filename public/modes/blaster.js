@@ -667,7 +667,7 @@
       const dx = f.x - S.ship.x;
       const dy = f.y - S.ship.y;
       const dist = Math.hypot(dx, dy);
-      if (dist < 0.3 || dist > 8.8) continue;
+      if (dist < 0.3 || dist > 9.5) continue;
       const targetAng = Math.atan2(dy, dx);
       const diff = Math.abs(angleDiff(baseAngle, targetAng));
       // Generous ±34deg (0.60 rad) lock cone eliminates angular dead zones between 8-way 45deg keyboard/D-pad directions

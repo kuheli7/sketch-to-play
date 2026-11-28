@@ -22,7 +22,7 @@
    - **Runs 1–13:** 2-wave UFO battles with Wave 2 Commander mini-boss (golden crest + 1-HP cracked shield + `SHIELD CRACKED!` popup + scaled HP pip pill), telegraphed dodgeable enemy plasma/berry-splash shots, `±34°` keyboard/D-pad aim-assist lock-on reticle with distance-scaled LOS (`<= 0.33`-tile spacing), anti-tunneling player bullet sub-stepping, true 360° `🚀` aim rotation (keeping custom doodle cutouts upright), arcade corner-sliding assist, reactive cover glints, Triple-Laser/Triple-Splash `3×` + Rapid-Fire cells, portrait phone upward-stacked power-up HUD pills, deep-space twinkling starfield with 2.5D cratered asteroids, theme-aware sunlit non-space arenas (`moss`/`ocean`/`candy`/`terracotta`/`pastel` with glossy water-droplet shots & custom coin/goal sprites), `api.drawHero` custom hero doodle support, frame-1 light+dark 3D stage transparency (`has-3d` / `stageBackdropImg.loaded`), Coach `ignoreStalePalette`, pause-safe `getAnimTs`, Gemini `level.palette` derivation, and pitched `SketchSFX` audio.
    - **Run 14 bug fix & visual polish (spawn-safe enemy-bullet death, sunlit drop shadows, clamped boss HP bar):**
      - **Fix Near-Spawn Enemy-Bullet Clear Overwrite (`update` & `onDeath`):** Replaced `S.foeBullets = S.foeBullets.filter(...)` with an explicit loop that removes the hitting bullet and returns immediately after `api.triggerDeath(true)`, fixing a bug where the outer `.filter()` assignment overwrote `onDeath`'s `2.5`-tile near-spawn enemy-bullet clear. Also clears stale `S.actionQueued` on death.
-     - **Sunlit Shadow Harmony & Boss HP Bar Clamp (`drawTile`, `drawActors`):** Softened 2.5D drop shadows for pickups, gate, power-up orbs, foes, and player ship on `isLightArena` (`rgba(28, 42, 36, 0.22–0.24)`) to match sunlit garden boulders, and clamped the Commander/foe HP pip bar `barY = Math.max(4, ...)` so top-row Commanders never clip their HP bar off-canvas.
+     - **Sunlit Shadow Harmony, Aim-Assist Range & Boss HP Bar Clamp (`findAimAssistTarget`, `drawTile`, `drawActors`):** Extended keyboard/D-pad `±34°` aim-assist range to `9.5` tiles (matching enemy engagement range and Critique 6 Issue #4's exact spec; light-3D `hasExternalStageBackdrop` transparency was already shipped in Run 12), softened 2.5D drop shadows for pickups, gate, power-up orbs, foes, and player ship on `isLightArena` (`rgba(28, 42, 36, 0.22–0.24)`) to match sunlit garden boulders, and clamped the Commander/foe HP pip bar `barY = Math.max(4, ...)` so top-row Commanders never clip their HP bar off-canvas.
    - **How to test:** Run `node test-results/verify-chat4.mjs` and `npm run smoke -- --port 8084` (**0 errors** across all 11 sample cards on desktop `1280×800` and phone `390×844` + `print.html`), and inspect `test-results/chat4-blaster-treehouse.png`, `desktop-star-blaster-play.png`, and `phone-star-blaster-play.png`.
 
 ## Decisions
@@ -33,7 +33,7 @@
 
 ## Requests for other chats
 
-- None. All Chat 4 prompt items, 02:10/02:20/02:35/02:50 user requests, Chat 7's Round 2 request, Chat 10's audience research request #6, and Critique 3 (`04:23`) Issue #7 are complete and verified against latest `main`.
+- None. All Chat 4 prompt items, 02:10/02:20/02:35/02:50 user requests, Chat 7's Round 2 request, Chat 10's audience research request #6, Critique 3 (`04:23`) Issue #7, and Critique 6 (`06:38`) Issue #4 (`±34°` / `9.5`-tile aim-assist + light-3D `hasExternalStageBackdrop` transparency) are complete and verified on `s4-blaster` against latest `main`.
 
 ## Problems
 
