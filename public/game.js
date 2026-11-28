@@ -763,7 +763,7 @@
     }
 
     function pause(opts = null) {
-      if (opts && opts.silent) S.silentPause = true;
+      S.silentPause = Boolean(opts && opts.silent);
       if (S.paused) return;
       if (hiddenStartTs !== null) {
         if (!S.finished) {
@@ -1304,19 +1304,29 @@
       return r.width >= 1 && r.height >= 1;
     }
 
-    function canResumeFromCanvasTap() {
-      if (!S.paused || S.finished || S.silentPause || S.awaitingFirstMove || !S.hasActivePlay) return false;
-      if (canvas.id === "lensCanvas") return false;
+    function hasBlockingUiOverlay() {
+      if (canvas.id === "lensCanvas") return true;
       const screen3 = document.getElementById("screen3");
-      if (screen3 && screen3.classList.contains("coach-open")) return false;
-      const qrModal = document.getElementById("qrModal");
-      if (qrModal && qrModal.classList.contains("open")) return false;
-      if (isHtmlWinSheetVisible()) return false;
+      if (screen3 && screen3.classList.contains("coach-open")) return true;
+      const blockingModalIds = ["qrModal", "stickersModal", "trustModal"];
+      for (const id of blockingModalIds) {
+        const el = document.getElementById(id);
+        if (el && el.classList.contains("open")) return true;
+      }
+      if (isHtmlWinSheetVisible()) return true;
       const stageStart = document.getElementById("stageStartOverlay");
       if (stageStart && !stageStart.hidden) {
         const sr = stageStart.getBoundingClientRect();
-        if (sr.width >= 1 && sr.height >= 1) return false;
+        if (sr.width >= 1 && sr.height >= 1) return true;
       }
+      return false;
+    }
+
+    function canResumeFromCanvasTap() {
+      if (!S.paused || S.finished || S.silentPause) return false;
+      if (hasBlockingUiOverlay()) return false;
+      const inStage = Boolean(document.body?.classList?.contains("is-stage-mode"));
+      if (inStage && !S.hasActivePlay) return false;
       return true;
     }
 
@@ -1497,12 +1507,13 @@
 
     function drawPausedOverlay() {
       const tappable = canResumeFromCanvasTap();
+      const freshExit = tappable && !S.hasActivePlay;
       ctx.save();
-      ctx.fillStyle = "rgba(247, 244, 251, 0.34)";
+      ctx.fillStyle = freshExit ? "rgba(247, 244, 251, 0.22)" : "rgba(247, 244, 251, 0.34)";
       ctx.fillRect(0, 0, viewW, viewH);
 
-      const pillW = tappable ? 176 : 132;
-      const pillH = tappable ? 50 : 38;
+      const pillW = freshExit ? 168 : tappable ? 176 : 132;
+      const pillH = freshExit ? 44 : tappable ? 50 : 38;
       const cx = viewW / 2;
       const cy = viewH / 2;
 
@@ -1511,24 +1522,30 @@
       ctx.shadowOffsetY = 4;
       ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
       ctx.beginPath();
-      ctx.roundRect(cx - pillW / 2, cy - pillH / 2, pillW, pillH, tappable ? 22 : 19);
+      ctx.roundRect(cx - pillW / 2, cy - pillH / 2, pillW, pillH, 22);
       ctx.fill();
       ctx.shadowColor = "transparent";
 
-      ctx.strokeStyle = "rgba(150, 123, 191, 0.36)";
+      ctx.strokeStyle = freshExit ? "rgba(122, 95, 168, 0.52)" : "rgba(150, 123, 191, 0.36)";
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      ctx.fillStyle = "#342852";
-      ctx.font = "700 14px 'DM Sans', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      if (tappable) {
+      if (freshExit) {
+        ctx.fillStyle = "#4A367A";
+        ctx.font = "700 14px 'DM Sans', sans-serif";
+        ctx.fillText("▶ Tap to play", cx, cy + 0.5);
+      } else if (tappable) {
+        ctx.fillStyle = "#342852";
+        ctx.font = "700 14px 'DM Sans', sans-serif";
         ctx.fillText("⏸ Paused", cx, cy - 8);
         ctx.fillStyle = "#7A5FA8";
         ctx.font = "700 11px 'DM Sans', sans-serif";
         ctx.fillText("▶ Tap to resume", cx, cy + 10);
       } else {
+        ctx.fillStyle = "#342852";
+        ctx.font = "700 14px 'DM Sans', sans-serif";
         ctx.fillText("⏸ Paused", cx, cy + 0.5);
       }
       ctx.restore();
@@ -1577,17 +1594,29 @@
         if (handler?.drawBackground) {
           handler.drawBackground(S, api, ctx, layout, colors, ts);
         } else {
-          // Soft 2.5D board shadow + subtle bottom thickness lip so the maze reads as a tactile tabletop diorama
+          // Soft 2.5D board shadow + subtle bottom thickness lip so the maze reads as a tactile tabletop diorama.
+          // When backdropVisible is true, clip out the interior board silhouette using evenodd so the shadow/lip
+          // stays strictly outside the translucent frosted glass instead of muddying light corridors grey.
           const lipH = Math.max(3, Math.min(5, Math.round(tile * 0.1)));
           ctx.save();
+          if (backdropVisible) {
+            ctx.beginPath();
+            ctx.rect(0, 0, viewW, viewH);
+            ctx.roundRect(offX, offY, boardW, boardH, boardR);
+            ctx.clip("evenodd");
+          }
           ctx.shadowColor = backdropVisible
-            ? "rgba(18, 12, 34, 0.34)"
+            ? colors.isDarkFloor
+              ? "rgba(8, 10, 22, 0.42)"
+              : "rgba(44, 32, 74, 0.22)"
             : "rgba(48, 34, 82, 0.12)";
           ctx.shadowBlur = backdropVisible ? 18 : 12;
           ctx.shadowOffsetX = 2;
           ctx.shadowOffsetY = 6;
           ctx.fillStyle = backdropVisible
-            ? "rgba(28, 22, 46, 0.32)"
+            ? colors.isDarkFloor
+              ? "rgba(16, 18, 34, 0.58)"
+              : colorToRgba(colors.wallFront || "#6B5494", 0.34)
             : colorToRgba(colors.wallFront || "#6B5494", colors.isDefaultTheme ? 0.18 : 0.2);
           ctx.beginPath();
           ctx.roundRect(offX, offY + lipH, boardW, boardH, boardR);
@@ -1595,14 +1624,16 @@
           ctx.restore();
 
           if (backdropVisible) {
-            // Translucent frosted board veil so the painted world shines gently through the corridors
-            const boardAlpha = colors.isDefaultTheme ? 0.44 : 0.38;
+            // Luminous frosted glass board veil so the painted world shines gently through without dulling colors
+            const boardAlpha = colors.isDarkFloor ? 0.72 : colors.isDefaultTheme ? 0.64 : 0.6;
             ctx.fillStyle = colorToRgba(colors.floorA, boardAlpha);
             ctx.beginPath();
             ctx.roundRect(offX, offY, boardW, boardH, boardR);
             ctx.fill();
 
-            ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
+            ctx.strokeStyle = colors.isDarkFloor
+              ? "rgba(210, 224, 255, 0.14)"
+              : colorToRgba(colors.wallTop || "#8368AE", 0.15);
             ctx.lineWidth = 1;
             ctx.beginPath();
             for (let x = 1; x < cols; x++) {
@@ -1617,8 +1648,10 @@
             }
             ctx.stroke();
 
-            ctx.strokeStyle = "rgba(255, 255, 255, 0.34)";
-            ctx.lineWidth = 1.4;
+            ctx.strokeStyle = colors.isDarkFloor
+              ? "rgba(216, 228, 255, 0.26)"
+              : "rgba(255, 255, 255, 0.58)";
+            ctx.lineWidth = 1.5;
             ctx.beginPath();
             ctx.roundRect(offX + 0.5, offY + 0.5, boardW - 1, boardH - 1, boardR);
             ctx.stroke();
@@ -1673,7 +1706,7 @@
           // Subtle 2.5D top-left wall-to-floor ambient occlusion strips inside open corridors
           const aoH = Math.max(3, Math.round(tile * 0.12));
           const aoW = Math.max(2, Math.round(tile * 0.085));
-          const aoAlpha = backdropVisible ? 0.14 : colors.isDarkFloor ? 0.24 : 0.085;
+          const aoAlpha = colors.isDarkFloor ? 0.24 : backdropVisible ? 0.1 : 0.085;
           ctx.save();
           ctx.fillStyle = `rgba(26, 18, 48, ${aoAlpha})`;
           for (let y = 0; y < rows; y++) {
@@ -1894,6 +1927,7 @@
         }
 
         // Canvas Win / Loss / Pause overlays
+        const inStageMode = Boolean(document.body?.classList?.contains("is-stage-mode"));
         if (S.finished && S.winData) {
           drawWinOverlay(dt);
         } else if (S.finished && S.lossData) {
@@ -1901,9 +1935,9 @@
         } else if (
           S.paused &&
           !S.silentPause &&
-          !S.awaitingFirstMove &&
-          S.hasActivePlay &&
-          canvas.id !== "lensCanvas"
+          canvas.id !== "lensCanvas" &&
+          !hasBlockingUiOverlay() &&
+          (!inStageMode || S.hasActivePlay)
         ) {
           drawPausedOverlay();
         }
@@ -2040,8 +2074,11 @@
       const screen3 = document.getElementById("screen3");
       if (screen3 && !screen3.classList.contains("active")) return false;
       if (screen3 && screen3.classList.contains("coach-open")) return false;
-      const qrModal = document.getElementById("qrModal");
-      if (qrModal && qrModal.classList.contains("open")) return false;
+      const blockingModalIds = ["qrModal", "stickersModal", "trustModal"];
+      for (const id of blockingModalIds) {
+        const el = document.getElementById(id);
+        if (el && el.classList.contains("open")) return false;
+      }
       const stageStart = document.getElementById("stageStartOverlay");
       if (stageStart && !stageStart.hidden) {
         const sr = stageStart.getBoundingClientRect();

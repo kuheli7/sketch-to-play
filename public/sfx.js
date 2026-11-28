@@ -258,6 +258,8 @@
 
   const SOUND_ALIASES = {
     dash: "boost",
+    leap: "boost",
+    vault: "boost",
     turbo: "boost",
     checkpoint: "boost",
     powerup: "boost",
@@ -276,6 +278,8 @@
     clear: "win",
     tap: "click",
     bump: "click",
+    retry: "click",
+    resume: "click",
     ding: "coin",
     star: "coin",
     key: "coin",
@@ -314,7 +318,10 @@
       }
       if (masterNode && audioCtx) {
         try {
-          masterNode.gain.setValueAtTime(muted ? 0 : MASTER_GAIN, audioCtx.currentTime);
+          const t = audioCtx.currentTime;
+          masterNode.gain.cancelScheduledValues?.(t);
+          masterNode.gain.setValueAtTime(masterNode.gain.value, t);
+          masterNode.gain.linearRampToValueAtTime(muted ? 0 : MASTER_GAIN, t + 0.015);
         } catch {
           masterNode.gain.value = muted ? 0 : MASTER_GAIN;
         }

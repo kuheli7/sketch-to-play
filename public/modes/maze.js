@@ -244,20 +244,33 @@
       return;
     }
 
-    // If a directional key is actively held toward an open tile, aim Dash that way
+    // If a directional key is actively held toward an open tile, aim Dash along the newest held direction
     let aimedFromHeld = false;
-    const heldDirs = [
-      [S.held?.right, 1, 0],
-      [S.held?.left, -1, 0],
-      [S.held?.down, 0, 1],
-      [S.held?.up, 0, -1]
-    ];
-    for (const [isDown, hdx, hdy] of heldDirs) {
-      if (isDown && !api.isWallAt(S.player.x + hdx, S.player.y + hdy)) {
-        S.player.faceX = hdx;
-        S.player.faceY = hdy;
+    const heldOrder = Array.isArray(S.heldOrder) ? S.heldOrder : [];
+    for (let i = heldOrder.length - 1; i >= 0; i--) {
+      const dirName = heldOrder[i];
+      const vec = S.held?.[dirName] && DIR_VECTORS[dirName];
+      if (vec && !api.isWallAt(S.player.x + vec[0], S.player.y + vec[1])) {
+        S.player.faceX = vec[0];
+        S.player.faceY = vec[1];
         aimedFromHeld = true;
         break;
+      }
+    }
+    if (!aimedFromHeld) {
+      const heldDirs = [
+        [S.held?.right, 1, 0],
+        [S.held?.left, -1, 0],
+        [S.held?.down, 0, 1],
+        [S.held?.up, 0, -1]
+      ];
+      for (const [isDown, hdx, hdy] of heldDirs) {
+        if (isDown && !api.isWallAt(S.player.x + hdx, S.player.y + hdy)) {
+          S.player.faceX = hdx;
+          S.player.faceY = hdy;
+          aimedFromHeld = true;
+          break;
+        }
       }
     }
 
@@ -289,12 +302,17 @@
     const trail = [{ x: startX, y: startY, alpha: 0.72 }];
     let moved = 0;
     let coinsThisDash = 0;
+    let leapedFoePos = null;
 
     for (let stepIdx = 0; stepIdx < 2; stepIdx++) {
       const nx = S.player.x + dx;
       const ny = S.player.y + dy;
       if (ny < 0 || ny >= rows || nx < 0 || nx >= cols) break;
       if (S.playGrid[ny][nx] === "#") break;
+
+      if (stepIdx === 0 && S.foes.some(f => f.x === nx && f.y === ny)) {
+        leapedFoePos = { x: nx, y: ny };
+      }
 
       S.player.x = nx;
       S.player.y = ny;
@@ -327,20 +345,38 @@
       toY: S.player.y + 0.5,
       alpha: 0.72
     };
-    api.burst(S.player.x + 0.5, S.player.y + 0.5, "#8368AE");
-    api.pop(
-      S.player.x + 0.5,
-      coinsThisDash > 0 ? S.player.y + 0.65 : S.player.y + 0.15,
-      "⚡ DASH!",
-      "#7A5FA8"
-    );
-    global.SketchSFX?.play("boost");
+    const landedOnFoe =
+      (S.player.invulnTimer || 0) <= 0 &&
+      S.foes.some(f => f.x === S.player.x && f.y === S.player.y);
+    const cleanLeap = moved === 2 && Boolean(leapedFoePos) && !landedOnFoe;
+    api.burst(S.player.x + 0.5, S.player.y + 0.5, cleanLeap ? "#DFAA44" : "#8368AE");
+    if (cleanLeap) {
+      // Brief landing grace so a 440ms foe tick right after vaulting never unfairly clips the hero
+      S.player.invulnTimer = Math.max(S.player.invulnTimer || 0, 0.55);
+      api.burst(leapedFoePos.x + 0.5, leapedFoePos.y + 0.5, "#DFAA44");
+      api.pop(
+        S.player.x + 0.5,
+        coinsThisDash > 0 ? S.player.y + 0.65 : S.player.y + 0.15,
+        "⚡ LEAP!",
+        "#D98A1C",
+        1.15
+      );
+      global.SketchSFX?.play("boost", { pitch: 1.14 });
+    } else {
+      api.pop(
+        S.player.x + 0.5,
+        coinsThisDash > 0 ? S.player.y + 0.65 : S.player.y + 0.15,
+        "⚡ DASH!",
+        "#7A5FA8"
+      );
+      global.SketchSFX?.play("boost");
+    }
 
     // Check win first if we landed on unlocked goal
     if (checkFinishTile(S, api)) return;
 
     // Dashing leaps over an enemy on tile 1; only hits if landing directly on a foe
-    if ((S.player.invulnTimer || 0) <= 0 && S.foes.some(f => f.x === S.player.x && f.y === S.player.y)) {
+    if (landedOnFoe) {
       api.triggerDeath(true);
       return;
     }
@@ -686,15 +722,23 @@
       if (S.isRepeatInput && now - (S.player.lastStepTs || 0) < REPEAT_STEP_MIN_MS) {
         return;
       }
-      wakeFromFirstMove(S);
-      S.player.lastStepTs = now;
-      S.player.holdWalkTimer =
-        S.isRepeatInput || S.player.fromHoldWalk ? HOLD_WALK_INTERVAL_SEC : HOLD_WALK_INITIAL_SEC;
 
       const nx = S.player.x + dx;
       const ny = S.player.y + dy;
       if (ny < 0 || ny >= S.playGrid.length || nx < 0 || nx >= S.playGrid[0].length) return;
       if (S.playGrid[ny][nx] === "#") {
+        // When pre-holding a blocked turn direction alongside an open held corridor (Pac-Man corner-turn assist),
+        // let update()'s smooth hold-walker glide without OS key-repeat starving lastStepTs / holdWalkTimer.
+        if (
+          S.isRepeatInput &&
+          S.heldOrder?.some(d => {
+            const v = S.held?.[d] && DIR_VECTORS[d];
+            return v && (v[0] !== dx || v[1] !== dy) && !api.isWallAt(S.player.x + v[0], S.player.y + v[1]);
+          })
+        ) {
+          return;
+        }
+        wakeFromFirstMove(S);
         // Gentle tactile wall nudge without changing Dash facing direction
         S.player.bumpX = dx * 0.14;
         S.player.bumpY = dy * 0.14;
@@ -703,6 +747,11 @@
         }
         return;
       }
+
+      wakeFromFirstMove(S);
+      S.player.lastStepTs = now;
+      S.player.holdWalkTimer =
+        S.isRepeatInput || S.player.fromHoldWalk ? HOLD_WALK_INTERVAL_SEC : HOLD_WALK_INITIAL_SEC;
 
       const prevX = S.player.x;
       const prevY = S.player.y;
@@ -854,6 +903,17 @@
     },
 
     update(S, api, dt) {
+      // Frame-rate-independent visual smoothing so 30Hz/60Hz/120Hz screens animate identically
+      const heroLerp = 1 - Math.pow(0.00018, dt);
+      const foeLerp = 1 - Math.pow(0.0005, dt);
+      S.player.vx += (S.player.x - S.player.vx) * heroLerp;
+      S.player.vy += (S.player.y - S.player.vy) * heroLerp;
+      S.player.hop = Math.max(0, S.player.hop - dt * 5.4);
+      S.foes.forEach(f => {
+        f.vx += (f.x - f.vx) * foeLerp;
+        f.vy += (f.y - f.vy) * foeLerp;
+      });
+
       if (S.awaitingFirstMove) {
         S.startTs = Date.now();
         S.elapsed = 0;
@@ -1280,10 +1340,6 @@
 
       // Foes (with grounded 2.5D drop shadow, gentle bob, and top-left rim sheen)
       S.foes.forEach((f, idx) => {
-        if (!S.paused) {
-          f.vx += (f.x - f.vx) * 0.24;
-          f.vy += (f.y - f.vy) * 0.24;
-        }
         const bobMag = S.paused ? 0 : Math.abs(Math.sin(ts / 210 + idx));
         const fx = offX + (f.vx + 0.5) * tile;
         const baseFy = offY + (f.vy + 0.5) * tile;
@@ -1353,11 +1409,6 @@
       });
 
       // Player (with grounded 2.5D shadow + gentle idle bob + hop squash/stretch)
-      if (!S.paused) {
-        S.player.vx += (S.player.x - S.player.vx) * 0.28;
-        S.player.vy += (S.player.y - S.player.vy) * 0.28;
-        S.player.hop = Math.max(0, S.player.hop - 0.09);
-      }
       const hopSine = Math.sin(S.player.hop * Math.PI);
       const idleBob = S.paused ? 0 : Math.sin(ts / 340) * (tile * 0.035);
       const hopOffset = hopSine * (tile * 0.16) - idleBob;
