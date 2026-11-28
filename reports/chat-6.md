@@ -1,8 +1,33 @@
 # Chat 6 Report (`s6-gemini` — Gemini Backend, Solver & Server Contracts)
 
-Last updated: Run 12 (2026-11-28 ~05:30 IST)
+Last updated: Run 13 (2026-11-28 ~05:48 IST)
 
 ## Done
+
+### Run 13 — Chrome Canvas 2D Gradient/RoundRect VM Parity, Runaway Hurt Cooldown Guard, Keyword Routing Precedence & Honest Coach Custom Revert
+
+1. **Chrome Canvas 2D Gradient/`roundRect` VM Parity & Runaway `sdk.hurt()` Cooldown Guard (`lib/gemini.js`)**
+   - Extended `createMockCanvasCtx()` in `lib/gemini.js` with real Chrome Canvas 2D runtime error parity:
+     - `ctx.createLinearGradient` / `ctx.createRadialGradient` / `ctx.createConicGradient` throw `TypeError` on non-finite coordinates, `createRadialGradient` throws `RangeError` on negative radii, and `grad.addColorStop` throws `RangeError` on out-of-range offsets (`< 0` or `> 1` or `NaN`).
+     - `ctx.roundRect` throws `RangeError` on negative corner radii, and `ctx.fillRect`, `ctx.strokeRect`, `ctx.clearRect`, `ctx.rect`, `ctx.moveTo`, `ctx.lineTo`, and `ctx.translate` flag `NaN`/`Infinity` coordinates.
+   - Added a runaway damage-loop guard to `smokeTestArcadeCode()`: if `sdk.hurt()` fires `>= 8` times during the `0.8s` active-play phase (missing invulnerability cooldown / 60-deaths-per-second collision loop), pre-flight rejects the code with an actionable cooldown repair hint and triggers `previous_interaction_id` self-healing before reaching the browser. Also sets `sdk.difficultyScale = 1.22` during the Play-Again restart phase to verify Coach harder-scaling readiness.
+   - **How to test:** `node lib/chat6-unit.test.js` (Section 16 verifies negative `createRadialGradient`/`roundRect`, `NaN` `createLinearGradient`/`fillRect`, out-of-range `addColorStop`, runaway `sdk.hurt()` rejection, and fair `1.0s`-cooldown pass).
+
+2. **Keyword Routing Precedence Fix & Expanded Kid Genres (`lib/gemini.js`)**
+   - Fixed a keyword-routing precedence bug in `inferKeywordMode()` where generic secondary phrases like `"dodge the oil slicks"`, `"dodge the slimes"`, `"catch falling stars"`, or `"puzzle"` matched `custom` before checking explicit `racer`, `platformer`, or `blaster` keywords (e.g., `"car racing game where you dodge the oil slicks"` previously routed to `custom` instead of `racer`).
+   - Reordered matching cleanly into: (1) explicit `maze`/`labyrinth` guard → `gemini-decision-1`, (2) unambiguous named custom genres (fixing `pac[-\s]?man` with space + adding `skate park`, `target practice`, `balloon fight`, `sushi/taco chef`, `donut/coffee/taco shop`), (3) built-in 60fps engines (`racer`, `platformer`, `blaster`), and (4) generic `dodge the`/`avoid falling`/`puzzle` fallback → `custom`.
+   - **How to test:** `node lib/chat6-unit.test.js` (Section 16) and live verification (`"car racing game where you dodge the oil slicks"` → *Slick Track Speedway*, `racer`, `gemini-4-hydrogen`, `10.5s`; `"pac man snack chomper"` → *Snack Chomper Maze*, `custom`, `3,794` chars passed 20-frame VM pre-flight on attempt 1 in `11.5s`).
+
+3. **Honest Coach Custom-Code Revert Handling, Single-Line Label Hygiene & Platformer `F`-Floor Protection (`server.js`, `lib/grid.js`)**
+   - Updated `POST /api/adapt` in `server.js` so if `safeMode === "custom"` and `updatedCustomCode` fails validation on both attempts (preserving the original verified `customGame.code` with tuned `difficultyScale`), the response never returns Gemini's unapplied `data.hint` claiming code changes landed; instead it returns a truthful Coach hint describing what actually changed (pace, theme, sprites) and appends `"Preserved verified custom game code with tuned difficultyScale"` to `verification.checks`.
+   - Applied `cleanSingleLine()` across `coinLabel`, `foeLabel`, `sketchNotes`, `voiceSummary`, `customGame.genreLabel`, and `customGame.controlsHint` in `server.js` so stray newlines never break UI chips. Preserved Chat 9's two `registerMediaRoutes` lines in `server.js` untouched.
+   - Updated `adaptGridFallback()` in `lib/grid.js` to protect `F`'s supporting `#` ledge during `platformer` `"easier"` wall openings and added request-aware `"wider"` / `"fewer walls"` / `"open up"` handling.
+   - **How to test:** `node lib/chat6-unit.test.js` (Section 16).
+
+4. **Run 13 Verification & Live Browser Smoke**
+   - `node --check lib/gemini.js lib/grid.js server.js config.js lib/chat6-unit.test.js` & `node lib/chat6-unit.test.js`: **ALL CHAT 6 UNIT TESTS PASSED** (Sections 1–16).
+   - `npm test` (`scripts/verify-core.js`): **ALL HYBRID ANY-GAME VERIFICATIONS PASSED** (`2-kid-rough-doodle.png` → `quest 0.99`, `0` fixes, `0` walls opened, `hasHeroBox: false`, `9.6s`; Drift Racer `8.1s`; live Brick Breaker custom `4,303` chars passed upgraded 20-frame VM pre-flight on attempt 1 in `17.0s`; stateful Coach adapt `8.0s`).
+   - `MEDIA_MOCK=1 npm run smoke -- --port 8086 --live`: **0 errors** across desktop (`1280×800`), phone (`390×844`), all **11 samples**, `print.html`, and live upload; visually inspected `desktop-live-screen2.png` (`Notebook Maze Dash`, `Maze Quest · 99% confidence`, `gemini-4-hydrogen · 10.0s`, `Solver verified: 19-step path · 0 walls opened`), `desktop-live-play.png` (crisp pencil emoji hero, 0 deaths), `desktop-manor-detective-play.png` (translucent manor floor over twilight backdrop), and `phone-turbo-drift-play.png` (clean full-screen mobile Drift Racer).
 
 ### Run 12 — 20-Frame (~0.9s) Spawner/Canvas Pre-Flight VM, Explicit-Mode Decision Alignment, Mobile Audio MIME Resilience & Platformer Floor Guard
 
@@ -418,6 +443,7 @@ Last updated: Run 12 (2026-11-28 ~05:30 IST)
 - **Standable platformer fallback foes & post-grounding spawn safety (Run 11):** Widened `repairPlatformerLevel` post-grounding foe clearance to `manhattan <= 2` and upgraded `adaptGridFallback` to stand new platformer foes on solid ledges, protect `P`'s supporting `#` tile during `"easier"`, support `"add lava"` for platformers, and space maze foes outside `P`'s line of sight.
 - **20-frame (~0.9s) VM spawner pre-flight & Canvas 2D negative-radius parity (Run 12):** Extended `smokeTestArcadeCode` to simulate 16 active-play ticks (`+0.80s`) before restart+backdrop verification so first-spawn timers (`0.35s–0.85s`) execute on the server, and added `RangeError` negative-radius checks on `ctx.arc`/`ellipse`/`arcTo` and `sdk.circle`/`shadow` plus `sdk.hud` `NaN` guards so latent browser crashes self-heal before reaching Chrome.
 - **Explicit-mode Decision Card alignment & mobile `video/webm` audio normalization (Run 12):** Aligned `finalDecision.bestEngine` with `explicitMode` (keeping `routerBestEngine` and `modeOverride: true` additively) so Screen 2 Remix/mode-pill builds never show a contradicting engine chip, and normalized mobile `video/webm`/`video/mp4` audio uploads to `audio/webm`/`audio/mp4` instead of rejecting them with HTTP 400.
+- **Chrome Canvas gradient/`roundRect` parity, runaway `sdk.hurt()` cooldown guard & honest Coach custom revert (Run 13):** Added Chrome-matching `TypeError`/`RangeError` checks on `createLinearGradient`, `createRadialGradient`, `addColorStop`, and `roundRect` plus a `>= 8` hits in `0.8s` runaway-damage guard in `smokeTestArcadeCode()`; reordered `inferKeywordMode()` so generic `"dodge the ..."` / `"puzzle"` phrases never override explicit `racer`/`platformer`/`blaster` prompts; and replaced unapplied Gemini code hints in `POST /api/adapt` with truthful hints when broken `updatedCustomCode` reverts to the original verified code.
 
 ## Requests for other chats
 

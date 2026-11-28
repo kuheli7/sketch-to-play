@@ -384,8 +384,8 @@ app.post(
       if (chosenMode === "custom") {
         if (data.customGame?.code) {
           customGame = {
-            genreLabel: String(data.customGame.genreLabel || "Custom Arcade").slice(0, 32),
-            controlsHint: String(data.customGame.controlsHint || "Arrow keys / WASD + Action / Tap").slice(0, 110),
+            genreLabel: cleanSingleLine(data.customGame.genreLabel, "Custom Arcade", 32),
+            controlsHint: cleanSingleLine(data.customGame.controlsHint, "Arrow keys / WASD + Action / Tap", 110),
             code: data.customGame.code
           };
         } else {
@@ -464,16 +464,16 @@ app.post(
           coin: sanitizeSpriteEmoji(data.coinEmoji, "🪙"),
           foe: sanitizeSpriteEmoji(data.foeEmoji, "👾"),
           goal: sanitizeSpriteEmoji(data.goalEmoji, "🏁"),
-          coinLabel: String(data.coinLabel || "Coins").slice(0, 24),
-          foeLabel: String(data.foeLabel || "Foes").slice(0, 24)
+          coinLabel: cleanSingleLine(data.coinLabel, "Coins", 24),
+          foeLabel: cleanSingleLine(data.foeLabel, "Foes", 24)
         },
         grid: validated.grid,
         fixes: validated.fixes,
         verification,
         heroBox,
         goalBox,
-        sketchNotes: String(data.sketchNotes || "").slice(0, 200),
-        voiceSummary: String(data.voiceSummary || userPrompt || "").slice(0, 240),
+        sketchNotes: cleanSingleLine(data.sketchNotes, "", 200),
+        voiceSummary: cleanSingleLine(data.voiceSummary || userPrompt, "", 240),
         customGame,
         decision,
         interactionId,
@@ -666,16 +666,33 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       })
     );
 
+    const customCodeReverted = safeMode === "custom" && Boolean(customGame?.code) && !adaptedCustom;
     const adaptVerification = {
       ...validated.verification,
       checks: [...(validated.verification?.checks || [])]
     };
     if (adaptedCustom?.smokeTested) {
       adaptVerification.checks.push("Custom ArcadeSDK 20-frame sandbox test passed");
+    } else if (customCodeReverted) {
+      adaptVerification.checks.push("Preserved verified custom game code with tuned difficultyScale");
     }
     if (selfHealed) {
       adaptVerification.checks.push("Self-healed custom game code via previous_interaction_id");
     }
+
+    const honestCustomFallbackHint = () => {
+      const parts = [];
+      if (change === "easier") parts.push("Slowed the pace to give you breathing room");
+      else if (change === "harder") parts.push("cranked up the speed for a tougher run");
+      else parts.push("Kept your arcade controls crisp");
+      if (nextTheme) parts.push(`switched to the ${nextTheme} look`);
+      if (nextSprites) parts.push("updated your sprites");
+      const sentence =
+        parts.length <= 2
+          ? parts.join(" and ")
+          : `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
+      return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}!`;
+    };
 
     return res.json({
       grid: validated.grid,
@@ -685,8 +702,8 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       ...(nextSprites ? { sprites: nextSprites } : {}),
       customGame: adaptedCustom
         ? {
-            genreLabel: adaptedCustom.genreLabel,
-            controlsHint: adaptedCustom.controlsHint,
+            genreLabel: cleanSingleLine(adaptedCustom.genreLabel, "Custom Arcade", 32),
+            controlsHint: cleanSingleLine(adaptedCustom.controlsHint, "Arrow keys / WASD + Action / Tap", 110),
             code: adaptedCustom.code
           }
         : safeMode === "custom"
@@ -694,7 +711,9 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
           : null,
       difficultyScale,
       interactionId,
-      hint: cleanSingleLine(data.hint, "Keep going — watch the rhythm!", 120),
+      hint: customCodeReverted
+        ? cleanSingleLine(honestCustomFallbackHint(), "Tuned the game pace — jump back in!", 120)
+        : cleanSingleLine(data.hint, "Keep going — watch the rhythm!", 120),
       difficultyChange: change,
       fixes: validated.fixes,
       verification: adaptVerification,
