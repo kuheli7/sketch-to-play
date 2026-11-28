@@ -158,6 +158,8 @@
   let stageUsedNativeFullscreen = false;
   let stageHistoryPushed = false;
   let backdropReqSeq = 0;
+  let backdropAbort = null;
+  let trailerAbort = null;
   let currentStageBackdropImg = null;
   let stageScene3dMounted = false;
   let scene3dLoadPromise = null;
@@ -492,6 +494,7 @@
 
     if (prev === "screen3" && screenId !== "screen3") {
       if (inStageMode) exitGameStage({ skipHistoryBack: true });
+      abortPendingMedia();
       stopStoryNarration();
       try {
         game?.pause?.({ silent: true });
@@ -744,6 +747,10 @@
     if (navigator.mediaDevices?.getUserMedia) {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (!isRecording) {
+          stream.getTracks().forEach(t => t.stop());
+          return;
+        }
         audioChunks = [];
         mediaRecorder = new MediaRecorder(stream);
         mediaRecorder.ondataavailable = e => {
@@ -759,6 +766,7 @@
               setStatus("");
               if (res.text) {
                 $("ideaInput").value = res.text;
+                syncIdeaClearBtn();
                 speechProducedText = true;
               }
             }
@@ -775,6 +783,9 @@
           await stopRecording();
         }
       }
+    } else if (!speechRec) {
+      toast("Voice input isn't supported here — type your idea in the box!");
+      await stopRecording();
     }
   });
 
@@ -1144,6 +1155,7 @@
     };
     lastCompletedStats = null;
     uploadedDataUrl = previewUrl || null;
+    if (!previewUrl) lastSketchBlob = null;
     originalGrid = level.grid.map(r => [...r]);
     editGrid = level.grid.map(r => [...r]);
     gridEdited = false;
@@ -1554,7 +1566,22 @@
       }
       btn.addEventListener("click", () => {
         sfxClick();
-        acceptLevel({ ...s, source: "sample", buildMs: 0, fixes: [] }, null);
+        const cloned = {
+          ...s,
+          grid: Array.isArray(s.grid) ? [...s.grid] : [],
+          physics: s.physics ? { ...s.physics } : null,
+          sprites: s.sprites ? { ...s.sprites } : null,
+          palette: s.palette ? { ...s.palette } : null,
+          customGame: s.customGame ? { ...s.customGame } : null,
+          verification: s.verification
+            ? { ...s.verification, checks: Array.isArray(s.verification.checks) ? [...s.verification.checks] : [] }
+            : null,
+          decision: s.decision ? { ...s.decision } : null,
+          source: "sample",
+          buildMs: 0,
+          fixes: []
+        };
+        acceptLevel(cloned, null);
       });
       gridEl.appendChild(btn);
     });
@@ -2546,10 +2573,45 @@
       : level;
   }
 
+  function abortPendingMedia() {
+    if (backdropAbort) {
+      try { backdropAbort.abort(); } catch {}
+      backdropAbort = null;
+    }
+    if (trailerAbort) {
+      try { trailerAbort.abort(); } catch {}
+      trailerAbort = null;
+    }
+  }
+
   function loadStageBackdropAsync(level) {
     const reqId = ++backdropReqSeq;
-    currentStageBackdropImg = null;
+    if (backdropAbort) {
+      try { backdropAbort.abort(); } catch {}
+      backdropAbort = null;
+    }
     const bgImg = $("stageBackdropImg");
+    const mediaLevel = buildMediaLevelPayload(level);
+    const cachedImg =
+      typeof window.SketchMedia?.getCachedBackdrop === "function"
+        ? window.SketchMedia.getCachedBackdrop(mediaLevel)
+        : null;
+
+    if (cachedImg && cachedImg.src) {
+      currentStageBackdropImg = cachedImg;
+      if (bgImg) {
+        bgImg.src = cachedImg.src;
+        bgImg.hidden = false;
+        bgImg.classList.add("loaded");
+      }
+      try { game?.setBackdrop?.(cachedImg); } catch {}
+      if (inStageMode) {
+        mountStageScene3D(cachedImg);
+      }
+      return;
+    }
+
+    currentStageBackdropImg = null;
     if (bgImg) {
       bgImg.classList.remove("loaded");
       bgImg.hidden = true;
@@ -2557,10 +2619,14 @@
     }
     try { game?.setBackdrop?.(null); } catch {}
     if (typeof window.SketchMedia?.backdrop !== "function") return;
-    const mediaLevel = buildMediaLevelPayload(level);
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    backdropAbort = controller;
     Promise.resolve()
-      .then(() => window.SketchMedia.backdrop(mediaLevel))
+      .then(() =>
+        window.SketchMedia.backdrop(mediaLevel, controller ? { signal: controller.signal } : {})
+      )
       .then(img => {
+        if (backdropAbort === controller) backdropAbort = null;
         if (reqId !== backdropReqSeq || !img || currentLevel !== level) return;
         currentStageBackdropImg = img;
         if (bgImg && img.src) {
@@ -2573,7 +2639,9 @@
           mountStageScene3D(img);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (backdropAbort === controller) backdropAbort = null;
+      });
   }
 
   function sendArcadeStartSignal() {
@@ -2782,6 +2850,7 @@
     const overlay = $("stageStartOverlay");
     if (overlay) overlay.hidden = true;
     $("winSheet")?.classList.remove("show", "is-win");
+    syncWinTrailerUi();
     closeCoachDrawer(true);
     unmountStageScene3D();
     try { game?.pause?.(); } catch {}
@@ -2814,6 +2883,10 @@
   }
 
   function syncWinTrailerUi() {
+    if (trailerAbort) {
+      try { trailerAbort.abort(); } catch {}
+      trailerAbort = null;
+    }
     const trailerBtn = $("winTrailerBtn");
     const trailerBox = $("winTrailerBox");
     if (trailerBox) {
@@ -2862,6 +2935,8 @@
   });
   $("coachRestartBtn")?.addEventListener("click", () => {
     sfxClick();
+    lastCompletedStats = null;
+    syncWinTrailerUi();
     closeCoachDrawer(true);
     $("winSheet").classList.remove("show", "is-win");
     stageWaitingToStart = false;
@@ -2880,17 +2955,28 @@
   $("winTrailerBtn")?.addEventListener("click", async () => {
     if (!currentLevel || typeof window.SketchMedia?.trailer !== "function") return;
     sfxClick();
+    if (trailerAbort) {
+      try { trailerAbort.abort(); } catch {}
+    }
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    trailerAbort = controller;
+    const levelRef = currentLevel;
     const btn = $("winTrailerBtn");
     const box = $("winTrailerBox");
     btn.disabled = true;
     btn.textContent = "🎬 Making trailer…";
     try {
-      const res = await window.SketchMedia.trailer(buildMediaLevelPayload(currentLevel), {
+      const res = await window.SketchMedia.trailer(buildMediaLevelPayload(levelRef), {
+        signal: controller?.signal,
         onProgress: stage => {
+          if (trailerAbort !== controller || currentLevel !== levelRef) return;
           if (stage === "starting") btn.textContent = "🎬 Starting trailer…";
           else if (stage === "in_progress") btn.textContent = "🎬 Rendering 5s clip…";
         }
       });
+      if (trailerAbort !== controller || controller?.signal?.aborted) return;
+      trailerAbort = null;
+      if (currentLevel !== levelRef || !$("winSheet")?.classList.contains("show")) return;
       if (res?.url && box) {
         box.innerHTML = `<video src="${res.url}" controls autoplay loop playsinline></video>`;
         box.hidden = false;
@@ -2901,9 +2987,12 @@
         toast("Trailer couldn't be generated right now.");
       }
     } catch {
-      btn.disabled = false;
-      btn.textContent = "🎬 Make a trailer";
-      toast("Trailer couldn't be generated right now.");
+      if (trailerAbort === controller) trailerAbort = null;
+      if (currentLevel === levelRef && $("winSheet")?.classList.contains("show")) {
+        btn.disabled = false;
+        btn.textContent = "🎬 Make a trailer";
+        toast("Trailer couldn't be generated right now.");
+      }
     }
   });
 
@@ -2928,6 +3017,7 @@
   function launchPlay({ showStart = true, openStage = true } = {}) {
     blurActiveButton();
     stopStoryNarration();
+    lastCompletedStats = null;
     closeCoachDrawer(true);
     $("winSheet").classList.remove("show", "is-win");
     syncWinTrailerUi();
@@ -2987,6 +3077,8 @@
   $("restartBtn").addEventListener("click", () => {
     sfxClick();
     blurActiveButton();
+    lastCompletedStats = null;
+    syncWinTrailerUi();
     $("winSheet").classList.remove("show", "is-win");
     stageWaitingToStart = false;
     if ($("stageStartOverlay")) $("stageStartOverlay").hidden = true;
@@ -2997,6 +3089,8 @@
   $("winReplayBtn").addEventListener("click", () => {
     sfxClick();
     blurActiveButton();
+    lastCompletedStats = null;
+    syncWinTrailerUi();
     $("winSheet").classList.remove("show", "is-win");
     stageWaitingToStart = false;
     if ($("stageStartOverlay")) $("stageStartOverlay").hidden = true;
@@ -3091,6 +3185,7 @@
     const tag = document.activeElement?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     if ($("screen3").classList.contains("coach-open")) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (stageWaitingToStart) {
       if (["Shift", "Control", "Alt", "Meta", "Tab"].includes(e.key)) return;
       dismissStageStart();
@@ -3199,7 +3294,7 @@
         timeSec: stats.timeSec,
         coins: stats.coinsGot,
         totalCoins: stats.coinsTotal,
-        won: stats.finished,
+        won: Boolean(lastCompletedStats?.won),
         requestedMode,
         gameMode: currentLevel.gameMode,
         fallbackGenre: currentLevel.fallbackGenre || "quest",

@@ -1,8 +1,27 @@
 # Chat 7 Report — UI (`s7-ui`)
 
-Last updated: 2026-11-28 (Run 11, ~06:58 IST)
+Last updated: 2026-11-28 (Run 12, ~07:14 IST)
 
 ## Done
+
+### Run 12 — Coach Defeat `won: false` Fix, Media Abort & Zero-Blink Caching, Voice/Sample Hygiene & Visual Polish (`public/app.js`, `public/style.css`, `public/print.html`)
+1. **Fixed Critical Auto-Coach `won: true` Bug on Defeat + Stale `lastCompletedStats` (`public/app.js`)**
+   - In `public/game.js`, `S.finished` is `true` for BOTH `triggerWin` and `triggerLoss`, so `runAdapt()` sending `won: stats.finished` told `/api/adapt` that defeated players had **won** (prompting Auto Coach to make the level harder instead of easier!).
+   - Fixed `runAdapt()` to send `won: Boolean(lastCompletedStats?.won)` and reset `lastCompletedStats = null` on `launchPlay()`, `#restartBtn`, `#winReplayBtn`, and `#coachRestartBtn`, so `won` is `true` strictly after a Victory and `false` after a Defeat or mid-run Coach tap.
+   - **How to test:** Trigger a loss in Flappy Arcade (`arcade:lose`) → click `✨ Coach: Adapt My Game` → assert `POST /api/adapt` receives `won: false` (`verify-run12.mjs`).
+
+2. **Media `AbortController` Cancellation, Zero-Blink Cached Backdrops & Clean Sample/Sketch Isolation (`public/app.js`)**
+   - Wired `AbortController` (`backdropAbort`, `trailerAbort`) into Chat 9's `window.SketchMedia.backdrop(level, { signal })` and `window.SketchMedia.trailer(level, { onProgress, signal })`, aborting any in-flight trailer polling or backdrop fetch when closing `#winSheet`, restarting, exiting Stage, or leaving `#screen3`, and guarding `#winTrailerBox` video insertion so a late-arriving trailer never auto-plays in the background.
+   - Used `window.SketchMedia.getCachedBackdrop(mediaLevel)` synchronously inside `loadStageBackdropAsync()` so Play Again and Stage re-entry keep painted world backdrops active with **zero 1-frame blink**.
+   - Cleared `lastSketchBlob = null` inside `acceptLevel(level, null)` so an earlier uploaded photo never leaks into Sample Card or shared-link `"Any game ✨"` remixes, and deep-cloned sample `grid`, `physics`, `sprites`, `palette`, `customGame`, `verification`, and `decision` on card click so Remix/Coach tweaks never mutate `samples[]`.
+   - Hardened `#voiceBtn` (stops leaked microphone tracks if the user cancels before `getUserMedia()` resolves, syncs `#ideaClearBtn` after `/api/voice` transcription, and handles browsers lacking mic/Speech APIs cleanly) and added a `e.ctrlKey || e.metaKey || e.altKey` guard in the global `keydown` listener so browser shortcuts never dismiss `#stageStartOverlay` or hijack `W/A/S/D/Space`.
+   - **How to test:** `node --check public/app.js`, `node test-results/verify-run12.mjs` (**ALL RUN 12 CHECKS PASSED**, `adaptWonOnLoss: false`, `trailerAbortFired: true`, `backdropZeroBlink: true`, `printLegendRows: 1`, 0 errors).
+
+3. **Printable Single-Row Legend, Crisp Screen Transitions & Single-Line Phone Card Subtitles (`public/print.html`, `public/style.css`)**
+   - Tightened `.legend` spacing and shortened the wall label in `public/print.html` so all 5 symbols (`⬛ Lines/Boxes = Wall / Road (#)` through `🚩 F = Finish`) sit cleanly on **one balanced single row** on desktop and landscape print (fixing the orphan wrap spotted in `desktop-print.png`).
+   - Made `.screen.active` `riseIn` crisp (`0.14s ease-out` from `opacity: 0.72` instead of `0`) so screen transitions feel instant and never catch washed-out mid-fade frames (`verify-run12-desktop-screen2.png`).
+   - Tuned `.sample-mode-tag` (`0.68rem`) on `<= 640px` phones so all 4 Home game cards align on crisp single-line subtitles with identical card heights (`verify-run12-phone-home.png`).
+   - **How to test:** Verified visually via `test-results/verify-run12-desktop-screen2.png`, `test-results/verify-run12-desktop-print.png`, `test-results/verify-run12-phone-home.png`, and `MEDIA_MOCK=1 npm run smoke -- --port 8087` (**ALL SMOKE CHECKS PASSED, 0 errors** across all 11 samples on desktop + phone and `/print.html`).
 
 ### Run 11 — Chat 9 3D Mood & 20-Theme Parity, Chat 6 20-Frame VM Proof, Screen 2 Custom Alignment & Standard/Create Polish (`public/index.html`, `public/style.css`, `public/app.js`)
 1. **Chat 9 Run 6 3D Diorama Moods (`theme` + `gameMode`) & Full 20-Theme Stage/Swatch Parity (`public/app.js`, `public/style.css`)**
@@ -278,6 +297,8 @@ Last updated: 2026-11-28 (Run 11, ~06:58 IST)
 
 ## Decisions
 
+- **Use `Boolean(lastCompletedStats?.won)` instead of `stats.finished` in `runAdapt()`:** Because `public/game.js` sets `S.finished = true` on both `triggerWin` and `triggerLoss`, tracking victory explicitly via `lastCompletedStats` (and clearing it on restart/launchPlay) guarantees Auto Coach makes defeated levels gentler instead of harder.
+- **Keep `riseIn` starting at `opacity: 0.72` (`0.14s ease-out`) rather than `opacity: 0`:** Preserves a gentle motion cue on screen transitions while keeping Review/Create/Play immediately legible and preventing washed-out mid-fade captures in automated screenshots and live recordings.
 - **Call `window.SketchScene3D.mount(el, { image, palette, theme, gameMode })` directly on updates instead of `setImage()` shortcut:** `public/scene3d.js`'s `mount()` already handles in-place updates when `active.el === el` without recreating WebGL AND forwards `theme`/`gameMode` to `inferWorldMood()`, whereas `setImage()` omits `theme`/`gameMode`. Calling `mount()` directly keeps 3D diorama moods exact across initial load, async `/api/art` cross-fades, and Coach theme swaps while falling back to `setImage()` only on catch.
 - **Show `🎯 <Engine> · Chosen by you` when `decision.modeOverride` is true:** More transparent for judges than showing `100% confidence` when the player manually selected a mode pill or clicked **"Any game ✨"**, while preserving the router's original suggestion in the chip's tooltip.
 - **Keep `#winSheet` open behind `#coachCard` (`z-index: 36 > 34 > 32`) when opening Coach from Win/Loss:** Rather than destroying `#winSheet` on `openCoachDrawer()`, letting `#coachCard` slide over `#winSheet` means tapping `✕` or the scrim without adapting returns the player cleanly to their Victory/Defeat card, while asking Coach to adapt closes both via `launchPlay()`.
@@ -315,5 +336,5 @@ Last updated: 2026-11-28 (Run 11, ~06:58 IST)
 
 ## Problems
 
-- None! `node --check public/app.js`, `node test-results/verify-run11.mjs`, and `MEDIA_MOCK=1 npm run smoke -- --port 8087` all passed with **0 errors**, and all browsers/servers exited cleanly. All Chat 7 items from `SESSIONS.md`, `reviews/critique-0423.md`, Chat 9 Run 6 (`theme`/`gameMode` 3D moods + 20 themes), and Chat 6 Run 12–13 (20-frame VM proof + `modeOverride`) are complete and verified on `s7-ui`.
-- **Next run (Run 12 / post-07:30 wrap-up):** Check `Get-Date` (if `>= 07:30`, write final summary only) and check `SESSIONS.md` / `reviews/` for any fresh Critique 4 items after Chat 8's next merge round.
+- None! `node --check public/app.js`, `node test-results/verify-run12.mjs`, and `MEDIA_MOCK=1 npm run smoke -- --port 8087` all passed with **0 errors**, and all browsers/servers exited cleanly. All Chat 7 items from `SESSIONS.md`, `reviews/critique-0254.md` / `0338` / `0423`, Chat 9 media/3D/mascots, Chat 6 20-frame VM + Coach APIs, and Run 12 bug fixes are complete and verified on `s7-ui`.
+- **Next run (post-07:30 wrap-up):** Check `Get-Date` (if `>= 07:30`, make no new code changes — write final summary in `reports/chat-7.md` and commit).

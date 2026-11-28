@@ -340,10 +340,10 @@ h1, h2, h3 {
 }
 
 .screen { display: none; }
-.screen.active { display: block; animation: riseIn 0.22s ease; }
+.screen.active { display: block; animation: riseIn 0.14s ease-out; }
 
 @keyframes riseIn {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0.72; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -2683,6 +2683,10 @@ canvas#playCanvas {
   }
   .section-head h2 {
     font-size: 1.12rem;
+  }
+  .sample-mode-tag {
+    font-size: 0.68rem;
+    line-height: 1.25;
   }
   .review-head {
     margin-bottom: 10px;
