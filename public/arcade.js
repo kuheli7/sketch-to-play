@@ -647,6 +647,8 @@
   var lastHudTotal = 0;
   var lastHudDeaths = 0;
   var lastHudTimeLeft = null;
+  var countdownArmed = false;
+  var zeroTimeLeftSince = null;
   var lastHudSec = -1;
   var lastPostedHudKey = "";
   var asyncErrorCount = 0;
@@ -1856,23 +1858,45 @@
       if (isFinite(nextTotal) && nextTotal >= 0) {
         if (!inSmokeTest || lastHudTotal === 0) lastHudTotal = Math.round(nextTotal);
       }
-      if (h && h.timeLeftSec === null) {
-        if (!inSmokeTest) lastHudTimeLeft = null;
-      } else if (typeof (h && h.timeLeftSec) === "number" && isFinite(h.timeLeftSec)) {
-        if (!inSmokeTest || lastHudTimeLeft === null) lastHudTimeLeft = Math.max(0, Math.ceil(h.timeLeftSec));
-      }
-      if (inSetup) {
-        var initScore = Number(h && h.score);
-        if (isFinite(initScore) && initScore >= 0) lastHudScore = Math.round(initScore);
+      if (inSetup || inSmokeTest) {
+        if (typeof (h && h.timeLeftSec) === "number" && isFinite(h.timeLeftSec) && h.timeLeftSec > 0) {
+          if (!inSmokeTest || lastHudTimeLeft === null) lastHudTimeLeft = Math.ceil(h.timeLeftSec);
+        }
+        if (inSetup) {
+          var initScore = Number(h && h.score);
+          if (isFinite(initScore) && initScore >= 0) lastHudScore = Math.round(initScore);
+        }
         return;
       }
-      if (inSmokeTest) return;
+      if (h && h.timeLeftSec === null) {
+        lastHudTimeLeft = null;
+        countdownArmed = false;
+        zeroTimeLeftSince = null;
+      } else if (typeof (h && h.timeLeftSec) === "number" && isFinite(h.timeLeftSec)) {
+        if (h.timeLeftSec > 0) {
+          countdownArmed = true;
+          zeroTimeLeftSince = null;
+          lastHudTimeLeft = Math.ceil(h.timeLeftSec);
+        } else if (countdownArmed) {
+          lastHudTimeLeft = 0;
+          if (!zeroTimeLeftSince) zeroTimeLeftSince = Date.now();
+          else if (Date.now() - zeroTimeLeftSince > 1500) {
+            lastHudTimeLeft = null;
+            countdownArmed = false;
+            zeroTimeLeftSince = null;
+          }
+        } else {
+          lastHudTimeLeft = null;
+        }
+      } else if (h && h.timeLeftSec === undefined && !countdownArmed) {
+        lastHudTimeLeft = null;
+      }
       var elapsed = getElapsedPlaySec();
       var rawScore = Number(h && h.score);
       lastHudScore = isFinite(rawScore) ? Math.max(0, Math.round(rawScore)) : 0;
       lastHudSec = elapsed;
       if (typeof (h && h.deaths) === "number" && isFinite(h.deaths)) {
-        lastHudDeaths = Math.max(0, Math.round(h.deaths));
+        lastHudDeaths = Math.max(deaths, lastHudDeaths, Math.max(0, Math.round(h.deaths)));
       }
       var hudDeaths = Math.max(deaths, lastHudDeaths);
       postHudIfChanged({
@@ -2017,6 +2041,8 @@
     lastHudTotal = 0;
     lastHudDeaths = 0;
     lastHudTimeLeft = null;
+    countdownArmed = false;
+    zeroTimeLeftSince = null;
     lastHudSec = 0;
     lastPostedHudKey = "";
     pendingPress.left = false;
@@ -2389,6 +2415,11 @@
 
       // 1-second HUD clock heartbeat so the top timer ticks smoothly in every custom game
       if (!ended) {
+        if (lastHudTimeLeft === 0 && zeroTimeLeftSince && Date.now() - zeroTimeLeftSince > 1500) {
+          lastHudTimeLeft = null;
+          countdownArmed = false;
+          zeroTimeLeftSince = null;
+        }
         var elapsedNow = getElapsedPlaySec();
         if (elapsedNow > lastHudSec) {
           lastHudSec = elapsedNow;
