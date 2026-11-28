@@ -128,6 +128,24 @@
     return parseJsonSafe(res, "Could not read the generated level — please try again!");
   }
 
+  async function buildNextStages(payload) {
+    try {
+      const res = await fetchWithTimeout(
+        "/api/levels/next",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload || {})
+        },
+        24000
+      );
+      if (!res.ok) return { ok: false, stages: [] };
+      return await parseJsonSafe(res, "Could not expand stages");
+    } catch {
+      return { ok: false, stages: [] };
+    }
+  }
+
   async function adaptLevel(payload) {
     const res = await fetchWithTimeout(
       "/api/adapt",
@@ -293,13 +311,35 @@
     return raw.replace(/[.,;!?)\]>"']+$/, "");
   }
 
+  const DEFAULT_HERO_EMOJI = "\uD83E\uDD8A";
+  const DEFAULT_COIN_EMOJI = "\uD83E\uDE99";
+  const DEFAULT_FOE_EMOJI = "\uD83D\uDC7E";
+  const DEFAULT_GOAL_EMOJI = "\uD83C\uDFC1";
+
+  const BUILTIN_SAMPLE_IDS = new Set([
+    "turbo-drift",
+    "sky-jumper",
+    "star-blaster",
+    "crystal-brick-breaker",
+    "four-in-a-row-ai",
+    "othello-tactics-ai",
+    "flappy-dragon",
+    "fruit-catcher",
+    "manor-detective",
+    "sunstone-runner",
+    "sunlit-courtyard",
+    "pearl-reef",
+    "space-tag",
+    "dino-dash"
+  ]);
+
   function compactSprites(sprites) {
     if (!sprites || typeof sprites !== "object") return null;
     const out = {};
-    if (sprites.hero && sprites.hero !== "🦊") out.hero = sprites.hero;
-    if (sprites.coin && sprites.coin !== "🪙") out.coin = sprites.coin;
-    if (sprites.foe && sprites.foe !== "👾") out.foe = sprites.foe;
-    if (sprites.goal && sprites.goal !== "🏁") out.goal = sprites.goal;
+    if (sprites.hero && sprites.hero !== DEFAULT_HERO_EMOJI) out.hero = sprites.hero;
+    if (sprites.coin && sprites.coin !== DEFAULT_COIN_EMOJI) out.coin = sprites.coin;
+    if (sprites.foe && sprites.foe !== DEFAULT_FOE_EMOJI) out.foe = sprites.foe;
+    if (sprites.goal && sprites.goal !== DEFAULT_GOAL_EMOJI) out.goal = sprites.goal;
     if (sprites.coinLabel && sprites.coinLabel !== "Coins") out.coinLabel = sprites.coinLabel;
     if (sprites.foeLabel && sprites.foeLabel !== "Foes") out.foeLabel = sprites.foeLabel;
     return Object.keys(out).length ? out : null;
@@ -335,7 +375,12 @@
   }
 
   function sanitizeSharedSprites(sp) {
-    const base = { hero: "🦊", coin: "🪙", foe: "👾", goal: "🏁" };
+    const base = {
+      hero: DEFAULT_HERO_EMOJI,
+      coin: DEFAULT_COIN_EMOJI,
+      foe: DEFAULT_FOE_EMOJI,
+      goal: DEFAULT_GOAL_EMOJI
+    };
     if (!sp || typeof sp !== "object") return base;
     for (const k of ["hero", "coin", "foe", "goal", "coinLabel", "foeLabel"]) {
       if (typeof sp[k] === "string" && sp[k].trim()) {
@@ -343,6 +388,15 @@
       }
     }
     return base;
+  }
+
+  function isUnmodifiedBuiltinSample(level) {
+    if (!level || typeof level !== "object") return false;
+    const id = typeof level.id === "string" ? level.id.trim().toLowerCase() : "";
+    if (!id || !BUILTIN_SAMPLE_IDS.has(id)) return false;
+    if (level.isModifiedByUser || level._modified || level.coachTag) return false;
+    if (level.source === "gemini" || level.source === "shared") return false;
+    return true;
   }
 
   function buildCompactSharePayload(level, { maxUncompressedCustomChars = Infinity } = {}) {
@@ -356,7 +410,22 @@
       ? level.fallbackGenre || "racer"
       : level.gameMode || "quest";
 
-    const compact = { g: level.grid };
+    const stgNum = Math.max(1, Math.min(5, Math.round(Number(level.currentStage) || 1)));
+    const hasStagePack = Array.isArray(level.levels) && level.levels.length >= 1;
+    const stageHandEdited = Boolean(level._editedStages && level._editedStages[stgNum]);
+    const baseGrid =
+      hasStagePack && stgNum > 1 && !stageHandEdited && Array.isArray(level.levels[0]?.grid) && level.levels[0].grid.length >= 5
+        ? level.levels[0].grid
+        : level.grid;
+    const basePhysics =
+      hasStagePack && stgNum > 1 && level.levels[0]?.physics
+        ? level.levels[0].physics
+        : level.physics;
+
+    const compact = { g: baseGrid };
+    if (typeof level.id === "string" && /^[a-z0-9-]{1,48}$/i.test(level.id.trim())) {
+      compact.id = level.id.trim().toLowerCase();
+    }
     if (level.title) compact.t = level.title;
     if (level.story) compact.s = level.story;
     if (level.theme && level.theme !== "pastel") compact.th = level.theme;
@@ -367,7 +436,7 @@
     }
     if (mode !== "quest") compact.m = mode;
     if (mode === "custom" && level.fallbackGenre && level.fallbackGenre !== "quest") compact.fg = level.fallbackGenre;
-    const ph = compactPhysics(level.physics);
+    const ph = compactPhysics(basePhysics);
     if (ph) compact.ph = ph;
     const sp = compactSprites(level.sprites);
     if (sp) compact.sp = sp;
@@ -378,6 +447,12 @@
       if (gl && gl !== "Custom Arcade") cg.l = gl;
       if (ch && ch !== "Arrow keys / WASD + Action / Tap") cg.h = ch;
       compact.cg = cg;
+    }
+    if (typeof level.coachScale === "number" && Number.isFinite(level.coachScale) && level.coachScale !== 1) {
+      compact.cs = Number(Math.max(0.5, Math.min(2.0, level.coachScale)).toFixed(3));
+    }
+    if (stgNum > 1) {
+      compact.st = stgNum;
     }
     if (typeof level.difficultyScale === "number" && level.difficultyScale !== 1) {
       compact.ds = level.difficultyScale;
@@ -473,20 +548,44 @@
     const cleanTheme = /^[a-z0-9-]{1,24}$/.test(rawTheme) ? rawTheme : "pastel";
 
     const cleanTwist = typeof obj.tw === "string" ? cleanText(obj.tw, "", 140) : "";
+    const rawId = typeof obj.id === "string" ? obj.id.trim().toLowerCase() : "";
+    const cleanId = /^[a-z0-9-]{1,48}$/.test(rawId) ? rawId : undefined;
+    const currentStage =
+      typeof obj.st === "number" && Number.isFinite(obj.st)
+        ? Math.max(1, Math.min(5, Math.round(obj.st)))
+        : 1;
+    const difficultyScale =
+      typeof obj.ds === "number" && isFinite(obj.ds)
+        ? Math.max(0.5, Math.min(2.0, obj.ds))
+        : 1.0;
+    const coachScale =
+      typeof obj.cs === "number" && isFinite(obj.cs)
+        ? Math.max(0.5, Math.min(2.0, obj.cs))
+        : currentStage === 1 && difficultyScale !== 1.0
+          ? difficultyScale
+          : undefined;
+    const droppedCustomCode = mode === "custom" && !customGame;
 
     return {
+      ...(cleanId ? { id: cleanId } : {}),
       title: cleanText(obj.t, "Shared Sketch Game", 60),
       story: cleanText(obj.s, "A friend sent you this hand-drawn game!", 360),
       theme: cleanTheme,
       ...(cleanTwist ? { twist: cleanTwist } : {}),
       ...(cleanPalette ? { palette: cleanPalette } : {}),
-      gameMode: mode === "custom" && !customGame ? fallbackGenre : mode,
+      gameMode: droppedCustomCode ? fallbackGenre : mode,
       fallbackGenre,
       physics: sanitizeSharedPhysics(obj.ph),
       sprites: sanitizeSharedSprites(obj.sp),
       customGame,
-      difficultyScale: typeof obj.ds === "number" && isFinite(obj.ds) ? Math.max(0.5, Math.min(2.0, obj.ds)) : 1.0,
+      difficultyScale,
+      ...(coachScale !== undefined ? { coachScale } : {}),
+      currentStage,
       grid: cleanGrid,
+      isModifiedByUser: true,
+      ...(droppedCustomCode
+        ? { note: "Custom code exceeded share link limit — loaded built-in mode instead." }
+        : {}),
       source: "shared"
     };
   }
@@ -531,11 +630,29 @@
   }
 
   /**
-   * Async helper returning the encoded share hash plus recommended QR error-correction level.
+   * Async helper returning the encoded share URL/hash plus recommended QR error-correction level.
+   * Unmodified built-in showcase worlds use crisp ?sample=<id>[&stage=N] URLs (<100 bytes, QR v4-v5).
    * QR version 40 byte capacity: ~2331 bytes at level M, ~2953 bytes at level L.
    */
   async function getShareInfo(level, baseUrl = `${global.location?.origin || ""}${global.location?.pathname || ""}`) {
-    const cleanBase = String(baseUrl || "").split("#")[0];
+    const cleanBase = String(baseUrl || "").split("#")[0].split("?")[0];
+    if (isUnmodifiedBuiltinSample(level)) {
+      const sampleId = String(level.id).trim().toLowerCase();
+      const stg = Math.max(1, Math.min(5, Math.round(Number(level.currentStage) || 1)));
+      const query = `?sample=${encodeURIComponent(sampleId)}${stg > 1 ? `&stage=${stg}` : ""}`;
+      const url = `${cleanBase}${query}`;
+      const totalLen = new TextEncoder().encode(url).length;
+      return {
+        hash: "",
+        query,
+        isSampleLink: true,
+        url,
+        compressed: false,
+        length: totalLen,
+        qrLevel: "M",
+        qrSafe: true
+      };
+    }
     const hash = await encodeShareHashAsync(level);
     const url = `${cleanBase}${hash}`;
     const totalLen = new TextEncoder().encode(url).length;
@@ -596,6 +713,7 @@
   global.SketchAPI = {
     downscaleImage,
     buildLevel,
+    buildNextStages,
     adaptLevel,
     validateGrid,
     transcribeVoice,

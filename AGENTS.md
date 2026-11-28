@@ -22,6 +22,8 @@ Symbols: `#` wall, `.` floor, `o` coin, `x` enemy, `P` start, `F` finish.
 - Arrow keys/WASD plus on-screen buttons for touch. Show title, story, coins, deaths and the coach hint.
 
 ## Cloud Run
+- **IMPORTANT — Final Deployment Must Be on Personal Google Account:** The temporary hackathon lab account (`devstar3942@gcplab.me` / `geminisprints26blr-3942`) and its Cloud Run service are deleted after the hackathon. **The final submitted Cloud Run deployment MUST run on the user's personal Google Cloud account** (linked to **`GDP Event Credit: Gemini 4 Sprints`**).
+  - You can keep the temporary Sprints key as `GEMINI_API_KEY` in `env.yaml` (so live Gemini 4 Hydrogen / Neon / Decision 1 / Image / Omni / TTS work during the event) **and** set a personal AI Studio key as `GEMINI_API_KEY_BACKUP` in `env.yaml` so `lib/gemini.js` automatically fails over once the temporary lab key is deleted.
 - Listen on `process.env.PORT` (default 8080).
 - Deploy: `gcloud run deploy sketch-to-play --source . --region asia-south1 --allow-unauthenticated --env-vars-file env.yaml` (or use Secret Manager).
 - **Billing & Updates:** On your personal Google account (outside the temporary lab project), link the Cloud project to the **`GDP Event Credit: Gemini 4 Sprints`** billing account in the Google account where the credit was claimed. Note that `git push` alone does not redeploy Cloud Run unless GitHub Continuous Deployment is enabled — otherwise re-run `gcloud run deploy` after changes.

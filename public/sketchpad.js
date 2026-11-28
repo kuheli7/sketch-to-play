@@ -7,9 +7,15 @@
   const LOGICAL_W = 960;
   const LOGICAL_H = 720; // Exact 4:3 notebook proportion (matches 3-sketch.png & grid aspect)
   const DEFAULT_INK = "#2A214A";
+  const COIN_INK = "#D48A18";
   const PEN_WIDTH = 16;
   const PEN_FINE_WIDTH = 8;
   const RECT_WIDTH = 16;
+  const CIRCLE_WIDTH = 10;
+  const COIN_STAMP_RADIUS = 18;
+  const COIN_STAMP_WIDTH = 7.5;
+  const MAX_CIRCLE_RADIUS = 260;
+  const LINE_HV_ASSIST_RAD = 0.087; // ~5 deg magnetic H/V trackpad assist
   const ERASER_WIDTH = 40;
   const MARGIN_X_RATIO = 0.118;
 
@@ -304,14 +310,16 @@
 
       .sp-tools-row {
         width: 100%;
-        max-width: 440px;
+        max-width: 540px;
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 10px;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 7px;
       }
 
       .sp-tool-btn {
         height: 54px;
+        min-width: 0;
+        padding: 0 2px;
         border-radius: 18px;
         border: 1px solid rgba(114, 88, 179, 0.14);
         background: rgba(255, 255, 255, 0.94);
@@ -364,9 +372,9 @@
 
       .sp-secondary-row {
         width: 100%;
-        max-width: 440px;
+        max-width: 540px;
         display: grid;
-        grid-template-columns: 0.9fr 0.85fr 1.25fr;
+        grid-template-columns: 0.85fr 0.8fr 1.35fr;
         gap: 8px;
       }
 
@@ -462,8 +470,12 @@
         .sp-paper-card { width: min(100%, calc(48vh * 4 / 3)); }
         .sp-legend { padding: 3px 6px; gap: 2px 3px; }
         .sp-legend-btn { font-size: 0.68rem; padding: 2px 6px; }
-        .sp-tool-btn { height: 50px; border-radius: 16px; }
-        .sp-pill-btn { height: 43px; font-size: 0.8rem; padding: 0 7px; gap: 5px; }
+        .sp-tools-row { gap: 5px; }
+        .sp-tool-btn { height: 48px; border-radius: 14px; }
+        .sp-tool-btn svg { width: 19px; height: 19px; }
+        .sp-tool-lbl { font-size: 0.62rem; }
+        .sp-ink-dot { top: 5px; right: 5px; width: 9px; height: 9px; }
+        .sp-pill-btn { height: 43px; font-size: 0.78rem; padding: 0 7px; gap: 5px; }
         .sp-done-btn { height: 52px; font-size: 1rem; }
       }
 
@@ -502,10 +514,12 @@
         }
         .sp-legend { grid-column: 2; grid-row: 2; justify-self: stretch; padding: 3px 6px; gap: 2px 3px; }
         .sp-legend-btn { font-size: 0.68rem; padding: 2px 6px; }
-        .sp-tools-row { grid-column: 2; grid-row: 3; max-width: none; gap: 7px; }
-        .sp-tool-btn { height: 44px; border-radius: 14px; }
+        .sp-tools-row { grid-column: 2; grid-row: 3; max-width: none; gap: 5px; }
+        .sp-tool-btn { height: 44px; border-radius: 13px; }
+        .sp-tool-btn svg { width: 18px; height: 18px; }
+        .sp-tool-lbl { font-size: 0.6rem; }
         .sp-secondary-row { grid-column: 2; grid-row: 4; max-width: none; gap: 6px; }
-        .sp-pill-btn { height: 38px; font-size: 0.77rem; padding: 0 7px; gap: 4px; }
+        .sp-pill-btn { height: 38px; font-size: 0.75rem; padding: 0 7px; gap: 4px; }
         .sp-done-btn { grid-column: 2; grid-row: 5; max-width: none; height: 46px; font-size: 0.94rem; }
         .sp-notice {
           grid-column: 2;
@@ -547,6 +561,8 @@
   };
   const STENCIL_GUIDES = [
     { key: "blank", label: "Blank", hint: "" },
+    { key: "board3", label: "Board 3x3", hint: "Trace guide: 3x3 Strategy Grid — use Line & Coin tools! (stays off final photo)" },
+    { key: "board6", label: "Board 6x6", hint: "Trace guide: 6x6 Territory / Drop Board — trace lines & stamp tokens! (stays off final photo)" },
     { key: "track", label: "Track", hint: "Trace guide: Race Track (stays off your final photo)" },
     { key: "ledges", label: "Ledges", hint: "Trace guide: Jump Ledges (stays off your final photo)" },
     { key: "space", label: "Space", hint: "Trace guide: Space Arena (stays off your final photo)" },
@@ -612,7 +628,51 @@
     ctx.lineJoin = "round";
     ctx.setLineDash([14, 12]);
 
-    if (guideKey === "track") {
+    if (guideKey === "board3") {
+      // Centered 3x3 strategy board frame (360x360 at 348,180; 120px cells) right of pink margin
+      ctx.beginPath();
+      ctx.roundRect(348, 180, 360, 360, 18);
+      ctx.stroke();
+      ctx.lineWidth = 7;
+      ctx.setLineDash([12, 10]);
+      ctx.beginPath();
+      ctx.moveTo(468, 180);
+      ctx.lineTo(468, 540);
+      ctx.moveTo(588, 180);
+      ctx.lineTo(588, 540);
+      ctx.moveTo(348, 300);
+      ctx.lineTo(708, 300);
+      ctx.moveTo(348, 420);
+      ctx.lineTo(708, 420);
+      ctx.stroke();
+      drawGuideStamp(ctx, "P", 408, 240);
+      drawGuideStamp(ctx, "o", 528, 360);
+      drawGuideStamp(ctx, "x", 648, 240);
+      drawGuideStamp(ctx, "F", 648, 480);
+    } else if (guideKey === "board6") {
+      // Centered 6x6 territory / Reversi board frame (432x432 at 312,144; 72px cells = 1.5x notebook grid)
+      ctx.beginPath();
+      ctx.roundRect(312, 144, 432, 432, 18);
+      ctx.stroke();
+      ctx.lineWidth = 6;
+      ctx.setLineDash([10, 9]);
+      ctx.beginPath();
+      for (let i = 1; i < 6; i++) {
+        const gx = 312 + i * 72;
+        const gy = 144 + i * 72;
+        ctx.moveTo(gx, 144);
+        ctx.lineTo(gx, 576);
+        ctx.moveTo(312, gy);
+        ctx.lineTo(744, gy);
+      }
+      ctx.stroke();
+      drawGuideStamp(ctx, "P", 348, 180);
+      drawGuideStamp(ctx, "o", 492, 324);
+      drawGuideStamp(ctx, "x", 564, 324);
+      drawGuideStamp(ctx, "x", 492, 396);
+      drawGuideStamp(ctx, "o", 564, 396);
+      drawGuideStamp(ctx, "F", 708, 540);
+    } else if (guideKey === "track") {
       // Wide oval race circuit with an inner island and smooth corners
       ctx.beginPath();
       ctx.roundRect(168, 86, 720, 548, 148);
@@ -785,6 +845,29 @@
         ctx.roundRect(x, y, w, h, 8);
         ctx.stroke();
       }
+    } else if (stroke.tool === "line") {
+      const dist = Math.hypot(stroke.x1 - stroke.x0, stroke.y1 - stroke.y0);
+      if (dist < 4) {
+        ctx.beginPath();
+        ctx.arc(stroke.x0, stroke.y0, stroke.width * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(stroke.x0, stroke.y0);
+        ctx.lineTo(stroke.x1, stroke.y1);
+        ctx.stroke();
+      }
+    } else if (stroke.tool === "circle") {
+      const isStamp = (stroke.r || 0) < 8;
+      const radius = isStamp ? COIN_STAMP_RADIUS : Math.min(MAX_CIRCLE_RADIUS, stroke.r);
+      ctx.lineWidth = isStamp
+        ? COIN_STAMP_WIDTH
+        : stroke.color === DEFAULT_INK
+          ? RECT_WIDTH
+          : stroke.width || CIRCLE_WIDTH;
+      ctx.beginPath();
+      ctx.arc(stroke.cx, stroke.cy, radius, 0, Math.PI * 2);
+      ctx.stroke();
     } else {
       drawPolyline(ctx, stroke.points, stroke.width);
     }
@@ -885,7 +968,7 @@
     const activeIdea = (document.getElementById("ideaInput")?.value || "").trim();
     const subtitleText = activeIdea
       ? `Idea: “${activeIdea.length > 52 ? activeIdea.slice(0, 51).trimEnd() + "…" : activeIdea}”`
-      : "Draw a track, ledges, space arena, or maze.";
+      : "Draw a board, track, ledges, space arena, or maze.";
     overlay.innerHTML = `
       <div class="sp-shell">
         <div class="sp-topbar">
@@ -915,7 +998,7 @@
             <span class="sp-legend-coin"></span> Coins
           </button>
           <button type="button" class="sp-legend-btn" data-ink="#D93E53" style="--swatch-col:#D93E53" aria-pressed="false" title="Red marker for foes (3)">
-            <strong style="color:#D93E53">✕</strong> Foe
+            <svg width="11" height="11" viewBox="0 0 14 14" fill="none" stroke="#D93E53" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l9 9M11.5 2.5l-9 9"/></svg> Foe
           </button>
           <button type="button" class="sp-legend-btn" data-ink="#1877B5" style="--swatch-col:#1877B5" aria-pressed="false" title="Blue marker for P start (4)">
             <strong style="color:#1877B5">P</strong> Start
@@ -938,41 +1021,49 @@
         <div class="sp-tools-row" role="toolbar" aria-label="Drawing tools">
           <button type="button" class="sp-tool-btn active" data-tool="pen" data-testid="sketchpad-tool-pen" aria-label="Marker pen (tap again for fine detail tip)" aria-pressed="true" title="Pen (P) · Tap again or [ / ] for Fine/Bold">
             <span class="sp-ink-dot" data-role="ink-dot" style="background:${DEFAULT_INK}"></span>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
             <span class="sp-tool-lbl" data-role="pen-label">Pen</span>
           </button>
+          <button type="button" class="sp-tool-btn" data-tool="line" data-testid="sketchpad-tool-line" aria-label="Straight line tool" aria-pressed="false" title="Straight Line (L) · Hold Shift for 45° snap">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="19" x2="19" y2="5"/><circle cx="5" cy="19" r="2.1" fill="currentColor" stroke="none"/><circle cx="19" cy="5" r="2.1" fill="currentColor" stroke="none"/></svg>
+            <span class="sp-tool-lbl">Line</span>
+          </button>
+          <button type="button" class="sp-tool-btn" data-tool="rect" data-testid="sketchpad-tool-rect" aria-label="Wall box tool" aria-pressed="false" title="Wall Box (B) · Hold Shift for square">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="16.2" cy="16.2" r="1.2" fill="currentColor" stroke="none"/></svg>
+            <span class="sp-tool-lbl">Wall</span>
+          </button>
+          <button type="button" class="sp-tool-btn" data-tool="circle" data-testid="sketchpad-tool-circle" aria-label="Coin and circle stamp tool" aria-pressed="false" title="Coin / Circle (C) · Click to stamp coin, drag to size">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="9.5" cy="9.5" r="1.3" fill="currentColor" stroke="none"/></svg>
+            <span class="sp-tool-lbl">Coin</span>
+          </button>
           <button type="button" class="sp-tool-btn" data-tool="eraser" data-testid="sketchpad-tool-eraser" aria-label="Eraser" aria-pressed="false" title="Eraser (E)">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
             <span class="sp-tool-lbl">Erase</span>
           </button>
-          <button type="button" class="sp-tool-btn" data-tool="rect" data-testid="sketchpad-tool-rect" aria-label="Wall box tool" aria-pressed="false" title="Wall Box (B)">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="16.2" cy="16.2" r="1.2" fill="currentColor" stroke="none"/></svg>
-            <span class="sp-tool-lbl">Box</span>
-          </button>
           <button type="button" class="sp-tool-btn" data-action="undo" data-testid="sketchpad-undo" aria-label="Undo last stroke" title="Undo (Ctrl+Z)" disabled>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
             <span class="sp-tool-lbl">Undo</span>
           </button>
         </div>
 
         <div class="sp-secondary-row">
           <button type="button" class="sp-pill-btn" data-action="clear" data-testid="sketchpad-clear" disabled>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
             <span>Clear</span>
           </button>
           <button type="button" class="sp-pill-btn active" data-action="grid" data-testid="sketchpad-grid" aria-pressed="true">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 12h18"/><path d="M12 3v18"/></svg>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 12h18"/><path d="M12 3v18"/></svg>
             <span>Grid</span>
           </button>
           <button type="button" class="sp-pill-btn" data-action="guide" data-testid="sketchpad-guide" aria-pressed="false" title="Cycle faint tracing guide (T)">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/></svg>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/></svg>
             <span data-role="guide-label">Guide: Blank</span>
           </button>
         </div>
 
         <button type="button" class="sp-done-btn" data-action="done" data-testid="sketchpad-done">
           <span>Generate Game</span>
-          <span aria-hidden="true">✨</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" fill="rgba(255,244,194,0.35)"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16Z"/></svg>
         </button>
       </div>
     `;
@@ -1070,6 +1161,17 @@
       }
     }
 
+    function syncInkUi() {
+      legendBtns.forEach(btn => {
+        const isActive = btn.dataset.ink === inkColor;
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-pressed", String(isActive));
+      });
+      if (inkDotEl) {
+        inkDotEl.style.background = inkColor;
+      }
+    }
+
     function refreshHoverCursor() {
       if (currentStroke || !lastHoverPt) {
         previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
@@ -1077,6 +1179,7 @@
       }
       if (tool === "eraser") drawEraserRing(lastHoverPt);
       else if (tool === "pen") drawPenCursor(lastHoverPt);
+      else if (tool === "circle") drawCircleHoverRing(lastHoverPt);
       else previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
     }
 
@@ -1096,18 +1199,23 @@
     }
 
     function setTool(nextTool) {
+      cancelInFlightStroke();
       tool = nextTool;
-      // Wall Box tool always uses crisp dark wall ink so kids tapping Coins -> Box still draw walls
+      // Wall Box tool always uses crisp dark wall ink so kids tapping Coins -> Wall still draw walls
       if (tool === "rect" && inkColor !== DEFAULT_INK) {
         inkColor = DEFAULT_INK;
-        legendBtns.forEach(btn => {
-          const isActive = btn.dataset.ink === inkColor;
-          btn.classList.toggle("active", isActive);
-          btn.setAttribute("aria-pressed", String(isActive));
-        });
-        if (inkDotEl) {
-          inkDotEl.style.background = inkColor;
-        }
+        syncInkUi();
+      } else if (tool === "circle" && inkColor === DEFAULT_INK) {
+        inkColor = COIN_INK;
+        syncInkUi();
+        setNotice(
+          "Coin / Circle — click to stamp a coin, or drag to size! (Tap Walls for round obstacles)",
+          true
+        );
+      } else if (tool === "circle") {
+        setNotice("Coin / Circle — click to stamp a token, or drag to size!", true);
+      } else if (tool === "line") {
+        setNotice("Straight Line — drag for ledges & board dividers! (Hold Shift for 45° angles)", true);
       }
       toolBtns.forEach(btn => {
         const isActive = btn.dataset.tool === tool;
@@ -1120,21 +1228,25 @@
     }
 
     function setInkColor(color) {
+      cancelInFlightStroke();
       inkColor = color || DEFAULT_INK;
-      legendBtns.forEach(btn => {
-        const isActive = btn.dataset.ink === inkColor;
-        btn.classList.toggle("active", isActive);
-        btn.setAttribute("aria-pressed", String(isActive));
-      });
-      if (inkDotEl) {
-        inkDotEl.style.background = inkColor;
-      }
-      if (INK_HINTS[inkColor]) {
+      syncInkUi();
+      if (tool === "circle" && inkColor === DEFAULT_INK) {
+        setNotice("Walls ink + Circle — click or drag dark round obstacles & tokens!", true);
+      } else if (tool === "circle" && inkColor === COIN_INK) {
+        setNotice("Coins ink + Circle — click to stamp a coin, or drag to size!", true);
+      } else if (INK_HINTS[inkColor]) {
         setNotice(INK_HINTS[inkColor], true);
       }
-      // Symbol colors (Coins, Foe, P, F) always switch to Pen so kids draw symbols instead of boxes;
-      // Walls keeps Box if Box was chosen, or switches Eraser back to Pen.
-      if (tool === "eraser" || (tool === "rect" && inkColor !== DEFAULT_INK)) {
+      // Keep circle & line active across Walls/Coins/any color; only eraser (or rect on non-wall ink,
+      // or circle when switching to X/P/F letter/cross symbols) switches to Pen.
+      const isLetterOrCrossInk =
+        inkColor !== DEFAULT_INK && inkColor !== COIN_INK;
+      if (
+        tool === "eraser" ||
+        (tool === "rect" && inkColor !== DEFAULT_INK) ||
+        (tool === "circle" && isLetterOrCrossInk)
+      ) {
         setTool("pen");
       } else {
         refreshHoverCursor();
@@ -1207,6 +1319,131 @@
       drawCtx.restore();
     }
 
+    function drawCircleHoverRing(pt) {
+      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      if (!pt || tool !== "circle") return;
+      previewCtx.save();
+      previewCtx.strokeStyle = inkColor || COIN_INK;
+      previewCtx.globalAlpha = 0.36;
+      previewCtx.lineWidth = 3;
+      previewCtx.setLineDash([6, 5]);
+      previewCtx.beginPath();
+      previewCtx.arc(pt.x, pt.y, COIN_STAMP_RADIUS, 0, Math.PI * 2);
+      previewCtx.stroke();
+      previewCtx.restore();
+    }
+
+    function computeLineEndpoint(x0, y0, pt, shiftKey) {
+      const dx = pt.x - x0;
+      const dy = pt.y - y0;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 4) return { x: pt.x, y: pt.y };
+
+      let snapAng = null;
+      if (shiftKey) {
+        // Hold Shift to snap to exact 45-degree increments
+        const ang = Math.atan2(dy, dx);
+        snapAng = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);
+      } else if (dist >= 14) {
+        // Subtle +/-5 deg magnetic H/V trackpad assist toward 0 / 90 / 180 / -90 deg
+        const ang = Math.atan2(dy, dx);
+        const hvAng = Math.round(ang / (Math.PI / 2)) * (Math.PI / 2);
+        const diff = Math.abs(Math.atan2(Math.sin(ang - hvAng), Math.cos(ang - hvAng)));
+        if (diff <= LINE_HV_ASSIST_RAD) {
+          snapAng = hvAng;
+        }
+      }
+
+      if (snapAng === null) {
+        return { x: pt.x, y: pt.y };
+      }
+
+      const cosA = Math.cos(snapAng);
+      const sinA = Math.sin(snapAng);
+      let clampedDist = dist;
+      if (cosA > 1e-6) clampedDist = Math.min(clampedDist, (LOGICAL_W - x0) / cosA);
+      else if (cosA < -1e-6) clampedDist = Math.min(clampedDist, -x0 / cosA);
+      if (sinA > 1e-6) clampedDist = Math.min(clampedDist, (LOGICAL_H - y0) / sinA);
+      else if (sinA < -1e-6) clampedDist = Math.min(clampedDist, -y0 / sinA);
+      clampedDist = Math.max(0, clampedDist);
+
+      return {
+        x: Math.max(0, Math.min(LOGICAL_W, x0 + cosA * clampedDist)),
+        y: Math.max(0, Math.min(LOGICAL_H, y0 + sinA * clampedDist))
+      };
+    }
+
+    function drawLinePreview(st) {
+      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      if (!st) return;
+      previewCtx.save();
+      const col = st.color || DEFAULT_INK;
+      const w = st.width || PEN_WIDTH;
+      const dist = Math.hypot(st.x1 - st.x0, st.y1 - st.y0);
+      previewCtx.strokeStyle = col;
+      previewCtx.fillStyle = col;
+      previewCtx.lineCap = "round";
+      previewCtx.lineJoin = "round";
+      if (dist < 4) {
+        previewCtx.globalAlpha = 0.65;
+        previewCtx.beginPath();
+        previewCtx.arc(st.x0, st.y0, w * 0.5, 0, Math.PI * 2);
+        previewCtx.fill();
+      } else {
+        previewCtx.globalAlpha = 0.78;
+        previewCtx.lineWidth = w;
+        previewCtx.setLineDash([16, 11]);
+        previewCtx.beginPath();
+        previewCtx.moveTo(st.x0, st.y0);
+        previewCtx.lineTo(st.x1, st.y1);
+        previewCtx.stroke();
+        previewCtx.setLineDash([]);
+        previewCtx.globalAlpha = 0.95;
+        const dotR = Math.max(4.5, w * 0.36);
+        previewCtx.beginPath();
+        previewCtx.arc(st.x0, st.y0, dotR, 0, Math.PI * 2);
+        previewCtx.arc(st.x1, st.y1, dotR, 0, Math.PI * 2);
+        previewCtx.fill();
+      }
+      previewCtx.restore();
+    }
+
+    function drawCirclePreview(st) {
+      previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      if (!st) return;
+      previewCtx.save();
+      const col = st.color || DEFAULT_INK;
+      const isStamp = (st.r || 0) < 8;
+      const radius = isStamp ? COIN_STAMP_RADIUS : Math.min(MAX_CIRCLE_RADIUS, st.r);
+      const lw = isStamp
+        ? COIN_STAMP_WIDTH
+        : st.color === DEFAULT_INK
+          ? RECT_WIDTH
+          : st.width || CIRCLE_WIDTH;
+      previewCtx.strokeStyle = col;
+      previewCtx.fillStyle = col;
+      previewCtx.lineWidth = lw;
+      previewCtx.lineCap = "round";
+      if (isStamp) {
+        previewCtx.globalAlpha = 0.68;
+        previewCtx.beginPath();
+        previewCtx.arc(st.cx, st.cy, radius, 0, Math.PI * 2);
+        previewCtx.stroke();
+      } else {
+        previewCtx.globalAlpha = 0.82;
+        previewCtx.setLineDash([14, 9]);
+        previewCtx.beginPath();
+        previewCtx.arc(st.cx, st.cy, radius, 0, Math.PI * 2);
+        previewCtx.stroke();
+        previewCtx.setLineDash([]);
+        previewCtx.globalAlpha = 0.55;
+        previewCtx.beginPath();
+        previewCtx.arc(st.cx, st.cy, 3.5, 0, Math.PI * 2);
+        previewCtx.fill();
+      }
+      previewCtx.restore();
+    }
+
     function drawRectPreview(st) {
       previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       if (!st) return;
@@ -1265,6 +1502,27 @@
           y1: pt.y
         };
         drawRectPreview(currentStroke);
+      } else if (tool === "line") {
+        currentStroke = {
+          tool: "line",
+          color: inkColor,
+          width: getPenWidth(),
+          x0: pt.x,
+          y0: pt.y,
+          x1: pt.x,
+          y1: pt.y
+        };
+        drawLinePreview(currentStroke);
+      } else if (tool === "circle") {
+        currentStroke = {
+          tool: "circle",
+          color: inkColor,
+          width: inkColor === DEFAULT_INK ? RECT_WIDTH : CIRCLE_WIDTH,
+          cx: pt.x,
+          cy: pt.y,
+          r: 0
+        };
+        drawCirclePreview(currentStroke);
       } else if (tool === "eraser") {
         currentStroke = {
           tool: "eraser",
@@ -1296,6 +1554,7 @@
         if (e.pointerType !== "touch") {
           if (tool === "eraser") drawEraserRing(pt);
           else if (tool === "pen") drawPenCursor(pt);
+          else if (tool === "circle") drawCircleHoverRing(pt);
         }
         return;
       }
@@ -1315,6 +1574,17 @@
           currentStroke.y1 = pt.y;
         }
         drawRectPreview(currentStroke);
+      } else if (currentStroke.tool === "line") {
+        const endPt = computeLineEndpoint(currentStroke.x0, currentStroke.y0, pt, Boolean(e.shiftKey));
+        currentStroke.x1 = endPt.x;
+        currentStroke.y1 = endPt.y;
+        drawLinePreview(currentStroke);
+      } else if (currentStroke.tool === "circle") {
+        currentStroke.r = Math.min(
+          MAX_CIRCLE_RADIUS,
+          Math.hypot(pt.x - currentStroke.cx, pt.y - currentStroke.cy)
+        );
+        drawCirclePreview(currentStroke);
       } else if (currentStroke.tool === "pen" && e.shiftKey) {
         // Hold Shift on desktop to draw crisp straight walls, ledges, or corridors (snaps near H/V/45deg)
         const start = currentStroke.points[0];
@@ -1364,7 +1634,7 @@
 
     function onPointerLeave() {
       lastHoverPt = null;
-      if (!currentStroke && (tool === "eraser" || tool === "pen")) {
+      if (!currentStroke) {
         previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       }
     }
@@ -1378,15 +1648,16 @@
         } catch {}
       }
       previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
-      // Discard accidental 1-point palm taps interrupted by OS pointercancel gestures across Pen, Eraser, and Box
+      // Discard accidental 1-point palm taps interrupted by OS pointercancel gestures across all tools
       if (e?.type === "pointercancel") {
         const isTinyPenOrEraser =
           (currentStroke.tool === "pen" || currentStroke.tool === "eraser") &&
           (currentStroke.points?.length || 0) <= 1;
-        const isTinyRect =
-          currentStroke.tool === "rect" &&
+        const isTinyRectOrLine =
+          (currentStroke.tool === "rect" || currentStroke.tool === "line") &&
           Math.hypot(currentStroke.x1 - currentStroke.x0, currentStroke.y1 - currentStroke.y0) < 6;
-        if (isTinyPenOrEraser || isTinyRect) {
+        const isTinyCircle = currentStroke.tool === "circle" && (currentStroke.r || 0) < 6;
+        if (isTinyPenOrEraser || isTinyRectOrLine || isTinyCircle) {
           cancelInFlightStroke();
           return;
         }
@@ -1399,6 +1670,7 @@
       currentStroke = null;
       activePointerId = null;
       syncActionStates();
+      refreshHoverCursor();
     }
 
     function handleUndo() {
@@ -1564,6 +1836,12 @@
         } else if (k === "b") {
           e.stopPropagation();
           setTool("rect");
+        } else if (k === "l") {
+          e.stopPropagation();
+          setTool("line");
+        } else if (k === "c") {
+          e.stopPropagation();
+          setTool("circle");
         } else if (
           e.key === " " ||
           e.key === "ArrowUp" ||

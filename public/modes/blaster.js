@@ -318,12 +318,70 @@
 
   function getAnimTs(S, ts) {
     if (!S) return ts;
-    if (S.paused) {
+    if (S.paused && !S.finished) {
       if (typeof S.blasterAnimTs !== "number") S.blasterAnimTs = ts;
       return S.blasterAnimTs;
     }
     S.blasterAnimTs = ts;
     return ts;
+  }
+
+  function hasCustomHeroImage(S) {
+    const img = S?.heroImage;
+    if (!img || img.complete === false) return false;
+    const w = img.naturalWidth !== undefined ? img.naturalWidth : img.width;
+    const h = img.naturalHeight !== undefined ? img.naturalHeight : img.height;
+    return w > 0 && h > 0;
+  }
+
+  function prefersReducedMotion() {
+    try {
+      return Boolean(global.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+    } catch {
+      return false;
+    }
+  }
+
+  function lerpAngle(a, b, t) {
+    let d = b - a;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return a + d * Math.max(0, Math.min(1, t));
+  }
+
+  function detachBlasterKeyListener(S) {
+    if (S && S._blasterKeyDown) {
+      try {
+        global.removeEventListener?.("keydown", S._blasterKeyDown);
+      } catch {}
+      S._blasterKeyDown = null;
+    }
+  }
+
+  function attachBlasterKeyListener(S) {
+    detachBlasterKeyListener(S);
+    if (!S || S.canvas?.id === "lensCanvas" || typeof global.addEventListener !== "function") return;
+    S._blasterKeyDown = e => {
+      if (!e || e.repeat) return;
+      if (e.key !== "Shift") return;
+      if (!S.ship || S.paused || S.finished || S.mode !== "blaster") return;
+      if (typeof document !== "undefined") {
+        const active = document.activeElement;
+        const tag = active?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || active?.isContentEditable) return;
+        const screen3 = document.getElementById("screen3");
+        if (screen3 && (!screen3.classList.contains("active") || screen3.classList.contains("coach-open"))) return;
+        for (const id of ["qrModal", "trustModal", "stickersModal"]) {
+          if (document.getElementById(id)?.classList?.contains("open")) return;
+        }
+        if (document.getElementById("winSheet")?.classList?.contains("show")) return;
+        const stageStart = document.getElementById("stageStartOverlay");
+        if (stageStart && !stageStart.hidden) return;
+      }
+      S.ship.dashRequested = true;
+      S.blasterPlayerActed = true;
+    };
+    global.addEventListener("keydown", S._blasterKeyDown);
   }
 
   function buildNonSpacePaletteFromLevel(pal) {
@@ -369,7 +427,10 @@
   }
 
   function getSpacePalette(S) {
-    const swatch = (document.body?.getAttribute("data-swatch") || "pastel").toLowerCase();
+    const swatch = (
+      (typeof document !== "undefined" && document.body?.getAttribute?.("data-swatch")) ||
+      "pastel"
+    ).toLowerCase();
     const levelTheme = (S.currentLevelObj?.theme || "").toLowerCase();
     const userSwitchedSwatch =
       Boolean(swatch) &&
@@ -566,10 +627,804 @@
     S.blasterRockHits[`${ix},${iy}`] = { life: 0.24, maxLife: 0.24, kind };
   }
 
-  function isCustomBlasterSprite(val, defaults) {
-    if (typeof val !== "string") return false;
-    const s = val.trim();
-    return Boolean(s && !defaults.includes(s));
+  const COMBO_DURATION = 3.8;
+  const PHASE_DASH_DURATION = 0.17;
+  const PHASE_DASH_COOLDOWN = 1.55;
+
+  function drawEnergyCell25D(ctx, cx, cy, tile, x, y, ts, lightArena) {
+    const bob = Math.sin(ts / 220 + x * 0.9 + y * 0.5) * 2.4;
+    const pulse = 1 + Math.sin(ts / 190 + x) * 0.08;
+    const shadowScale = 1 - bob * 0.03;
+    const w = tile * 0.36;
+    const h = tile * 0.48;
+    const capH = Math.max(2.5, tile * 0.08);
+
+    ctx.save();
+    // Soft floating drop shadow beneath energy cell
+    ctx.fillStyle = lightArena ? "rgba(28, 42, 36, 0.24)" : "rgba(6, 5, 18, 0.40)";
+    ctx.beginPath();
+    ctx.ellipse(cx + 2, cy + tile * 0.3, tile * 0.22 * shadowScale, tile * 0.09 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(cx, cy + bob);
+
+    // Outer radial plasma aura
+    const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, tile * 0.46 * pulse);
+    glow.addColorStop(0, "rgba(244, 196, 78, 0.42)");
+    glow.addColorStop(0.55, "rgba(56, 189, 248, 0.16)");
+    glow.addColorStop(1, "rgba(244, 196, 78, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, tile * 0.46 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2.5D extruded dark back rim
+    ctx.fillStyle = "#1E263D";
+    ctx.beginPath();
+    ctx.roundRect(-w / 2 + 1.2, -h / 2 + 1.6, w, h, Math.max(4, w * 0.34));
+    ctx.fill();
+
+    // Dark glass plasma chamber cylinder
+    const cylGrad = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
+    cylGrad.addColorStop(0, "#243454");
+    cylGrad.addColorStop(0.45, "#152038");
+    cylGrad.addColorStop(1, "#0E1526");
+    ctx.fillStyle = cylGrad;
+    ctx.strokeStyle = "#94A3B8";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, -h / 2, w, h, Math.max(4, w * 0.34));
+    ctx.fill();
+    ctx.stroke();
+
+    // 3 pulsing honey-gold / cyan internal plasma bars
+    const innerW = w * 0.68;
+    const barH = Math.max(2.2, (h - capH * 2.5) / 4.2);
+    for (let i = 0; i < 3; i++) {
+      const by = h * 0.22 - i * (barH + 2.2);
+      const barPulse = 0.78 + 0.22 * Math.sin(ts / 135 - i * 0.8 + x);
+      ctx.fillStyle = i === 2 ? `rgba(125, 211, 252, ${barPulse.toFixed(3)})` : `rgba(251, 191, 36, ${barPulse.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.roundRect(-innerW / 2, by - barH / 2, innerW, barH, 1.5);
+      ctx.fill();
+    }
+
+    // Metallic beveled top & bottom caps + battery terminal nub
+    const capGrad = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
+    capGrad.addColorStop(0, "#F1F5F9");
+    capGrad.addColorStop(0.5, "#94A3B8");
+    capGrad.addColorStop(1, "#475569");
+    ctx.fillStyle = capGrad;
+    ctx.beginPath();
+    ctx.roundRect(-w * 0.24, -h / 2 - capH * 0.48, w * 0.48, capH * 0.6, 1.5);
+    ctx.roundRect(-w * 0.52, -h / 2, w * 1.04, capH, 2.5);
+    ctx.roundRect(-w * 0.52, h / 2 - capH, w * 1.04, capH, 2.5);
+    ctx.fill();
+
+    // Crisp vector lightning bolt emblem on front glass
+    const s = tile * 0.11;
+    ctx.fillStyle = "#FFFBEB";
+    ctx.strokeStyle = "#B45309";
+    ctx.lineWidth = 1.1;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(s * 0.18, -s * 1.18);
+    ctx.lineTo(-s * 0.72, s * 0.08);
+    ctx.lineTo(-s * 0.06, s * 0.08);
+    ctx.lineTo(-s * 0.24, s * 1.18);
+    ctx.lineTo(s * 0.72, -s * 0.14);
+    ctx.lineTo(s * 0.06, -s * 0.14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Top-left glass specular highlight
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.34, -h * 0.26);
+    ctx.lineTo(-w * 0.34, h * 0.24);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawStargatePortal25D(ctx, S, cx, cy, tile, ts, lightArena) {
+    const locked = S.foesRemaining > 0;
+    const pulse = 1 + Math.sin(ts / 240) * 0.06;
+    const outerR = tile * 0.42;
+    const innerR = tile * 0.3;
+
+    ctx.save();
+    // Soft 2.5D floating pedestal shadow
+    ctx.fillStyle = lightArena ? "rgba(28, 42, 36, 0.24)" : "rgba(6, 5, 18, 0.44)";
+    ctx.beginPath();
+    ctx.ellipse(cx + 2.5, cy + tile * 0.38, tile * 0.38, tile * 0.13, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2.5D extruded dark-titanium Stargate ring underside
+    ctx.fillStyle = locked ? "#2D1E36" : "#1B333B";
+    ctx.beginPath();
+    ctx.arc(cx + 1.4, cy + 2.2, outerR, 0, Math.PI * 2);
+    ctx.arc(cx + 1.4, cy + 2.2, innerR * 0.92, 0, Math.PI * 2, true);
+    ctx.fill();
+
+    if (locked) {
+      // Crimson forcefield containment grid inside ring
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(225, 29, 72, 0.22)";
+      ctx.fill();
+      ctx.clip();
+      ctx.strokeStyle = "rgba(251, 113, 133, 0.42)";
+      ctx.lineWidth = 1.1;
+      const step = Math.max(5, tile * 0.14);
+      for (let d = -outerR; d <= outerR; d += step) {
+        ctx.beginPath();
+        ctx.moveTo(cx + d - outerR * 0.4, cy - outerR);
+        ctx.lineTo(cx + d + outerR * 0.4, cy + outerR);
+        ctx.moveTo(cx + d + outerR * 0.4, cy - outerR);
+        ctx.lineTo(cx + d - outerR * 0.4, cy + outerR);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else {
+      // Expanding hyperspace beacon ripple
+      const rip = (ts % 1400) / 1400;
+      ctx.strokeStyle = lightArena
+        ? `rgba(16, 185, 129, ${((1 - rip) * 0.58).toFixed(3)})`
+        : `rgba(56, 189, 248, ${((1 - rip) * 0.58).toFixed(3)})`;
+      ctx.lineWidth = 2.0 * (1 - rip * 0.45);
+      ctx.beginPath();
+      ctx.arc(cx, cy, tile * (0.42 + rip * 0.44), 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Swirling dual counter-rotating cyan/emerald vortex core
+      const coreGrad = ctx.createRadialGradient(cx, cy, 1, cx, cy, innerR * 1.05);
+      coreGrad.addColorStop(0, "#FFFFFF");
+      coreGrad.addColorStop(0.34, lightArena ? "#6EE7B7" : "#67E8F9");
+      coreGrad.addColorStop(0.76, lightArena ? "#10B981" : "#0284C7");
+      coreGrad.addColorStop(1, "rgba(16, 185, 129, 0.2)");
+      ctx.fillStyle = coreGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, innerR * 1.02, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Counter-rotating spiral vortex ribbons
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(ts / 340);
+      ctx.strokeStyle = "rgba(236, 253, 245, 0.85)";
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = "round";
+      for (let a = 0; a < 3; a++) {
+        const sa = (a * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, innerR * 0.72, sa, sa + Math.PI * 0.46);
+        ctx.stroke();
+      }
+      ctx.rotate(-ts / 170);
+      ctx.strokeStyle = lightArena ? "rgba(167, 243, 208, 0.8)" : "rgba(125, 211, 252, 0.82)";
+      ctx.lineWidth = 1.5;
+      for (let a = 0; a < 3; a++) {
+        const sa = (a * Math.PI * 2) / 3 + 0.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, innerR * 0.44, sa, sa + Math.PI * 0.42);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Outer sculpted mechanical Stargate ring
+    const ringGrad = ctx.createLinearGradient(cx - outerR, cy - outerR, cx + outerR, cy + outerR);
+    if (locked) {
+      ringGrad.addColorStop(0, "#94A3B8");
+      ringGrad.addColorStop(0.5, "#475569");
+      ringGrad.addColorStop(1, "#1E293B");
+    } else {
+      ringGrad.addColorStop(0, lightArena ? "#E2F8EE" : "#E0F2FE");
+      ringGrad.addColorStop(0.5, lightArena ? "#34D399" : "#38BDF8");
+      ringGrad.addColorStop(1, lightArena ? "#065F46" : "#0369A1");
+    }
+    ctx.fillStyle = ringGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR * pulse, 0, Math.PI * 2);
+    ctx.arc(cx, cy, innerR * pulse, 0, Math.PI * 2, true);
+    ctx.fill();
+
+    ctx.strokeStyle = locked ? "rgba(251, 113, 133, 0.75)" : "rgba(255, 255, 255, 0.72)";
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 4 Cardinal glowing Stargate chevron clamps
+    for (let c = 0; c < 4; c++) {
+      const cAng = (c * Math.PI) / 2;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(cAng);
+      ctx.fillStyle = locked ? "#F43F5E" : "#FBBF24";
+      ctx.strokeStyle = "#0F172A";
+      ctx.lineWidth = 1.1;
+      const rMid = (outerR + innerR) * 0.5 * pulse;
+      const cw = Math.max(3, tile * 0.085);
+      ctx.beginPath();
+      ctx.moveTo(outerR * 1.06 * pulse, -cw * 0.65);
+      ctx.lineTo(innerR * 0.92 * pulse, 0);
+      ctx.lineTo(outerR * 1.06 * pulse, cw * 0.65);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.arc(rMid + cw * 0.15, 0, Math.max(1.1, cw * 0.22), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (locked) {
+      // Sculpted 2.5D vector padlock in center
+      ctx.strokeStyle = "#F8FAFC";
+      ctx.lineWidth = Math.max(2.2, tile * 0.07);
+      ctx.beginPath();
+      ctx.arc(cx, cy - tile * 0.07, tile * 0.095, Math.PI, 0);
+      ctx.stroke();
+
+      const lockGrad = ctx.createLinearGradient(cx, cy - tile * 0.06, cx, cy + tile * 0.18);
+      lockGrad.addColorStop(0, "#FB7185");
+      lockGrad.addColorStop(1, "#BE123C");
+      ctx.fillStyle = lockGrad;
+      ctx.strokeStyle = "#4C0519";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(cx - tile * 0.14, cy - tile * 0.05, tile * 0.28, tile * 0.22, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#FFF1F2";
+      ctx.beginPath();
+      ctx.arc(cx, cy + tile * 0.04, Math.max(1.5, tile * 0.032), 0, Math.PI * 2);
+      ctx.fill();
+
+      // Remaining foes badge
+      const badgeW = Math.max(16, tile * 0.36);
+      const badgeH = Math.max(14, tile * 0.31);
+      const badgeX = Math.min(S.canvas.width - badgeW - 3, cx + tile * 0.08);
+      const badgeY = Math.max(3, cy - tile * 0.46);
+      ctx.fillStyle = "#1E163E";
+      ctx.strokeStyle = "#E8BA5A";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#F4D47C";
+      ctx.font = `700 ${Math.max(10, Math.round(tile * 0.21))}px 'Plus Jakarta Sans', 'DM Sans', sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(S.foesRemaining), badgeX + badgeW / 2, badgeY + badgeH / 2 + 0.5);
+    } else {
+      // Orbiting 4-point star motes around open Stargate
+      for (let sp = 0; sp < 4; sp++) {
+        const ang = (Math.PI * 2 * sp) / 4 - ts / 320;
+        const sr = outerR * 1.12 * pulse;
+        const sx = cx + Math.cos(ang) * sr;
+        const sy = cy + Math.sin(ang) * sr;
+        const mr = Math.max(1.8, tile * 0.052);
+        ctx.fillStyle = sp % 2 === 0 ? "#FFFFFF" : "#6EE7B7";
+        ctx.beginPath();
+        ctx.arc(sx, sy, mr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function drawAlienSaucer25D(ctx, fx, fy, baseRad, f, ts, idx) {
+    const rx = baseRad * 1.06;
+    const ry = baseRad * 0.68;
+    ctx.save();
+    ctx.translate(fx, fy);
+    ctx.rotate(Math.sin(ts / 340 + idx) * 0.08);
+
+    // 1. Dark 2.5D underside propulsion bell
+    ctx.fillStyle = "#2E1A3B";
+    ctx.beginPath();
+    ctx.ellipse(0, ry * 0.28, rx * 0.72, ry * 0.56, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. Sculpted beveled metallic saucer disc
+    const discGrad = ctx.createLinearGradient(-rx, -ry, rx, ry);
+    discGrad.addColorStop(0, "#E28BB0");
+    discGrad.addColorStop(0.48, "#C86D8C");
+    discGrad.addColorStop(1, "#5E3A66");
+    ctx.fillStyle = f.flash > 0 ? "#FFFFFF" : discGrad;
+    ctx.strokeStyle = "#351E42";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner metallic rim groove
+    ctx.strokeStyle = "rgba(255, 236, 246, 0.38)";
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.ellipse(0, -ry * 0.06, rx * 0.78, ry * 0.46, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 3. 6 Orbiting neon rim lights around equator
+    const spin = ts / 140 + idx;
+    for (let i = 0; i < 6; i++) {
+      const a = spin + (i * Math.PI * 2) / 6;
+      const lx = Math.cos(a) * rx * 0.82;
+      const ly = Math.sin(a) * ry * 0.52 + ry * 0.06;
+      const front = Math.sin(a) >= -0.2;
+      ctx.fillStyle = i % 2 === 0 ? "#5EEAD4" : "#FDE047";
+      ctx.globalAlpha = front ? 0.95 : 0.42;
+      ctx.beginPath();
+      ctx.arc(lx, ly, Math.max(1.5, baseRad * 0.11), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // 4. Translucent glowing mint-cyan alien cupola dome on top
+    const domeGrad = ctx.createRadialGradient(-rx * 0.15, -ry * 0.42, 1, 0, -ry * 0.22, rx * 0.52);
+    domeGrad.addColorStop(0, "#ECFEFF");
+    domeGrad.addColorStop(0.55, "#5EEAD4");
+    domeGrad.addColorStop(1, "#0F766E");
+    ctx.fillStyle = f.flash > 0 ? "#FFFFFF" : domeGrad;
+    ctx.strokeStyle = "rgba(15, 118, 110, 0.7)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(0, -ry * 0.22, rx * 0.48, ry * 0.48, 0, Math.PI, Math.PI * 2);
+    ctx.quadraticCurveTo(0, -ry * 0.02, -rx * 0.48, -ry * 0.22);
+    ctx.fill();
+    ctx.stroke();
+
+    // Specular glass highlight arc on cupola
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(-rx * 0.06, -ry * 0.26, rx * 0.28, Math.PI * 1.12, Math.PI * 1.62);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawInterceptorDrone25D(ctx, fx, fy, baseRad, f, ts) {
+    const r = baseRad * 1.08;
+    const ang = f.renderAng || 0;
+    const flicker = 0.82 + 0.22 * Math.sin(ts / 55 + fx);
+
+    ctx.save();
+    ctx.translate(fx, fy);
+    ctx.rotate(ang);
+
+    // Twin micro-thruster flares
+    ctx.fillStyle = "rgba(251, 113, 133, 0.82)";
+    for (const wy of [-r * 0.34, r * 0.34]) {
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.55, wy - r * 0.11);
+      ctx.lineTo(-r * (0.98 * flicker), wy);
+      ctx.lineTo(-r * 0.55, wy + r * 0.11);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 2.5D darker undercarriage shadow hull
+    ctx.fillStyle = "#1E1636";
+    ctx.beginPath();
+    ctx.moveTo(r * 0.96, 1.8);
+    ctx.lineTo(-r * 0.25, -r * 0.88 + 1.8);
+    ctx.lineTo(-r * 0.68, -r * 0.42 + 1.8);
+    ctx.lineTo(-r * 0.44, 1.8);
+    ctx.lineTo(-r * 0.68, r * 0.42 + 1.8);
+    ctx.lineTo(-r * 0.25, r * 0.88 + 1.8);
+    ctx.closePath();
+    ctx.fill();
+
+    // Forward-swept crescent/talon V-wings in obsidian-violet
+    const hullGrad = ctx.createLinearGradient(-r * 0.7, -r * 0.8, r * 0.9, r * 0.8);
+    hullGrad.addColorStop(0, "#A78BFA");
+    hullGrad.addColorStop(0.5, "#6D28D9");
+    hullGrad.addColorStop(1, "#3B2D5E");
+    ctx.fillStyle = f.flash > 0 ? "#FFFFFF" : hullGrad;
+    ctx.strokeStyle = "#24173D";
+    ctx.lineWidth = 1.4;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(r * 0.98, 0);
+    ctx.lineTo(r * 0.16, -r * 0.32);
+    ctx.lineTo(r * 0.52, -r * 0.86);
+    ctx.lineTo(-r * 0.48, -r * 0.74);
+    ctx.lineTo(-r * 0.68, -r * 0.28);
+    ctx.lineTo(-r * 0.44, 0);
+    ctx.lineTo(-r * 0.68, r * 0.28);
+    ctx.lineTo(-r * 0.48, r * 0.74);
+    ctx.lineTo(r * 0.52, r * 0.86);
+    ctx.lineTo(r * 0.16, r * 0.32);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Razor coral wingtip accents
+    ctx.strokeStyle = "#FB7185";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.52, -r * 0.86);
+    ctx.lineTo(-r * 0.38, -r * 0.72);
+    ctx.moveTo(r * 0.52, r * 0.86);
+    ctx.lineTo(-r * 0.38, r * 0.72);
+    ctx.stroke();
+
+    // Glowing crimson cyclops visor eye
+    ctx.fillStyle = "#F43F5E";
+    ctx.beginPath();
+    ctx.ellipse(r * 0.24, 0, r * 0.28, r * 0.16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#FFE4E6";
+    ctx.beginPath();
+    ctx.ellipse(r * 0.3, -r * 0.04, r * 0.12, r * 0.06, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawBossCruiser25D(ctx, fx, fy, baseRad, tile, f, ts) {
+    const r = baseRad;
+    const ang = f.renderAng || 0;
+    const lowHp = f.hp <= 2;
+
+    // 1. Rotating hexagonal/segmented energy shield + radial HP arc
+    const shieldPulse = lowHp ? 0.5 + 0.5 * Math.abs(Math.sin(ts / 90)) : 0.92;
+    ctx.save();
+    ctx.translate(fx, fy);
+    ctx.rotate(ts / (lowHp ? 340 : 640));
+    ctx.globalAlpha = shieldPulse;
+    ctx.strokeStyle = lowHp ? "rgba(244, 114, 182, 0.95)" : "rgba(244, 182, 61, 0.9)";
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a0 = (i * Math.PI) / 3 + 0.08;
+      const a1 = ((i + 1) * Math.PI) / 3 - 0.08;
+      const sr = r * 1.24;
+      ctx.moveTo(Math.cos(a0) * sr, Math.sin(a0) * sr);
+      ctx.lineTo(Math.cos(a1) * sr, Math.sin(a1) * sr);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Visible HP Ring around Boss Cruiser
+    const hpPct = Math.max(0, Math.min(1, f.hp / Math.max(1, f.maxHp)));
+    ctx.save();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(fx, fy, r * 1.36, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = lowHp ? "#F472B6" : "#F4C44E";
+    ctx.lineWidth = 3;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(fx, fy, r * 1.36, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * hpPct);
+    ctx.stroke();
+    ctx.restore();
+
+    // 2. Sculpted Twin-Prow Command Dreadnought Hull
+    ctx.save();
+    ctx.translate(fx, fy);
+    ctx.rotate(ang);
+
+    // Rear quad thruster glow
+    const thFlicker = 0.85 + 0.2 * Math.sin(ts / 50);
+    ctx.fillStyle = "rgba(244, 196, 78, 0.85)";
+    for (const ty of [-r * 0.42, 0, r * 0.42]) {
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.72, ty - r * 0.12);
+      ctx.lineTo(-r * (1.12 * thFlicker), ty);
+      ctx.lineTo(-r * 0.72, ty + r * 0.12);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Extruded dark lower armor deck
+    ctx.fillStyle = "#1F1137";
+    ctx.beginPath();
+    ctx.roundRect(-r * 0.78 + 1.5, -r * 0.76 + 2.0, r * 1.58, r * 1.52, r * 0.28);
+    ctx.fill();
+
+    // Twin heavy forward plasma cannons
+    ctx.fillStyle = "#334155";
+    ctx.strokeStyle = "#F4C44E";
+    ctx.lineWidth = 1.2;
+    for (const cyOff of [-r * 0.38, r * 0.38]) {
+      ctx.beginPath();
+      ctx.roundRect(r * 0.42, cyOff - r * 0.13, r * 0.62, r * 0.26, 2.5);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Royal plum-titanium twin-prow armored hull
+    const cruiserGrad = ctx.createLinearGradient(-r * 0.8, -r * 0.8, r * 0.9, r * 0.8);
+    cruiserGrad.addColorStop(0, "#9F7AEA");
+    cruiserGrad.addColorStop(0.5, "#6D28D9");
+    cruiserGrad.addColorStop(1, "#311B52");
+    ctx.fillStyle = f.flash > 0 ? "#FFFFFF" : cruiserGrad;
+    ctx.strokeStyle = "#F4C44E";
+    ctx.lineWidth = 1.8;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(r * 0.86, -r * 0.22);
+    ctx.lineTo(r * 0.56, -r * 0.74);
+    ctx.lineTo(-r * 0.56, -r * 0.82);
+    ctx.lineTo(-r * 0.84, -r * 0.46);
+    ctx.lineTo(-r * 0.72, 0);
+    ctx.lineTo(-r * 0.84, r * 0.46);
+    ctx.lineTo(-r * 0.56, r * 0.82);
+    ctx.lineTo(r * 0.56, r * 0.74);
+    ctx.lineTo(r * 0.86, r * 0.22);
+    ctx.lineTo(r * 0.34, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Pulsing central reactor core
+    const corePulse = 0.82 + 0.18 * Math.sin(ts / 110);
+    const coreGrad = ctx.createRadialGradient(0, 0, 1, 0, 0, r * 0.38);
+    coreGrad.addColorStop(0, "#FFFFFF");
+    coreGrad.addColorStop(0.5, lowHp ? "#F472B6" : "#FDE047");
+    coreGrad.addColorStop(1, "rgba(124, 58, 237, 0)");
+    ctx.fillStyle = coreGrad;
+    ctx.beginPath();
+    ctx.arc(-r * 0.06, 0, r * 0.38 * corePulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+
+    // Vector 3-point golden Commander crown crest hovering above Cruiser
+    const cw = Math.max(8, tile * 0.2);
+    const ch = Math.max(5, tile * 0.12);
+    const cyCrest = fy - r * 1.44;
+    ctx.save();
+    ctx.fillStyle = lowHp ? "#F472B6" : "#F4C44E";
+    ctx.strokeStyle = "#311B52";
+    ctx.lineWidth = 1.2;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(fx - cw * 0.55, cyCrest);
+    ctx.lineTo(fx - cw * 0.72, cyCrest - ch * 0.88);
+    ctx.lineTo(fx - cw * 0.22, cyCrest - ch * 0.42);
+    ctx.lineTo(fx, cyCrest - ch * 1.18);
+    ctx.lineTo(fx + cw * 0.22, cyCrest - ch * 0.42);
+    ctx.lineTo(fx + cw * 0.72, cyCrest - ch * 0.88);
+    ctx.lineTo(fx + cw * 0.55, cyCrest);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawStarfighter25D(ctx, sx, sy, tile, ship, isLightArena, splashMode, ts, ghostAlpha = 0) {
+    const aimAng = Math.atan2(ship.faceY || 0, ship.faceX || 1);
+    const isGhost = ghostAlpha > 0;
+    const bank = ship.bankVisual || 0;
+    const leftWingSpan = tile * 0.34 * (1 - bank * 0.14);
+    const rightWingSpan = tile * 0.34 * (1 + bank * 0.14);
+    const barrelKick = (ship.recoil || 0) * tile * 0.22;
+    const trimCol =
+      ship.phaseDashTimer > 0
+        ? "#C084FC"
+        : ship.spreadTimer > 0
+          ? "#2DD4BF"
+          : ship.rapidTimer > 0
+            ? "#F4B63D"
+            : splashMode
+              ? "#0EA5E9"
+              : "#38BDF8";
+
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(aimAng);
+
+    if (isGhost) {
+      ctx.globalAlpha = ghostAlpha;
+      ctx.fillStyle = "#38BDF8";
+      ctx.strokeStyle = "#C084FC";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(tile * 0.38, 0);
+      ctx.lineTo(tile * 0.06, -leftWingSpan);
+      ctx.lineTo(-tile * 0.26, -leftWingSpan * 0.82);
+      ctx.lineTo(-tile * 0.22, 0);
+      ctx.lineTo(-tile * 0.26, rightWingSpan * 0.82);
+      ctx.lineTo(tile * 0.06, rightWingSpan);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    // 1. Twin Glowing Vector Thrusters & Animated Plasma Plumes
+    const thrustActive = ship.moving || ship.phaseDashTimer > 0;
+    for (const ny of [-tile * 0.11, tile * 0.11]) {
+      ctx.fillStyle = "#1E293B";
+      ctx.beginPath();
+      ctx.roundRect(-tile * 0.3, ny - tile * 0.05, tile * 0.09, tile * 0.1, 2);
+      ctx.fill();
+
+      if (thrustActive) {
+        const flicker = 0.84 + 0.24 * Math.sin(ts / 42 + ny * 12);
+        const plumeLen = tile * (ship.phaseDashTimer > 0 ? 0.44 : 0.28) * flicker;
+        const outerPlume =
+          ship.phaseDashTimer > 0
+            ? "rgba(192, 132, 252, 0.88)"
+            : ship.rapidTimer > 0
+              ? "rgba(244, 182, 61, 0.88)"
+              : "rgba(56, 189, 248, 0.86)";
+        ctx.fillStyle = outerPlume;
+        ctx.beginPath();
+        ctx.moveTo(-tile * 0.28, ny - tile * 0.048);
+        ctx.lineTo(-tile * 0.28 - plumeLen, ny);
+        ctx.lineTo(-tile * 0.28, ny + tile * 0.048);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#FFFFFF";
+        ctx.beginPath();
+        ctx.moveTo(-tile * 0.28, ny - tile * 0.024);
+        ctx.lineTo(-tile * 0.28 - plumeLen * 0.58, ny);
+        ctx.lineTo(-tile * 0.28, ny + tile * 0.024);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // 2. Twin Forward Wingtip Laser Cannons (recoil-reactive!)
+    ctx.fillStyle = "#334155";
+    ctx.strokeStyle = trimCol;
+    ctx.lineWidth = 1.1;
+    for (const [cyOff, span] of [
+      [-leftWingSpan * 0.65, -1],
+      [rightWingSpan * 0.65, 1]
+    ]) {
+      const bx = tile * 0.04 - barrelKick;
+      ctx.beginPath();
+      ctx.roundRect(bx, cyOff - tile * 0.028, tile * 0.2, tile * 0.056, 1.5);
+      ctx.fill();
+      ctx.stroke();
+      void span;
+    }
+
+    // 3. Lower 2.5D Shaded Wing Undercarriage (+1.2px, +1.8px depth offset)
+    ctx.fillStyle = "#28304D";
+    ctx.beginPath();
+    ctx.moveTo(tile * 0.36 + 1.2, 1.8);
+    ctx.lineTo(tile * 0.08 + 1.2, -leftWingSpan + 1.8);
+    ctx.lineTo(-tile * 0.24 + 1.2, -leftWingSpan * 0.78 + 1.8);
+    ctx.lineTo(-tile * 0.18 + 1.2, 1.8);
+    ctx.lineTo(-tile * 0.24 + 1.2, rightWingSpan * 0.78 + 1.8);
+    ctx.lineTo(tile * 0.08 + 1.2, rightWingSpan + 1.8);
+    ctx.closePath();
+    ctx.fill();
+
+    // 4. Sculpted Swept 2.5D Delta Wings
+    const wingGrad = ctx.createLinearGradient(-tile * 0.24, -leftWingSpan, tile * 0.2, rightWingSpan);
+    if (splashMode) {
+      wingGrad.addColorStop(0, "#E0F7FA");
+      wingGrad.addColorStop(0.55, "#80DEEA");
+      wingGrad.addColorStop(1, "#26C6DA");
+    } else {
+      wingGrad.addColorStop(0, "#F8FAFC");
+      wingGrad.addColorStop(0.55, "#CBD5E1");
+      wingGrad.addColorStop(1, "#94A3B8");
+    }
+    ctx.fillStyle = ship.hitFlash > 0 ? "#FFFFFF" : wingGrad;
+    ctx.strokeStyle = isLightArena ? "#1E293B" : "#334155";
+    ctx.lineWidth = 1.4;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(tile * 0.16, -tile * 0.08);
+    ctx.lineTo(tile * 0.06, -leftWingSpan);
+    ctx.lineTo(-tile * 0.24, -leftWingSpan * 0.76);
+    ctx.lineTo(-tile * 0.18, -tile * 0.1);
+    ctx.lineTo(-tile * 0.18, tile * 0.1);
+    ctx.lineTo(-tile * 0.24, rightWingSpan * 0.76);
+    ctx.lineTo(tile * 0.06, rightWingSpan);
+    ctx.lineTo(tile * 0.16, tile * 0.08);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Leading-edge power-state accent trim stripes on both wings
+    ctx.strokeStyle = trimCol;
+    ctx.lineWidth = 2.1;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(tile * 0.14, -tile * 0.1);
+    ctx.lineTo(tile * 0.05, -leftWingSpan * 0.92);
+    ctx.moveTo(tile * 0.14, tile * 0.1);
+    ctx.lineTo(tile * 0.05, rightWingSpan * 0.92);
+    ctx.stroke();
+
+    // 5. Tapered 2.5D Dart Fuselage & Spine Ridge
+    const fuseGrad = ctx.createLinearGradient(-tile * 0.26, -tile * 0.12, tile * 0.38, tile * 0.12);
+    fuseGrad.addColorStop(0, "#FFFFFF");
+    fuseGrad.addColorStop(0.6, splashMode ? "#B2EBF2" : "#E2E8F0");
+    fuseGrad.addColorStop(1, splashMode ? "#00ACC1" : "#94A3B8");
+    ctx.fillStyle = ship.hitFlash > 0 ? "#FFFFFF" : fuseGrad;
+    ctx.strokeStyle = "#1E293B";
+    ctx.lineWidth = 1.45;
+    ctx.beginPath();
+    ctx.moveTo(tile * 0.39, 0);
+    ctx.quadraticCurveTo(tile * 0.18, -tile * 0.14, -tile * 0.24, -tile * 0.11);
+    ctx.lineTo(-tile * 0.28, 0);
+    ctx.lineTo(-tile * 0.24, tile * 0.11);
+    ctx.quadraticCurveTo(tile * 0.18, tile * 0.14, tile * 0.39, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Nosecone trim flash & spine ridge highlight
+    ctx.fillStyle = trimCol;
+    ctx.beginPath();
+    ctx.moveTo(tile * 0.39, 0);
+    ctx.lineTo(tile * 0.23, -tile * 0.052);
+    ctx.lineTo(tile * 0.26, 0);
+    ctx.lineTo(tile * 0.23, tile * 0.052);
+    ctx.closePath();
+    ctx.fill();
+
+    // 6. Deep Sapphire-Cyan Teardrop Cockpit Canopy + Specular Arc
+    const canGrad = ctx.createLinearGradient(-tile * 0.08, -tile * 0.07, tile * 0.16, tile * 0.07);
+    canGrad.addColorStop(0, "#67E8F9");
+    canGrad.addColorStop(0.5, "#0284C7");
+    canGrad.addColorStop(1, "#1E3A8A");
+    ctx.fillStyle = canGrad;
+    ctx.strokeStyle = "#0F172A";
+    ctx.lineWidth = 1.15;
+    ctx.beginPath();
+    ctx.moveTo(tile * 0.18, 0);
+    ctx.quadraticCurveTo(tile * 0.06, -tile * 0.082, -tile * 0.08, -tile * 0.062);
+    ctx.quadraticCurveTo(-tile * 0.12, 0, -tile * 0.08, tile * 0.062);
+    ctx.quadraticCurveTo(tile * 0.06, tile * 0.082, tile * 0.18, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(tile * 0.11, -tile * 0.028);
+    ctx.quadraticCurveTo(tile * 0.02, -tile * 0.052, -tile * 0.05, -tile * 0.032);
+    ctx.stroke();
+
+    // Muzzle flash burst at nose & cannons
+    if (ship.muzzleFlash > 0) {
+      const mfR = Math.max(4, tile * 0.13);
+      ctx.fillStyle = "#FEF9C3";
+      ctx.beginPath();
+      ctx.arc(tile * 0.44, 0, mfR, 0, Math.PI * 2);
+      ctx.fill();
+      if (ship.spreadTimer > 0) {
+        ctx.strokeStyle = "rgba(45, 212, 191, 0.92)";
+        ctx.lineWidth = 2;
+        ctx.lineCap = "round";
+        for (const fa of [-0.26, 0, 0.26]) {
+          ctx.beginPath();
+          ctx.moveTo(tile * 0.44, 0);
+          ctx.lineTo(tile * 0.44 + Math.cos(fa) * mfR * 2.0, Math.sin(fa) * mfR * 2.0);
+          ctx.stroke();
+        }
+      }
+    }
+
+    ctx.restore();
   }
 
   function findSafeSpawnTile(S, preferred, minShipDist, occupied = []) {
@@ -710,31 +1565,87 @@
     }
   }
 
-  function makeFoe(pos, { isCommander = false, warp = 0 } = {}) {
+  function makeFoe(pos, { isCommander = false, archetype = "saucer", warp = 0, curStage = 1, waveIdx = 0 } = {}) {
     const pick = CARDINAL_DIRS[Math.floor(Math.random() * CARDINAL_DIRS.length)];
-    const maxHp = isCommander ? 3 : 2;
+    const resolvedArch = isCommander ? "cruiser" : archetype || "saucer";
+    const maxHp = isCommander ? (curStage >= 3 || waveIdx >= 2 ? 5 : 4) : 2;
+    const initAng = Math.atan2(pick[1], pick[0]);
     return {
       x: pos.x,
       y: pos.y,
       hp: maxHp,
       maxHp,
       isCommander,
+      archetype: resolvedArch,
+      renderAng: initAng,
+      bossPattern: 0,
+      nextBossPattern: 0,
+      spiralPhase: Math.random() * Math.PI * 2,
+      burstQueueTimer: 0,
+      burstBaseAng: 0,
       flash: 0,
       recoilX: 0,
       recoilY: 0,
       warpTimer: warp,
       chargeTimer: 0,
-      fireTimer: (isCommander ? 1.45 : 1.35) + Math.random() * 1.0,
-      turnTimer: 1.6 + Math.random() * 1.8,
+      chargeMax: isCommander ? 0.46 : 0.42,
+      fireTimer: (isCommander ? 1.45 : resolvedArch === "interceptor" ? 1.25 : 1.35) + Math.random() * 0.95,
+      turnTimer: (resolvedArch === "interceptor" ? 1.2 : 1.6) + Math.random() * 1.6,
       dirX: pick[0],
       dirY: pick[1],
       alive: true
     };
   }
 
+  function assignEscortArchetypes(waveList, waveIdx) {
+    let escortIdx = 0;
+    const escortCount = waveList.filter(item => !item.isCommander).length;
+    return waveList.map(item => {
+      if (item.isCommander) {
+        return { ...item, archetype: "cruiser" };
+      }
+      let archetype = "saucer";
+      if (waveIdx === 0) {
+        if (escortCount >= 3 && escortIdx === escortCount - 1) {
+          archetype = "interceptor";
+        }
+      } else {
+        archetype = escortIdx % 2 === 1 ? "interceptor" : "saucer";
+      }
+      escortIdx++;
+      return { ...item, archetype };
+    });
+  }
+
   function buildWavePlan(S, spawnedFoes) {
     const total = spawnedFoes.length;
     if (total === 0) return [];
+    const curStage = Math.max(1, Number(S?.currentLevelObj?.currentStage) || 1);
+    const pickTile = idx => spawnedFoes[idx % total] || null;
+
+    if (curStage >= 3 || total >= 5) {
+      const w1Count = Math.min(4, Math.max(2, Math.ceil(total * 0.6)));
+      const w2Escorts = Math.min(4, Math.max(2, Math.floor(total * 0.6)));
+      const w3Escorts = Math.min(4, Math.max(2, Math.ceil(total * 0.5)));
+      const wave1 = Array.from({ length: w1Count }, (_, i) => ({
+        tile: pickTile(i),
+        isCommander: false
+      }));
+      const wave2 = Array.from({ length: w2Escorts }, (_, i) => ({
+        tile: pickTile(i + w1Count),
+        isCommander: false
+      }));
+      wave2.push({ tile: pickTile(0), isCommander: true });
+      const wave3 = Array.from({ length: w3Escorts }, (_, i) => ({
+        tile: pickTile(i + 1),
+        isCommander: false
+      }));
+      wave3.push({ tile: pickTile(total - 1), isCommander: true });
+      if (curStage >= 4) {
+        wave3.push({ tile: pickTile(Math.floor(total / 2)), isCommander: true });
+      }
+      return [wave1, wave2, wave3].map((w, idx) => assignEscortArchetypes(w, idx));
+    }
 
     if (total === 1) {
       const p0 = spawnedFoes[0];
@@ -744,7 +1655,7 @@
           { tile: p0, isCommander: false },
           { tile: null, isCommander: true }
         ]
-      ];
+      ].map((w, idx) => assignEscortArchetypes(w, idx));
     }
 
     if (total <= 3) {
@@ -753,14 +1664,13 @@
         tile,
         isCommander: idx === spawnedFoes.length - 1
       }));
-      return [wave1, wave2];
+      return [wave1, wave2].map((w, idx) => assignEscortArchetypes(w, idx));
     }
 
-    const split = Math.ceil(total / 2);
-    const wave1 = spawnedFoes.slice(0, split).map(tile => ({ tile, isCommander: false }));
-    const wave2 = spawnedFoes.slice(split).map(tile => ({ tile, isCommander: false }));
-    wave2.push({ tile: spawnedFoes[0], isCommander: true });
-    return [wave1, wave2];
+    const w1 = spawnedFoes.slice(0, 3).map(tile => ({ tile, isCommander: false }));
+    const w2 = spawnedFoes.slice(1).map(tile => ({ tile, isCommander: false }));
+    w2.push({ tile: spawnedFoes[0], isCommander: true });
+    return [w1, w2].map((w, idx) => assignEscortArchetypes(w, idx));
   }
 
   function countRemainingFoes(S) {
@@ -773,19 +1683,33 @@
 
   function spawnWave(S, waveIdx, withWarp) {
     const plan = S.blasterWavePlan?.[waveIdx] || [];
+    const curStage = Math.max(1, Number(S?.currentLevelObj?.currentStage) || 1);
     S.blasterWaveIndex = waveIdx;
     const occupied = [];
     S.blasterFoes = plan.map(spec => {
       const pos = findSafeSpawnTile(S, spec.tile, withWarp ? 2.8 : 1.6, occupied);
       occupied.push(pos);
-      return makeFoe(pos, { isCommander: spec.isCommander, warp: withWarp ? 0.85 : 0 });
+      return makeFoe(pos, {
+        isCommander: spec.isCommander,
+        archetype: spec.archetype || (spec.isCommander ? "cruiser" : "saucer"),
+        warp: withWarp ? 0.85 : 0,
+        curStage,
+        waveIdx
+      });
     });
     S.foesRemaining = countRemainingFoes(S);
     if (withWarp && plan.length > 0) {
       const spaceMode = isSpaceThemed(S);
+      const isFinalWave = waveIdx + 1 === S.blasterWavePlan.length && S.blasterWavePlan.length >= 3;
       S.blasterWaveBanner = {
         text: `WAVE ${waveIdx + 1}/${S.blasterWavePlan.length}!`,
-        sub: spaceMode ? "Commander inbound!" : "Boss inbound!",
+        sub: isFinalWave
+          ? spaceMode
+            ? "Final Armada inbound!"
+            : "Final Boss wave!"
+          : spaceMode
+            ? "Commander Cruiser inbound!"
+            : "Boss Cruiser inbound!",
         timer: 1.65
       };
     }
@@ -811,8 +1735,10 @@
     }
 
     const hasSpread = S.ship.spreadTimer > 0;
+    const combo = Math.max(1, S.blasterCombo || 1);
+    const highCombo = combo >= 4;
     const angles = hasSpread ? [baseAngle - 0.2, baseAngle, baseAngle + 0.2] : [baseAngle];
-    const speed = hasSpread ? 14.6 : 13.9;
+    const speed = (hasSpread ? 14.6 : 13.9) * (highCombo ? 1.06 : 1);
 
     for (const ang of angles) {
       const nx = Math.cos(ang);
@@ -824,31 +1750,53 @@
         vx: nx * speed,
         vy: ny * speed,
         life: 1.45,
-        powered: hasSpread || S.ship.rapidTimer > 0
+        powered: hasSpread || S.ship.rapidTimer > 0,
+        comboBoost: highCombo
       });
     }
 
     S.ship.muzzleFlash = 0.08;
     S.ship.recoil = 0.14;
     const baseCd = S.ship.rapidTimer > 0 ? 0.13 : hasSpread ? 0.22 : 0.25;
-    S.ship.fireCd = baseCd / Math.max(0.6, S.physics.fireRate);
-    sfx("laser");
+    const comboCadenceScale = Math.max(0.8, 1 - (combo - 1) * 0.045);
+    S.ship.fireCd = (baseCd * comboCadenceScale) / Math.max(0.6, S.physics.fireRate);
+    sfx("laser", { pitch: 1 + (combo - 1) * 0.04 });
+  }
+
+  function stepShipAxisSafe(api, ship, dx, dy, hw) {
+    if (dx) {
+      if (!api.rectHitsWall(ship.x + dx, ship.y, hw, hw)) {
+        ship.x += dx;
+      }
+    }
+    if (dy) {
+      if (!api.rectHitsWall(ship.x, ship.y + dy, hw, hw)) {
+        ship.y += dy;
+      }
+    }
   }
 
   global.SketchModes.blaster = {
     init(S, api, spawnedFoes) {
+      detachBlasterKeyListener(S);
       S.bullets = [];
       S.foeBullets = [];
       S.blasterPowerups = [];
       S.blasterHitRings = [];
       S.blasterTrails = [];
+      S.blasterDashGhosts = [];
       S.blasterSparks = [];
       S.blasterAimPings = [];
       S.blasterRockHits = {};
       S.blasterKillCount = 0;
       S.blasterStreak = 0;
       S.blasterStreakTimer = 0;
+      S.blasterScore = 0;
+      S.blasterCombo = 1;
+      S.blasterComboMeter = 0;
+      S.blasterComboTimer = 0;
       S.blasterTrailCd = 0;
+      S.blasterDashGhostCd = 0;
       S.blasterPowerupSpawned = false;
       S.blasterElapsed = 0;
       S.blasterPlayerActed = false;
@@ -860,6 +1808,7 @@
         y: S.startPos.y + 0.5,
         faceX: 1,
         faceY: 0,
+        bankVisual: 0,
         fireCd: 0,
         rapidTimer: 0,
         spreadTimer: 0,
@@ -867,7 +1816,15 @@
         recoil: 0,
         moving: false,
         hitFlash: 0,
-        invuln: 0
+        invuln: 0,
+        dashRequested: false,
+        dashTapDir: null,
+        phaseDashTimer: 0,
+        phaseDashCd: 0,
+        dashVx: 0,
+        dashVy: 0,
+        prevHeld: { left: false, right: false, up: false, down: false },
+        lastTapAt: { left: -9, right: -9, up: -9, down: -9 }
       };
 
       S.blasterWavePlan = buildWavePlan(S, spawnedFoes);
@@ -907,6 +1864,12 @@
         S.ship.faceX = Math.cos(snapAng);
         S.ship.faceY = Math.sin(snapAng);
       }
+
+      attachBlasterKeyListener(S);
+    },
+
+    destroy(S) {
+      detachBlasterKeyListener(S);
     },
 
     isGoalLocked(S) {
@@ -918,6 +1881,9 @@
         foesRemaining: S.foesRemaining,
         wave: (S.blasterWaveIndex || 0) + 1,
         wavesTotal: (S.blasterWavePlan || []).length,
+        score: S.blasterScore || 0,
+        combo: S.blasterCombo || 1,
+        dashReady: S.ship ? (S.ship.phaseDashCd || 0) <= 0 : true,
         actionReady: S.ship ? S.ship.fireCd <= 0 : true
       };
     },
@@ -929,7 +1895,14 @@
     onDeath(S, api, respawn) {
       S.blasterStreak = 0;
       S.blasterStreakTimer = 0;
+      S.blasterCombo = 1;
+      S.blasterComboMeter = 0;
+      S.blasterComboTimer = 0;
       S.actionQueued = false;
+      if (S.ship) {
+        S.ship.dashRequested = false;
+        S.ship.phaseDashTimer = 0;
+      }
       if (respawn) {
         S.ship.x = S.startPos.x + 0.5;
         S.ship.y = S.startPos.y + 0.5;
@@ -946,6 +1919,7 @@
           const dist = Math.hypot(dx, dy);
           if (dist < 3.0) {
             f.chargeTimer = 0;
+            f.burstQueueTimer = 0;
             f.fireTimer = Math.max(f.fireTimer, 1.4);
           }
           if (dist < 1.9) {
@@ -1010,11 +1984,21 @@
       if (ship.muzzleFlash > 0) ship.muzzleFlash -= dt;
       if (ship.recoil > 0) ship.recoil = Math.max(0, ship.recoil - dt * 1.4);
       if (ship.hitFlash > 0) ship.hitFlash -= dt;
+      if (ship.phaseDashCd > 0) ship.phaseDashCd = Math.max(0, ship.phaseDashCd - dt);
       if (S.blasterTrailCd > 0) S.blasterTrailCd -= dt;
+      if (S.blasterDashGhostCd > 0) S.blasterDashGhostCd -= dt;
       if (S.blasterGateHintCd > 0) S.blasterGateHintCd -= dt;
       if (S.blasterStreakTimer > 0) {
         S.blasterStreakTimer -= dt;
         if (S.blasterStreakTimer <= 0) S.blasterStreak = 0;
+      }
+      if (S.blasterComboTimer > 0) {
+        S.blasterComboTimer -= dt;
+        if (S.blasterComboTimer <= 0) {
+          S.blasterComboTimer = 0;
+          S.blasterCombo = 1;
+          S.blasterComboMeter = 0;
+        }
       }
       if (S.blasterWaveBanner) {
         S.blasterWaveBanner.timer -= dt;
@@ -1031,82 +2015,212 @@
           api.addPopup(
             spot.x,
             spot.y - 0.35,
-            splashMode ? "💦 3× SPLASH!" : isSpaceThemed(S) ? "⚡ 3× LASER!" : "⚡ 3× BLAST!",
+            splashMode ? "3x SPLASH!" : isSpaceThemed(S) ? "3x LASER!" : "3x BLAST!",
             "#2D8CB8"
           );
         }
       }
 
-      // 8-way ship movement + thruster trail
+      // Directional double-tap (<= 250ms rising edge) for Phase Dash
+      ship.prevHeld = ship.prevHeld || { left: false, right: false, up: false, down: false };
+      ship.lastTapAt = ship.lastTapAt || { left: -9, right: -9, up: -9, down: -9 };
+      for (const dir of ["left", "right", "up", "down"]) {
+        const nowHeld = Boolean(held[dir]);
+        if (nowHeld && !ship.prevHeld[dir]) {
+          if (S.blasterElapsed - ship.lastTapAt[dir] <= 0.25) {
+            ship.dashRequested = true;
+            ship.dashTapDir = dir;
+          }
+          ship.lastTapAt[dir] = S.blasterElapsed;
+        }
+        ship.prevHeld[dir] = nowHeld;
+      }
+
+      // 8-way ship movement + Phase Dash + thruster trail
       const mx = (held.right ? 1 : 0) - (held.left ? 1 : 0);
       const my = (held.down ? 1 : 0) - (held.up ? 1 : 0);
       const isMoving = mx !== 0 || my !== 0;
-      if (isMoving || held.action || S.actionQueued) {
+      if (isMoving || held.action || S.actionQueued || ship.dashRequested) {
         S.blasterPlayerActed = true;
       }
-      if (isMoving) {
+
+      const prevFaceX = ship.faceX || 1;
+      const prevFaceY = ship.faceY || 0;
+      if (isMoving && ship.phaseDashTimer <= 0) {
         const l = Math.hypot(mx, my);
         ship.faceX = mx / l;
         ship.faceY = my / l;
       }
 
-      const spd = 5.2 * physics.speed;
+      // Smooth visual banking roll from turning / lateral velocity relative to nose
+      const turnCross = prevFaceX * ship.faceY - prevFaceY * ship.faceX;
+      const strafeDot = isMoving
+        ? (-ship.faceY * mx + ship.faceX * my) / Math.max(1, Math.hypot(mx, my))
+        : 0;
+      const targetBank = Math.max(-1, Math.min(1, turnCross * 4.5 + strafeDot * 0.65));
+      ship.bankVisual = (ship.bankVisual || 0) + (targetBank - (ship.bankVisual || 0)) * Math.min(1, dt * 10);
+
+      // Trigger Invulnerable Phase Dash if requested & ready
+      if (ship.dashRequested) {
+        ship.dashRequested = false;
+        if (ship.phaseDashCd <= 0 && ship.phaseDashTimer <= 0) {
+          let dx = mx;
+          let dy = my;
+          if (dx === 0 && dy === 0 && ship.dashTapDir) {
+            if (ship.dashTapDir === "left") dx = -1;
+            else if (ship.dashTapDir === "right") dx = 1;
+            else if (ship.dashTapDir === "up") dy = -1;
+            else if (ship.dashTapDir === "down") dy = 1;
+          }
+          if (dx === 0 && dy === 0) {
+            dx = ship.faceX || 1;
+            dy = ship.faceY || 0;
+          }
+          const dl = Math.hypot(dx, dy) || 1;
+          dx /= dl;
+          dy /= dl;
+          ship.faceX = dx;
+          ship.faceY = dy;
+          ship.dashTapDir = null;
+          const dashSpd = 15.8 * physics.speed;
+          ship.phaseDashTimer = PHASE_DASH_DURATION;
+          ship.phaseDashCd = PHASE_DASH_COOLDOWN;
+          ship.dashVx = dx * dashSpd;
+          ship.dashVy = dy * dashSpd;
+          ship.invuln = Math.max(ship.invuln, 0.25);
+          S.blasterDashGhostCd = 0;
+          sfx("dash", { pitch: 1.08 });
+          S.blasterHitRings.push({
+            x: ship.x,
+            y: ship.y,
+            r: 0.16,
+            maxR: 0.78,
+            life: 0.22,
+            maxLife: 0.22,
+            color: "#38BDF8"
+          });
+          spawnSpaceSparks(S, ship.x, ship.y, 6, ["#38BDF8", "#C084FC", "#FFFFFF"], [1.6, 4.2]);
+        }
+      }
+
       const hw = 0.27;
       const prevX = ship.x;
       const prevY = ship.y;
-      const moveLen = isMoving ? Math.hypot(mx, my) : 1;
-      const stepX = mx ? (mx / moveLen) * spd * dt : 0;
-      const stepY = my ? (my / moveLen) * spd * dt : 0;
-      if (stepX) {
-        if (!api.rectHitsWall(ship.x + stepX, ship.y, hw, hw)) {
-          ship.x += stepX;
-        } else if (my === 0) {
-          // Smooth arcade corner-sliding around cover asteroids when slightly off-center
-          const nudge = Math.min(0.24, Math.abs(stepX) * 1.15);
-          for (const dir of [-1, 1]) {
-            if (
-              !api.rectHitsWall(ship.x, ship.y + dir * nudge, hw, hw) &&
-              !api.rectHitsWall(ship.x + stepX, ship.y + dir * 0.24, hw, hw)
-            ) {
-              ship.y += dir * Math.min(0.24, spd * 0.78 * dt);
-              break;
-            }
-          }
-        }
-      }
-      if (stepY) {
-        if (!api.rectHitsWall(ship.x, ship.y + stepY, hw, hw)) {
-          ship.y += stepY;
-        } else if (mx === 0) {
-          const nudge = Math.min(0.24, Math.abs(stepY) * 1.15);
-          for (const dir of [-1, 1]) {
-            if (
-              !api.rectHitsWall(ship.x + dir * nudge, ship.y, hw, hw) &&
-              !api.rectHitsWall(ship.x + dir * 0.24, ship.y + stepY, hw, hw)
-            ) {
-              ship.x += dir * Math.min(0.24, spd * 0.78 * dt);
-              break;
-            }
-          }
-        }
-      }
-      ship.moving = isMoving && Math.hypot(ship.x - prevX, ship.y - prevY) > 0.002;
 
-      if (ship.moving && S.blasterTrailCd <= 0) {
-        S.blasterTrailCd = 0.055;
+      if (ship.phaseDashTimer > 0) {
+        const dashDt = Math.min(dt, ship.phaseDashTimer);
+        ship.phaseDashTimer = Math.max(0, ship.phaseDashTimer - dt);
+        const totalMove = Math.hypot(ship.dashVx * dashDt, ship.dashVy * dashDt);
+        const dashSteps = Math.max(2, Math.min(6, Math.ceil(totalMove / 0.2)));
+        const subDx = (ship.dashVx * dashDt) / dashSteps;
+        const subDy = (ship.dashVy * dashDt) / dashSteps;
+        for (let st = 0; st < dashSteps; st++) {
+          stepShipAxisSafe(api, ship, subDx, subDy, hw);
+          // Phase Graze bonus when dashing close past enemy shots!
+          for (const b of S.foeBullets) {
+            if (!b.grazed && Math.hypot(b.x - ship.x, b.y - ship.y) < 0.62) {
+              b.grazed = true;
+              const comboNow = Math.max(1, S.blasterCombo || 1);
+              const bonusPts = 100 * comboNow;
+              S.blasterScore = (S.blasterScore || 0) + bonusPts;
+              S.blasterComboTimer = COMBO_DURATION;
+              S.blasterComboMeter = Math.min(8, (S.blasterComboMeter || 0) + 1);
+              S.blasterCombo = Math.min(5, 1 + Math.floor(S.blasterComboMeter / 2));
+              S.blasterHitRings.push({
+                x: b.x,
+                y: b.y,
+                r: 0.12,
+                maxR: 0.56,
+                life: 0.2,
+                maxLife: 0.2,
+                color: "#38BDF8"
+              });
+              api.addPopup(ship.x, ship.y - 0.42, `PHASE GRAZE! +${bonusPts}`, "#38BDF8", 1.08);
+              sfx("coin", { pitch: 1.45 });
+              api.emitHud();
+            }
+          }
+        }
+        if (!prefersReducedMotion() && S.blasterDashGhostCd <= 0) {
+          S.blasterDashGhostCd = 0.038;
+          S.blasterDashGhosts = S.blasterDashGhosts || [];
+          if (S.blasterDashGhosts.length >= 8) S.blasterDashGhosts.shift();
+          S.blasterDashGhosts.push({
+            x: ship.x,
+            y: ship.y,
+            ang: Math.atan2(ship.faceY, ship.faceX),
+            life: 0.22,
+            maxLife: 0.22
+          });
+        }
+        ship.moving = Math.hypot(ship.x - prevX, ship.y - prevY) > 0.002;
+      } else {
+        const spd = 5.2 * physics.speed;
+        const moveLen = isMoving ? Math.hypot(mx, my) : 1;
+        const stepX = mx ? (mx / moveLen) * spd * dt : 0;
+        const stepY = my ? (my / moveLen) * spd * dt : 0;
+        if (stepX) {
+          if (!api.rectHitsWall(ship.x + stepX, ship.y, hw, hw)) {
+            ship.x += stepX;
+          } else if (my === 0) {
+            // Smooth arcade corner-sliding around cover asteroids when slightly off-center
+            const nudge = Math.min(0.24, Math.abs(stepX) * 1.15);
+            for (const dir of [-1, 1]) {
+              if (
+                !api.rectHitsWall(ship.x, ship.y + dir * nudge, hw, hw) &&
+                !api.rectHitsWall(ship.x + stepX, ship.y + dir * 0.24, hw, hw)
+              ) {
+                ship.y += dir * Math.min(0.24, spd * 0.78 * dt);
+                break;
+              }
+            }
+          }
+        }
+        if (stepY) {
+          if (!api.rectHitsWall(ship.x, ship.y + stepY, hw, hw)) {
+            ship.y += stepY;
+          } else if (mx === 0) {
+            const nudge = Math.min(0.24, Math.abs(stepY) * 1.15);
+            for (const dir of [-1, 1]) {
+              if (
+                !api.rectHitsWall(ship.x + dir * nudge, ship.y, hw, hw) &&
+                !api.rectHitsWall(ship.x + dir * 0.24, ship.y + stepY, hw, hw)
+              ) {
+                ship.x += dir * Math.min(0.24, spd * 0.78 * dt);
+                break;
+              }
+            }
+          }
+        }
+        ship.moving = isMoving && Math.hypot(ship.x - prevX, ship.y - prevY) > 0.002;
+      }
+
+      if ((ship.moving || ship.phaseDashTimer > 0) && S.blasterTrailCd <= 0) {
+        S.blasterTrailCd = ship.phaseDashTimer > 0 ? 0.032 : 0.055;
         S.blasterTrails = S.blasterTrails || [];
         S.blasterTrails.push({
           x: ship.x - ship.faceX * 0.24,
           y: ship.y - ship.faceY * 0.24,
           life: 0.22,
           maxLife: 0.22,
-          color: ship.spreadTimer > 0 ? "#3BA3C7" : ship.rapidTimer > 0 ? "#F4B63D" : "#7C74BD"
+          color:
+            ship.phaseDashTimer > 0
+              ? "#A855F7"
+              : ship.spreadTimer > 0
+                ? "#3BA3C7"
+                : ship.rapidTimer > 0
+                  ? "#F4B63D"
+                  : "#7C74BD"
         });
       }
 
       S.blasterTrails = (S.blasterTrails || []).filter(tr => {
         tr.life -= dt;
         return tr.life > 0;
+      });
+      S.blasterDashGhosts = (S.blasterDashGhosts || []).filter(g => {
+        g.life -= dt;
+        return g.life > 0;
       });
 
       if ((held.action || S.actionQueued) && ship.fireCd <= 0) {
@@ -1121,6 +2235,7 @@
         S.playGrid[ty][tx] = ".";
         S.coinsGot++;
         ship.rapidTimer = 6.0;
+        S.blasterScore = (S.blasterScore || 0) + 75 * Math.max(1, S.blasterCombo || 1);
         sfx("coin");
         api.burst(ship.x, ship.y, "#E5A93C");
         api.addPopup(ship.x, ship.y - 0.38, "RAPID FIRE!", "#E5A93C");
@@ -1134,6 +2249,7 @@
         if (p.life <= 0) return false;
         if (Math.hypot(ship.x - p.x, ship.y - p.y) < 0.58) {
           ship.spreadTimer = 8.0;
+          S.blasterScore = (S.blasterScore || 0) + 100 * Math.max(1, S.blasterCombo || 1);
           sfx("boost");
           api.burst(p.x, p.y, "#3BA3C7");
           api.burst(p.x, p.y, "#F4B63D");
@@ -1141,10 +2257,11 @@
           api.addPopup(
             p.x,
             p.y - 0.4,
-            splashMode ? "💦 TRIPLE SPLASH!" : isSpaceThemed(S) ? "⚡ TRIPLE LASER!" : "⚡ TRIPLE BLAST!",
+            splashMode ? "TRIPLE SPLASH!" : isSpaceThemed(S) ? "TRIPLE LASER!" : "TRIPLE BLAST!",
             "#2D8CB8"
           );
           S.blasterHitRings.push({ x: p.x, y: p.y, r: 0.2, maxR: 1.05, life: 0.3, maxLife: 0.3, color: "#F4B63D" });
+          api.emitHud();
           return false;
         }
         return true;
@@ -1184,15 +2301,15 @@
           b.x += b.vx * subDt;
           b.y += b.vy * subDt;
           if (b.life <= 0 || api.isWallAt(b.x, b.y)) {
-            api.burst(b.x, b.y, b.powered ? "#EAB95C" : "#76D4E6");
+            api.burst(b.x, b.y, b.powered || b.comboBoost ? "#EAB95C" : "#76D4E6");
             if (b.life > 0) {
-              recordRockHit(S, b.x, b.y, b.powered ? "powered" : "player");
+              recordRockHit(S, b.x, b.y, b.powered || b.comboBoost ? "powered" : "player");
               spawnSpaceSparks(
                 S,
                 b.x,
                 b.y,
                 4,
-                b.powered ? ["#F2D188", "#C8C2DC", "#EAB95C"] : ["#9EE4F2", "#B8B2D4", "#76D4E6"],
+                b.powered || b.comboBoost ? ["#F2D188", "#C8C2DC", "#EAB95C"] : ["#9EE4F2", "#B8B2D4", "#76D4E6"],
                 [1.2, 3.0]
               );
               S.blasterHitRings.push({
@@ -1202,20 +2319,29 @@
                 maxR: 0.34,
                 life: 0.14,
                 maxLife: 0.14,
-                color: b.powered ? "#EED084" : "#8ADCEB"
+                color: b.powered || b.comboBoost ? "#EED084" : "#8ADCEB"
               });
             }
             return false;
           }
           for (const f of S.blasterFoes) {
             if (!f.alive || f.warpTimer > 0) continue;
-            const hitRad = f.isCommander ? 0.52 : 0.46;
+            const hitRad = f.isCommander ? 0.54 : 0.46;
             if (Math.hypot(b.x - f.x, b.y - f.y) < hitRad) {
               f.hp--;
               f.flash = 0.16;
               const bLen = Math.hypot(b.vx, b.vy) || 1;
               f.recoilX = (b.vx / bLen) * 0.14;
               f.recoilY = (b.vy / bLen) * 0.14;
+
+              // Update Hit/Kill Combo Multiplier (x1 -> x2..x5) & Score
+              const prevCombo = S.blasterCombo || 1;
+              S.blasterComboTimer = COMBO_DURATION;
+              S.blasterComboMeter = Math.min(8, (S.blasterComboMeter || 0) + (f.hp <= 0 ? 2 : 1));
+              S.blasterCombo = Math.min(5, 1 + Math.floor(S.blasterComboMeter / 2));
+              const ptsAward = (f.hp <= 0 ? (f.isCommander ? 400 : 150) : 40) * S.blasterCombo;
+              S.blasterScore = (S.blasterScore || 0) + ptsAward;
+
               S.blasterHitRings.push({
                 x: f.x,
                 y: f.y,
@@ -1232,7 +2358,7 @@
                   S,
                   f.x,
                   f.y,
-                  f.isCommander ? 14 : 9,
+                  f.isCommander ? 16 : 9,
                   f.isCommander ? ["#EED084", "#B898E8", "#76D4E6", "#FFFFFF"] : ["#EED084", "#E58A9C", "#8ADCEB"],
                   [1.8, 4.8]
                 );
@@ -1259,6 +2385,7 @@
                     color: "#76D4E6"
                   });
                 }
+                const comboTag = S.blasterCombo >= 2 ? ` x${S.blasterCombo}` : "";
                 if (S.foesRemaining === 0) {
                   const spaceMode = isSpaceThemed(S);
                   sfx("boost", { pitch: 1.28 });
@@ -1277,28 +2404,31 @@
                   );
                 } else if (f.isCommander) {
                   sfx("boost", { pitch: 1.26 });
-                  api.addPopup(f.x, f.y - 0.36, "COMMANDER DOWN!", "#EAB95C", 1.15);
+                  api.addPopup(f.x, f.y - 0.36, `COMMANDER DOWN! +${ptsAward}`, "#EAB95C", 1.15);
                 } else if (activeLeft === 0) {
                   sfx("boost", { pitch: 1.12 });
-                  api.addPopup(f.x, f.y - 0.35, "WAVE CLEAR!", "#7C74BD");
-                } else if (S.blasterStreak >= 3) {
-                  sfx("boost", { pitch: 1.24 });
-                  api.addPopup(f.x, f.y - 0.34, "MEGA BLAST!", "#F4B63D");
-                } else if (S.blasterStreak === 2) {
+                  api.addPopup(f.x, f.y - 0.35, `WAVE CLEAR! +${ptsAward}`, "#7C74BD");
+                } else if (S.blasterCombo >= 3) {
+                  sfx("boost", { pitch: 1.18 + S.blasterCombo * 0.04 });
+                  api.addPopup(f.x, f.y - 0.34, `x${S.blasterCombo} COMBO! +${ptsAward}`, "#F4B63D", 1.12);
+                } else if (S.blasterStreak >= 2 || S.blasterCombo === 2) {
                   sfx("boost", { pitch: 1.12 });
-                  api.addPopup(f.x, f.y - 0.34, "DOUBLE BLAST!", "#3BA3C7");
+                  api.addPopup(f.x, f.y - 0.34, `DOUBLE BLAST!${comboTag}`, "#3BA3C7");
                 } else {
                   sfx("boost", { pitch: 0.96 });
-                  api.addPopup(f.x, f.y - 0.32, "BLAST!", "#4B9F78");
+                  api.addPopup(f.x, f.y - 0.32, `BLAST! +${ptsAward}`, "#4B9F78");
                 }
                 api.emitHud();
               } else {
                 sfx("click", { pitch: f.isCommander ? 1.25 : 1.55 });
-                api.shake(f.isCommander && f.hp === 1 ? 2.6 : 1.5);
-                if (f.isCommander && f.hp === 1) {
+                api.shake(f.isCommander && f.hp <= 2 ? 2.6 : 1.5);
+                if (f.isCommander && f.hp === 2) {
                   spawnSpaceSparks(S, f.x, f.y, 8, ["#F4CC62", "#FFFFFF", "#E88A98"], [1.4, 3.6]);
                   api.addPopup(f.x, f.y - 0.38, "SHIELD CRACKED!", "#F4CC62");
+                } else if (S.blasterCombo > prevCombo && S.blasterCombo >= 2) {
+                  api.addPopup(f.x, f.y - 0.34, `x${S.blasterCombo} COMBO!`, "#F4B63D");
                 }
+                api.emitHud();
               }
               return false;
             }
@@ -1316,7 +2446,10 @@
         api.emitHud();
       }
 
-      // Foe patrol + telegraphed dodgeable plasma fire
+      // Foe patrol + telegraphed dodgeable plasma & Boss Cruiser patterns
+      const hasLiveBoss = S.blasterFoes.some(k => k.alive && k.isCommander);
+      const maxFoeBullets = hasLiveBoss ? 16 : (S.blasterWaveIndex || 0) > 0 ? 5 : 4;
+
       for (const f of S.blasterFoes) {
         if (!f.alive) continue;
         if (f.flash > 0) f.flash -= dt;
@@ -1328,7 +2461,7 @@
           continue;
         }
 
-        // Subtle battle-damage spark wisps on wounded UFOs so players read damaged ships immediately
+        // Subtle battle-damage spark wisps on wounded foes
         if (f.hp < f.maxHp && Math.random() < dt * 4.5) {
           spawnSpaceSparks(
             S,
@@ -1340,7 +2473,7 @@
           );
         }
 
-        const foeSpd = f.isCommander ? 1.95 : 1.55;
+        const foeSpd = f.isCommander ? 1.95 : f.archetype === "interceptor" ? 2.1 : 1.55;
         const fnx = f.x + f.dirX * foeSpd * dt;
         const fny = f.y + f.dirY * foeSpd * dt;
         f.turnTimer = (f.turnTimer || 1.8) - dt;
@@ -1353,24 +2486,142 @@
           const [dx, dy] = pickOpenDirection(api, f);
           f.dirX = dx;
           f.dirY = dy;
-          f.turnTimer = 1.4 + Math.random() * 1.8;
+          f.turnTimer = (f.archetype === "interceptor" ? 1.1 : 1.4) + Math.random() * 1.6;
         } else {
           f.x = fnx;
           f.y = fny;
         }
 
-        // Charge-up telegraph before firing so shots are readable & dodgeable.
-        // Hold opening enemy fire until the player acts (or after 3.0s grace) so no one dies before touching controls.
-        const maxFoeBullets = (S.blasterWaveIndex || 0) > 0 ? 5 : 4;
+        // Smooth visual heading for Interceptors & Cruisers
+        const desiredHeading =
+          f.chargeTimer > 0 || f.isCommander
+            ? Math.atan2(ship.y - f.y, ship.x - f.x)
+            : Math.atan2(f.dirY || 0, f.dirX || 1);
+        f.renderAng = lerpAngle(f.renderAng ?? desiredHeading, desiredHeading, Math.min(1, dt * (f.isCommander ? 5.5 : 9.0)));
+
+        // Queued second burst for Wave 3 Twin Rapid Lance (Pattern 2)
+        if (f.burstQueueTimer > 0) {
+          f.burstQueueTimer -= dt;
+          if (f.burstQueueTimer <= 0 && S.foeBullets.length < maxFoeBullets) {
+            const baseAng = Math.atan2(ship.y - f.y, ship.x - f.x);
+            for (const off of [-0.24, 0, 0.24]) {
+              const ang = baseAng + off;
+              if (S.foeBullets.length >= maxFoeBullets) break;
+              S.foeBullets.push({
+                x: f.x + Math.cos(ang) * 0.3,
+                y: f.y + Math.sin(ang) * 0.3,
+                vx: Math.cos(ang) * 3.7,
+                vy: Math.sin(ang) * 3.7,
+                life: 2.8,
+                isCommander: true,
+                novaOrb: false
+              });
+            }
+            S.blasterHitRings.push({
+              x: f.x,
+              y: f.y,
+              r: 0.22,
+              maxR: 0.65,
+              life: 0.16,
+              maxLife: 0.16,
+              color: "#F472B6"
+            });
+          }
+        }
+
+        // Charge-up telegraph before firing so shots are readable & dodgeable
         if (f.chargeTimer > 0) {
           f.chargeTimer -= dt;
           if (f.chargeTimer <= 0) {
-            if (S.foeBullets.length < maxFoeBullets && hasClearLineOfSight(api, f.x, f.y, ship.x, ship.y)) {
+            if (f.isCommander) {
+              const pat = f.nextBossPattern || 0;
+              const isWave3Plus = (S.blasterWaveIndex || 0) >= 2;
               const dx = ship.x - f.x;
               const dy = ship.y - f.y;
               const baseAng = Math.atan2(dy, dx);
-              const shotAngles = f.isCommander ? [baseAng - 0.26, baseAng + 0.26] : [baseAng];
-              const shotSpd = f.isCommander ? 3.55 : 3.8;
+              const clearLos = hasClearLineOfSight(api, f.x, f.y, ship.x, ship.y);
+
+              if (pat === 1 && S.foeBullets.length < maxFoeBullets) {
+                // Pattern 1: Rotating Radial Nova Ring (6 orbs Wave 2, 8 orbs Wave 3+)
+                const count = isWave3Plus ? 8 : 6;
+                const phase = f.spiralPhase || 0;
+                f.spiralPhase = phase + 0.42;
+                const shotSpd = 2.85;
+                for (let k = 0; k < count; k++) {
+                  if (S.foeBullets.length >= maxFoeBullets) break;
+                  const ang = phase + (k * Math.PI * 2) / count;
+                  S.foeBullets.push({
+                    x: f.x + Math.cos(ang) * 0.32,
+                    y: f.y + Math.sin(ang) * 0.32,
+                    vx: Math.cos(ang) * shotSpd,
+                    vy: Math.sin(ang) * shotSpd,
+                    life: 3.1,
+                    isCommander: true,
+                    novaOrb: true
+                  });
+                }
+                S.blasterHitRings.push({
+                  x: f.x,
+                  y: f.y,
+                  r: 0.28,
+                  maxR: 0.96,
+                  life: 0.22,
+                  maxLife: 0.22,
+                  color: "#F4B63D"
+                });
+              } else if (clearLos && S.foeBullets.length < maxFoeBullets) {
+                if (pat === 2 && isWave3Plus) {
+                  // Pattern 2: Wave 3 Twin Rapid Lance + queued 3-orb follow-up
+                  const shotSpd = 3.85;
+                  for (const off of [-0.12, 0.12]) {
+                    const ang = baseAng + off;
+                    S.foeBullets.push({
+                      x: f.x + Math.cos(ang) * 0.3,
+                      y: f.y + Math.sin(ang) * 0.3,
+                      vx: Math.cos(ang) * shotSpd,
+                      vy: Math.sin(ang) * shotSpd,
+                      life: 2.8,
+                      isCommander: true,
+                      novaOrb: false
+                    });
+                  }
+                  f.burstQueueTimer = 0.24;
+                  f.burstBaseAng = baseAng;
+                } else {
+                  // Pattern 0: Aimed Fan Volley (3-way Wave 2, 5-way Wave 3+)
+                  const offsets = isWave3Plus ? [-0.46, -0.23, 0, 0.23, 0.46] : [-0.28, 0, 0.28];
+                  const shotSpd = 3.45;
+                  for (const off of offsets) {
+                    if (S.foeBullets.length >= maxFoeBullets) break;
+                    const ang = baseAng + off;
+                    S.foeBullets.push({
+                      x: f.x + Math.cos(ang) * 0.3,
+                      y: f.y + Math.sin(ang) * 0.3,
+                      vx: Math.cos(ang) * shotSpd,
+                      vy: Math.sin(ang) * shotSpd,
+                      life: 2.85,
+                      isCommander: true,
+                      novaOrb: false
+                    });
+                  }
+                }
+                S.blasterHitRings.push({
+                  x: f.x,
+                  y: f.y,
+                  r: 0.26,
+                  maxR: 0.72,
+                  life: 0.18,
+                  maxLife: 0.18,
+                  color: "#D88AB8"
+                });
+              }
+              const patMod = isWave3Plus ? 3 : 2;
+              f.bossPattern = ((f.nextBossPattern || 0) + 1) % patMod;
+            } else if (S.foeBullets.length < maxFoeBullets && hasClearLineOfSight(api, f.x, f.y, ship.x, ship.y)) {
+              const dx = ship.x - f.x;
+              const dy = ship.y - f.y;
+              const baseAng = Math.atan2(dy, dx);
+              const shotSpd = f.archetype === "interceptor" ? 4.05 : 3.75;
               S.blasterHitRings.push({
                 x: f.x,
                 y: f.y,
@@ -1378,38 +2629,42 @@
                 maxR: 0.62,
                 life: 0.16,
                 maxLife: 0.16,
-                color: f.isCommander ? "#D88AB8" : "#E88A98"
+                color: f.archetype === "interceptor" ? "#A78BFA" : "#E88A98"
               });
-              for (const ang of shotAngles) {
-                S.foeBullets.push({
-                  x: f.x + Math.cos(ang) * 0.26,
-                  y: f.y + Math.sin(ang) * 0.26,
-                  vx: Math.cos(ang) * shotSpd,
-                  vy: Math.sin(ang) * shotSpd,
-                  life: 2.8,
-                  isCommander: f.isCommander
-                });
-              }
+              S.foeBullets.push({
+                x: f.x + Math.cos(baseAng) * 0.26,
+                y: f.y + Math.sin(baseAng) * 0.26,
+                vx: Math.cos(baseAng) * shotSpd,
+                vy: Math.sin(baseAng) * shotSpd,
+                life: 2.8,
+                isCommander: false,
+                novaOrb: false
+              });
             }
           }
         } else if (canAggro && ship.invuln <= 0) {
           f.fireTimer -= dt;
           if (f.fireTimer <= 0) {
-            f.fireTimer = (f.isCommander ? 1.85 : 2.15) + Math.random() * 1.1;
+            f.fireTimer = (f.isCommander ? 1.85 : f.archetype === "interceptor" ? 1.95 : 2.2) + Math.random() * 0.95;
             const d = Math.hypot(ship.x - f.x, ship.y - f.y);
-            if (
+            const isWave3Plus = (S.blasterWaveIndex || 0) >= 2;
+            const patMod = isWave3Plus ? 3 : 2;
+            const candidatePat = f.isCommander ? (f.bossPattern || 0) % patMod : 0;
+            const allowFire =
               d < 9.5 &&
               S.foeBullets.length < maxFoeBullets &&
-              hasClearLineOfSight(api, f.x, f.y, ship.x, ship.y)
-            ) {
-              f.chargeTimer = 0.42;
+              ((f.isCommander && candidatePat === 1 && d < 6.8) || hasClearLineOfSight(api, f.x, f.y, ship.x, ship.y));
+            if (allowFire) {
+              f.nextBossPattern = candidatePat;
+              f.chargeMax = f.isCommander ? 0.46 : 0.42;
+              f.chargeTimer = f.chargeMax;
             }
           }
         }
 
-        // Body collision with ship
+        // Body collision with ship (ignored during invuln or Phase Dash)
         const touchRad = f.isCommander ? 0.56 : 0.5;
-        if (ship.invuln <= 0 && Math.hypot(ship.x - f.x, ship.y - f.y) < touchRad) {
+        if (ship.invuln <= 0 && ship.phaseDashTimer <= 0 && Math.hypot(ship.x - f.x, ship.y - f.y) < touchRad) {
           S.blasterHitRings.push({ x: ship.x, y: ship.y, r: 0.2, maxR: 1.0, life: 0.28, maxLife: 0.28, color: "#DE6B7D" });
           api.triggerDeath(true);
           return;
@@ -1424,14 +2679,14 @@
         b.x += b.vx * dt;
         b.y += b.vy * dt;
         if (b.life <= 0 || api.isWallAt(b.x, b.y)) {
-          api.burst(b.x, b.y, "#DF6B7F");
+          api.burst(b.x, b.y, b.novaOrb ? "#F4B63D" : "#DF6B7F");
           if (b.life > 0) {
             recordRockHit(S, b.x, b.y, "foe");
             spawnSpaceSparks(S, b.x, b.y, 4, ["#E58A9C", "#B8B2D4", "#F2D188"], [1.0, 2.8]);
           }
           continue;
         }
-        if (ship.invuln <= 0 && Math.hypot(b.x - ship.x, b.y - ship.y) < 0.33) {
+        if (ship.invuln <= 0 && ship.phaseDashTimer <= 0 && Math.hypot(b.x - ship.x, b.y - ship.y) < 0.33) {
           S.blasterHitRings.push({ x: ship.x, y: ship.y, r: 0.2, maxR: 1.0, life: 0.28, maxLife: 0.28, color: "#DE6B7D" });
           // Remove the hitting bullet before triggerDeath so onDeath filters all remaining bullets cleanly
           S.foeBullets = nextFoeBullets.concat(S.foeBullets.slice(i + 1));
@@ -1679,7 +2934,12 @@
         const ah = Math.max(tile, (rows - insetT - insetB) * tile);
 
         // Over light-mode painted/3D backdrops on SPACE-themed levels, softly tint the arena box so glowing lasers stay crisp
-        if (!isLightArena && backdropAlpha > 0.5 && document.getElementById("screen3")?.classList?.contains("stage-light")) {
+        if (
+          !isLightArena &&
+          backdropAlpha > 0.5 &&
+          typeof document !== "undefined" &&
+          document.getElementById("screen3")?.classList?.contains("stage-light")
+        ) {
           ctx.fillStyle = "rgba(16, 15, 36, 0.26)";
           ctx.beginPath();
           ctx.roundRect(ax, ay, aw, ah, 12);
@@ -1781,192 +3041,17 @@
         return true;
       }
 
-      // Power Cell (soft honey-gold Rapid-Fire battery orb with 2.5D hover shadow; respects Coach custom sprites!)
+      // Power Cell: sculpted 2.5D glowing plasma battery capsule (zero raw emojis!)
       if (ch === "o") {
-        const bob = Math.sin(ts / 220 + x * 0.9 + y * 0.5) * 2.4;
-        const pulse = 1 + Math.sin(ts / 190 + x) * 0.1;
-        const shadowScale = 1 - bob * 0.03;
         const lightArena = Boolean(getSpacePalette(S).isLight);
-        ctx.save();
-        // Soft floating drop shadow beneath power cell
-        ctx.fillStyle = lightArena ? "rgba(28, 42, 36, 0.22)" : "rgba(6, 5, 18, 0.36)";
-        ctx.beginPath();
-        ctx.ellipse(cx + 2, cy + tile * 0.27, tile * 0.22 * shadowScale, tile * 0.09 * shadowScale, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.translate(cx, cy + bob);
-
-        const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, tile * 0.44 * pulse);
-        glow.addColorStop(0, "rgba(235, 194, 96, 0.40)");
-        glow.addColorStop(1, "rgba(235, 194, 96, 0)");
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(0, 0, tile * 0.44 * pulse, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = "#FBF1CE";
-        ctx.strokeStyle = "#E0A63E";
-        ctx.lineWidth = Math.max(2.4, tile * 0.08);
-        ctx.beginPath();
-        ctx.arc(0, 0, tile * 0.24, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        if (isCustomBlasterSprite(S.sprites?.coin, ["⚡", "🔋", "🪙", "o"])) {
-          api.drawEmoji(S.sprites.coin.trim(), 0, 0.5, tile * 0.32);
-        } else {
-          // Crisp vector lightning bolt inside power cell
-          const s = tile * 0.14;
-          ctx.fillStyle = "#B87314";
-          ctx.beginPath();
-          ctx.moveTo(s * 0.15, -s * 1.15);
-          ctx.lineTo(-s * 0.72, s * 0.1);
-          ctx.lineTo(-s * 0.05, s * 0.1);
-          ctx.lineTo(-s * 0.22, s * 1.15);
-          ctx.lineTo(s * 0.72, -s * 0.15);
-          ctx.lineTo(s * 0.05, -s * 0.15);
-          ctx.closePath();
-          ctx.fill();
-        }
-        ctx.restore();
+        drawEnergyCell25D(ctx, cx, cy, tile, x, y, ts, lightArena);
         return true;
       }
 
-      // Space Warp Gate (F): 2.5D floating pedestal shadow + shielded forcefield or swirling portal
+      // Space Warp Gate / Stargate Portal (F): 2.5D outer mechanical ring + forcefield or vortex (zero raw emojis!)
       if (ch === "F") {
-        const locked = S.foesRemaining > 0;
-        const pulse = 1 + Math.sin(ts / 240) * 0.08;
         const lightArena = Boolean(getSpacePalette(S).isLight);
-        ctx.save();
-        // Soft 2.5D floating pedestal shadow
-        ctx.fillStyle = lightArena ? "rgba(28, 42, 36, 0.22)" : "rgba(6, 5, 18, 0.40)";
-        ctx.beginPath();
-        ctx.ellipse(cx + 2.5, cy + tile * 0.36, tile * 0.36, tile * 0.13, 0, 0, Math.PI * 2);
-        ctx.fill();
-        if (locked) {
-          ctx.fillStyle = "rgba(218, 102, 126, 0.20)";
-          ctx.beginPath();
-          ctx.arc(cx, cy, tile * 0.4 * pulse, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.strokeStyle = "rgba(226, 114, 136, 0.85)";
-          ctx.lineWidth = 2.2;
-          ctx.setLineDash([4, 3]);
-          ctx.beginPath();
-          ctx.arc(cx, cy, tile * 0.37 * pulse, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.setLineDash([]);
-
-          // Lock icon (dark plum shackle on sunlit light arenas so it stays 100% readable)
-          ctx.strokeStyle = lightArena ? "#3B2D5C" : "#F0E6FF";
-          ctx.lineWidth = Math.max(2.4, tile * 0.08);
-          ctx.beginPath();
-          ctx.arc(cx, cy - tile * 0.08, tile * 0.11, Math.PI, 0);
-          ctx.stroke();
-
-          ctx.fillStyle = lightArena ? "#C94E6A" : "#D9667E";
-          ctx.beginPath();
-          ctx.roundRect(cx - tile * 0.16, cy - tile * 0.06, tile * 0.32, tile * 0.26, 4);
-          ctx.fill();
-
-          // Remaining foes badge (sized with readable minimum dimensions on 390px phones)
-          const badgeW = Math.max(16, tile * 0.36);
-          const badgeH = Math.max(14, tile * 0.31);
-          const badgeX = Math.min(S.canvas.width - badgeW - 3, cx + tile * 0.08);
-          const badgeY = Math.max(3, cy - tile * 0.46);
-          ctx.fillStyle = "#1E163E";
-          ctx.strokeStyle = "#E8BA5A";
-          ctx.lineWidth = 1.4;
-          ctx.beginPath();
-          ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 6);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = "#F4D47C";
-          ctx.font = `700 ${Math.max(10, Math.round(tile * 0.21))}px 'DM Sans', sans-serif`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(String(S.foesRemaining), badgeX + badgeW / 2, badgeY + badgeH / 2 + 0.5);
-        } else if (!isSpaceThemed(S) && isCustomBlasterSprite(S.sprites?.goal, ["🌀"])) {
-          // Non-space unlocked goal (e.g. Treehouse 🏡): cheerful glowing emerald sanctuary ring + goal emoji
-          ctx.translate(cx, cy);
-          const rip = (ts % 1400) / 1400;
-          ctx.strokeStyle = `rgba(75, 168, 122, ${((1 - rip) * 0.62).toFixed(3)})`;
-          ctx.lineWidth = 2.2 * (1 - rip * 0.45);
-          ctx.beginPath();
-          ctx.arc(0, 0, tile * (0.42 + rip * 0.45), 0, Math.PI * 2);
-          ctx.stroke();
-
-          ctx.fillStyle = "rgba(232, 250, 238, 0.92)";
-          ctx.strokeStyle = "#48A67A";
-          ctx.lineWidth = 2.6;
-          ctx.beginPath();
-          ctx.arc(0, 0, tile * 0.38 * pulse, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-
-          api.drawEmoji(S.sprites.goal.trim(), 0, 1, tile * 0.48);
-        } else {
-          // Open swirling hyperspace Warp Portal
-          ctx.translate(cx, cy);
-          ctx.rotate(ts / 440);
-          ctx.strokeStyle = "#72CEDE";
-          ctx.lineWidth = 2.8;
-          ctx.setLineDash([7, 4]);
-          ctx.beginPath();
-          ctx.arc(0, 0, tile * 0.4 * pulse, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.setLineDash([]);
-
-          ctx.fillStyle = "rgba(92, 206, 162, 0.34)";
-          ctx.beginPath();
-          ctx.arc(0, 0, tile * 0.3, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Inner spiral vortex arcs
-          ctx.strokeStyle = "rgba(184, 245, 224, 0.72)";
-          ctx.lineWidth = 1.6;
-          for (let a = 0; a < 2; a++) {
-            const sa = a * Math.PI;
-            ctx.beginPath();
-            ctx.arc(0, 0, tile * 0.24, sa, sa + Math.PI * 0.65);
-            ctx.stroke();
-          }
-
-          ctx.fillStyle = "#5CC49A";
-          ctx.beginPath();
-          ctx.arc(0, 0, tile * 0.17, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.fillStyle = "#F4FFF9";
-          ctx.beginPath();
-          ctx.arc(0, 0, tile * 0.08, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Orbiting mint portal sparkles
-          for (let sp = 0; sp < 4; sp++) {
-            const ang = (Math.PI * 2 * sp) / 4 - ts / 320;
-            const sr = tile * 0.43 * pulse;
-            ctx.fillStyle = sp % 2 === 0 ? "#E8FFF5" : "#8ADCEB";
-            ctx.beginPath();
-            ctx.arc(Math.cos(ang) * sr, Math.sin(ang) * sr, Math.max(1.8, tile * 0.055), 0, Math.PI * 2);
-            ctx.fill();
-          }
-
-          // Expanding soft hyperspace beacon ripple so kids spot the unlocked exit immediately
-          const rip = (ts % 1400) / 1400;
-          ctx.strokeStyle = `rgba(114, 206, 222, ${((1 - rip) * 0.55).toFixed(3)})`;
-          ctx.lineWidth = 1.8 * (1 - rip * 0.5);
-          ctx.beginPath();
-          ctx.arc(0, 0, tile * (0.4 + rip * 0.48), 0, Math.PI * 2);
-          ctx.stroke();
-
-          // Respect Coach custom goal emoji inside the swirling portal when customized
-          if (isCustomBlasterSprite(S.sprites?.goal, ["🌀", "🏁"])) {
-            ctx.rotate(-ts / 440);
-            api.drawEmoji(S.sprites.goal.trim(), 0, 0.5, tile * 0.36);
-          }
-        }
-        ctx.restore();
+        drawStargatePortal25D(ctx, S, cx, cy, tile, ts, lightArena);
         return true;
       }
 
@@ -2078,139 +3163,136 @@
           return;
         }
 
-        const baseRad = tile * (f.isCommander ? 0.39 : 0.33);
+        const baseRad = tile * (f.isCommander ? 0.43 : f.archetype === "interceptor" ? 0.34 : 0.33);
 
-        // Soft 2.5D floating drop shadow beneath UFO
+        // Soft 2.5D floating drop shadow beneath foe
         ctx.save();
-        ctx.fillStyle = isLightArena ? "rgba(28, 42, 36, 0.24)" : "rgba(6, 5, 18, 0.42)";
+        ctx.fillStyle = isLightArena ? "rgba(28, 42, 36, 0.24)" : "rgba(6, 5, 18, 0.44)";
         ctx.beginPath();
-        ctx.ellipse(fx + 2.5, fy + baseRad + 4 - bob * 0.5, baseRad * 0.82, baseRad * 0.32, 0, 0, Math.PI * 2);
+        ctx.ellipse(fx + 2.5, fy + baseRad + 4 - bob * 0.5, baseRad * 0.84, baseRad * 0.32, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
 
-        // Luminous muted UFO underglow aura
+        // Luminous muted underglow aura
         ctx.save();
-        const foeAura = ctx.createRadialGradient(fx, fy, baseRad * 0.35, fx, fy, baseRad * 1.65);
-        foeAura.addColorStop(0, f.isCommander ? "rgba(164, 114, 218, 0.40)" : "rgba(222, 102, 130, 0.34)");
+        const foeAura = ctx.createRadialGradient(fx, fy, baseRad * 0.32, fx, fy, baseRad * 1.6);
+        foeAura.addColorStop(
+          0,
+          f.isCommander
+            ? "rgba(164, 114, 218, 0.38)"
+            : f.archetype === "interceptor"
+              ? "rgba(139, 92, 246, 0.34)"
+              : "rgba(222, 102, 130, 0.32)"
+        );
         foeAura.addColorStop(1, "rgba(222, 102, 130, 0)");
         ctx.fillStyle = foeAura;
         ctx.beginPath();
-        ctx.arc(fx, fy, baseRad * 1.65, 0, Math.PI * 2);
+        ctx.arc(fx, fy, baseRad * 1.6, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
 
-        // Rotating gold shield ring + mini crown crest for Wave 2 Commander mini-boss
-        if (f.isCommander) {
-          const lowHp = f.hp <= 1;
-          const shieldPulse = lowHp ? 0.55 + 0.45 * Math.abs(Math.sin(ts / 95)) : 1;
-          ctx.save();
-          ctx.translate(fx, fy);
-          ctx.rotate(ts / (lowHp ? 360 : 650));
-          ctx.globalAlpha = shieldPulse;
-          ctx.strokeStyle = lowHp ? "rgba(238, 126, 118, 0.94)" : "rgba(244, 182, 61, 0.88)";
-          ctx.lineWidth = 2.2;
-          ctx.setLineDash(lowHp ? [4, 6] : [7, 5]);
-          ctx.beginPath();
-          ctx.arc(0, 0, baseRad + 5, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
-
-          // Tiny crisp 3-point golden Commander crest hovering just above the pod
-          const cw = Math.max(7, tile * 0.18);
-          const ch = Math.max(4.5, tile * 0.11);
-          const cyCrest = fy - baseRad - 1.5;
-          ctx.save();
-          ctx.fillStyle = lowHp ? "#F4A494" : "#F4C44E";
-          ctx.strokeStyle = "#34224A";
-          ctx.lineWidth = 1.2;
-          ctx.lineJoin = "round";
-          ctx.beginPath();
-          ctx.moveTo(fx - cw * 0.55, cyCrest);
-          ctx.lineTo(fx - cw * 0.7, cyCrest - ch * 0.85);
-          ctx.lineTo(fx - cw * 0.22, cyCrest - ch * 0.42);
-          ctx.lineTo(fx, cyCrest - ch * 1.15);
-          ctx.lineTo(fx + cw * 0.22, cyCrest - ch * 0.42);
-          ctx.lineTo(fx + cw * 0.7, cyCrest - ch * 0.85);
-          ctx.lineTo(fx + cw * 0.55, cyCrest);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // Telegraph ring + accurate aiming sightline(s) before UFO shoots
+        // Telegraph ring + pattern-accurate sightlines / Nova Ring aura before firing
         if (f.chargeTimer > 0) {
-          const pct = f.chargeTimer / 0.42;
-          const aimToShip = Math.atan2(S.ship.y - f.y, S.ship.x - f.x);
-          const lineAngles = f.isCommander ? [aimToShip - 0.26, aimToShip + 0.26] : [aimToShip];
-          ctx.save();
-          ctx.strokeStyle = "rgba(232, 128, 108, 0.48)";
-          ctx.lineWidth = 1.6;
-          ctx.setLineDash([4, 4]);
-          for (const la of lineAngles) {
-            ctx.beginPath();
-            ctx.moveTo(fx + Math.cos(la) * baseRad, fy + Math.sin(la) * baseRad);
-            ctx.lineTo(fx + Math.cos(la) * tile * 1.55, fy + Math.sin(la) * tile * 1.55);
-            ctx.stroke();
-          }
-          ctx.setLineDash([]);
-
-          ctx.strokeStyle = "#E27C6B";
-          ctx.lineWidth = 2.6;
-          ctx.globalAlpha = 0.9;
-          ctx.beginPath();
-          ctx.arc(fx, fy, baseRad + tile * 0.28 * pct, 0, Math.PI * 2);
-          ctx.stroke();
-
-          // Glowing plasma buildup orb on the firing edge (highly readable even on 390px phones)
+          const chargeMax = f.chargeMax || (f.isCommander ? 0.46 : 0.42);
+          const pct = Math.max(0, Math.min(1, f.chargeTimer / chargeMax));
           const build = 1 - pct;
-          const orbX = fx + Math.cos(aimToShip) * (baseRad * 0.95);
-          const orbY = fy + Math.sin(aimToShip) * (baseRad * 0.95);
-          ctx.fillStyle = f.isCommander ? "#E8A4C8" : "#F4A498";
-          ctx.beginPath();
-          ctx.arc(orbX, orbY, 2.5 + build * 3.8, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = "#FFF8F6";
-          ctx.beginPath();
-          ctx.arc(orbX, orbY, 1.2 + build * 1.8, 0, Math.PI * 2);
-          ctx.fill();
+          const isWave3Plus = (S.blasterWaveIndex || 0) >= 2;
+          const pat = f.isCommander ? f.nextBossPattern || 0 : 0;
+
+          ctx.save();
+          if (f.isCommander && pat === 1) {
+            // Pattern 1 Nova Ring Telegraph: pulsing segmented hex/radial aura + perimeter buildup nodes
+            const count = isWave3Plus ? 8 : 6;
+            const phase = f.spiralPhase || 0;
+            const auraR = baseRad * (1.28 + build * 0.42);
+            ctx.strokeStyle = "rgba(244, 182, 61, 0.72)";
+            ctx.lineWidth = 2.2;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.arc(fx, fy, auraR, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            for (let k = 0; k < count; k++) {
+              const na = phase + (k * Math.PI * 2) / count;
+              const nx = fx + Math.cos(na) * auraR;
+              const ny = fy + Math.sin(na) * auraR;
+              ctx.fillStyle = "#F4B63D";
+              ctx.beginPath();
+              ctx.arc(nx, ny, 2.2 + build * 2.4, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          } else {
+            const aimToShip = Math.atan2(S.ship.y - f.y, S.ship.x - f.x);
+            let lineAngles = [aimToShip];
+            if (f.isCommander) {
+              if (pat === 2 && isWave3Plus) {
+                lineAngles = [aimToShip - 0.12, aimToShip + 0.12];
+              } else {
+                const offs = isWave3Plus ? [-0.46, -0.23, 0, 0.23, 0.46] : [-0.28, 0, 0.28];
+                lineAngles = offs.map(o => aimToShip + o);
+              }
+            }
+            ctx.strokeStyle = f.isCommander ? "rgba(244, 182, 61, 0.48)" : "rgba(232, 128, 108, 0.48)";
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 4]);
+            for (const la of lineAngles) {
+              ctx.beginPath();
+              ctx.moveTo(fx + Math.cos(la) * baseRad, fy + Math.sin(la) * baseRad);
+              ctx.lineTo(fx + Math.cos(la) * tile * 1.65, fy + Math.sin(la) * tile * 1.65);
+              ctx.stroke();
+            }
+            ctx.setLineDash([]);
+
+            ctx.strokeStyle = f.isCommander ? "#F4B63D" : "#E27C6B";
+            ctx.lineWidth = 2.5;
+            ctx.globalAlpha = 0.9;
+            ctx.beginPath();
+            ctx.arc(fx, fy, baseRad + tile * 0.28 * pct, 0, Math.PI * 2);
+            ctx.stroke();
+
+            const orbX = fx + Math.cos(aimToShip) * (baseRad * 0.95);
+            const orbY = fy + Math.sin(aimToShip) * (baseRad * 0.95);
+            ctx.fillStyle = f.isCommander ? "#F472B6" : "#F4A498";
+            ctx.beginPath();
+            ctx.arc(orbX, orbY, 2.5 + build * 3.8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#FFF8F6";
+            ctx.beginPath();
+            ctx.arc(orbX, orbY, 1.2 + build * 1.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
           ctx.restore();
         }
 
-        // Translucent energy-shielded UFO pod + hit flash
-        ctx.save();
-        ctx.fillStyle =
-          f.flash > 0 ? "#FFFFFF" : f.isCommander ? "rgba(122, 62, 177, 0.82)" : "rgba(226, 76, 112, 0.34)";
-        ctx.strokeStyle = f.flash > 0 ? "#FFFFFF" : f.isCommander ? "#F4B63D" : "rgba(255, 126, 152, 0.85)";
-        ctx.lineWidth = f.isCommander ? 2.5 : 2;
-        ctx.beginPath();
-        ctx.arc(fx, fy, f.flash > 0 ? baseRad * 1.14 : baseRad, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-
-        api.drawEmoji(S.sprites.foe || "🛸", fx, fy, tile * (f.isCommander ? 0.56 : 0.48));
+        // Render 1 of 3 Sculpted 2.5D Enemy Ship Classes (Saucer, Interceptor, Boss Cruiser — zero emojis!)
+        if (f.isCommander || f.archetype === "cruiser") {
+          drawBossCruiser25D(ctx, fx, fy, baseRad, tile, f, ts);
+        } else if (f.archetype === "interceptor") {
+          drawInterceptorDrone25D(ctx, fx, fy, baseRad, f, ts);
+        } else {
+          drawAlienSaucer25D(ctx, fx, fy, baseRad, f, ts, idx);
+        }
 
         // Bright white overlay flash on hit
         if (f.flash > 0) {
           ctx.save();
-          ctx.fillStyle = "rgba(255, 255, 255, 0.68)";
+          ctx.fillStyle = "rgba(255, 255, 255, 0.62)";
           ctx.beginPath();
-          ctx.arc(fx, fy, baseRad * 1.18, 0, Math.PI * 2);
+          ctx.arc(fx, fy, baseRad * 1.14, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         }
 
-        // Mini HP pips when damaged or Commander (scaled clearance above Commander's golden crest + pill backing)
+        // Mini HP pips when damaged or Commander Cruiser
         if (f.hp < f.maxHp || f.isCommander) {
-          const pipW = 6;
-          const gap = 3;
+          const pipW = f.maxHp >= 5 ? 5.2 : 6;
+          const gap = 2.6;
           const totalW = f.maxHp * pipW + (f.maxHp - 1) * gap;
           const startX = fx - totalW / 2;
-          const crestH = Math.max(4.5, tile * 0.11);
-          const barY = Math.max(4, fy - baseRad - (f.isCommander ? Math.max(16, Math.round(crestH * 1.45 + 9)) : 10));
+          const crestH = Math.max(5, tile * 0.12);
+          const barY = Math.max(4, fy - baseRad - (f.isCommander ? Math.max(19, Math.round(crestH * 1.65 + 11)) : 10));
           ctx.save();
-          ctx.fillStyle = "rgba(22, 18, 48, 0.72)";
+          ctx.fillStyle = "rgba(22, 18, 48, 0.78)";
           ctx.beginPath();
           ctx.roundRect(startX - 2.5, barY - 2, totalW + 5, 7.8, 3.5);
           ctx.fill();
@@ -2322,9 +3404,15 @@
           ctx.ellipse(1.5, -2.0, 3.2, 1.4, -0.25, 0, Math.PI * 2);
           ctx.fill();
         } else {
+          const isElectricGold = Boolean(b.comboBoost);
+          const boltGlow = isElectricGold
+            ? "rgba(250, 204, 21, 0.46)"
+            : b.powered
+              ? "rgba(234, 185, 92, 0.42)"
+              : "rgba(118, 212, 230, 0.40)";
           const tailGrad = ctx.createLinearGradient(-22, 0, -4, 0);
           tailGrad.addColorStop(0, "rgba(255, 255, 255, 0)");
-          tailGrad.addColorStop(1, b.powered ? "rgba(234, 185, 92, 0.42)" : "rgba(118, 212, 230, 0.40)");
+          tailGrad.addColorStop(1, boltGlow);
           ctx.fillStyle = tailGrad;
           ctx.beginPath();
           ctx.moveTo(-22, 0);
@@ -2333,18 +3421,18 @@
           ctx.closePath();
           ctx.fill();
 
-          ctx.fillStyle = b.powered ? "rgba(234, 185, 92, 0.38)" : "rgba(118, 212, 230, 0.36)";
+          ctx.fillStyle = boltGlow;
           ctx.beginPath();
           ctx.roundRect(-11, -5.5, 22, 11, 5.5);
           ctx.fill();
-          ctx.fillStyle = b.powered ? "#EAB95C" : isLightArena ? "#2E9AC2" : "#5BC4DB";
+          ctx.fillStyle = isElectricGold ? "#FACC15" : b.powered ? "#EAB95C" : isLightArena ? "#2E9AC2" : "#5BC4DB";
           ctx.strokeStyle = isLightArena ? "rgba(22, 32, 56, 0.50)" : "rgba(22, 32, 56, 0.32)";
           ctx.lineWidth = 1.3;
           ctx.beginPath();
           ctx.roundRect(-8, -3, 16, 6, 3);
           ctx.fill();
           ctx.stroke();
-          ctx.fillStyle = "#FFFFFF";
+          ctx.fillStyle = isElectricGold ? "#FEF9C3" : "#FFFFFF";
           ctx.beginPath();
           ctx.roundRect(-3.5, -1.3, 8, 2.6, 1.3);
           ctx.fill();
@@ -2352,7 +3440,7 @@
         ctx.restore();
       });
 
-      // Dodgeable enemy shots (glossy berry splash blobs on splash arenas, or glowing plasma orbs in space)
+      // Dodgeable enemy shots (glossy berry splash blobs, magenta-gold Nova Ring orbs, or glowing plasma orbs)
       S.foeBullets.forEach(b => {
         const bx = offX + b.x * tile;
         const by = offY + b.y * tile;
@@ -2368,7 +3456,7 @@
           ctx.arc(0, 0, 8.2 * pulse, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.fillStyle = b.isCommander ? "#B84B86" : "#D9526D";
+          ctx.fillStyle = b.novaOrb ? "#EAB308" : b.isCommander ? "#B84B86" : "#D9526D";
           ctx.strokeStyle = "rgba(38, 16, 36, 0.56)";
           ctx.lineWidth = 1.5;
           ctx.beginPath();
@@ -2385,9 +3473,15 @@
           ctx.ellipse(1.2, -1.8, 2.7, 1.3, -0.25, 0, Math.PI * 2);
           ctx.fill();
         } else {
+          const orbOuter = b.novaOrb
+            ? "rgba(244, 182, 61, 0.36)"
+            : b.isCommander
+              ? "rgba(197, 92, 150, 0.32)"
+              : "rgba(223, 107, 127, 0.30)";
+          const orbBody = b.novaOrb ? "#EC4899" : b.isCommander ? "#C55C96" : "#DF6B7F";
           const tailGrad = ctx.createLinearGradient(-15, 0, -2, 0);
           tailGrad.addColorStop(0, "rgba(223, 107, 127, 0)");
-          tailGrad.addColorStop(1, b.isCommander ? "rgba(197, 92, 150, 0.50)" : "rgba(223, 107, 127, 0.48)");
+          tailGrad.addColorStop(1, b.novaOrb ? "rgba(244, 182, 61, 0.55)" : b.isCommander ? "rgba(197, 92, 150, 0.50)" : "rgba(223, 107, 127, 0.48)");
           ctx.fillStyle = tailGrad;
           ctx.beginPath();
           ctx.moveTo(-15, 0);
@@ -2396,18 +3490,18 @@
           ctx.closePath();
           ctx.fill();
 
-          ctx.fillStyle = b.isCommander ? "rgba(197, 92, 150, 0.30)" : "rgba(223, 107, 127, 0.30)";
+          ctx.fillStyle = orbOuter;
           ctx.beginPath();
           ctx.arc(0, 0, 8.6 * pulse, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = b.isCommander ? "#C55C96" : "#DF6B7F";
-          ctx.strokeStyle = "rgba(18, 14, 38, 0.48)";
+          ctx.fillStyle = orbBody;
+          ctx.strokeStyle = b.novaOrb ? "#FDE047" : "rgba(18, 14, 38, 0.48)";
           ctx.lineWidth = 1.4;
           ctx.beginPath();
           ctx.arc(0, 0, 5.3, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-          ctx.fillStyle = "#FFF4F6";
+          ctx.fillStyle = b.novaOrb ? "#FEF9C3" : "#FFF4F6";
           ctx.beginPath();
           ctx.arc(0, 0, 2.3, 0, Math.PI * 2);
           ctx.fill();
@@ -2457,7 +3551,22 @@
         ctx.restore();
       });
 
-      // Player ship (uses api.drawHero so kid's doodle cutout renders automatically!)
+      // Phase Dash fading cyan-violet starfighter afterimage ghosts
+      const customHero = hasCustomHeroImage(S);
+      (S.blasterDashGhosts || []).forEach(g => {
+        const gt = Math.max(0, g.life / g.maxLife);
+        const gx = offX + g.x * tile;
+        const gy = offY + g.y * tile;
+        const ghostShip = {
+          faceX: Math.cos(g.ang || 0),
+          faceY: Math.sin(g.ang || 0),
+          bankVisual: S.ship?.bankVisual || 0,
+          phaseDashTimer: 0.1
+        };
+        drawStarfighter25D(ctx, gx, gy, tile, ghostShip, isLightArena, splashMode, ts, gt * 0.46);
+      });
+
+      // Player ship (custom kid doodle via api.drawHero when hasCustomHeroImage(S), else Procedural 2.5D Starfighter!)
       const ship = S.ship;
       const shipBob = Math.sin(ts / 260) * 1.8;
       const recoilOffset = (ship.recoil || 0) * tile * 0.42;
@@ -2500,52 +3609,40 @@
         }
       }
 
-      // Soft translucent respawn shield bubble so kids immediately understand temporary spawn protection
-      if (ship.invuln > 0) {
-        const shieldAlpha = Math.min(1, ship.invuln / 0.5) * (0.34 + 0.14 * Math.sin(ts / 85));
+      // Soft translucent respawn / Phase-Dash shield bubble
+      if (ship.invuln > 0 || ship.phaseDashTimer > 0) {
+        const isDash = ship.phaseDashTimer > 0;
+        const shieldAlpha = isDash
+          ? 0.68
+          : Math.min(1, ship.invuln / 0.5) * (0.34 + 0.14 * Math.sin(ts / 85));
         ctx.save();
-        ctx.fillStyle = `rgba(138, 220, 235, ${(shieldAlpha * 0.45).toFixed(3)})`;
-        ctx.strokeStyle = `rgba(158, 228, 242, ${shieldAlpha.toFixed(3)})`;
-        ctx.lineWidth = 2;
+        ctx.fillStyle = isDash
+          ? `rgba(192, 132, 252, ${(shieldAlpha * 0.36).toFixed(3)})`
+          : `rgba(138, 220, 235, ${(shieldAlpha * 0.45).toFixed(3)})`;
+        ctx.strokeStyle = isDash
+          ? `rgba(125, 211, 252, ${shieldAlpha.toFixed(3)})`
+          : `rgba(158, 228, 242, ${shieldAlpha.toFixed(3)})`;
+        ctx.lineWidth = isDash ? 2.4 : 2;
         ctx.beginPath();
-        ctx.arc(sx, sy, tile * 0.54, 0, Math.PI * 2);
+        ctx.arc(sx, sy, tile * (isDash ? 0.52 : 0.54), 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.restore();
       }
 
-      if (ship.invuln <= 0 || Math.floor(ship.invuln * 12) % 2 === 0) {
-        // Animated plasma thruster plume on space arenas, or soft motion puff on sunlit non-space arenas
-        if (ship.moving) {
-          const flicker = 0.82 + Math.sin(ts / 45) * 0.24;
-          ctx.save();
-          ctx.translate(sx, sy);
-          ctx.rotate(aimAng + Math.PI);
-          if (isLightArena) {
-            ctx.fillStyle = splashMode ? "rgba(52, 156, 208, 0.56)" : "rgba(112, 134, 168, 0.42)";
-            ctx.beginPath();
-            ctx.arc(tile * 0.4 * flicker, 0, tile * 0.095, 0, Math.PI * 2);
-            ctx.arc(tile * 0.52 * flicker, tile * 0.05, tile * 0.055, 0, Math.PI * 2);
-            ctx.fill();
-          } else {
-            ctx.fillStyle = ship.spreadTimer > 0 ? "rgba(118, 212, 230, 0.78)" : "rgba(234, 185, 92, 0.82)";
-            ctx.beginPath();
-            ctx.moveTo(tile * 0.3, -tile * 0.12);
-            ctx.lineTo(tile * (0.58 * flicker), 0);
-            ctx.lineTo(tile * 0.3, tile * 0.12);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = "#FFFFFF";
-            ctx.beginPath();
-            ctx.moveTo(tile * 0.3, -tile * 0.055);
-            ctx.lineTo(tile * (0.45 * flicker), 0);
-            ctx.lineTo(tile * 0.3, tile * 0.055);
-            ctx.closePath();
-            ctx.fill();
-          }
-          ctx.restore();
-        }
+      // Subtle Phase Dash recharge arc around ship when on cooldown
+      if (ship.phaseDashCd > 0 && ship.phaseDashTimer <= 0) {
+        const cdPct = 1 - ship.phaseDashCd / PHASE_DASH_COOLDOWN;
+        ctx.save();
+        ctx.strokeStyle = isLightArena ? "rgba(56, 189, 248, 0.55)" : "rgba(168, 85, 247, 0.52)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sx, sy, tile * 0.49, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, cdPct)));
+        ctx.stroke();
+        ctx.restore();
+      }
 
+      if (ship.phaseDashTimer > 0 || ship.invuln <= 0 || Math.floor(ship.invuln * 12) % 2 === 0) {
         // Active power-up duration ring + orbiting energy sparks (pulses gently under 1.8s remaining)
         if (ship.spreadTimer > 0 || ship.rapidTimer > 0) {
           const rem = ship.spreadTimer > 0 ? ship.spreadTimer : ship.rapidTimer;
@@ -2566,7 +3663,6 @@
           ctx.arc(sx, sy, tile * 0.44, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, Math.min(1, pct)));
           ctx.stroke();
 
-          // Orbiting tiny energy sparks (tinted rim on sunlit arenas so sparks stay crisp)
           for (let k = 0; k < 2; k++) {
             const oa = ts / 240 + k * Math.PI;
             ctx.fillStyle = isLightArena ? ringCol : "#FFFFFF";
@@ -2577,91 +3673,60 @@
           ctx.restore();
         }
 
-        // Ship backing ring (game.js api.drawHero already renders a die-cut white sticker backing for S.heroImage,
-        // so draw a crisp glowing accent halo here without double-stacking white discs)
-        const accentCol = isLightArena
-          ? ship.spreadTimer > 0
-            ? "#2A8BB4"
-            : ship.rapidTimer > 0
-              ? "#D18A1C"
-              : "#2D85AA"
-          : ship.spreadTimer > 0
-            ? "#76D4E6"
-            : ship.rapidTimer > 0
-              ? "#EAB95C"
-              : "#78CFE0";
-        ctx.save();
-        if (S.heroImage) {
+        if (customHero) {
+          // Custom kid hero doodle cutout: preserve thruster plume, accent ring, aim chevron & gentle upright tilt
+          if (ship.moving) {
+            const flicker = 0.82 + Math.sin(ts / 45) * 0.24;
+            ctx.save();
+            ctx.translate(sx, sy);
+            ctx.rotate(aimAng + Math.PI);
+            ctx.fillStyle = ship.spreadTimer > 0 ? "rgba(118, 212, 230, 0.78)" : "rgba(234, 185, 92, 0.82)";
+            ctx.beginPath();
+            ctx.moveTo(tile * 0.3, -tile * 0.12);
+            ctx.lineTo(tile * (0.58 * flicker), 0);
+            ctx.lineTo(tile * 0.3, tile * 0.12);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+
+          const accentCol = isLightArena
+            ? ship.spreadTimer > 0
+              ? "#2A8BB4"
+              : ship.rapidTimer > 0
+                ? "#D18A1C"
+                : "#2D85AA"
+            : ship.spreadTimer > 0
+              ? "#76D4E6"
+              : ship.rapidTimer > 0
+                ? "#EAB95C"
+                : "#78CFE0";
+          ctx.save();
           ctx.strokeStyle = accentCol;
           ctx.lineWidth = 3;
           ctx.beginPath();
           ctx.arc(sx, sy, tile * 0.39, 0, Math.PI * 2);
           ctx.stroke();
+          ctx.restore();
+
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(aimAng);
+          ctx.fillStyle = isLightArena ? "#2684AE" : "#8ADCEB";
+          ctx.beginPath();
+          ctx.moveTo(tile * 0.54, 0);
+          ctx.lineTo(tile * 0.37, -tile * 0.12);
+          ctx.lineTo(tile * 0.37, tile * 0.12);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          const gentleTilt = Math.max(-0.22, Math.min(0.22, ship.faceX * 0.18));
+          api.drawHero(sx, sy, tile * 0.54, gentleTilt);
         } else {
-          ctx.fillStyle =
-            ship.hitFlash > 0
-              ? "#FFFFFF"
-              : isLightArena
-                ? "rgba(255, 255, 255, 0.72)"
-                : "rgba(118, 212, 230, 0.20)";
-          ctx.strokeStyle = accentCol;
-          ctx.lineWidth = isLightArena ? 2.5 : 2.2;
-          ctx.beginPath();
-          ctx.arc(sx, sy, tile * 0.35, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
+          // Procedural 2.5D Vector Starfighter aligned directly to aimAng (zero OS emojis!)
+          drawStarfighter25D(ctx, sx, sy, tile, ship, isLightArena, splashMode, ts, 0);
         }
-        ctx.restore();
-
-        // Aim direction chevron (crisp dark outline on light arenas so facing direction always pops)
-        ctx.save();
-        ctx.translate(sx, sy);
-        ctx.rotate(aimAng);
-        ctx.fillStyle = isLightArena
-          ? ship.spreadTimer > 0
-            ? "#D6901C"
-            : "#2684AE"
-          : ship.spreadTimer > 0
-            ? "#EED084"
-            : "#8ADCEB";
-        ctx.beginPath();
-        ctx.moveTo(tile * 0.54, 0);
-        ctx.lineTo(tile * 0.37, -tile * 0.12);
-        ctx.lineTo(tile * 0.37, tile * 0.12);
-        ctx.closePath();
-        ctx.fill();
-        if (isLightArena) {
-          ctx.strokeStyle = "rgba(22, 38, 56, 0.55)";
-          ctx.lineWidth = 1.3;
-          ctx.lineJoin = "round";
-          ctx.stroke();
-        }
-        if (ship.muzzleFlash > 0) {
-          const mfR = Math.max(4.5, tile * 0.14);
-          ctx.fillStyle = "#FFF8CC";
-          ctx.beginPath();
-          ctx.arc(tile * 0.52, 0, mfR, 0, Math.PI * 2);
-          ctx.fill();
-          if (ship.spreadTimer > 0) {
-            ctx.strokeStyle = "rgba(118, 212, 230, 0.9)";
-            ctx.lineWidth = 2;
-            ctx.lineCap = "round";
-            for (const fa of [-0.26, 0, 0.26]) {
-              ctx.beginPath();
-              ctx.moveTo(tile * 0.52, 0);
-              ctx.lineTo(tile * 0.52 + Math.cos(fa) * mfR * 2.1, Math.sin(fa) * mfR * 2.1);
-              ctx.stroke();
-            }
-          }
-        }
-        ctx.restore();
-
-        // Default rocket emoji (🚀 natively points -45deg) rotates directly along aimAng so nose matches aim chevron & exhaust;
-        // custom kid doodles (S.heroImage) & character emojis keep a gentle upright tilt so faces never flip upside-down.
-        const heroEmoji = S.sprites?.hero || "🚀";
-        const isRocket = !S.heroImage && heroEmoji === "🚀";
-        const heroAngle = isRocket ? aimAng + Math.PI / 4 : Math.max(-0.22, Math.min(0.22, ship.faceX * 0.18));
-        api.drawHero(sx, sy, tile * 0.54, heroAngle);
 
         if (ship.hitFlash > 0) {
           ctx.save();
@@ -2675,53 +3740,70 @@
     },
 
     drawOverlay(S, api, ctx, layout) {
-      if (S.canvas.id === "lensCanvas") return;
+      if (S.canvas?.id === "lensCanvas") return;
       const { tile, offX, offY } = layout;
       const cols = S.playGrid[0]?.length || 12;
       const ship = S.ship;
       if (!ship) return;
 
-      // Crisp status pill centered neatly above the arena scanner frame (leaves top-left/top-right
-      // completely clear for full-screen stage floating HUD pills and round action buttons!)
       const totalWaves = (S.blasterWavePlan || []).length;
       const waveNum = totalWaves > 0 ? Math.min(totalWaves, (S.blasterWaveIndex || 0) + 1) : 0;
       const spaceMode = isSpaceThemed(S);
+      const compact = S.canvas.width < 460;
       const label =
         totalWaves === 0
           ? spaceMode
-            ? "SECTOR CLEAR  •  ENTER GATE"
-            : "ALL CLEAR  •  REACH GOAL"
+            ? "SECTOR CLEAR • ENTER GATE"
+            : "ALL CLEAR • REACH GOAL"
           : S.foesRemaining > 0
-            ? `WAVE ${waveNum}/${totalWaves}  •  ${S.foesRemaining} LEFT`
+            ? compact
+              ? `W${waveNum}/${totalWaves} • ${S.foesRemaining} LEFT`
+              : `WAVE ${waveNum}/${totalWaves}  •  ${S.foesRemaining} LEFT`
             : spaceMode
-              ? "ALL CLEAR  •  ENTER GATE"
-              : "ALL CLEAR  •  REACH GOAL";
+              ? "ALL CLEAR • ENTER GATE"
+              : "ALL CLEAR • REACH GOAL";
+
       ctx.save();
-      ctx.font = "700 11.5px 'DM Sans', sans-serif";
+      const hudFont = compact
+        ? "700 10.5px 'Plus Jakarta Sans', 'DM Sans', sans-serif"
+        : "700 11.5px 'Plus Jakarta Sans', 'DM Sans', sans-serif";
+      ctx.font = hudFont;
       const textW = ctx.measureText(label).width;
-      const pillW = textW + 32;
+      const pillW = Math.round(textW + (compact ? 26 : 32));
       const pillH = 24;
+
+      // Score & Hit/Kill Combo Multiplier Pill ("1,450 PTS" + glowing "x3 COMBO" badge with drain bar)
+      const scoreVal = Math.max(0, Math.round(S.blasterScore || 0));
+      const comboVal = Math.max(1, S.blasterCombo || 1);
+      const scoreText = `${scoreVal.toLocaleString("en-US")} PTS`;
+      const comboText = comboVal >= 2 ? `x${comboVal}${compact ? "" : " COMBO"}` : "";
+      const scoreTextW = ctx.measureText(scoreText).width;
+      const comboBadgeW = comboText ? Math.round(ctx.measureText(comboText).width + 14) : 0;
+      const scorePillW = Math.round(scoreTextW + 18 + (comboBadgeW ? comboBadgeW + 6 : 0));
 
       const hasPower = ship.spreadTimer > 0 || ship.rapidTimer > 0;
       let pText = "";
       let pw = 0;
       if (hasPower) {
         const both = ship.spreadTimer > 0 && ship.rapidTimer > 0;
-        const spreadLbl = isSplashThemed(S) ? "3× SPLASH" : spaceMode ? "3× LASER" : "3× BLAST";
+        const spreadLbl = isSplashThemed(S) ? "3x SPLASH" : spaceMode ? "3x LASER" : "3x BLAST";
         pText = both
-          ? `3× RAPID ${Math.ceil(Math.max(ship.spreadTimer, ship.rapidTimer))}s`
+          ? `3x RAPID ${Math.ceil(Math.max(ship.spreadTimer, ship.rapidTimer))}s`
           : ship.spreadTimer > 0
             ? `${spreadLbl} ${Math.ceil(ship.spreadTimer)}s`
             : `RAPID ${Math.ceil(ship.rapidTimer)}s`;
-        pw = ctx.measureText(pText).width + 20;
+        pw = Math.round(ctx.measureText(pText).width + 18);
       }
 
-      const gap = hasPower ? 8 : 0;
-      const combinedW = pillW + gap + pw;
-      const fitsBoth = combinedW <= S.canvas.width - 20;
-      const groupW = fitsBoth ? combinedW : pillW;
+      const gap = 6;
+      const rowWithScoreW = pillW + gap + scorePillW;
+      const fullRowW = rowWithScoreW + (hasPower ? gap + pw : 0);
+      const fitsAllThree = fullRowW <= S.canvas.width - 16;
+      const fitsWaveAndScore = rowWithScoreW <= S.canvas.width - 16;
+      const topRowW = fitsAllThree ? fullRowW : fitsWaveAndScore ? rowWithScoreW : pillW;
+
       const arenaCenterX = offX + (cols * tile) / 2;
-      const px = Math.max(10, Math.min(S.canvas.width - groupW - 10, Math.round(arenaCenterX - groupW / 2)));
+      const px = Math.max(8, Math.min(S.canvas.width - topRowW - 8, Math.round(arenaCenterX - topRowW / 2)));
       let hasTopWall = true;
       for (let x = 0; x < cols; x++) {
         if (S.playGrid[0]?.[x] !== "#") {
@@ -2734,7 +3816,8 @@
       const minTopY = inStage && S.canvas.width < 500 && arenaTopY >= pillH + 56 ? 56 : 8;
       const py = arenaTopY >= pillH + 16 ? Math.max(minTopY, Math.round(arenaTopY - pillH - 8)) : minTopY;
 
-      ctx.fillStyle = S.foesRemaining > 0 ? "rgba(22, 18, 48, 0.84)" : "rgba(38, 122, 92, 0.90)";
+      // 1. Wave Status Pill
+      ctx.fillStyle = S.foesRemaining > 0 ? "rgba(22, 18, 48, 0.86)" : "rgba(38, 122, 92, 0.90)";
       ctx.strokeStyle = S.foesRemaining > 0 ? "rgba(154, 140, 218, 0.42)" : "rgba(148, 226, 194, 0.52)";
       ctx.lineWidth = 1.4;
       ctx.beginPath();
@@ -2742,22 +3825,59 @@
       ctx.fill();
       ctx.stroke();
 
-      // Crisp vector status dot inside pill (no clipped Windows emoji)
       ctx.fillStyle = S.foesRemaining > 0 ? "#E0788A" : "#B8EED4";
       ctx.beginPath();
-      ctx.arc(px + 13, py + pillH / 2, 4, 0, Math.PI * 2);
+      ctx.arc(px + (compact ? 11 : 13), py + pillH / 2, 3.8, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = "#FFFFFF";
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillText(label, px + 22, py + pillH / 2 + 0.5);
+      ctx.fillText(label, px + (compact ? 19 : 22), py + pillH / 2 + 0.5);
 
+      // 2. Score & Combo Multiplier Pill
+      const spx = fitsWaveAndScore ? px + pillW + gap : Math.max(8, Math.round(arenaCenterX - scorePillW / 2));
+      const spy = fitsWaveAndScore ? py : py + pillH + 4;
+      ctx.fillStyle = "rgba(18, 24, 48, 0.88)";
+      ctx.strokeStyle = comboVal >= 2 ? "rgba(250, 204, 21, 0.68)" : "rgba(125, 211, 252, 0.38)";
+      ctx.lineWidth = 1.35;
+      ctx.beginPath();
+      ctx.roundRect(spx, spy, scorePillW, pillH, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#F8FAFC";
+      ctx.font = hudFont;
+      ctx.fillText(scoreText, spx + 9, spy + pillH / 2 + 0.5);
+
+      if (comboVal >= 2) {
+        const cbx = spx + scorePillW - comboBadgeW - 4;
+        const cby = spy + 3;
+        const cbh = pillH - 6;
+        const comboCol = comboVal >= 4 ? "#F59E0B" : comboVal === 3 ? "#EC4899" : "#0284C7";
+        ctx.fillStyle = comboCol;
+        ctx.beginPath();
+        ctx.roundRect(cbx, cby, comboBadgeW, cbh, 9);
+        ctx.fill();
+
+        ctx.fillStyle = "#FFFFFF";
+        ctx.textAlign = "center";
+        ctx.fillText(comboText, cbx + comboBadgeW / 2, spy + pillH / 2 + 0.5);
+        ctx.textAlign = "left";
+
+        // Draining combo timer bar tucked neatly along bottom edge of combo badge
+        const timerPct = Math.max(0, Math.min(1, (S.blasterComboTimer || 0) / COMBO_DURATION));
+        ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+        ctx.beginPath();
+        ctx.roundRect(cbx + 4, cby + cbh - 2.5, Math.max(2, (comboBadgeW - 8) * timerPct), 1.8, 1);
+        ctx.fill();
+      }
+
+      // 3. Active Power-up Pill
       if (hasPower) {
         const both = ship.spreadTimer > 0 && ship.rapidTimer > 0;
-        const ppx = fitsBoth ? px + pillW + gap : Math.max(10, Math.round(arenaCenterX - pw / 2));
-        // On narrow portrait phones where pills stack, place the power-up badge ABOVE the wave pill so it never overlaps the arena top row
-        const ppy = fitsBoth ? py : py >= pillH + 14 ? py - pillH - 5 : py + pillH + 5;
+        const ppx = fitsAllThree ? px + pillW + gap + scorePillW + gap : Math.max(8, Math.round(arenaCenterX - pw / 2));
+        const ppy = fitsAllThree ? py : py >= pillH + 14 ? py - pillH - 4 : spy + pillH + 4;
         ctx.fillStyle = both
           ? "rgba(110, 74, 178, 0.94)"
           : ship.spreadTimer > 0
@@ -2767,7 +3887,7 @@
         ctx.roundRect(ppx, ppy, pw, pillH, 12);
         ctx.fill();
         ctx.fillStyle = "#FFFFFF";
-        ctx.fillText(pText, ppx + 10, ppy + pillH / 2 + 0.5);
+        ctx.fillText(pText, ppx + 9, ppy + pillH / 2 + 0.5);
       }
       ctx.restore();
 

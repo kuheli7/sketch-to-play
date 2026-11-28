@@ -172,6 +172,28 @@
       border-radius: 14px;
       border: 1px solid rgba(114, 83, 186, 0.14);
     }
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .lg-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 5px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      line-height: 1;
+    }
+    .lg-wall { background: #2A214A; color: #FFFFFF; }
+    .lg-coin { border: 2.2px solid #D48A18; color: #9A620C; background: #FFF8E6; border-radius: 999px; }
+    .lg-foe { background: #FDECEF; color: #C9354C; border: 1.4px solid rgba(201, 53, 76, 0.35); }
+    .lg-start { background: #E9F2FF; color: #2862B8; border: 1.4px solid rgba(40, 98, 184, 0.32); }
+    .lg-finish { background: #E8F8F0; color: #1F7A52; border: 1.4px solid rgba(31, 122, 82, 0.32); }
     .btn-row {
       margin-top: 16px;
       display: flex;
@@ -253,10 +275,11 @@
 
     <div class="template-bar" role="group" aria-label="Choose paper guide">
       <span class="template-label">Paper Guide:</span>
-      <button type="button" class="tpl-btn active" data-tpl="grid">📐 16×10 Grid</button>
-      <button type="button" class="tpl-btn" data-tpl="racer">🏎️ Race Track</button>
-      <button type="button" class="tpl-btn" data-tpl="platformer">🍄 Sky Ledges</button>
-      <button type="button" class="tpl-btn" data-tpl="storybook">🪄 Freehand Any-Game</button>
+      <button type="button" class="tpl-btn active" data-tpl="grid">16×10 Grid</button>
+      <button type="button" class="tpl-btn" data-tpl="racer">Race Track</button>
+      <button type="button" class="tpl-btn" data-tpl="platformer">Sky Ledges</button>
+      <button type="button" class="tpl-btn" data-tpl="board">6×6 Strategy Board</button>
+      <button type="button" class="tpl-btn" data-tpl="storybook">Freehand Any-Game</button>
     </div>
 
     <div class="canvas-stage" id="sheetSvgWrap">
@@ -273,27 +296,34 @@
 
     <div class="idea-row">
       <div class="idea-box">
-        <div class="box-label">✨ My Game Title &amp; Idea (read aloud or type in the app!)</div>
+        <div class="box-label">Game Title &amp; Rules (type or speak in the studio)</div>
         <div class="idea-line"></div>
         <div class="idea-line"></div>
       </div>
       <div class="hero-box">
-        <div class="box-label">🎨 Hero Doodle Tip</div>
-        <div class="hero-tip">Draw your own character, car, or dragon right next to <strong>P</strong> — Gemini turns it into your playable hero!</div>
+        <div class="box-label">Optional Character Box</div>
+        <div class="hero-tip">Sketch a custom hero, kart, or token near <strong>P</strong>, or choose a polished sprite in-game.</div>
       </div>
     </div>
 
     <div class="legend">
-      <span>⬛ Lines/Boxes = Wall / Road (#)</span>
-      <span>⭕ Circle = Coin / Boost (o)</span>
-      <span>❌ X = Foe / Hazard (x)</span>
-      <span>🅿️ P = Start</span>
-      <span>🚩 F = Finish</span>
+      <span><b class="lg-badge lg-wall">#</b> Lines / Boxes = Wall or Road</span>
+      <span><b class="lg-badge lg-coin">o</b> Circle = Coin or Token</span>
+      <span><b class="lg-badge lg-foe">X</b> Cross = Hazard or Foe</span>
+      <span><b class="lg-badge lg-start">P</b> Start</span>
+      <span><b class="lg-badge lg-finish">F</b> Finish</span>
     </div>
 
     <div class="btn-row">
-      <button class="primary-action" type="button" onclick="window.print()">🖨️ Print Sheet</button>
-      <a class="back-link" href="/">← Back to Game</a>
+      <button class="primary-action" type="button" onclick="window.print()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 6 2 18 2 18 9" />
+          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+          <rect x="6" y="14" width="12" height="8" />
+        </svg>
+        <span>Print Sheet</span>
+      </button>
+      <a class="back-link" href="/">Back to Studio</a>
       <span class="print-note">Prints cleanly on 1 landscape page</span>
     </div>
   </div>
@@ -311,7 +341,7 @@
         },
         racer: {
           useGrid: true,
-          hint: "Trace or customize this faint circuit with dark barriers, boost circles (o), oil X's, P start & F finish!",
+          hint: "Trace or customize this circuit with dark barriers, boost circles (o), oil X's, P start, and F finish.",
           svg: `
             <rect x="44" y="42" width="552" height="296" rx="76" fill="none" stroke="#C5B5EA" stroke-width="3" stroke-dasharray="10 8" />
             <rect x="148" y="124" width="344" height="132" rx="42" fill="none" stroke="#C5B5EA" stroke-width="3" stroke-dasharray="10 8" />
@@ -321,7 +351,7 @@
         },
         platformer: {
           useGrid: true,
-          hint: "Draw solid ground & floating ledges (keep jumps <= 3 boxes high!), add coins (o), foes (x), P & F!",
+          hint: "Draw solid ground and floating ledges (keep jumps <= 3 boxes high), plus coins (o), foes (x), P, and F.",
           svg: `
             <line x1="20" y1="336" x2="620" y2="336" stroke="#C5B5EA" stroke-width="4" stroke-dasharray="12 8" />
             <rect x="112" y="248" width="136" height="24" rx="8" fill="none" stroke="#C5B5EA" stroke-width="2.5" stroke-dasharray="8 6" />
@@ -331,9 +361,30 @@
             <text x="524" y="102" fill="#B29FE2" font-size="22" font-weight="800" font-family="sans-serif">F</text>
           `
         },
+        board: {
+          useGrid: false,
+          hint: "Trace a 6x6 or 7x6 strategy board with player discs (o) and AI rival tokens (x) to play vs Computer AI!",
+          svg: `
+            <rect x="170" y="40" width="300" height="300" rx="12" fill="none" stroke="#C5B5EA" stroke-width="3" stroke-dasharray="10 7" />
+            <line x1="220" y1="40" x2="220" y2="340" stroke="#D5C8F2" stroke-width="2" stroke-dasharray="7 6" />
+            <line x1="270" y1="40" x2="270" y2="340" stroke="#D5C8F2" stroke-width="2" stroke-dasharray="7 6" />
+            <line x1="320" y1="40" x2="320" y2="340" stroke="#D5C8F2" stroke-width="2" stroke-dasharray="7 6" />
+            <line x1="370" y1="40" x2="370" y2="340" stroke="#D5C8F2" stroke-width="2" stroke-dasharray="7 6" />
+            <line x1="420" y1="40" x2="420" y2="340" stroke="#D5C8F2" stroke-width="2" stroke-dasharray="7 6" />
+            <line x1="170" y1="90" x2="470" y2="90" stroke="#D5C8F2" stroke-width="2" stroke-dasharray="7 6" />
+            <line x1="170" y1="140" x2="470" y2="140" stroke="#D5C8F2" stroke-width="2" stroke-dasharray="7 6" />
+            <line x1="170" y1="190" x2="470" y2="190" stroke="#D5C8F2" stroke-width="2" stroke-dasharray="7 6" />
+            <line x1="170" y1="240" x2="470" y2="240" stroke="#D5C8F2" stroke-width="2" stroke-dasharray="7 6" />
+            <line x1="170" y1="290" x2="470" y2="290" stroke="#D5C8F2" stroke-width="2" stroke-dasharray="7 6" />
+            <circle cx="295" cy="215" r="14" fill="none" stroke="#C5B5EA" stroke-width="2.5" stroke-dasharray="5 4" />
+            <circle cx="345" cy="165" r="14" fill="none" stroke="#C5B5EA" stroke-width="2.5" stroke-dasharray="5 4" />
+            <text x="190" y="72" fill="#B29FE2" font-size="18" font-weight="800" font-family="sans-serif">P</text>
+            <text x="440" y="324" fill="#B29FE2" font-size="18" font-weight="800" font-family="sans-serif">F</text>
+          `
+        },
         storybook: {
           useGrid: false,
-          hint: "Draw ANY game scene freely — fruit catcher, detective room, space arena, or flappy dragon — then snap a photo!",
+          hint: "Draw ANY game scene freely — brick breaker, fruit catcher, mystery room, space arena, or pinball!",
           svg: `
             <rect x="18" y="18" width="604" height="344" rx="14" fill="none" stroke="#DCD3F5" stroke-width="2" stroke-dasharray="6 6" />
             <text x="320" y="196" text-anchor="middle" fill="#D5CBEF" font-size="20" font-weight="700" font-family="sans-serif">Draw your game world here!</text>

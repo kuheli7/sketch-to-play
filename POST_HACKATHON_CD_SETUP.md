@@ -1,9 +1,15 @@
-# Post-Hackathon Continuous Deployment Plan
+# Personal Account Final Deployment & Continuous Deployment Plan
 
-**Status:** `PENDING` *(Execute anytime on or after `2026-11-28 11:00 AM IST`)*
+**Status:** `DONE` *(Deployed to permanent personal Cloud Run URL: `https://sketch-to-play-1097141934092.asia-south1.run.app` on project `gen-lang-client-0501598664` linked to `GDP Event Credit: Gemini 4 Sprints`!)*
 
-> **Quick 1-Line Prompt (if opening a fresh chat after 11:00 AM on 2026-11-28):**  
-> `"Add Continuous Deployment to Cloud Run now following POST_HACKATHON_CD_SETUP.md."`
+> [!IMPORTANT]
+> **CRITICAL FINAL DEPLOYMENT RULE:**
+> - The temporary lab account (`devstar3942@gcplab.me` / `geminisprints26blr-3942`) and its Cloud Run service get **deleted tomorrow** after the hackathon.
+> - **Your final Cloud Run deployment MUST be hosted on your personal Google Cloud account** (linked to **`GDP Event Credit: Gemini 4 Sprints`**) so your submitted live URL stays alive for judging!
+> - **API Key Strategy (`env.yaml`):**
+>   1. Keep the temporary Sprints key as `GEMINI_API_KEY` (Cloud Run on your personal account CAN call AI Studio using the temp key while the temp key is still active — giving full Gemini 4 Hydrogen, Neon, Decision 1, Image, Omni & TTS!).
+>   2. **Also** create an AI Studio key on your **personal Google account** (`aistudio.google.com/apikey`) and add it as `GEMINI_API_KEY_BACKUP` in `env.yaml` (never commit `env.yaml`). The moment the temporary lab key is deleted tomorrow, `lib/gemini.js` automatically fails over to `GEMINI_API_KEY_BACKUP` (`gemini-3.5-flash-lite` / `gemini-3.1-flash-lite`) with zero downtime!
+> - **Expected Deploy Time:** ~2 min for `gcloud auth login` + API enablement, plus **~3–5 minutes** for the first `gcloud run deploy` on the personal project (~1.5–2.5 min on subsequent deploys).
 
 ---
 

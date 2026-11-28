@@ -234,6 +234,7 @@
     let pauseStartTs = null;
     let hiddenStartTs = null;
     let arcadeHost = null;
+    let activeModeHandler = null;
     let stageActiveOverride = null;
     let touchOrigin = null;
     const tapPulseTimers = Object.create(null);
@@ -487,6 +488,151 @@
       return w > 0 && h > 0;
     }
 
+    function drawFallbackHero25D(drawSize) {
+      const r = Math.max(7.5, drawSize * 0.48);
+      const rx = r * 1.05;
+      const ry = r * 0.9;
+      const headY = r * 0.08;
+      const lw = Math.max(1.25, r * 0.135);
+
+      ctx.save();
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+
+      // Soft grounded drop shadow
+      ctx.fillStyle = "rgba(38, 24, 68, 0.24)";
+      ctx.beginPath();
+      ctx.ellipse(0, headY + ry * 0.92, rx * 0.8, ry * 0.26, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Pointed kitty ears with pastel-pink inner triangles
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = "#FFFDF9";
+        ctx.strokeStyle = "#312E81";
+        ctx.lineWidth = lw;
+        ctx.beginPath();
+        ctx.moveTo(side * rx * 0.82, headY - ry * 0.24);
+        ctx.quadraticCurveTo(side * rx * 0.9, headY - ry * 0.82, side * rx * 0.72, headY - ry * 1.14);
+        ctx.quadraticCurveTo(side * rx * 0.46, headY - ry * 1.0, side * rx * 0.2, headY - ry * 0.74);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#F9A8D4";
+        ctx.beginPath();
+        ctx.moveTo(side * rx * 0.7, headY - ry * 0.38);
+        ctx.lineTo(side * rx * 0.66, headY - ry * 0.9);
+        ctx.lineTo(side * rx * 0.36, headY - ry * 0.68);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Cream-white (#FFFDF9) plump 2.5D head with subtle lavender chin bevel & #312E81 stroke
+      ctx.fillStyle = "#FFFDF9";
+      ctx.beginPath();
+      ctx.ellipse(0, headY, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(0, headY, rx, ry, 0, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = "rgba(221, 214, 254, 0.42)";
+      ctx.beginPath();
+      ctx.ellipse(0, headY + ry * 0.32, rx * 1.02, ry * 0.86, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#FFFDF9";
+      ctx.beginPath();
+      ctx.ellipse(0, headY - ry * 0.06, rx * 0.98, ry * 0.86, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.strokeStyle = "#312E81";
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.ellipse(0, headY, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Cute lavender aviator goggles perched on the forehead
+      const goggleY = headY - ry * 0.48;
+      ctx.strokeStyle = "#312E81";
+      ctx.lineWidth = Math.max(1.2, lw * 0.95);
+      ctx.beginPath();
+      ctx.moveTo(-rx * 0.86, headY - ry * 0.32);
+      ctx.quadraticCurveTo(0, goggleY - ry * 0.14, rx * 0.86, headY - ry * 0.32);
+      ctx.stroke();
+
+      ctx.fillStyle = "#A78BFA";
+      ctx.strokeStyle = "#312E81";
+      ctx.lineWidth = Math.max(1, lw * 0.78);
+      ctx.beginPath();
+      ctx.roundRect(-rx * 0.12, goggleY - ry * 0.09, rx * 0.24, ry * 0.18, ry * 0.08);
+      ctx.fill();
+      ctx.stroke();
+
+      for (const side of [-1, 1]) {
+        const grx = r * 0.34;
+        const gry = r * 0.24;
+        ctx.save();
+        ctx.translate(side * rx * 0.37, goggleY);
+        ctx.rotate(side * 0.13);
+
+        ctx.fillStyle = "#A78BFA";
+        ctx.strokeStyle = "#312E81";
+        ctx.lineWidth = Math.max(1.05, lw * 0.82);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, grx, gry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#DDD6FE";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, grx * 0.7, gry * 0.66, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#FFFFFF";
+        ctx.beginPath();
+        ctx.arc(-grx * 0.22, -gry * 0.2, Math.max(0.85, r * 0.072), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Rosy pink cheek ovals (#F9A8D4)
+      ctx.fillStyle = "#F9A8D4";
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(side * rx * 0.56, headY + ry * 0.24, r * 0.18, r * 0.105, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Glossy #312E81 oval eyes with white sparkle catchlights
+      for (const side of [-1, 1]) {
+        const ex = side * rx * 0.34;
+        const ey = headY + ry * 0.09;
+        ctx.fillStyle = "#312E81";
+        ctx.beginPath();
+        ctx.ellipse(ex, ey, Math.max(1.2, r * 0.125), Math.max(1.45, r * 0.16), 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#FFFFFF";
+        ctx.beginPath();
+        ctx.arc(ex - r * 0.038, ey - r * 0.052, Math.max(0.75, r * 0.055), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Tiny :3 cat mouth
+      const mw = Math.max(1.1, r * 0.125);
+      const my = headY + ry * 0.19;
+      ctx.strokeStyle = "#312E81";
+      ctx.lineWidth = Math.max(1.05, r * 0.095);
+      ctx.beginPath();
+      ctx.arc(-mw, my, mw, Math.PI * 0.88, 0, true);
+      ctx.arc(mw, my, mw, Math.PI, Math.PI * 0.12, true);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
     function drawHero(x, y, size = 24, angle = 0) {
       const drawSize = Math.max(12, Number(size) || 24);
       ctx.save();
@@ -496,33 +642,71 @@
         try {
           const iw = S.heroImage.naturalWidth || S.heroImage.width;
           const ih = S.heroImage.naturalHeight || S.heroImage.height;
-          const maxDim = Math.max(12, drawSize * 1.2);
-          const scale = maxDim / Math.max(iw, ih);
-          const dw = iw * scale;
-          const dh = ih * scale;
-          // Soft die-cut vinyl sticker backing hugging the kid's drawing aspect ratio
-          const minAxis = Math.max(dw, dh) * 0.42;
-          const stickerRx = Math.max(minAxis, dw * 0.56);
-          const stickerRy = Math.max(minAxis, dh * 0.56);
-          ctx.save();
-          ctx.shadowColor = "rgba(35, 34, 43, 0.24)";
-          ctx.shadowBlur = 5;
-          ctx.shadowOffsetY = 2;
-          ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
-          ctx.beginPath();
-          ctx.ellipse(0, 0, stickerRx, stickerRy, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.shadowColor = "transparent";
-          ctx.strokeStyle = "rgba(131, 104, 174, 0.28)";
-          ctx.lineWidth = 1.2;
-          ctx.stroke();
-          ctx.restore();
-          ctx.drawImage(S.heroImage, -dw / 2, -dh / 2, dw, dh);
+          const imgSource = S.heroImage?.dataset?.source || "";
+          const isCleanSprite = imgSource === "kawaii-hero" || imgSource === "ai-character";
+          if (isCleanSprite) {
+            const maxDim = Math.max(16, drawSize * 1.48);
+            const scale = maxDim / Math.max(iw, ih);
+            const dw = iw * scale;
+            const dh = ih * scale;
+
+            // Soft grounded ambient shadow
+            ctx.fillStyle = "rgba(38, 24, 68, 0.24)";
+            ctx.beginPath();
+            ctx.ellipse(0, dh * 0.3, Math.max(4, dw * 0.33), Math.max(2, dh * 0.12), 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Subtle warm halo glow so crisp #312E81 linework pops on every board
+            const haloR = maxDim * 0.45;
+            const halo = ctx.createRadialGradient(0, 0, haloR * 0.16, 0, 0, haloR);
+            halo.addColorStop(0, "rgba(255, 250, 245, 0.3)");
+            halo.addColorStop(0.65, "rgba(221, 214, 254, 0.14)");
+            halo.addColorStop(1, "rgba(221, 214, 254, 0)");
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.save();
+            ctx.imageSmoothingEnabled = true;
+            if ("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = "high";
+            ctx.shadowColor = "rgba(49, 46, 129, 0.26)";
+            ctx.shadowBlur = 6;
+            ctx.shadowOffsetX = 0;
+            ctx.shadowOffsetY = 2;
+            ctx.drawImage(S.heroImage, -dw / 2, -dh / 2, dw, dh);
+            ctx.restore();
+          } else {
+            const maxDim = Math.max(12, drawSize * 1.2);
+            const scale = maxDim / Math.max(iw, ih);
+            const dw = iw * scale;
+            const dh = ih * scale;
+            // Soft die-cut vinyl sticker backing hugging the kid's drawing aspect ratio
+            const minAxis = Math.max(dw, dh) * 0.42;
+            const stickerRx = Math.max(minAxis, dw * 0.56);
+            const stickerRy = Math.max(minAxis, dh * 0.56);
+            ctx.save();
+            ctx.shadowColor = "rgba(35, 34, 43, 0.24)";
+            ctx.shadowBlur = 5;
+            ctx.shadowOffsetY = 2;
+            ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+            ctx.beginPath();
+            ctx.ellipse(0, 0, stickerRx, stickerRy, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowColor = "transparent";
+            ctx.strokeStyle = "rgba(131, 104, 174, 0.28)";
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+            ctx.restore();
+            ctx.imageSmoothingEnabled = true;
+            if ("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = "high";
+            ctx.drawImage(S.heroImage, -dw / 2, -dh / 2, dw, dh);
+          }
         } catch {
-          drawEmoji(S.sprites.hero || "🦊", 0, 0, drawSize);
+          drawFallbackHero25D(drawSize);
         }
       } else {
-        drawEmoji(S.sprites.hero || "🦊", 0, 0, drawSize);
+        drawFallbackHero25D(drawSize);
       }
       ctx.restore();
     }
@@ -549,7 +733,9 @@
       };
       spawnWinConfetti();
       flash("#5B9B7E");
-      global.SketchSFX?.play("win");
+      if (canvas.id !== "lensCanvas") {
+        global.SketchSFX?.play("win");
+      }
       emitHud();
       callbacks.onWin?.({
         coinsGot: S.coinsGot,
@@ -576,7 +762,9 @@
       };
       shake(6);
       flash("#CF6D7E");
-      global.SketchSFX?.play("hurt");
+      if (canvas.id !== "lensCanvas") {
+        global.SketchSFX?.play("hurt");
+      }
       emitHud();
       callbacks.onLoss?.({
         reason,
@@ -600,7 +788,9 @@
       burst(pos.x, pos.y, "#CF6D7E");
       shake(8);
       flash("#CF6D7E");
-      global.SketchSFX?.play("hurt");
+      if (canvas.id !== "lensCanvas") {
+        global.SketchSFX?.play("hurt");
+      }
       handler?.onDeath?.(S, api, respawn);
       callbacks.onDeath?.({ deaths: S.deaths });
       emitHud();
@@ -637,8 +827,18 @@
       drawHero
     };
 
+    function cleanupPreviousHandler() {
+      if (activeModeHandler) {
+        activeModeHandler.destroy?.(S);
+        activeModeHandler = null;
+      } else if (S.mode && S.mode !== "custom") {
+        getModeHandler(S.mode)?.destroy?.(S);
+      }
+    }
+
     function buildPlayState() {
       stopFoeTicker();
+      cleanupPreviousHandler();
       touchOrigin = null;
       global.SketchSFX?.resetCoinStreak?.();
       S.finished = false;
@@ -722,6 +922,7 @@
       S.startTs = Date.now();
 
       const handler = getModeHandler();
+      activeModeHandler = handler;
       const spawnedFoes = [];
       for (let y = 0; y < S.playGrid.length; y++) {
         for (let x = 0; x < S.playGrid[0].length; x++) {
@@ -770,6 +971,9 @@
         arcadeHost?.setBackdrop?.(null);
       }
       S.sourceGrid = Array.isArray(levelObj.grid) ? levelObj.grid.slice() : [];
+      const prevHandler = S.mode === "custom" ? null : getModeHandler(S.mode);
+      prevHandler?.destroy?.(S);
+      activeModeHandler = null;
       S.mode = levelObj.gameMode || "quest";
       if (S.mode === "custom" && (!levelObj.customGame?.code || !global.SketchArcade)) {
         const rawFb = levelObj.fallbackGenre;
@@ -790,6 +994,9 @@
     }
 
     function setMode(newMode) {
+      const prevHandler = S.mode === "custom" ? null : getModeHandler(S.mode);
+      prevHandler?.destroy?.(S);
+      activeModeHandler = null;
       S.mode = newMode || "quest";
       if (S.mode === "custom" && (!S.currentLevelObj?.customGame?.code || !global.SketchArcade)) {
         const rawFb = S.currentLevelObj?.fallbackGenre;
@@ -990,6 +1197,8 @@
         canvas.width = targetPixelW;
         canvas.height = targetPixelH;
       }
+      ctx.imageSmoothingEnabled = true;
+      if ("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = "high";
 
       if (!inRender && S.playGrid.length && !isCanvasHidden()) {
         renderScene(0, performance.now());
@@ -1295,6 +1504,8 @@
         off.height = Math.max(1, Math.round(logicalH * stampScale));
         const octx = off.getContext("2d");
         if (!octx) return null;
+        octx.imageSmoothingEnabled = true;
+        if ("imageSmoothingQuality" in octx) octx.imageSmoothingQuality = "high";
         octx.setTransform(stampScale, 0, 0, stampScale, 0, 0);
         drawWallBlockDirect(octx, pad, pad, tile, colors, backdropVisible);
         wallStampCache = { key, canvas: off, pad, logicalW, logicalH };
@@ -1390,6 +1601,137 @@
       return true;
     }
 
+    function drawVectorStar(targetCtx, cx, cy, outerR, innerR, earned) {
+      targetCtx.save();
+      targetCtx.translate(cx, cy);
+      targetCtx.lineJoin = "round";
+      targetCtx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? outerR : innerR;
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) targetCtx.moveTo(px, py);
+        else targetCtx.lineTo(px, py);
+      }
+      targetCtx.closePath();
+      if (earned) {
+        const g = targetCtx.createLinearGradient(0, -outerR, 0, outerR);
+        g.addColorStop(0, "#FFE074");
+        g.addColorStop(0.55, "#F5B52E");
+        g.addColorStop(1, "#DC8E14");
+        targetCtx.shadowColor = "rgba(245, 181, 46, 0.35)";
+        targetCtx.shadowBlur = 8;
+        targetCtx.shadowOffsetY = 2;
+        targetCtx.fillStyle = g;
+        targetCtx.fill();
+        targetCtx.shadowColor = "transparent";
+        targetCtx.strokeStyle = "#B8720C";
+        targetCtx.lineWidth = 1.5;
+        targetCtx.stroke();
+        targetCtx.fillStyle = "rgba(255, 255, 255, 0.55)";
+        targetCtx.beginPath();
+        targetCtx.arc(-outerR * 0.2, -outerR * 0.24, Math.max(1.4, outerR * 0.16), 0, Math.PI * 2);
+        targetCtx.fill();
+      } else {
+        targetCtx.fillStyle = "rgba(150, 123, 191, 0.16)";
+        targetCtx.fill();
+        targetCtx.strokeStyle = "rgba(150, 123, 191, 0.36)";
+        targetCtx.lineWidth = 1.5;
+        targetCtx.stroke();
+      }
+      targetCtx.restore();
+    }
+
+    function drawStatPill(targetCtx, px, py, w, h, bg, label, value) {
+      targetCtx.fillStyle = bg;
+      targetCtx.beginPath();
+      targetCtx.roundRect(px, py, w, h, 12);
+      targetCtx.fill();
+      targetCtx.strokeStyle = "rgba(52, 40, 82, 0.08)";
+      targetCtx.lineWidth = 1;
+      targetCtx.stroke();
+      targetCtx.textAlign = "center";
+      targetCtx.textBaseline = "middle";
+      targetCtx.fillStyle = "#6E6288";
+      targetCtx.font = '700 9px "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif';
+      targetCtx.fillText(label, px + w / 2, py + 10.5);
+      targetCtx.fillStyle = "#2C2244";
+      targetCtx.font = '800 13px "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif';
+      targetCtx.fillText(value, px + w / 2, py + 24.5);
+    }
+
+    function drawGoalBeacon25D(targetCtx, cx, cy, tile, ts, colors, paused) {
+      const bob = paused ? 0 : Math.sin(ts / 340) * 1.5;
+      const wave = paused ? 0 : Math.sin(ts / 210) * (tile * 0.04);
+      const poleX = cx - tile * 0.14;
+      const baseY = cy + tile * 0.24;
+      const topY = cy - tile * 0.28 + bob;
+      const flagW = tile * 0.36;
+      const flagH = tile * 0.23;
+
+      targetCtx.save();
+      targetCtx.lineJoin = "round";
+      targetCtx.lineCap = "round";
+
+      // 2.5D glowing beacon pedestal
+      targetCtx.fillStyle = colors.isDarkFloor ? "#3E7B64" : "#4E8D73";
+      targetCtx.beginPath();
+      targetCtx.ellipse(cx, baseY + 2, tile * 0.22, tile * 0.08, 0, 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.fillStyle = colors.isDarkFloor ? "#74C6A3" : "#68B594";
+      targetCtx.beginPath();
+      targetCtx.ellipse(cx, baseY, tile * 0.2, tile * 0.07, 0, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      // Checkered flag pennant (2x3 vector grid with subtle wave)
+      const cols = 3, rows = 2;
+      const cw = flagW / cols, ch = flagH / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const x0 = poleX + c * cw;
+          const x1 = x0 + cw;
+          const yOff0 = (c / cols) * wave;
+          const yOff1 = ((c + 1) / cols) * wave;
+          const y0 = topY + 2 + r * ch;
+          targetCtx.fillStyle = (r + c) % 2 === 0 ? "#2B2240" : "#FFFFFF";
+          targetCtx.beginPath();
+          targetCtx.moveTo(x0, y0 + yOff0);
+          targetCtx.lineTo(x1, y0 + yOff1);
+          targetCtx.lineTo(x1, y0 + ch + yOff1);
+          targetCtx.lineTo(x0, y0 + ch + yOff0);
+          targetCtx.closePath();
+          targetCtx.fill();
+        }
+      }
+      targetCtx.strokeStyle = "rgba(43, 34, 64, 0.55)";
+      targetCtx.lineWidth = Math.max(1, tile * 0.028);
+      targetCtx.beginPath();
+      targetCtx.moveTo(poleX, topY + 2);
+      targetCtx.lineTo(poleX + flagW, topY + 2 + wave);
+      targetCtx.lineTo(poleX + flagW, topY + 2 + flagH + wave);
+      targetCtx.lineTo(poleX, topY + 2 + flagH);
+      targetCtx.closePath();
+      targetCtx.stroke();
+
+      // Gleaming mast + golden finial orb
+      targetCtx.strokeStyle = colors.isDarkFloor ? "#F4EFE6" : "#473A63";
+      targetCtx.lineWidth = Math.max(2, tile * 0.055);
+      targetCtx.beginPath();
+      targetCtx.moveTo(poleX, baseY - 1);
+      targetCtx.lineTo(poleX, topY);
+      targetCtx.stroke();
+
+      targetCtx.fillStyle = "#F5B52E";
+      targetCtx.strokeStyle = "#9C650E";
+      targetCtx.lineWidth = 1.1;
+      targetCtx.beginPath();
+      targetCtx.arc(poleX, topY - 1, Math.max(2.2, tile * 0.065), 0, Math.PI * 2);
+      targetCtx.fill();
+      targetCtx.stroke();
+      targetCtx.restore();
+    }
+
     function drawWinOverlay(dt) {
       const w = S.winData;
       if (!w) return;
@@ -1440,8 +1782,8 @@
 
       // Centered celebration card (scales cleanly on compact phone canvases too)
       const showReplayHint = canvas.id !== "lensCanvas";
-      const cardW = Math.min(340, Math.max(240, viewW - 32));
-      const cardH = showReplayHint ? 176 : 156;
+      const cardW = Math.min(348, Math.max(248, viewW - 32));
+      const cardH = showReplayHint ? 184 : 162;
       const fitScale = Math.min(1, (viewW - 20) / cardW, (viewH - 20) / cardH);
       const cx = viewW / 2;
       const cy = viewH / 2;
@@ -1461,63 +1803,49 @@
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Stars row with playful staggered pop-in
-      const starY = showReplayHint ? -46 : -36;
+      // Crisp 5-point vector stars row with staggered pop-in
+      const starY = showReplayHint ? -50 : -40;
       for (let i = 0; i < 3; i++) {
-        const sx = (i - 1) * 44;
+        const sx = (i - 1) * 42;
         const earned = i < (w.stars || 1);
         const popT = Math.max(0, Math.min(1, (w.t - i * 0.14) / 0.35));
-        const starScale = earned ? 0.55 + 0.45 * (1 - Math.pow(1 - popT, 3)) : 0.88;
+        const starScale = earned ? 0.55 + 0.45 * (1 - Math.pow(1 - popT, 3)) : 0.9;
         ctx.save();
         ctx.translate(sx, starY);
         ctx.scale(starScale, starScale);
-        ctx.font = "30px 'Apple Color Emoji','Segoe UI Emoji',sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillStyle = "#000000";
-        ctx.globalAlpha = earned ? 1 : 0.24;
-        ctx.fillText("⭐", 0, 0);
+        drawVectorStar(ctx, 0, 0, 14.5, 6.6, earned);
         ctx.restore();
       }
-      ctx.globalAlpha = 1;
 
       // Heading
       const heading =
         (w.stars || 1) >= 3 ? "Perfect Clear!" : (w.stars || 1) === 2 ? "Great Run!" : "Level Cleared!";
-      ctx.fillStyle = "#342852";
-      ctx.font = "700 22px 'Fraunces', Georgia, serif";
+      ctx.fillStyle = "#2C2244";
+      ctx.font = '800 21px "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif';
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(heading, 0, showReplayHint ? -4 : 8);
+      ctx.fillText(heading, 0, showReplayHint ? -10 : 2);
 
-      // Stats pills (time, deaths, coins)
+      // Clean typographic stat pills (Time, Retries, Score)
       const mins = Math.floor(w.timeSec / 60);
       const secs = String(w.timeSec % 60).padStart(2, "0");
-      const coinIcon = (S.sprites?.coin && S.sprites.coin.trim()) || "🪙";
       const pills = [
-        `⏱️ ${mins}:${secs}`,
-        `💀 ${w.deaths}`,
-        `${coinIcon} ${w.coinsGot}/${w.coinsTotal}`
+        { label: "TIME", value: `${mins}:${secs}`, bg: "#EAF5EE" },
+        { label: "RETRIES", value: `${w.deaths}`, bg: "#FBF0F2" },
+        { label: "SCORE", value: `${w.coinsGot}/${w.coinsTotal}`, bg: "#FBF4E4" }
       ];
-      ctx.font = "700 13px 'DM Sans', sans-serif";
       const gap = Math.min(10, Math.max(6, Math.floor((cardW - 32) * 0.03)));
-      const pillW = Math.min(88, Math.floor((cardW - 36 - gap * (pills.length - 1)) / pills.length));
+      const pillW = Math.min(92, Math.floor((cardW - 34 - gap * (pills.length - 1)) / pills.length));
       const startX = -((pills.length * pillW + (pills.length - 1) * gap) / 2);
-      const pillY = showReplayHint ? 22 : 34;
-      pills.forEach((label, idx) => {
-        const px = startX + idx * (pillW + gap);
-        ctx.fillStyle = idx === 0 ? "#EAF5EE" : idx === 1 ? "#FBF0F2" : "#FBF4E4";
-        ctx.beginPath();
-        ctx.roundRect(px, pillY, pillW, 28, 14);
-        ctx.fill();
-        ctx.fillStyle = "#342852";
-        ctx.fillText(label, px + pillW / 2, pillY + 14);
+      const pillY = showReplayHint ? 16 : 28;
+      pills.forEach((p, idx) => {
+        drawStatPill(ctx, startX + idx * (pillW + gap), pillY, pillW, 35, p.bg, p.label, p.value);
       });
 
       if (showReplayHint) {
-        ctx.fillStyle = "#7A5FA8";
-        ctx.font = "700 11.5px 'DM Sans', sans-serif";
-        ctx.fillText("↻ Tap or press R to play again", 0, 68);
+        ctx.fillStyle = "#6F569C";
+        ctx.font = '700 11.5px "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif';
+        ctx.fillText("Click or press R to play again", 0, 70);
       }
 
       ctx.restore();
@@ -1542,8 +1870,8 @@
       }
 
       const showReplayHint = canvas.id !== "lensCanvas";
-      const cardW = Math.min(320, Math.max(230, viewW - 32));
-      const cardH = showReplayHint ? 156 : 136;
+      const cardW = Math.min(324, Math.max(236, viewW - 32));
+      const cardH = showReplayHint ? 162 : 142;
       const fitScale = Math.min(1, (viewW - 20) / cardW, (viewH - 20) / cardH);
       ctx.translate(viewW / 2, viewH / 2);
       ctx.scale(fitScale * (0.88 + 0.12 * ease), fitScale * (0.88 + 0.12 * ease));
@@ -1562,32 +1890,27 @@
       ctx.stroke();
 
       ctx.fillStyle = "#8C3245";
-      ctx.font = "700 22px 'Fraunces', Georgia, serif";
+      ctx.font = '800 20px "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif';
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(l.reason || "Time's Up!", 0, showReplayHint ? -30 : -20);
+      ctx.fillText(l.reason || "Time's Up!", 0, showReplayHint ? -36 : -24);
 
-      const coinIcon = (S.sprites?.coin && S.sprites.coin.trim()) || "🪙";
-      const pills = [`${coinIcon} ${l.coinsGot}/${l.coinsTotal}`, `💀 ${l.deaths}`];
-      ctx.font = "700 13px 'DM Sans', sans-serif";
-      const pillW = 94;
+      const pills = [
+        { label: "SCORE", value: `${l.coinsGot}/${l.coinsTotal}`, bg: "#FBF4E4" },
+        { label: "RETRIES", value: `${l.deaths}`, bg: "#FBF0F2" }
+      ];
+      const pillW = 98;
       const gap = 12;
       const startX = -((pills.length * pillW + (pills.length - 1) * gap) / 2);
-      const pillY = showReplayHint ? 6 : 16;
-      pills.forEach((label, idx) => {
-        const px = startX + idx * (pillW + gap);
-        ctx.fillStyle = idx === 0 ? "#FBF4E4" : "#FBF0F2";
-        ctx.beginPath();
-        ctx.roundRect(px, pillY, pillW, 28, 14);
-        ctx.fill();
-        ctx.fillStyle = "#342852";
-        ctx.fillText(label, px + pillW / 2, pillY + 14);
+      const pillY = showReplayHint ? -2 : 10;
+      pills.forEach((p, idx) => {
+        drawStatPill(ctx, startX + idx * (pillW + gap), pillY, pillW, 35, p.bg, p.label, p.value);
       });
 
       if (showReplayHint) {
         ctx.fillStyle = "#8C3245";
-        ctx.font = "700 11.5px 'DM Sans', sans-serif";
-        ctx.fillText("↻ Tap or press R to try again", 0, 54);
+        ctx.font = '700 11.5px "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif';
+        ctx.fillText("Click or press R to try again", 0, 54);
       }
 
       ctx.restore();
@@ -1601,7 +1924,7 @@
       ctx.fillStyle = freshExit ? "rgba(247, 244, 251, 0.22)" : "rgba(247, 244, 251, 0.34)";
       ctx.fillRect(0, 0, viewW, viewH);
 
-      const pillW = freshExit ? (keyResume ? 210 : 168) : tappable ? (keyResume ? 208 : 176) : 132;
+      const pillW = freshExit ? (keyResume ? 212 : 164) : tappable ? (keyResume ? 212 : 172) : 128;
       const pillH = freshExit ? 44 : tappable ? 50 : 38;
       const cx = viewW / 2;
       const cy = viewH / 2;
@@ -1623,19 +1946,19 @@
       ctx.textBaseline = "middle";
       if (freshExit) {
         ctx.fillStyle = "#4A367A";
-        ctx.font = "700 13.5px 'DM Sans', sans-serif";
-        ctx.fillText(keyResume ? "▶ Tap or press a key" : "▶ Tap to play", cx, cy + 0.5);
+        ctx.font = '700 13px "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif';
+        ctx.fillText(keyResume ? "Click or press any key" : "Tap to play", cx, cy + 0.5);
       } else if (tappable) {
         ctx.fillStyle = "#342852";
-        ctx.font = "700 14px 'DM Sans', sans-serif";
-        ctx.fillText("⏸ Paused", cx, cy - 8);
+        ctx.font = '800 13.5px "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif';
+        ctx.fillText("Paused", cx, cy - 8);
         ctx.fillStyle = "#7A5FA8";
-        ctx.font = "700 11px 'DM Sans', sans-serif";
-        ctx.fillText(keyResume ? "▶ Tap or press a key" : "▶ Tap to resume", cx, cy + 10);
+        ctx.font = '700 11px "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif';
+        ctx.fillText(keyResume ? "Click or press any key" : "Tap to resume", cx, cy + 10);
       } else {
         ctx.fillStyle = "#342852";
-        ctx.font = "700 14px 'DM Sans', sans-serif";
-        ctx.fillText("⏸ Paused", cx, cy + 0.5);
+        ctx.font = '800 13.5px "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif';
+        ctx.fillText("Paused", cx, cy + 0.5);
       }
       ctx.restore();
     }
@@ -1664,6 +1987,8 @@
         }
 
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        if ("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = "high";
         ctx.clearRect(0, 0, viewW, viewH);
 
         // Draw generated world backdrop (if set & not already painted behind canvas by SketchScene3D/stage)
@@ -1859,51 +2184,25 @@
                 tile * 0.08 * shadowScale,
                 shadowAlpha
               );
-              if (isCustomCoinSprite(S.sprites.coin)) {
-                const cx = px + tile / 2;
-                const cy = py + tile / 2 + bob - 1.5;
-                ctx.save();
-                ctx.fillStyle = colors.isDarkFloor
-                  ? "rgba(223, 170, 68, 0.24)"
-                  : "rgba(223, 170, 68, 0.2)";
-                ctx.beginPath();
-                ctx.arc(cx, cy, tile * 0.31, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.strokeStyle = colors.isDarkFloor
-                  ? "rgba(244, 212, 130, 0.55)"
-                  : "rgba(223, 170, 68, 0.48)";
-                ctx.lineWidth = 1.4;
-                ctx.stroke();
-                drawEmoji(S.sprites.coin, cx, cy + 0.5, tile * 0.45);
-                // Tiny twinkling specular sparkle
-                const glint = 0.45 + 0.45 * Math.sin(ts / 280 + x * 1.3 + y);
-                ctx.globalAlpha = glint;
-                ctx.fillStyle = "#FFFFFF";
-                ctx.beginPath();
-                ctx.arc(cx - tile * 0.16, cy - tile * 0.16, Math.max(1.4, tile * 0.042), 0, Math.PI * 2);
-                ctx.fill();
-                ctx.restore();
-              } else {
-                const spin = Math.max(0.32, Math.abs(Math.cos(ts / 340 + x * 0.7)));
-                ctx.save();
-                ctx.translate(px + tile / 2, py + tile / 2 + bob - 1.5);
-                ctx.scale(spin, 1);
-                ctx.fillStyle = "rgba(223, 170, 68, 0.22)";
-                ctx.beginPath();
-                ctx.arc(0, 0, tile * 0.29, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.strokeStyle = colors.goldCol;
-                ctx.lineWidth = Math.max(3.2, tile * 0.11);
-                ctx.beginPath();
-                ctx.arc(0, 0, tile * 0.2, 0, Math.PI * 2);
-                ctx.stroke();
-                // Subtle specular glint on warm gold ring
-                ctx.fillStyle = "rgba(255, 255, 255, 0.84)";
-                ctx.beginPath();
-                ctx.arc(-tile * 0.07, -tile * 0.11, Math.max(1.4, tile * 0.04), 0, Math.PI * 2);
-                ctx.fill();
-                ctx.restore();
-              }
+              const spin = Math.max(0.32, Math.abs(Math.cos(ts / 340 + x * 0.7)));
+              ctx.save();
+              ctx.translate(px + tile / 2, py + tile / 2 + bob - 1.5);
+              ctx.scale(spin, 1);
+              ctx.fillStyle = "rgba(223, 170, 68, 0.24)";
+              ctx.beginPath();
+              ctx.arc(0, 0, tile * 0.29, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = colors.goldCol;
+              ctx.lineWidth = Math.max(3.2, tile * 0.11);
+              ctx.beginPath();
+              ctx.arc(0, 0, tile * 0.2, 0, Math.PI * 2);
+              ctx.stroke();
+              // Subtle specular glint on warm gold ring
+              ctx.fillStyle = "rgba(255, 255, 255, 0.86)";
+              ctx.beginPath();
+              ctx.arc(-tile * 0.07, -tile * 0.11, Math.max(1.4, tile * 0.04), 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
             } else if (ch === "F") {
               const cx = px + tile / 2;
               const cy = py + tile / 2;
@@ -1940,9 +2239,8 @@
                   ctx.lineWidth = 1.4;
                   ctx.stroke();
                 }
-                const goalBob = S.paused ? 0 : Math.sin(ts / 340) * 1.6;
                 drawGroundShadow(cx + 1, py + tile * 0.78, tile * 0.22, tile * 0.075, colors.isDarkFloor ? 0.32 : 0.16);
-                drawEmoji(S.sprites.goal || "🏁", cx, cy - 1 + goalBob, tile * 0.56);
+                drawGoalBeacon25D(ctx, cx, cy, tile, ts, colors, S.paused);
               }
             }
           }
@@ -1987,7 +2285,7 @@
           if (Math.abs(totalScale - 1) > 0.01) {
             ctx.scale(totalScale, totalScale);
           }
-          ctx.font = "800 13.5px 'DM Sans', sans-serif";
+          ctx.font = '800 13.5px "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif';
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.lineJoin = "round";
@@ -2222,7 +2520,7 @@
 
     // Instant R-key retry (outside text inputs & blocking modals)
     function onKeyDown(e) {
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key !== "r" && e.key !== "R") return;
       const active = document.activeElement;
       const tag = active?.tagName;
@@ -2245,7 +2543,7 @@
           x: S.startPos.x + 0.5,
           y: S.startPos.y + 0.5
         };
-        pop(heroPos.x, Math.max(0.35, heroPos.y - 0.35), "↻ Retry!", "#7A5FA8");
+        pop(heroPos.x, Math.max(0.35, heroPos.y - 0.35), "Retry", "#7A5FA8");
       }
       callbacks.onRestart?.({ mode: S.mode });
     }
@@ -2309,7 +2607,7 @@
         if (rafId) cancelAnimationFrame(rafId);
         stopFoeTicker();
         clearTapPulseTimers();
-        getModeHandler()?.destroy?.(S);
+        cleanupPreviousHandler();
         wallStampCache = null;
         arcadeHost?.destroy();
         resizeObserver?.disconnect();

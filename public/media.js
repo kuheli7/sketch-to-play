@@ -15,6 +15,7 @@
 
   const available = {
     art: true,
+    character: true,
     trailer: false,
     scene3d: true,
     heroVideo: true
@@ -28,6 +29,28 @@
     cheering: "/img/mascot-cheering.png",
     sad: "/img/mascot-sad.png"
   });
+
+  // Pre-rendered kawaii 2.5D storybook hero sprites on #FFFFFF white backgrounds
+  const STATIC_HEROES = Object.freeze(
+    Object.defineProperties(
+      {
+        "cat-explorer": "/img/heroes/cat-explorer.png",
+        "cat-jumper": "/img/heroes/cat-jumper.png",
+        "cat-rocket": "/img/heroes/cat-rocket.png",
+        "cat-racer": "/img/heroes/cat-racer.png",
+        "candy-dragon": "/img/heroes/candy-dragon.png",
+        "lantern-detective": "/img/heroes/lantern-detective.png"
+      },
+      {
+        explorer: { value: "/img/heroes/cat-explorer.png", enumerable: false },
+        jumper: { value: "/img/heroes/cat-jumper.png", enumerable: false },
+        rocket: { value: "/img/heroes/cat-rocket.png", enumerable: false },
+        racer: { value: "/img/heroes/cat-racer.png", enumerable: false },
+        dragon: { value: "/img/heroes/candy-dragon.png", enumerable: false },
+        detective: { value: "/img/heroes/lantern-detective.png", enumerable: false }
+      }
+    )
+  );
 
   // Pre-rendered Gemini-painted storybook backdrops for unmodified built-in sample worlds
   // (instant ~15ms load, zero API wait, and still work if the lab API key is later disabled).
@@ -121,6 +144,11 @@
   const imageCache = new Map();
   const pendingCache = new Map();
   const dataUrlCache = new Map();
+  const characterCache = new Map();
+  const characterPendingCache = new Map();
+  const staticHeroCache = new Map();
+  const staticHeroPendingCache = new Map();
+  const STATIC_HERO_FALLBACK_TTL_MS = 15000;
   const trailerCache = new Map();
 
   let statusResolved = false;
@@ -169,6 +197,7 @@
       if (data && typeof data === "object") {
         available.art = Boolean(data.art);
         available.trailer = Boolean(data.trailer);
+        if ("character" in data) available.character = Boolean(data.character);
         if ("scene3d" in data) available.scene3d = Boolean(data.scene3d);
         if ("heroVideo" in data) available.heroVideo = Boolean(data.heroVideo);
         statusKnown = true;
@@ -378,7 +407,7 @@
   }
 
   function resolveStaticWorldUrl(level, options = {}) {
-    if (!level || typeof level !== "object" || options?.skipStatic) return null;
+    if (!level || typeof level !== "object" || options?.skipStatic || options?.refresh) return null;
     if (resolveSketchUrl(level)) return null;
     const id = typeof level.id === "string" ? level.id.trim().toLowerCase() : "";
     if (id) {
@@ -426,42 +455,45 @@
       const signal = options?.signal || null;
       if (signal?.aborted) return null;
 
+      const isRefresh = Boolean(options?.refresh);
       const key = makeCacheKey(level);
 
-      const cached = boundedGet(imageCache, key);
-      if (cached) {
-        return cached;
-      }
-
-      // Fast path for unmodified showcase sample worlds: instant static Gemini-painted art
-      const staticUrl = resolveStaticWorldUrl(level, options);
-      if (staticUrl) {
-        const staticKey = `static::${staticUrl}`;
-        const staticPending = pendingCache.get(staticKey);
-        const staticWork =
-          staticPending ||
-          (async () => {
-            const img = await loadImageFromDataUrl(staticUrl);
-            if (!img) return null;
-            try {
-              img.dataset.model = "gemini-3.1-flash-lite-image";
-              img.dataset.source = "static-world";
-            } catch {
-              // Ignore dataset errors
-            }
-            return img;
-          })();
-        if (!staticPending) {
-          pendingCache.set(staticKey, staticWork);
-          staticWork.finally(() => {
-            if (pendingCache.get(staticKey) === staticWork) pendingCache.delete(staticKey);
-          });
+      if (!isRefresh) {
+        const cached = boundedGet(imageCache, key);
+        if (cached) {
+          return cached;
         }
-        const staticImg = await raceWithAbort(staticWork, signal);
-        if (signal?.aborted) return null;
-        if (staticImg) {
-          boundedSet(imageCache, key, staticImg);
-          return staticImg;
+
+        // Fast path for unmodified showcase sample worlds: instant static Gemini-painted art
+        const staticUrl = resolveStaticWorldUrl(level, options);
+        if (staticUrl) {
+          const staticKey = `static::${staticUrl}`;
+          const staticPending = pendingCache.get(staticKey);
+          const staticWork =
+            staticPending ||
+            (async () => {
+              const img = await loadImageFromDataUrl(staticUrl);
+              if (!img) return null;
+              try {
+                img.dataset.model = "gemini-3.1-flash-lite-image";
+                img.dataset.source = "static-world";
+              } catch {
+                // Ignore dataset errors
+              }
+              return img;
+            })();
+          if (!staticPending) {
+            pendingCache.set(staticKey, staticWork);
+            staticWork.finally(() => {
+              if (pendingCache.get(staticKey) === staticWork) pendingCache.delete(staticKey);
+            });
+          }
+          const staticImg = await raceWithAbort(staticWork, signal);
+          if (signal?.aborted) return null;
+          if (staticImg) {
+            boundedSet(imageCache, key, staticImg);
+            return staticImg;
+          }
         }
       }
 
@@ -469,9 +501,18 @@
       if (signal?.aborted) return null;
       if (statusKnown && !available.art) return null;
 
-      if (pendingCache.has(key)) {
+      if (!isRefresh && pendingCache.has(key)) {
         return await raceWithAbort(pendingCache.get(key), signal);
       }
+
+      const variant =
+        options?.variant !== undefined && options?.variant !== null
+          ? options.variant
+          : isRefresh
+            ? Date.now() % 10000
+            : undefined;
+
+      const pendingKey = isRefresh ? `${key}::refresh::${variant}::${Math.random()}` : key;
 
       const work = (async () => {
         const payload = {
@@ -483,6 +524,12 @@
         };
         if (level.twist) {
           payload.twist = level.twist;
+        }
+        if (isRefresh) {
+          payload.refresh = true;
+          payload.variant = variant;
+        } else if (variant !== undefined) {
+          payload.variant = variant;
         }
         const sketchUrl = resolveSketchUrl(level);
         if (sketchUrl) {
@@ -512,6 +559,7 @@
         if (data.model) {
           try {
             img.dataset.model = String(data.model);
+            img.dataset.source = isRefresh ? "gemini-refresh" : "gemini";
           } catch {
             // Ignore dataset errors
           }
@@ -521,10 +569,516 @@
         return img;
       })();
 
-      pendingCache.set(key, work);
+      pendingCache.set(pendingKey, work);
       work.finally(() => {
-        if (pendingCache.get(key) === work) {
-          pendingCache.delete(key);
+        if (pendingCache.get(pendingKey) === work) {
+          pendingCache.delete(pendingKey);
+        }
+      });
+
+      return await raceWithAbort(work, signal);
+    } catch {
+      return null;
+    }
+  }
+
+  function makeCharacterCacheKey(level, prompt) {
+    const lvl = level && typeof level === "object" ? level : {};
+    return [
+      String(lvl.title || "").trim().toLowerCase().slice(0, 60),
+      String(lvl.theme || "pastel").trim().toLowerCase(),
+      String(lvl.story || "").trim().toLowerCase().slice(0, 100),
+      String(lvl.sprites?.hero || lvl.heroEmoji || "").trim(),
+      String(prompt || "").trim().toLowerCase().slice(0, 160)
+    ].join("::");
+  }
+
+  function cloneSpriteCanvas(srcCanvas) {
+    if (!srcCanvas || !srcCanvas.width || !srcCanvas.height) return null;
+    const copy = document.createElement("canvas");
+    copy.width = srcCanvas.width;
+    copy.height = srcCanvas.height;
+    const ctx = copy.getContext("2d");
+    if (!ctx) return srcCanvas;
+    ctx.drawImage(srcCanvas, 0, 0);
+    try {
+      if (srcCanvas.dataset?.model) copy.dataset.model = srcCanvas.dataset.model;
+      if (srcCanvas.dataset?.source) copy.dataset.source = srcCanvas.dataset.source;
+    } catch {
+      // Ignore dataset errors
+    }
+    return copy;
+  }
+
+  /**
+   * Resolves the pre-baked kawaii hero sprite URL for a level, or null for racer (unless
+   * opts.includeRacer === true) and pure board/paddle custom games (unless explicitly requested).
+   */
+  function resolveStaticHeroUrl(level, opts = {}) {
+    if (opts?.preset && STATIC_HEROES[opts.preset]) {
+      return STATIC_HEROES[opts.preset];
+    }
+    if (!level || typeof level !== "object") return null;
+
+    const id = String(level.id || level.templateId || level.customType || "").trim().toLowerCase();
+    const gameMode = String(level.gameMode || "quest").trim().toLowerCase();
+    const theme = String(level.theme || "").trim().toLowerCase();
+    const title = String(level.title || "").trim();
+    const story = String(level.story || "").trim();
+    const heroEmoji = String(level.sprites?.hero || level.heroEmoji || "").trim();
+    const titleAndStory = `${id} ${title} ${story}`;
+
+    // Skip racer by default unless opts.includeRacer === true (racer.js renders an animated 2.5D coupe)
+    if (gameMode === "racer" || id === "turbo-drift") {
+      return opts?.includeRacer === true ? STATIC_HEROES["cat-racer"] : null;
+    }
+
+    // Skip pure board/paddle custom games where there is no character avatar unless explicitly requested
+    const allowBoard = opts?.includeBoard === true || opts?.force === true;
+    if (!allowBoard && (gameMode === "custom" || !level.gameMode)) {
+      if (
+        /\b(four[-\s]?in[-\s]?a[-\s]?row|othello|reversi|brick[-\s]?breaker|breakout|pong)\b/i.test(
+          titleAndStory
+        ) ||
+        /\bconnect\b/i.test(`${id} ${title}`) ||
+        /\bconnect[-\s]?(?:four|4|discs|tokens)\b/i.test(story)
+      ) {
+        return null;
+      }
+    }
+
+    // Dragon / flappy levels
+    if (
+      id === "flappy-dragon" ||
+      heroEmoji.startsWith("🐉") ||
+      /\b(dragon|flappy|wyvern|wings)\b/i.test(titleAndStory)
+    ) {
+      return STATIC_HEROES["candy-dragon"];
+    }
+
+    // Detective / mystery / manor levels
+    if (
+      id === "manor-detective" ||
+      theme === "detective" ||
+      theme === "noir" ||
+      theme === "lantern" ||
+      heroEmoji.startsWith("🕵") ||
+      /\b(detective|mystery|clue|sleuth|manor|lantern)\b/i.test(titleAndStory)
+    ) {
+      return STATIC_HEROES["lantern-detective"];
+    }
+
+    // Blaster mode or space/cosmic games
+    if (
+      gameMode === "blaster" ||
+      id === "star-blaster" ||
+      id === "space-tag" ||
+      theme === "space" ||
+      theme === "galaxy" ||
+      /^(🚀|🛸|👾|👽)/.test(heroEmoji) ||
+      /\b(space|cosmic|rocket|galaxy|nebula|astro|starship|blaster|asteroid|alien)\b/i.test(
+        titleAndStory
+      )
+    ) {
+      return STATIC_HEROES["cat-rocket"];
+    }
+
+    // Platformer mode or runner/jump custom games like sunstone-runner
+    if (
+      gameMode === "platformer" ||
+      id === "sky-jumper" ||
+      id === "sunstone-runner" ||
+      /\b(platformer|jumper|jump|runner|parkour|hop|ledge|ledges|trampoline|bounce)\b/i.test(
+        titleAndStory
+      )
+    ) {
+      return STATIC_HEROES["cat-jumper"];
+    }
+
+    // Optional racer-themed custom games when explicitly requested
+    if (
+      opts?.includeRacer === true &&
+      /\b(racer|racecar|kart|speedway|drift|rally)\b/i.test(titleAndStory)
+    ) {
+      return STATIC_HEROES["cat-racer"];
+    }
+
+    // Default / maze modes (quest, treasure, chase, rush) and general custom games
+    return STATIC_HEROES["cat-explorer"];
+  }
+
+  /**
+   * Strips solid white / neutral near-white exterior background
+   * (min(r,g,b) >= 236 && max(r,g,b) - min(r,g,b) <= 16) via 4-connected flood-fill
+   * seeded from the 4 corners & outer edges so interior cream/white details inside
+   * the #361A6D contour stay opaque, softens 1px edge halos, trims empty margins,
+   * and scales onto a crisp offscreen canvas <= 160x160.
+   */
+  function cutoutCharacterSprite(img, modelName, sourceTag = "ai-character") {
+    if (!img || typeof document === "undefined") return null;
+    const srcW = img.naturalWidth || img.width;
+    const srcH = img.naturalHeight || img.height;
+    if (!srcW || !srcH) return null;
+
+    const MAX_SPRITE_DIM = 160;
+    const WORK_MAX_DIM = 320;
+    const TRIM_PAD = 2;
+
+    const workScale = Math.min(1, WORK_MAX_DIM / Math.max(srcW, srcH));
+    const w = Math.max(2, Math.round(srcW * workScale));
+    const h = Math.max(2, Math.round(srcH * workScale));
+
+    const workCanvas = document.createElement("canvas");
+    workCanvas.width = w;
+    workCanvas.height = h;
+    const wctx = workCanvas.getContext("2d", { willReadFrequently: true });
+    if (!wctx) return null;
+    wctx.imageSmoothingEnabled = true;
+    wctx.imageSmoothingQuality = "high";
+    wctx.drawImage(img, 0, 0, w, h);
+
+    let imgData;
+    try {
+      imgData = wctx.getImageData(0, 0, w, h);
+    } catch {
+      return null;
+    }
+
+    const d = imgData.data;
+    const total = w * h;
+    const visited = new Uint8Array(total);
+    const bgMask = new Uint8Array(total);
+    const queue = new Int32Array(total);
+    let head = 0;
+    let tail = 0;
+
+    const isExteriorWhite = idx => {
+      const a = d[idx + 3];
+      if (a < 16) return true;
+      const r = d[idx];
+      const g = d[idx + 1];
+      const b = d[idx + 2];
+      const minC = Math.min(r, g, b);
+      const maxC = Math.max(r, g, b);
+      return minC >= 236 && maxC - minC <= 16;
+    };
+
+    const seedIfBg = (x, y) => {
+      const pos = y * w + x;
+      if (visited[pos]) return;
+      visited[pos] = 1;
+      if (isExteriorWhite(pos * 4)) {
+        bgMask[pos] = 1;
+        queue[tail++] = pos;
+      }
+    };
+
+    // Seed flood-fill from the 4 corners and all 4 outer edges
+    seedIfBg(0, 0);
+    seedIfBg(w - 1, 0);
+    seedIfBg(0, h - 1);
+    seedIfBg(w - 1, h - 1);
+    for (let x = 0; x < w; x++) {
+      seedIfBg(x, 0);
+      seedIfBg(x, h - 1);
+    }
+    for (let y = 1; y < h - 1; y++) {
+      seedIfBg(0, y);
+      seedIfBg(w - 1, y);
+    }
+
+    while (head < tail) {
+      const pos = queue[head++];
+      const x = pos % w;
+      const y = (pos - x) / w;
+      if (x > 0) seedIfBg(x - 1, y);
+      if (x + 1 < w) seedIfBg(x + 1, y);
+      if (y > 0) seedIfBg(x, y - 1);
+      if (y + 1 < h) seedIfBg(x, y + 1);
+    }
+
+    for (let pos = 0; pos < total; pos++) {
+      if (bgMask[pos]) {
+        d[pos * 4 + 3] = 0;
+      }
+    }
+
+    // Soften 1px anti-aliased pale white fringe directly bordering the flood-filled exterior
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const pos = y * w + x;
+        if (bgMask[pos]) continue;
+        const touchesBg =
+          (x > 0 && bgMask[pos - 1]) ||
+          (x + 1 < w && bgMask[pos + 1]) ||
+          (y > 0 && bgMask[pos - w]) ||
+          (y + 1 < h && bgMask[pos + w]);
+        if (!touchesBg) continue;
+        const idx = pos * 4;
+        const r = d[idx];
+        const g = d[idx + 1];
+        const b = d[idx + 2];
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        const sat = Math.max(r, g, b) - Math.min(r, g, b);
+        if (lum > 205 && sat < 32) {
+          const factor = Math.max(0, Math.min(1, (242 - lum) / 42));
+          d[idx + 3] = Math.round(d[idx + 3] * factor);
+        }
+      }
+    }
+
+    wctx.putImageData(imgData, 0, 0);
+
+    let minX = w;
+    let minY = h;
+    let maxX = -1;
+    let maxY = -1;
+    let visibleCount = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (d[(y * w + x) * 4 + 3] > 20) {
+          visibleCount++;
+          if (x < minX) minX = x;
+          if (y < minY) minY = y;
+          if (x > maxX) maxX = x;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+
+    if (visibleCount < 8 || maxX < minX || maxY < minY) {
+      return null;
+    }
+
+    const trimW = maxX - minX + 1;
+    const trimH = maxY - minY + 1;
+    const maxInner = MAX_SPRITE_DIM - TRIM_PAD * 2;
+    const outScale = Math.min(1, maxInner / Math.max(trimW, trimH));
+    const drawW = Math.max(1, Math.round(trimW * outScale));
+    const drawH = Math.max(1, Math.round(trimH * outScale));
+    const outW = Math.min(MAX_SPRITE_DIM, drawW + TRIM_PAD * 2);
+    const outH = Math.min(MAX_SPRITE_DIM, drawH + TRIM_PAD * 2);
+
+    const canvas = document.createElement("canvas");
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.clearRect(0, 0, outW, outH);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(
+      workCanvas,
+      minX,
+      minY,
+      trimW,
+      trimH,
+      Math.floor((outW - drawW) / 2),
+      Math.floor((outH - drawH) / 2),
+      drawW,
+      drawH
+    );
+
+    try {
+      if (modelName) {
+        canvas.dataset.model = String(modelName);
+      }
+      if (sourceTag) {
+        canvas.dataset.source = String(sourceTag);
+      }
+    } catch {
+      // Ignore dataset errors
+    }
+
+    const outDataUrl = canvas.toDataURL("image/png");
+    if (!outDataUrl || !outDataUrl.startsWith("data:image/png")) return null;
+    return { canvas, dataUrl: outDataUrl, model: modelName || null };
+  }
+
+  async function defaultHero(level, opts = {}) {
+    try {
+      const signal = opts?.signal || null;
+      if (signal?.aborted) return null;
+
+      const heroUrl = resolveStaticHeroUrl(level, opts);
+      if (!heroUrl) return null;
+
+      const clonePresetResult = entry => {
+        if (!entry?.canvas || !entry?.dataUrl) return null;
+        const cloned = cloneSpriteCanvas(entry.canvas);
+        if (!cloned) return null;
+        try {
+          cloned.dataset.model = "kawaii-preset";
+          cloned.dataset.source = "kawaii-hero";
+        } catch {
+          // Ignore dataset errors
+        }
+        return {
+          canvas: cloned,
+          dataUrl: entry.dataUrl,
+          model: "kawaii-preset"
+        };
+      };
+
+      const cached = staticHeroCache.get(heroUrl);
+      if (cached) {
+        const expiredFallback =
+          cached.isFallback && Date.now() - (cached.ts || 0) > STATIC_HERO_FALLBACK_TTL_MS;
+        if (!expiredFallback) {
+          const clonedResult = clonePresetResult(cached);
+          if (clonedResult) return clonedResult;
+        } else {
+          staticHeroCache.delete(heroUrl);
+        }
+      }
+
+      if (staticHeroPendingCache.has(heroUrl)) {
+        const shared = await raceWithAbort(staticHeroPendingCache.get(heroUrl), signal);
+        return clonePresetResult(shared);
+      }
+
+      const work = (async () => {
+        let sprite = null;
+        let usedFallback = false;
+
+        const primaryImg = await loadImageFromDataUrl(heroUrl);
+        if (primaryImg) {
+          sprite = cutoutCharacterSprite(primaryImg, "kawaii-preset", "kawaii-hero");
+        }
+
+        if (!sprite && heroUrl !== MASCOTS.waving) {
+          usedFallback = true;
+          const cachedMascot = staticHeroCache.get(MASCOTS.waving);
+          if (cachedMascot?.canvas && cachedMascot?.dataUrl) {
+            sprite = {
+              canvas: cloneSpriteCanvas(cachedMascot.canvas) || cachedMascot.canvas,
+              dataUrl: cachedMascot.dataUrl,
+              model: "kawaii-preset"
+            };
+          } else {
+            const fallbackImg = await loadImageFromDataUrl(MASCOTS.waving);
+            if (fallbackImg) {
+              sprite = cutoutCharacterSprite(fallbackImg, "kawaii-preset", "kawaii-hero");
+              if (sprite?.canvas && sprite?.dataUrl) {
+                staticHeroCache.set(MASCOTS.waving, {
+                  canvas: cloneSpriteCanvas(sprite.canvas) || sprite.canvas,
+                  dataUrl: sprite.dataUrl,
+                  model: "kawaii-preset",
+                  isFallback: false,
+                  ts: Date.now()
+                });
+              }
+            }
+          }
+        }
+
+        if (!sprite?.canvas || !sprite?.dataUrl) return null;
+
+        const masterEntry = {
+          canvas: cloneSpriteCanvas(sprite.canvas) || sprite.canvas,
+          dataUrl: sprite.dataUrl,
+          model: "kawaii-preset",
+          isFallback: usedFallback,
+          ts: Date.now()
+        };
+        try {
+          masterEntry.canvas.dataset.model = "kawaii-preset";
+          masterEntry.canvas.dataset.source = "kawaii-hero";
+        } catch {
+          // Ignore dataset errors
+        }
+        staticHeroCache.set(heroUrl, masterEntry);
+        return masterEntry;
+      })();
+
+      staticHeroPendingCache.set(heroUrl, work);
+      work.finally(() => {
+        if (staticHeroPendingCache.get(heroUrl) === work) {
+          staticHeroPendingCache.delete(heroUrl);
+        }
+      });
+
+      const resolved = await raceWithAbort(work, signal);
+      return clonePresetResult(resolved);
+    } catch {
+      return null;
+    }
+  }
+
+  async function character(level, opts = {}) {
+    try {
+      const signal = opts?.signal || null;
+      if (signal?.aborted) return null;
+
+      const lvl = level && typeof level === "object" ? level : {};
+      const promptText = typeof opts?.prompt === "string" ? opts.prompt.trim() : "";
+      const isRefresh = Boolean(opts?.refresh);
+      const cacheKey = makeCharacterCacheKey(lvl, promptText);
+
+      if (!isRefresh) {
+        const cached = boundedGet(characterCache, cacheKey);
+        if (cached?.canvas && cached?.dataUrl) {
+          const cloned = cloneSpriteCanvas(cached.canvas);
+          if (cloned) {
+            return { canvas: cloned, dataUrl: cached.dataUrl, model: cached.model || null };
+          }
+        }
+        if (characterPendingCache.has(cacheKey)) {
+          const shared = await raceWithAbort(characterPendingCache.get(cacheKey), signal);
+          if (!shared?.canvas) return null;
+          const cloned = cloneSpriteCanvas(shared.canvas);
+          return cloned ? { canvas: cloned, dataUrl: shared.dataUrl, model: shared.model || null } : null;
+        }
+      }
+
+      const pendingKey = isRefresh ? `${cacheKey}::refresh::${Date.now()}::${Math.random()}` : cacheKey;
+
+      const work = (async () => {
+        const payload = {
+          title: lvl?.title || "",
+          story: lvl?.story || "",
+          theme: lvl?.theme || "pastel",
+          heroEmoji: lvl?.sprites?.hero || lvl?.heroEmoji || "",
+          prompt: promptText,
+          refresh: isRefresh
+        };
+        if (opts?.variant !== undefined && opts?.variant !== null) {
+          payload.variant = opts.variant;
+        }
+
+        const data = await fetchJsonSoft(
+          "/api/art/character",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          },
+          ART_TIMEOUT_MS,
+          signal
+        );
+
+        if (!data || !data.ok || typeof data.dataUrl !== "string" || !data.dataUrl.startsWith("data:image/")) {
+          return null;
+        }
+
+        const img = await loadImageFromDataUrl(data.dataUrl);
+        if (!img) return null;
+
+        const sprite = cutoutCharacterSprite(img, data.model || null, "ai-character");
+        if (!sprite) return null;
+
+        boundedSet(characterCache, cacheKey, {
+          canvas: cloneSpriteCanvas(sprite.canvas) || sprite.canvas,
+          dataUrl: sprite.dataUrl,
+          model: sprite.model || null
+        });
+        return sprite;
+      })();
+
+      characterPendingCache.set(pendingKey, work);
+      work.finally(() => {
+        if (characterPendingCache.get(pendingKey) === work) {
+          characterPendingCache.delete(pendingKey);
         }
       });
 
@@ -720,6 +1274,9 @@
   global.SketchMedia = {
     backdrop,
     getCachedBackdrop,
+    character,
+    defaultHero,
+    resolveStaticHeroUrl,
     trailer,
     available,
     ready,
@@ -729,6 +1286,7 @@
     heroPosterUrl: "/media/hero.jpg",
     mascotPoses: MASCOTS,
     mascots: MASCOTS,
+    staticHeroes: STATIC_HEROES,
     staticWorlds: STATIC_WORLDS
   };
 })(window);

@@ -931,9 +931,162 @@
     return { hazards, patrolSpawns };
   }
 
+  function hasCustomHeroImage(S) {
+    const img = S?.heroImage;
+    if (!img || img.complete === false) return false;
+    const w = img.naturalWidth !== undefined ? img.naturalWidth : img.width;
+    const h = img.naturalHeight !== undefined ? img.naturalHeight : img.height;
+    return w > 0 && h > 0;
+  }
+
   function isHazardAt(S, col, row) {
     if (!S?.platHazardMap) return false;
     return S.platHazardMap.has(`${col},${row}`);
+  }
+
+  function hasSpringAt(S, col, row) {
+    if (!Array.isArray(S?.platSprings) || !S.platSprings.length) return false;
+    return S.platSprings.some(sp => sp.col === col && sp.row === row);
+  }
+
+  function findSpringPads(S, spawnTile, foes, checkpoint) {
+    const grid = S.playGrid;
+    const rows = grid.length;
+    const cols = (grid[0] && grid[0].length) || 0;
+    if (rows < 5 || cols < 6) return [];
+
+    const stage = Math.max(1, Math.min(5, Number(S.currentLevelObj?.currentStage) || 1));
+    const maxSprings = stage >= 2 ? (cols < 14 ? 1 : 2) : 1;
+    const { gravity, jumpVel } = getPhysicsParams(S.physics);
+    const springVy = jumpVel * 1.36;
+    const maxRiseRows = Math.max(5, Math.ceil((springVy * springVy) / (2 * gravity) + 0.65));
+    const dStart = bfsDistances(grid, spawnTile.col, spawnTile.row);
+    const candidates = [];
+
+    for (let row = 2; row <= rows - 2; row++) {
+      for (let col = 1; col <= cols - 2; col++) {
+        if (grid[row]?.[col] !== ".") continue;
+        if (grid[row + 1]?.[col] !== "#") continue;
+        if (isHazardAt(S, col, row)) continue;
+        if (spawnTile && Math.hypot(col - spawnTile.col, row - spawnTile.row) < 1.1) continue;
+        if (S.finishPos && col === S.finishPos.x && row === S.finishPos.y) continue;
+        if (checkpoint && col === checkpoint.col && row === checkpoint.row) continue;
+
+        const ds = dStart[row]?.[col] ?? -1;
+        if (ds < 1) continue;
+
+        // Keep clear of initial patrol foe positions
+        const nearFoe =
+          Array.isArray(foes) &&
+          foes.some(f => Math.hypot(f.x - (col + 0.5), f.y - (row + 0.5)) < 0.85);
+        if (nearFoe) continue;
+
+        // Require an unblocked vertical launch shaft (no '#' ceilings, hazards, or foes across the full spring climb)
+        const shaftTopRow = Math.max(1, row - maxRiseRows);
+        let shaftBlocked = false;
+        for (let sy = row - 1; sy >= shaftTopRow; sy--) {
+          if (grid[sy]?.[col] === "#" || isHazardAt(S, col, sy)) {
+            shaftBlocked = true;
+            break;
+          }
+          if (
+            Array.isArray(foes) &&
+            foes.some(f => Math.abs(f.x - (col + 0.5)) < 0.75 && Math.abs(f.y - (sy + 0.5)) < 0.75)
+          ) {
+            shaftBlocked = true;
+            break;
+          }
+        }
+        if (shaftBlocked) continue;
+
+        // Avoid blocking 1-tile-tall tunnel mouths so horizontal floor traversal stays effortless
+        const leftTunnelMouth =
+          grid[row]?.[col - 1] !== "#" &&
+          grid[row + 1]?.[col - 1] === "#" &&
+          grid[row - 1]?.[col - 1] === "#";
+        const rightTunnelMouth =
+          grid[row]?.[col + 1] !== "#" &&
+          grid[row + 1]?.[col + 1] === "#" &&
+          grid[row - 1]?.[col + 1] === "#";
+        if (leftTunnelMouth || rightTunnelMouth) continue;
+
+        // Evaluate elevated ledges & collectibles reachable via spring launch
+        let bestClimbScore = 0;
+        let helpsUpperLedge = false;
+        const minUy = Math.max(1, row - 5);
+        const maxUy = row - 2;
+        const minUx = Math.max(1, col - 3);
+        const maxUx = Math.min(cols - 2, col + 3);
+
+        for (let uy = minUy; uy <= maxUy; uy++) {
+          if (grid[uy]?.[col] === "#" || isHazardAt(S, col, uy)) continue;
+          for (let ux = minUx; ux <= maxUx; ux++) {
+            const ch = grid[uy]?.[ux];
+            if (ch === "#" || isHazardAt(S, ux, uy)) continue;
+            const standable = grid[uy + 1]?.[ux] === "#" && !isHazardAt(S, ux, uy);
+            const isReward = ch === "o" || ch === "F";
+            if (!standable && !isReward) continue;
+            if (
+              Array.isArray(foes) &&
+              foes.some(f => Math.abs(f.x - (ux + 0.5)) < 1.15 && Math.abs(f.y - (uy + 0.5)) < 0.9)
+            ) {
+              continue;
+            }
+
+            // Verify horizontal arc near apex isn't walled shut or lined with hazards
+            let arcBlocked = false;
+            const stepDir = ux >= col ? 1 : -1;
+            for (let cx = col; cx !== ux; cx += stepDir) {
+              if (grid[uy]?.[cx] === "#" || isHazardAt(S, cx, uy)) {
+                arcBlocked = true;
+                break;
+              }
+            }
+            if (arcBlocked) continue;
+
+            const climbRows = row - uy;
+            if (standable && climbRows >= 2) helpsUpperLedge = true;
+
+            let cand = climbRows >= 3 ? 28 + climbRows * 6 : 16 + climbRows * 3;
+            const dx = Math.abs(ux - col);
+            if (dx >= 1 && dx <= 2) cand += 10;
+            if (isReward) cand += ch === "F" ? 14 : 9;
+            if (cand > bestClimbScore) bestClimbScore = cand;
+          }
+        }
+
+        if (!helpsUpperLedge || bestClimbScore <= 0) continue;
+
+        let score = bestClimbScore - Math.min(16, ds * 0.22);
+        if (grid[row]?.[col - 1] !== "#" && grid[row]?.[col + 1] !== "#") score += 6;
+        if (isHazardAt(S, col - 1, row) || isHazardAt(S, col + 1, row)) score -= 8;
+        if (Array.isArray(foes)) {
+          const sharesFoeLedge = foes.some(f =>
+            sharesWalkableLedge(grid, col, row, Math.floor(f.x), Math.floor(f.y + FOE_HH - 0.05))
+          );
+          if (sharesFoeLedge) score -= 5;
+        }
+
+        candidates.push({ col, row, score });
+      }
+    }
+
+    candidates.sort((a, b) => b.score - a.score || a.row - b.row || a.col - b.col);
+
+    const chosen = [];
+    for (const c of candidates) {
+      if (chosen.length >= maxSprings) break;
+      if (chosen.some(p => Math.abs(p.col - c.col) < 5)) continue;
+      chosen.push({
+        col: c.col,
+        row: c.row,
+        x: c.col + 0.5,
+        y: c.row + 1,
+        boingAnim: 0,
+        cooldown: 0
+      });
+    }
+    return chosen;
   }
 
   function findCheckpointTile(grid, spawnCol, spawnRow, finishPos, foes, hazards) {
@@ -1006,6 +1159,7 @@
             y: y + 0.5,
             spawnY: y + 1 - HERO_HH - 0.002,
             activated: false,
+            reached: false,
             popAnim: 0,
             score
           };
@@ -1244,16 +1398,14 @@
       S.platAllCoinsGot = true;
       spawnRing(S, cx, cy, "#E4BE5E", 0.78, 0.34, 0.42);
       emitBurst(S, api, cx, cy - 0.15, "#F5D782");
-      emitPop(S, api, cx, cy - 0.45, "ALL COINS! ⭐", "#D69424", 1.22);
+      emitPop(S, api, cx, cy - 0.45, "ALL COINS!", "#D69424", 1.22);
       playSfx("boost", { pitch: 1.26 });
     } else {
       const popLabel = fromBump
         ? "BUMP +1!"
-        : streak >= 4
-          ? `${streak}x ⭐`
-          : streak >= 2
-            ? `${streak}x ✨`
-            : "+1";
+        : streak >= 2
+          ? `${streak}x STREAK!`
+          : "+1";
       const popScale = fromBump ? 1.08 : streak >= 4 ? 1.16 : streak >= 3 ? 1.12 : streak >= 2 ? 1.06 : 1;
       emitPop(S, api, cx, cy - 0.4, popLabel, "#E5A93C", popScale);
     }
@@ -1264,17 +1416,36 @@
   function defeatFoe(S, api, f, labelText, fromBump = false, stompCombo = 1) {
     f.alive = false;
     f.squashed = 0.38;
-    S.coinsGot++;
-    S.coinsTotal++;
-    spawnCoinBounce(S, f.x, f.y - 0.18, (Math.random() - 0.5) * 1.6);
-    spawnDust(S, f.x, f.y + FOE_HH, 6, 2.2);
-    spawnRing(S, f.x, f.y + (fromBump ? 0.1 : 0.22), "#4B9F78", 0.58, 0.24, 0.32);
-    emitBurst(S, api, f.x, f.y, "#4B9F78");
-    const popScale = stompCombo >= 2 ? 1.18 : labelText === "SUPER BOUNCE!" ? 1.2 : fromBump ? 1.1 : 1.04;
-    emitPop(S, api, f.x, f.y - 0.42, labelText, "#4B9F78", popScale);
-    if (typeof api.shake === "function") api.shake(4);
-    const boostPitch = stompCombo > 1 ? Math.pow(2, Math.min(stompCombo - 1, 5) * 2 / 12) : null;
-    playSfx("boost", boostPitch ? { pitch: boostPitch } : undefined);
+    const combo = fromBump ? 1 : Math.max(1, stompCombo || 1);
+    const bonusCoins = Math.min(3, combo);
+    S.coinsGot += bonusCoins;
+    S.coinsTotal += bonusCoins;
+    for (let i = 0; i < bonusCoins; i++) {
+      const offset = i - (bonusCoins - 1) * 0.5;
+      const vxSpread =
+        bonusCoins === 1
+          ? (Math.random() - 0.5) * 1.6
+          : offset * 1.55 + (Math.random() - 0.5) * 0.25;
+      spawnCoinBounce(S, f.x + offset * 0.14, f.y - 0.18 - i * 0.05, vxSpread);
+    }
+    const accentCol = combo >= 3 ? "#D98A1C" : combo === 2 ? "#2B9EB3" : "#4B9F78";
+    spawnDust(S, f.x, f.y + FOE_HH, 6 + (bonusCoins - 1) * 2, 2.2);
+    spawnRing(S, f.x, f.y + (fromBump ? 0.1 : 0.22), accentCol, 0.58 + (bonusCoins - 1) * 0.08, 0.24, 0.34);
+    emitBurst(S, api, f.x, f.y, accentCol);
+    const resolvedLabel =
+      labelText ||
+      (fromBump
+        ? "BUMP KO! +1"
+        : combo >= 3
+          ? `${combo}x AIR COMBO! +${bonusCoins}`
+          : combo === 2
+            ? "2x CHAIN! +2"
+            : "STOMP! +1");
+    const popScale = combo >= 3 ? 1.28 : combo === 2 ? 1.18 : fromBump ? 1.1 : 1.06;
+    emitPop(S, api, f.x, f.y - 0.44, resolvedLabel, accentCol, popScale);
+    if (typeof api.shake === "function") api.shake(combo >= 2 ? 5 : 4);
+    const stompPitch = combo > 1 ? Math.pow(2, Math.min(combo - 1, 5) * 2 / 12) : null;
+    playSfx("stomp", stompPitch ? { pitch: stompPitch } : undefined);
     api.emitHud();
   }
 
@@ -1765,28 +1936,134 @@
     ctx.closePath();
   }
 
-  function drawPlatformCoin(S, api, ctx, x, y, px, py, tile, ts) {
-    const spin = Math.max(0.36, Math.abs(Math.cos((ts || 0) / 310 + x * 0.85)));
-    const bobPhase = Math.sin((ts || 0) / 240 + x * 0.9);
+  function drawFacetedStarCoin25D(ctx, r, phaseAngle, tile) {
+    const rawCos = Math.cos(phaseAngle);
+    const rawSin = Math.sin(phaseAngle);
+    const faceScale = Math.max(0.18, Math.abs(rawCos));
+    const edgeDir = rawSin >= 0 ? 1 : -1;
+    const edgeW = (1 - faceScale) * r * 0.44;
+    const shiftX = -edgeDir * edgeW * 0.5;
+    const backX = shiftX + edgeDir * Math.max(1.2, edgeW);
+    const rx = r * faceScale;
+
+    // 1. Extruded 3D metallic bronze rim band behind front face
+    const rimGrad = ctx.createLinearGradient(0, -r, 0, r);
+    rimGrad.addColorStop(0, "#BA842E");
+    rimGrad.addColorStop(0.28, "#F2C96B");
+    rimGrad.addColorStop(0.62, "#9C6C24");
+    rimGrad.addColorStop(1, "#784F14");
+    ctx.fillStyle = rimGrad;
+    ctx.beginPath();
+    ctx.ellipse(backX, 1.1, rx, r, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(Math.min(shiftX, backX), -r + 0.5, Math.abs(backX - shiftX), r * 2 - 1);
+
+    if (faceScale < 0.82 && Math.abs(backX - shiftX) > 1.6) {
+      ctx.strokeStyle = "rgba(92, 58, 12, 0.42)";
+      ctx.lineWidth = 0.9;
+      for (const frac of [-0.52, 0, 0.52]) {
+        const my = frac * r;
+        const span = Math.sqrt(Math.max(0, 1 - frac * frac)) * rx * 0.35;
+        ctx.beginPath();
+        ctx.moveTo(shiftX + edgeDir * span, my);
+        ctx.lineTo(backX + edgeDir * span, my + 0.9);
+        ctx.stroke();
+      }
+    }
+
+    // 2. Scaled 2.5D beveled gold coin face + two-tone faceted 5-point center star
+    ctx.save();
+    ctx.translate(shiftX, 0);
+    ctx.scale(faceScale, 1);
+
+    const coinGrad = ctx.createLinearGradient(-r, -r, r, r);
+    coinGrad.addColorStop(0, "#FFF7CC");
+    coinGrad.addColorStop(0.45, "#F0C451");
+    coinGrad.addColorStop(1, "#C48A26");
+    ctx.fillStyle = coinGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "#9C691C";
+    ctx.lineWidth = Math.max(1.4, tile * 0.042);
+    ctx.stroke();
+
+    // Recessed warm-gold inner dish + sunlit inner bevel
+    ctx.fillStyle = "rgba(184, 126, 30, 0.22)";
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.75, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(255, 251, 232, 0.88)";
+    ctx.lineWidth = Math.max(1.2, tile * 0.038);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.75, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Two-tone faceted 5-point star emblem (#FFFDF0 lit half + #E5B242 shaded half)
+    const starOuter = r * 0.52;
+    const starInner = r * 0.24;
+    ctx.save();
+    drawStarPath(ctx, starOuter, starInner);
+    ctx.fillStyle = "#E5B242";
+    ctx.fill();
+    ctx.clip();
+
+    ctx.fillStyle = "#FFFDF0";
+    ctx.beginPath();
+    ctx.moveTo(0, -starOuter * 1.2);
+    ctx.lineTo(-starOuter * 1.2, -starOuter * 1.2);
+    ctx.lineTo(-starOuter * 1.2, starOuter * 1.2);
+    ctx.lineTo(starOuter * 0.35, starOuter * 1.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = "rgba(150, 98, 22, 0.65)";
+    ctx.lineWidth = Math.max(0.9, tile * 0.025);
+    drawStarPath(ctx, starOuter, starInner);
+    ctx.stroke();
+
+    // Sweeping diagonal white specular highlight band across the spinning coin
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.91, 0, Math.PI * 2);
+    ctx.clip();
+    const sweepOffset = rawSin * r * 0.65;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.95 + sweepOffset, -r);
+    ctx.lineTo(-r * 0.48 + sweepOffset, -r);
+    ctx.lineTo(r * 0.32 + sweepOffset, r);
+    ctx.lineTo(-r * 0.15 + sweepOffset, r);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  function drawPlatformCoin(S, _api, ctx, x, y, px, py, tile, ts) {
+    const phaseAngle = prefersReducedMotion() ? x * 0.85 : (ts || 0) / 290 + x * 0.85;
+    const faceScale = Math.max(0.18, Math.abs(Math.cos(phaseAngle)));
+    const bobPhase = prefersReducedMotion() ? 0 : Math.sin((ts || 0) / 240 + x * 0.9);
     const bob = bobPhase * Math.max(2, tile * 0.065);
     const cx = px + tile / 2;
     const cy = py + tile / 2 + bob;
-    const r = tile * 0.27;
-    const coinSprite = S.sprites?.coin;
-    const useCustomEmoji = Boolean(coinSprite && coinSprite !== "⭐" && coinSprite !== "🪙");
+    const r = tile * 0.28;
     const { topDepth } = get25DDepths(tile);
     const floorDirectlyBelow = y + 1 < S.playGrid.length && S.playGrid[y + 1]?.[x] === "#";
 
     ctx.save();
-    // Small soft shadow beneath the floating coin (shifted slightly right for top-left light, pulsing with bob)
     const shScale = 1 - bobPhase * 0.14;
     const shY = floorDirectlyBelow ? py + tile - topDepth * 0.32 : py + tile * 0.92;
-    ctx.fillStyle = floorDirectlyBelow ? "rgba(35, 30, 56, 0.18)" : "rgba(35, 30, 56, 0.11)";
+    ctx.fillStyle = floorDirectlyBelow ? "rgba(35, 30, 56, 0.19)" : "rgba(35, 30, 56, 0.11)";
     ctx.beginPath();
     ctx.ellipse(
       cx + 2,
       shY,
-      r * 0.72 * shScale * (useCustomEmoji ? 1 : 0.7 + spin * 0.3),
+      r * 0.76 * shScale * (0.68 + faceScale * 0.32),
       Math.max(2.2, tile * 0.052) * shScale,
       0,
       0,
@@ -1796,212 +2073,188 @@
 
     ctx.translate(cx, cy);
 
-    // Soft warm muted gold glow halo
-    ctx.fillStyle = "rgba(222, 182, 84, 0.24)";
+    // Warm golden radial aura
+    const glow = ctx.createRadialGradient(0, 0, r * 0.35, 0, 0, r * 1.52);
+    glow.addColorStop(0, "rgba(250, 214, 105, 0.32)");
+    glow.addColorStop(1, "rgba(250, 214, 105, 0)");
+    ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 1.44, 0, Math.PI * 2);
+    ctx.arc(0, 0, r * 1.52, 0, Math.PI * 2);
     ctx.fill();
 
-    if (useCustomEmoji) {
-      // Crisp 2.5D glowing medallion framing custom Gemini collectible emoji (e.g. 🍓, 💎, 🫧)
-      ctx.fillStyle = "rgba(148, 106, 40, 0.32)";
-      ctx.beginPath();
-      ctx.arc(1.5, 2, r * 1.04, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "rgba(252, 249, 240, 0.94)";
-      ctx.strokeStyle = "#B88636";
-      ctx.lineWidth = Math.max(1.8, tile * 0.05);
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      api.drawEmoji(coinSprite, 0, 1, tile * 0.44);
-    } else {
-      // Muted warm-gold spinning platformer coin with 2.5D top-left-lit rim edge
-      ctx.scale(spin, 1);
+    drawFacetedStarCoin25D(ctx, r, phaseAngle, tile);
 
-      // Subtle 2.5D extruded rim edge shifted down-right (lit from top-left)
-      ctx.fillStyle = "#9C6C24";
-      ctx.beginPath();
-      ctx.arc(1.4, 2.0, r, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Warm storybook gold face gradient (muted, lit from top-left)
-      const coinGrad = ctx.createLinearGradient(-r, -r, r, r);
-      coinGrad.addColorStop(0, "#FAF0C2");
-      coinGrad.addColorStop(0.48, "#E4BE5E");
-      coinGrad.addColorStop(1, "#C39034");
-      ctx.fillStyle = coinGrad;
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Crisp outer bronze contour for bright-sky & painted-backdrop contrast
-      ctx.strokeStyle = "#A8772A";
-      ctx.lineWidth = Math.max(1.5, tile * 0.045);
-      ctx.stroke();
-
-      // Soft inner bevel ring
-      ctx.strokeStyle = "rgba(255, 250, 232, 0.84)";
-      ctx.lineWidth = Math.max(1.4, tile * 0.042);
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Embossed center star (for ⭐) or classic coin shine slot (for 🪙)
-      ctx.fillStyle = "#FBF5DC";
-      if (coinSprite === "⭐") {
-        drawStarPath(ctx, r * 0.44, r * 0.2);
-        ctx.fill();
-      } else {
-        ctx.beginPath();
-        ctx.roundRect(-r * 0.16, -r * 0.4, r * 0.32, r * 0.8, r * 0.16);
-        ctx.fill();
-      }
-    }
-
-    // Subtle twinkling corner glint
-    const glint = Math.sin((ts || 0) / 280 + x * 1.9);
-    if (glint > 0.45) {
-      ctx.restore();
+    // Crisp 4-point corner sparkle glint
+    const glint = prefersReducedMotion() ? 0.8 : Math.sin((ts || 0) / 280 + x * 1.9);
+    if (glint > 0.42) {
+      const gs = Math.max(2.4, tile * 0.078) * ((glint - 0.42) / 0.58);
       ctx.save();
-      ctx.translate(cx + r * 0.72, cy - r * 0.72);
-      ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
-      const gs = Math.max(2.2, tile * 0.075) * ((glint - 0.45) / 0.55);
+      ctx.translate(r * 0.74, -r * 0.72);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
       ctx.beginPath();
       ctx.moveTo(0, -gs);
-      ctx.lineTo(gs * 0.32, -gs * 0.32);
+      ctx.lineTo(gs * 0.3, -gs * 0.3);
       ctx.lineTo(gs, 0);
-      ctx.lineTo(gs * 0.32, gs * 0.32);
+      ctx.lineTo(gs * 0.3, gs * 0.3);
       ctx.lineTo(0, gs);
-      ctx.lineTo(-gs * 0.32, gs * 0.32);
+      ctx.lineTo(-gs * 0.3, gs * 0.3);
       ctx.lineTo(-gs, 0);
-      ctx.lineTo(-gs * 0.32, -gs * 0.32);
+      ctx.lineTo(-gs * 0.3, -gs * 0.3);
       ctx.closePath();
       ctx.fill();
+      ctx.restore();
     }
     ctx.restore();
   }
 
-  function drawGoalFlagpole(S, api, ctx, x, y, px, py, tile, ts) {
+  function drawGoalFlagpole(S, _api, ctx, x, y, px, py, tile, ts) {
     const { topDepth } = get25DDepths(tile);
     const hasFloorBelow = y + 1 < S.playGrid.length && S.playGrid[y + 1]?.[x] === "#";
-    const gEmoji = S.sprites?.goal;
-    const hasCustomGoalEmoji = Boolean(gEmoji && gEmoji !== "🚩" && gEmoji !== "🏁");
-    const wallRight = isVisiblePlatformTile(S.playGrid, x + 1, y);
-    const poleX = px + tile * (hasCustomGoalEmoji ? (wallRight ? 0.16 : 0.19) : 0.34);
+    const allCoins = Boolean(S.platAllCoinsGot);
+    const poleX = px + tile * 0.31;
     const baseY = hasFloorBelow ? py + tile - topDepth * 0.22 : py + tile;
-    const topY = py + tile * 0.12;
-    const wave = Math.sin((ts || 0) / 220) * tile * 0.06;
+    const topY = py + tile * 0.13;
+    const wave = prefersReducedMotion() ? 0 : Math.sin((ts || 0) / 210) * tile * 0.06;
 
     ctx.save();
     if (hasFloorBelow) {
-      // Soft cast shadow rightward from the flagpole pedestal (lit from top-left)
-      ctx.fillStyle = "rgba(35, 30, 56, 0.2)";
+      ctx.fillStyle = "rgba(35, 30, 56, 0.22)";
       ctx.beginPath();
-      ctx.ellipse(poleX + tile * 0.11, baseY + 1, tile * 0.24, Math.max(2.5, tile * 0.055), 0, 0, Math.PI * 2);
+      ctx.ellipse(poleX + tile * 0.12, baseY + 1, tile * 0.26, Math.max(2.5, tile * 0.058), 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // 2.5D ground pedestal (darker right/front base + lighter top bevel)
-      const pedW = tile * 0.34;
-      const pedH = tile * 0.11;
-      ctx.fillStyle = "#484068";
+      // Sculpted 2.5D stepped summit pedestal with golden collar
+      const pedW = tile * 0.38;
+      const pedH = tile * 0.12;
+      ctx.fillStyle = "#3E365C";
       ctx.beginPath();
-      ctx.roundRect(poleX - pedW / 2 + 2, baseY - pedH + 1, pedW, pedH, 3);
+      ctx.roundRect(poleX - pedW / 2 + 2, baseY - pedH + 1, pedW, pedH, 3.5);
       ctx.fill();
-      ctx.fillStyle = "#6C6390";
+      ctx.fillStyle = "#69608E";
       ctx.beginPath();
-      ctx.roundRect(poleX - pedW / 2, baseY - pedH, pedW, pedH * 0.72, 3);
+      ctx.roundRect(poleX - pedW / 2, baseY - pedH, pedW, pedH * 0.72, 3.5);
+      ctx.fill();
+      ctx.fillStyle = "#E8C35A";
+      ctx.beginPath();
+      ctx.roundRect(poleX - pedW * 0.32, baseY - pedH - tile * 0.032, pedW * 0.64, tile * 0.048, 2);
       ctx.fill();
     } else {
-      // Soft shadow beneath floating cloud podium (wider when cradling a custom goal emoji too!)
-      const cloudCenterX = hasCustomGoalEmoji ? poleX + tile * (wallRight ? 0.26 : 0.29) : poleX;
-      const cloudShadowRx = hasCustomGoalEmoji ? tile * 0.5 : tile * 0.26;
-      ctx.fillStyle = "rgba(38, 32, 64, 0.13)";
+      ctx.fillStyle = "rgba(38, 32, 64, 0.14)";
       ctx.beginPath();
-      ctx.ellipse(cloudCenterX + 3, baseY + 2, cloudShadowRx, tile * 0.068, 0, 0, Math.PI * 2);
+      ctx.ellipse(poleX + 3, baseY + 2, tile * 0.28, tile * 0.068, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Cute floating cloud podium if an edited/custom level places Goal in mid-air
       ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
-      ctx.strokeStyle = "rgba(124, 116, 189, 0.25)";
+      ctx.strokeStyle = "rgba(124, 116, 189, 0.28)";
       ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.arc(poleX - tile * 0.12, baseY - tile * 0.08, tile * 0.11, 0, Math.PI * 2);
       ctx.arc(poleX + tile * 0.02, baseY - tile * 0.11, tile * 0.13, 0, Math.PI * 2);
       ctx.arc(poleX + tile * 0.18, baseY - tile * 0.09, tile * 0.12, 0, Math.PI * 2);
-      if (hasCustomGoalEmoji) {
-        ctx.arc(poleX + tile * 0.39, baseY - tile * 0.1, tile * 0.13, 0, Math.PI * 2);
-        ctx.arc(poleX + tile * 0.58, baseY - tile * 0.08, tile * 0.115, 0, Math.PI * 2);
-      }
       ctx.fill();
       ctx.stroke();
     }
 
-    // Crisp outline + sleek flagpole shaft
-    ctx.strokeStyle = "rgba(62, 54, 96, 0.28)";
-    ctx.lineWidth = Math.max(4.4, tile * 0.13);
+    // 2.5D cylindrical metallic flagpole mast
+    ctx.strokeStyle = "rgba(52, 44, 86, 0.32)";
+    ctx.lineWidth = Math.max(4.6, tile * 0.135);
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(poleX, baseY - tile * 0.08);
+    ctx.moveTo(poleX + 0.8, baseY - tile * 0.09);
+    ctx.lineTo(poleX + 0.8, topY);
+    ctx.stroke();
+
+    const mastGrad = ctx.createLinearGradient(poleX - 3, 0, poleX + 3, 0);
+    mastGrad.addColorStop(0, "#FFFFFF");
+    mastGrad.addColorStop(0.55, "#ECE9F6");
+    mastGrad.addColorStop(1, "#C4BDDD");
+    ctx.strokeStyle = mastGrad;
+    ctx.lineWidth = Math.max(3, tile * 0.092);
+    ctx.beginPath();
+    ctx.moveTo(poleX, baseY - tile * 0.09);
     ctx.lineTo(poleX, topY);
     ctx.stroke();
 
-    ctx.strokeStyle = "#FFFFFF";
-    ctx.lineWidth = Math.max(2.8, tile * 0.09);
-    ctx.beginPath();
-    ctx.moveTo(poleX, baseY - tile * 0.08);
-    ctx.lineTo(poleX, topY);
-    ctx.stroke();
+    // Waving 2.5D Checkered Summit Banner
+    const flagW = tile * 0.58;
+    const flagH = tile * 0.36;
+    const flagY0 = topY + tile * 0.045;
+    const primaryCol = allCoins ? "#E09F2D" : "#D85B72";
+    const strokeCol = allCoins ? "#9C6918" : "#99384B";
 
-    // Waving muted-rose pennant flag with crisp contour (compact width when paired with a custom goal sprite so they never touch!)
-    const flagW = tile * (hasCustomGoalEmoji ? (wallRight ? 0.31 : 0.36) : 0.56);
-    const flagH = tile * (hasCustomGoalEmoji ? 0.27 : 0.35);
-    ctx.fillStyle = "#CE6879";
-    ctx.strokeStyle = "#A34B5B";
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(poleX + 1, topY + tile * 0.04);
-    ctx.quadraticCurveTo(poleX + flagW * 0.5, topY + wave, poleX + flagW, topY + flagH * 0.48 + wave * 0.7);
-    ctx.quadraticCurveTo(poleX + flagW * 0.5, topY + flagH + wave * 0.5, poleX + 1, topY + flagH + tile * 0.04);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Crisp cream star dot on pennant
-    ctx.fillStyle = "#FBF5DC";
-    ctx.beginPath();
-    ctx.arc(poleX + flagW * 0.36, topY + flagH * 0.52 + wave * 0.35, Math.max(2.2, tile * 0.065), 0, Math.PI * 2);
-    ctx.fill();
-
-    // Warm muted-gold finial orb on top of pole
-    ctx.fillStyle = "#E4BE5E";
-    ctx.strokeStyle = "#A8772A";
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(poleX, topY, Math.max(3.6, tile * 0.105), 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // If a custom non-flag goal emoji was specified by Gemini (e.g. 🏰, 🐶, 🥚), seat it cleanly on the 2.5D top deck beside the flagpole
-    if (hasCustomGoalEmoji) {
-      const gBob = Math.sin((ts || 0) / 380) * tile * 0.03;
-      const gx = px + tile * (wallRight ? 0.71 : 0.78);
-      const gy = baseY - tile * 0.33 + gBob;
-      const haloR = tile * 0.23;
-      ctx.fillStyle = "rgba(35, 30, 56, 0.2)";
+    const defineBannerPath = () => {
       ctx.beginPath();
-      ctx.ellipse(gx + 1.5, baseY - tile * 0.01, tile * 0.19, Math.max(2, tile * 0.044), 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "rgba(255, 252, 245, 0.92)";
-      ctx.strokeStyle = "rgba(184, 152, 86, 0.44)";
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(gx, gy, haloR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      api.drawEmoji(gEmoji, gx, gy + 1, tile * 0.41);
+      ctx.moveTo(poleX + 1, flagY0);
+      ctx.quadraticCurveTo(
+        poleX + flagW * 0.48,
+        flagY0 + wave,
+        poleX + flagW,
+        flagY0 + flagH * 0.22 + wave * 0.78
+      );
+      ctx.lineTo(poleX + flagW * 0.88, flagY0 + flagH * 0.5 + wave * 0.65);
+      ctx.lineTo(poleX + flagW, flagY0 + flagH * 0.84 + wave * 0.72);
+      ctx.quadraticCurveTo(
+        poleX + flagW * 0.48,
+        flagY0 + flagH + wave * 0.45,
+        poleX + 1,
+        flagY0 + flagH
+      );
+      ctx.closePath();
+    };
+
+    ctx.save();
+    defineBannerPath();
+    ctx.fillStyle = primaryCol;
+    ctx.fill();
+    ctx.clip();
+
+    // 2x3 waving checkered squares inside clipped banner
+    const colsN = 3;
+    const rowsN = 2;
+    const cellW = (flagW * 0.86) / colsN;
+    const cellH = flagH / rowsN;
+    ctx.fillStyle = "#FFFDF4";
+    for (let r = 0; r < rowsN; r++) {
+      for (let c = 0; c < colsN; c++) {
+        if ((r + c) % 2 === 1) {
+          const cx0 = poleX + 1 + c * cellW;
+          const waveShift = wave * ((c + 0.5) / colsN) * 0.65;
+          ctx.fillRect(cx0, flagY0 + r * cellH + waveShift - 1, cellW + 0.8, cellH + 1.5);
+        }
+      }
     }
+
+    // Subtle sunlit top sheen along banner
+    ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
+    ctx.fillRect(poleX, flagY0 - 4, flagW, flagH * 0.28);
+    ctx.restore();
+
+    defineBannerPath();
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = Math.max(1.25, tile * 0.035);
+    ctx.stroke();
+
+    // Sculpted 2.5D Golden Star Crest finial atop pole
+    const crestR = Math.max(4.6, tile * 0.135);
+    ctx.save();
+    ctx.translate(poleX, topY - crestR * 0.18);
+    ctx.fillStyle = "rgba(244, 200, 88, 0.34)";
+    ctx.beginPath();
+    ctx.arc(0, 0, crestR * 1.45, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#F5CF62";
+    ctx.strokeStyle = "#9C691C";
+    ctx.lineWidth = Math.max(1.2, tile * 0.032);
+    drawStarPath(ctx, crestR, crestR * 0.46);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#FFFDF0";
+    ctx.beginPath();
+    ctx.arc(-crestR * 0.18, -crestR * 0.18, crestR * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     ctx.restore();
   }
@@ -2501,8 +2754,144 @@
     }
   }
 
+  function drawSpringPads(S, ctx, tile, offX, offY, ts) {
+    const springs = S.platSprings;
+    if (!Array.isArray(springs) || !springs.length) return;
+    const { topDepth } = get25DDepths(tile);
+    const reduced = prefersReducedMotion();
+
+    for (const sp of springs) {
+      let bumpLift = 0;
+      if (S.platBumps && S.platBumps.length) {
+        const bump = S.platBumps.find(b => b.x === sp.col && b.y === sp.row + 1);
+        if (bump) {
+          const prog = 1 - clamp(bump.life / bump.maxLife, 0, 1);
+          bumpLift = Math.sin(prog * Math.PI) * tile * 0.22;
+        }
+      }
+
+      const cx = offX + sp.x * tile;
+      const baseY = offY + (sp.row + 1) * tile - topDepth * 0.24 - bumpLift;
+      const anim = clamp(sp.boingAnim || 0, 0, 1);
+      const elapsedBoing = 1 - anim;
+      const dampedWave =
+        anim > 0
+          ? reduced
+            ? anim * 0.55
+            : Math.sin(elapsedBoing * Math.PI * 3.4) * anim * 0.72 + anim * 0.42
+          : 0;
+      const idleBreath = !reduced && anim <= 0 ? Math.sin((ts || 0) / 360 + sp.col) * 0.014 : 0;
+      const coilH = clamp(0.18 + dampedWave * 0.3 + idleBreath, 0.09, 0.52) * tile;
+      const baseW = tile * 0.56;
+      const baseH = Math.max(3.5, tile * 0.088);
+      const capW = tile * (0.62 - clamp(dampedWave * 0.08, -0.05, 0.08));
+      const capH = Math.max(5.5, tile * 0.145);
+      const coilTopY = baseY - baseH - coilH;
+
+      ctx.save();
+      // Soft cast shadow on 2.5D top deck
+      ctx.fillStyle = "rgba(35, 30, 56, 0.22)";
+      ctx.beginPath();
+      ctx.ellipse(cx + 2, baseY + 1.2, baseW * 0.58, Math.max(2.2, tile * 0.052), 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2.5D dark-slate bolted baseplate
+      ctx.fillStyle = "#2E334D";
+      ctx.beginPath();
+      ctx.roundRect(cx - baseW / 2 + 1.4, baseY - baseH + 1, baseW, baseH, 3);
+      ctx.fill();
+      ctx.fillStyle = "#555D82";
+      ctx.beginPath();
+      ctx.roundRect(cx - baseW / 2, baseY - baseH, baseW, baseH * 0.72, 3);
+      ctx.fill();
+      ctx.fillStyle = "#D8DFEE";
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(cx + side * baseW * 0.34, baseY - baseH * 0.52, Math.max(1.1, tile * 0.025), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Animated 3-coil chrome zig-zag spring
+      const coilHalfW = tile * 0.18;
+      const coils = 3;
+      const stepH = coilH / coils;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      // Shaded back coil turns
+      ctx.strokeStyle = "#64748B";
+      ctx.lineWidth = Math.max(2, tile * 0.056);
+      ctx.beginPath();
+      for (let i = 0; i < coils; i++) {
+        const y0 = baseY - baseH - i * stepH;
+        const yMid = y0 - stepH * 0.5;
+        ctx.moveTo(cx + coilHalfW, yMid);
+        ctx.lineTo(cx - coilHalfW, y0 - stepH);
+      }
+      ctx.stroke();
+
+      // Sunlit front chrome coil turns
+      ctx.strokeStyle = "#F1F5F9";
+      ctx.lineWidth = Math.max(2.2, tile * 0.062);
+      ctx.beginPath();
+      for (let i = 0; i < coils; i++) {
+        const y0 = baseY - baseH - i * stepH;
+        const yMid = y0 - stepH * 0.5;
+        ctx.moveTo(cx - coilHalfW, y0);
+        ctx.lineTo(cx + coilHalfW, yMid);
+      }
+      ctx.stroke();
+
+      // Beveled 2.5D coral-red & cream bumper cap
+      const capY = coilTopY - capH * 0.82;
+      ctx.fillStyle = "#98273E";
+      ctx.beginPath();
+      ctx.roundRect(cx - capW / 2 + 1.5, capY + 1.6, capW, capH, 4.5);
+      ctx.fill();
+
+      const capGrad = ctx.createLinearGradient(cx - capW / 2, capY, cx + capW / 2, capY + capH);
+      capGrad.addColorStop(0, "#FF758F");
+      capGrad.addColorStop(0.45, "#E64866");
+      capGrad.addColorStop(1, "#BE2E4B");
+      ctx.fillStyle = capGrad;
+      ctx.strokeStyle = "#8C2238";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(cx - capW / 2, capY, capW, capH, 4.5);
+      ctx.fill();
+      ctx.stroke();
+
+      // Warm cream racing trim band across cap skirt
+      ctx.fillStyle = "#FFF7EB";
+      ctx.fillRect(cx - capW * 0.44, capY + capH * 0.68, capW * 0.88, Math.max(1.5, capH * 0.18));
+
+      // Crisp upward white vector chevron ^ on cap top
+      const chevW = capW * 0.22;
+      const chevCy = capY + capH * 0.4;
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.lineWidth = Math.max(1.6, tile * 0.044);
+      ctx.beginPath();
+      ctx.moveTo(cx - chevW, chevCy + capH * 0.14);
+      ctx.lineTo(cx, chevCy - capH * 0.18);
+      ctx.lineTo(cx + chevW, chevCy + capH * 0.14);
+      ctx.stroke();
+
+      // Kinetic launch arc lines above cap during BOING!
+      if (anim > 0.35 && !reduced) {
+        ctx.strokeStyle = `rgba(232, 93, 117, ${(anim * 0.7).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.3, tile * 0.035);
+        ctx.beginPath();
+        ctx.arc(cx, capY - tile * 0.06, capW * 0.36, Math.PI * 1.18, Math.PI * 1.82);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+  }
+
   function drawOffscreenGoalPill(S, ctx, cam, colors, ts) {
     if (!cam || (!cam.scrollingX && !cam.scrollingY) || !S.finishPos) return;
+    if (S.canvas?.id === "lensCanvas") return;
     const goalScreenX = cam.offX + (S.finishPos.x + 0.5) * cam.viewTile;
     const goalScreenY = cam.offY + (S.finishPos.y + 0.5) * cam.viewTile;
     const cw = cam.cw || S.canvas.width;
@@ -2515,21 +2904,15 @@
     const offTop = goalScreenY < -margin;
     if (!offRight && !offLeft && !offBottom && !offTop) return;
 
-    let arrow = "→";
-    if (offRight && offTop) arrow = "↗";
-    else if (offRight && offBottom) arrow = "↘";
-    else if (offLeft && offTop) arrow = "↖";
-    else if (offLeft && offBottom) arrow = "↙";
-    else if (offRight) arrow = "→";
-    else if (offLeft) arrow = "←";
-    else if (offTop) arrow = "↑";
-    else if (offBottom) arrow = "↓";
+    const dirX = offRight ? 1 : offLeft ? -1 : 0;
+    const dirY = offBottom ? 1 : offTop ? -1 : 0;
+    const arrowAng = Math.atan2(dirY, dirX);
 
     const uiScale = clamp(ch / 420, 0.86, 1.18);
     const motionMult = prefersReducedMotion() ? 0 : 1;
     const dirNudge = Math.sin((ts || 0) / 220) * 2.2 * uiScale * motionMult;
-    const nudgeX = offRight ? dirNudge : offLeft ? -dirNudge : 0;
-    const nudgeY = offBottom ? dirNudge : offTop ? -dirNudge : 0;
+    const nudgeX = dirX * dirNudge;
+    const nudgeY = dirY * dirNudge;
     const ix =
       (offRight ? cw - 36 * uiScale : offLeft ? 36 * uiScale : clamp(goalScreenX, 38 * uiScale, cw - 38 * uiScale)) +
       nudgeX;
@@ -2537,31 +2920,600 @@
       (offBottom ? ch - 26 * uiScale : offTop ? 26 * uiScale : clamp(goalScreenY, 28 * uiScale, ch - 28 * uiScale)) +
       nudgeY;
     const pulse = (1 + Math.sin((ts || 0) / 220) * 0.04 * motionMult) * uiScale;
-    const goalGlyph = S.sprites.goal || "🚩";
-    const label = offLeft ? `${arrow} ${goalGlyph}` : `${goalGlyph} ${arrow}`;
+    const accent = S.platAllCoinsGot ? "#D69424" : colors.sageCol || "#5B9B7E";
 
     ctx.save();
     ctx.translate(ix, iy);
     ctx.scale(pulse, pulse);
-    ctx.shadowColor = "rgba(35, 34, 43, 0.14)";
+    ctx.shadowColor = "rgba(35, 34, 43, 0.16)";
     ctx.shadowBlur = 8;
     ctx.shadowOffsetY = 2;
-    ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
-    ctx.strokeStyle = S.platAllCoinsGot ? "#D69424" : colors.sageCol;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
+    ctx.strokeStyle = accent;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(-25, -14, 50, 28, 14);
+    ctx.roundRect(-26, -14, 52, 28, 14);
     ctx.fill();
     ctx.shadowColor = "transparent";
     ctx.stroke();
-    ctx.fillStyle = "#23222B";
-    ctx.font = "700 13px 'DM Sans', sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(label, 0, 1);
+
+    // Mini vector summit pennant icon
+    const flagCx = offLeft ? 9 : -10;
+    ctx.save();
+    ctx.translate(flagCx, 0);
+    ctx.strokeStyle = "#3E365C";
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-3, 7);
+    ctx.lineTo(-3, -7);
+    ctx.stroke();
+
+    ctx.fillStyle = S.platAllCoinsGot ? "#E09F2D" : "#D85B72";
+    ctx.beginPath();
+    ctx.moveTo(-2, -6.5);
+    ctx.lineTo(7.5, -2.5);
+    ctx.lineTo(-2, 1.5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#F5CF62";
+    ctx.beginPath();
+    ctx.arc(-3, -7.2, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Crisp geometric vector chevron arrow pointing toward off-screen goal
+    const arrowCx = offLeft ? -10 : 10;
+    ctx.save();
+    ctx.translate(arrowCx, 0);
+    ctx.rotate(arrowAng);
+    ctx.strokeStyle = "#23222B";
+    ctx.lineWidth = 2.3;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(-5.5, 0);
+    ctx.lineTo(4.5, 0);
+    ctx.moveTo(0.2, -4.5);
+    ctx.lineTo(5, 0);
+    ctx.lineTo(0.2, 4.5);
+    ctx.stroke();
+    ctx.restore();
+
     ctx.restore();
   }
 
+  function drawPlatformFoe25D(ctx, tile, foe, fx, fy, topDepth, animTs) {
+    const reduced = prefersReducedMotion();
+    const isBeetle = foe.kind === "beetle";
+    const facing = foe.dir < 0 ? -1 : 1;
+    const lightX = -facing;
+
+    ctx.save();
+    if (!foe.alive) {
+      const t = clamp(foe.squashed / 0.38, 0, 1);
+      const popOut = 1 - t;
+      ctx.globalAlpha = t;
+
+      // Flattened 2.5D slime puddle or pancaked shell
+      ctx.save();
+      ctx.translate(fx, fy + tile * 0.22 - topDepth * 0.22);
+      ctx.scale(1.45, 0.32);
+      const r = tile * 0.3;
+      if (isBeetle) {
+        const shGrad = ctx.createLinearGradient(-r, -r, r, r);
+        shGrad.addColorStop(0, "#F07A5B");
+        shGrad.addColorStop(1, "#9E382B");
+        ctx.fillStyle = shGrad;
+        ctx.strokeStyle = "#541A15";
+        ctx.lineWidth = Math.max(2, tile * 0.06);
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#FAD390";
+        ctx.fillRect(-r * 0.72, r * 0.2, r * 1.44, r * 0.32);
+      } else {
+        const slGrad = ctx.createLinearGradient(-r, -r, r, r);
+        slGrad.addColorStop(0, "#EE7EB0");
+        slGrad.addColorStop(1, "#9B3B72");
+        ctx.fillStyle = slGrad;
+        ctx.strokeStyle = "#68234B";
+        ctx.lineWidth = Math.max(2, tile * 0.06);
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.28, -r * 0.26, r * 0.34, r * 0.18, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 2 springing 5-point vector stars
+      for (const side of [-1, 1]) {
+        const sx = fx + side * tile * (0.18 + popOut * 0.26);
+        const sy = fy - tile * (0.05 + popOut * 0.26);
+        const sr = Math.max(2.4, tile * 0.085 * t);
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(side * popOut * 1.8);
+        ctx.fillStyle = "#F5CF62";
+        ctx.strokeStyle = "#9C691C";
+        ctx.lineWidth = 1;
+        drawStarPath(ctx, sr, sr * 0.45);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+      return;
+    }
+
+    const hopNorm = reduced ? 0 : Math.abs(Math.sin(foe.bobPhase));
+    const hop = hopNorm * tile * 0.064;
+    const blinking = !reduced && ((animTs + (foe.idx || 0) * 890) % 3400) < 110;
+
+    // Grounded deck shadow
+    ctx.fillStyle = "rgba(35, 30, 56, 0.21)";
+    ctx.beginPath();
+    ctx.ellipse(
+      fx + 2,
+      fy + tile * (FOE_HH + 0.01) - topDepth * 0.26,
+      tile * (0.28 - hopNorm * 0.03),
+      tile * 0.058,
+      0,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+
+    ctx.translate(fx, fy - hop - topDepth * 0.26);
+    ctx.scale(facing, 1);
+
+    if (isBeetle) {
+      // Variant 2: 2.5D Glossy Armored Shell Beetle (100% head-stompable)
+      const waddle = reduced ? 0 : Math.sin(foe.bobPhase * 1.6) * tile * 0.055;
+      ctx.fillStyle = "#2D2038";
+      const legPositions = [-0.18, -0.05, 0.07, 0.19];
+      for (let i = 0; i < 4; i++) {
+        const step = (i % 2 === 0 ? 1 : -1) * waddle;
+        ctx.beginPath();
+        ctx.ellipse(legPositions[i] * tile + step, tile * 0.275, tile * 0.048, tile * 0.038, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Bobbing feeler antennae at front
+      const antBob = reduced ? 0 : Math.sin(foe.bobPhase * 2) * tile * 0.025;
+      ctx.strokeStyle = "#4A201E";
+      ctx.lineWidth = Math.max(1.4, tile * 0.038);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(tile * 0.16, -tile * 0.06);
+      ctx.quadraticCurveTo(tile * 0.27, -tile * 0.2, tile * 0.31, -tile * 0.16 + antBob);
+      ctx.stroke();
+      ctx.fillStyle = "#F5CF62";
+      ctx.beginPath();
+      ctx.arc(tile * 0.31, -tile * 0.16 + antBob, Math.max(1.8, tile * 0.042), 0, Math.PI * 2);
+      ctx.fill();
+
+      // Dark visor face tucked under front shell rim
+      ctx.fillStyle = "#221930";
+      ctx.beginPath();
+      ctx.ellipse(tile * 0.12, tile * 0.1, tile * 0.18, tile * 0.14, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Sculpted crimson-amber rounded shell dome
+      const rw = tile * 0.31;
+      const shellGrad = ctx.createRadialGradient(
+        lightX * rw * 0.35,
+        -rw * 0.45,
+        rw * 0.08,
+        0,
+        0,
+        rw * 1.18
+      );
+      shellGrad.addColorStop(0, "#F58A67");
+      shellGrad.addColorStop(0.52, "#DF5E46");
+      shellGrad.addColorStop(1, "#9A2F24");
+      ctx.fillStyle = shellGrad;
+      ctx.strokeStyle = "#541A15";
+      ctx.lineWidth = Math.max(1.8, tile * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(-rw, tile * 0.16);
+      ctx.bezierCurveTo(-rw * 1.04, -tile * 0.32, rw * 0.88, -tile * 0.34, rw * 0.96, tile * 0.06);
+      ctx.quadraticCurveTo(rw * 0.35, -tile * 0.04, -rw * 0.08, tile * 0.18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Warm brass-cream shell skirt trim + curved ridge crease
+      ctx.strokeStyle = "#FAD390";
+      ctx.lineWidth = Math.max(1.8, tile * 0.046);
+      ctx.beginPath();
+      ctx.moveTo(-rw * 0.92, tile * 0.14);
+      ctx.quadraticCurveTo(-rw * 0.25, tile * 0.19, rw * 0.05, tile * 0.14);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(84, 26, 21, 0.45)";
+      ctx.lineWidth = Math.max(1.2, tile * 0.032);
+      ctx.beginPath();
+      ctx.arc(-tile * 0.04, tile * 0.02, rw * 0.62, -Math.PI * 0.82, -Math.PI * 0.22);
+      ctx.stroke();
+
+      // Top-left glossy shell highlight
+      ctx.fillStyle = "rgba(255, 255, 255, 0.68)";
+      ctx.beginPath();
+      ctx.ellipse(lightX * tile * 0.09, -tile * 0.13, tile * 0.095, tile * 0.046, lightX * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Two glowing gold eyes inside dark visor
+      for (const ex of [0.1, 0.21]) {
+        if (blinking) {
+          ctx.strokeStyle = "#FFE169";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(ex * tile - 2.2, tile * 0.1);
+          ctx.lineTo(ex * tile + 2.2, tile * 0.1);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = "#FFE169";
+          ctx.beginPath();
+          ctx.ellipse(ex * tile, tile * 0.1, tile * 0.04, tile * 0.052, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#FFFFFF";
+          ctx.beginPath();
+          ctx.arc(ex * tile + lightX * tile * 0.01, tile * 0.082, Math.max(1, tile * 0.018), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else {
+      // Variant 1: 2.5D Translucent Squishy Jelly Slime
+      const jellyX = reduced ? 1 : 1 + Math.sin(foe.bobPhase * 2) * 0.09;
+      const jellyY = reduced ? 1 : 1 - Math.sin(foe.bobPhase * 2) * 0.08;
+      const baseBottom = tile * 0.27;
+      ctx.translate(0, baseBottom);
+      ctx.scale(jellyX, jellyY);
+      ctx.translate(0, -baseBottom);
+
+      const w = tile * 0.31;
+      const topDome = -tile * 0.27;
+      const slGrad = ctx.createRadialGradient(
+        lightX * w * 0.34,
+        -tile * 0.12,
+        w * 0.08,
+        0,
+        tile * 0.04,
+        w * 1.25
+      );
+      slGrad.addColorStop(0, "#F284B6");
+      slGrad.addColorStop(0.55, "#CE548F");
+      slGrad.addColorStop(1, "#8F2F66");
+
+      ctx.fillStyle = slGrad;
+      ctx.strokeStyle = "#68234B";
+      ctx.lineWidth = Math.max(1.8, tile * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(-w, baseBottom - tile * 0.04);
+      ctx.bezierCurveTo(-w * 1.02, topDome * 0.72, -w * 0.45, topDome, 0, topDome);
+      ctx.bezierCurveTo(w * 0.48, topDome, w * 1.04, topDome * 0.72, w, baseBottom - tile * 0.04);
+      ctx.quadraticCurveTo(w * 0.5, baseBottom + tile * 0.03, 0, baseBottom + tile * 0.02);
+      ctx.quadraticCurveTo(-w * 0.5, baseBottom + tile * 0.03, -w, baseBottom - tile * 0.04);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Translucent inner floating jelly core + bubbles
+      ctx.fillStyle = "rgba(255, 206, 232, 0.36)";
+      ctx.beginPath();
+      ctx.ellipse(-tile * 0.03, tile * 0.04, tile * 0.15, tile * 0.11, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+      ctx.beginPath();
+      ctx.arc(-tile * 0.14, tile * 0.11, Math.max(1.3, tile * 0.032), 0, Math.PI * 2);
+      ctx.fill();
+
+      // Curved glossy white jelly highlight on world top-left
+      ctx.fillStyle = "rgba(255, 255, 255, 0.74)";
+      ctx.beginPath();
+      ctx.ellipse(lightX * tile * 0.11, -tile * 0.11, tile * 0.088, tile * 0.042, lightX * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Mischievous slanted eyes + tiny fang facing foe.dir
+      for (const [idxEye, ex] of [[0, 0.045], [1, 0.175]]) {
+        const ey = -tile * 0.01;
+        if (blinking) {
+          ctx.strokeStyle = "#2E1024";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(ex * tile - 2.4, ey);
+          ctx.lineTo(ex * tile + 2.4, ey);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = "#2A0F21";
+          ctx.beginPath();
+          ctx.ellipse(ex * tile, ey, tile * 0.042, tile * 0.056, idxEye === 0 ? 0.12 : -0.12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#FFFFFF";
+          ctx.beginPath();
+          ctx.arc(ex * tile + lightX * tile * 0.012, ey - tile * 0.018, Math.max(1.1, tile * 0.02), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Slanted brow crease + cheeky grin with tiny white fang
+      ctx.strokeStyle = "#4F1738";
+      ctx.lineWidth = Math.max(1.3, tile * 0.034);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(tile * 0.01, -tile * 0.085);
+      ctx.lineTo(tile * 0.1, -tile * 0.055);
+      ctx.moveTo(tile * 0.21, -tile * 0.085);
+      ctx.lineTo(tile * 0.13, -tile * 0.055);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(tile * 0.11, tile * 0.085, tile * 0.055, 0.12, Math.PI - 0.12);
+      ctx.stroke();
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.moveTo(tile * 0.13, tile * 0.11);
+      ctx.lineTo(tile * 0.155, tile * 0.165);
+      ctx.lineTo(tile * 0.175, tile * 0.105);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawPlatformHero25D(ctx, tile, plat, colors, animTs, opts = {}) {
+    const facing = opts.facing === -1 ? -1 : 1;
+    const lightX = -facing;
+    const dizzy = Boolean(opts.dizzy);
+    const reduced = prefersReducedMotion();
+    const vx = plat ? plat.vx || 0 : 0;
+    const vy = plat ? plat.vy || 0 : 0;
+    const onGround = plat ? Boolean(plat.onGround) : false;
+    const walkPhase = plat ? plat.walkPhase || 0 : 0;
+    const isRunning = onGround && Math.abs(vx) > 0.6;
+    const r = tile * 0.28;
+
+    // 1. Fluttering 2.5D Adventurer Cape / Scarf (flows behind body at x < 0)
+    const scarfWave = reduced ? 0 : Math.sin((animTs || 0) / 110 - walkPhase) * tile * 0.048;
+    const scarfStreamX = clamp(Math.abs(vx) * 0.032, 0, 0.16) * tile;
+    const scarfBillowY = clamp(vy * 0.022, -0.14, 0.18) * tile;
+    const tailEndX = -(tile * 0.34 + scarfStreamX);
+    const tailEndY = tile * 0.09 - scarfBillowY + scarfWave;
+
+    ctx.save();
+    const scarfGrad = ctx.createLinearGradient(0, 0, tailEndX, tailEndY);
+    scarfGrad.addColorStop(0, "#EE6C86");
+    scarfGrad.addColorStop(1, "#B83B59");
+    ctx.fillStyle = scarfGrad;
+    ctx.strokeStyle = "#7D243B";
+    ctx.lineWidth = Math.max(1.3, tile * 0.036);
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(-tile * 0.08, tile * 0.04);
+    ctx.quadraticCurveTo(
+      -tile * 0.22,
+      tile * 0.01 - scarfBillowY * 0.55 - scarfWave * 0.4,
+      tailEndX,
+      tailEndY - tile * 0.055
+    );
+    ctx.lineTo(tailEndX + tile * 0.045, tailEndY + tile * 0.02);
+    ctx.lineTo(tailEndX - tile * 0.015, tailEndY + tile * 0.085);
+    ctx.quadraticCurveTo(
+      -tile * 0.2,
+      tile * 0.15 - scarfBillowY * 0.45 + scarfWave * 0.4,
+      -tile * 0.06,
+      tile * 0.14
+    );
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // 2. Animated Running Boots (striding opposite in phase, tucked when airborne)
+    const stride = isRunning && !reduced ? Math.sin(walkPhase) * tile * 0.115 : 0;
+    const backLift = isRunning && !reduced ? Math.max(0, -Math.cos(walkPhase)) * tile * 0.048 : 0;
+    const frontLift = isRunning && !reduced ? Math.max(0, Math.cos(walkPhase)) * tile * 0.048 : 0;
+    const airTuckY = !onGround ? -tile * 0.045 : 0;
+    const bootBaseY = tile * 0.285 + airTuckY;
+
+    const drawBoot = (bx, by, rot) => {
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(rot);
+      ctx.fillStyle = "#483358";
+      ctx.strokeStyle = "#281A33";
+      ctx.lineWidth = Math.max(1.2, tile * 0.032);
+      ctx.beginPath();
+      ctx.ellipse(tile * 0.015, 0, tile * 0.088, tile * 0.056, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#F7F2EA";
+      ctx.beginPath();
+      ctx.ellipse(tile * 0.048, tile * 0.008, tile * 0.036, tile * 0.028, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+
+    drawBoot(-tile * 0.075 - stride, bootBaseY - backLift, !onGround ? 0.22 : -stride / (tile * 0.42));
+
+    // 3. Expressive Perky Explorer Ears (tilt back with speed, flare/droop with vy)
+    const earSpeedTilt = -clamp(Math.abs(vx) * 0.04, 0, 0.2);
+    const earVyTilt = clamp(vy * 0.025, -0.18, 0.22);
+
+    const drawEar = (ex, ey, baseTilt, scaleEar) => {
+      ctx.save();
+      ctx.translate(ex, ey);
+      ctx.rotate(baseTilt + earSpeedTilt - earVyTilt * 0.65);
+      ctx.scale(scaleEar, scaleEar);
+      ctx.fillStyle = "#45A9A6";
+      ctx.strokeStyle = "#1E4E56";
+      ctx.lineWidth = Math.max(1.4, tile * 0.038);
+      ctx.beginPath();
+      ctx.moveTo(-tile * 0.068, tile * 0.03);
+      ctx.quadraticCurveTo(-tile * 0.08, -tile * 0.17, 0, -tile * 0.22);
+      ctx.quadraticCurveTo(tile * 0.08, -tile * 0.17, tile * 0.068, tile * 0.03);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#F7B2BD";
+      ctx.beginPath();
+      ctx.moveTo(-tile * 0.034, tile * 0.01);
+      ctx.quadraticCurveTo(-tile * 0.038, -tile * 0.11, 0, -tile * 0.145);
+      ctx.quadraticCurveTo(tile * 0.038, -tile * 0.11, tile * 0.034, tile * 0.01);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+
+    drawEar(-tile * 0.11, -tile * 0.21, -0.22, 0.92);
+    drawEar(tile * 0.1, -tile * 0.22, 0.12, 1.0);
+
+    // 4. Sculpted 2.5D Rounded Body & Head (warm sky-mint lit from world top-left)
+    const baseHeroHex = parseHexColor(colors?.heroCol) ? mixHex("#4AB3AE", colors.heroCol, 0.28) : "#4AB3AE";
+    const litHeroHex = mixHex(baseHeroHex, "#BFF4EC", 0.58);
+    const shadeHeroHex = mixHex(baseHeroHex, "#1F535C", 0.42);
+    const strokeHeroHex = mixHex(baseHeroHex, "#132E35", 0.68);
+
+    const bodyGrad = ctx.createRadialGradient(
+      lightX * r * 0.38,
+      -r * 0.42,
+      r * 0.1,
+      0,
+      r * 0.06,
+      r * 1.24
+    );
+    bodyGrad.addColorStop(0, litHeroHex);
+    bodyGrad.addColorStop(0.55, baseHeroHex);
+    bodyGrad.addColorStop(1, shadeHeroHex);
+
+    ctx.fillStyle = bodyGrad;
+    ctx.strokeStyle = strokeHeroHex;
+    ctx.lineWidth = Math.max(1.8, tile * 0.048);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.03, r * 0.98, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Soft cream belly patch
+    ctx.fillStyle = "#FFF9EC";
+    ctx.beginPath();
+    ctx.ellipse(tile * 0.045, tile * 0.12, r * 0.62, r * 0.48, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Snug coral neck-scarf collar wrap
+    ctx.fillStyle = "#D95D78";
+    ctx.strokeStyle = "#8B2B43";
+    ctx.lineWidth = Math.max(1.1, tile * 0.028);
+    ctx.beginPath();
+    ctx.roundRect(-r * 0.78, tile * 0.065, r * 1.48, tile * 0.085, tile * 0.042);
+    ctx.fill();
+    ctx.stroke();
+
+    // Front boot & cute swinging explorer paw
+    drawBoot(tile * 0.085 + stride, bootBaseY - frontLift, !onGround ? -0.18 : stride / (tile * 0.42));
+
+    const armRot = !onGround && vy < -1.5 ? -0.75 : -stride / (tile * 0.36);
+    ctx.save();
+    ctx.translate(-tile * 0.03, tile * 0.11);
+    ctx.rotate(armRot);
+    ctx.fillStyle = baseHeroHex;
+    ctx.strokeStyle = strokeHeroHex;
+    ctx.lineWidth = Math.max(1.2, tile * 0.032);
+    ctx.beginPath();
+    ctx.ellipse(0, tile * 0.045, tile * 0.052, tile * 0.072, 0.18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Top-left specular crown gleam
+    ctx.fillStyle = "rgba(255, 255, 255, 0.56)";
+    ctx.beginPath();
+    ctx.ellipse(lightX * r * 0.35, -r * 0.52, r * 0.28, r * 0.13, lightX * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Soft rosy cheek blush
+    ctx.fillStyle = "rgba(235, 112, 138, 0.38)";
+    ctx.beginPath();
+    ctx.ellipse(tile * 0.015, tile * 0.015, tile * 0.044, tile * 0.026, 0, 0, Math.PI * 2);
+    ctx.ellipse(tile * 0.215, tile * 0.015, tile * 0.038, tile * 0.024, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 5. Expressive Forward-Biased Eyes, Blink & Mouth
+    const eyeXs = [0.06 * tile, 0.18 * tile];
+    const eyeY = -0.055 * tile;
+    if (dizzy) {
+      ctx.strokeStyle = "#221933";
+      ctx.lineWidth = Math.max(1.6, tile * 0.042);
+      ctx.lineCap = "round";
+      const xr = tile * 0.038;
+      for (const ex of eyeXs) {
+        ctx.beginPath();
+        ctx.moveTo(ex - xr, eyeY - xr);
+        ctx.lineTo(ex + xr, eyeY + xr);
+        ctx.moveTo(ex + xr, eyeY - xr);
+        ctx.lineTo(ex - xr, eyeY + xr);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#B83B59";
+      ctx.beginPath();
+      ctx.arc(tile * 0.12, tile * 0.02, tile * 0.036, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const blinking = !reduced && ((animTs || 0) % 3700) < 115;
+      const pupilDy = clamp(vy * 0.012, -0.04, 0.04) * tile;
+      for (const ex of eyeXs) {
+        if (blinking) {
+          ctx.strokeStyle = "#1E1830";
+          ctx.lineWidth = Math.max(1.6, tile * 0.042);
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.arc(ex, eyeY + tile * 0.012, tile * 0.04, Math.PI * 1.1, Math.PI * 1.9);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = "#1D1830";
+          ctx.beginPath();
+          ctx.ellipse(ex, eyeY + pupilDy * 0.45, tile * 0.042, tile * 0.058, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#FFFFFF";
+          ctx.beginPath();
+          ctx.arc(ex + lightX * tile * 0.012, eyeY - tile * 0.018 + pupilDy * 0.3, Math.max(1.2, tile * 0.02), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      const excitedMouth =
+        !onGround &&
+        (vy < -14.2 || (plat?.springLaunchTimer || 0) > 0 || (plat?.stompCombo || 0) >= 2);
+      if (excitedMouth) {
+        ctx.fillStyle = "#9E2A48";
+        ctx.beginPath();
+        ctx.ellipse(tile * 0.12, tile * 0.02, tile * 0.036, tile * 0.044, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#FF99AC";
+        ctx.beginPath();
+        ctx.arc(tile * 0.12, tile * 0.036, tile * 0.022, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = "#1E3A40";
+        ctx.lineWidth = Math.max(1.4, tile * 0.036);
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(tile * 0.12, tile * 0.005, tile * 0.042, 0.18, Math.PI - 0.18);
+        ctx.stroke();
+      }
+    }
+  }
   global.SketchModes.platformer = {
     init(S, api, spawnedFoes) {
       // Rectangularize any ragged short rows (e.g. unpadded sample/shared levels) with '#' so edges never trap the hero
@@ -2592,6 +3544,8 @@
           x: pos.x,
           y: pos.y,
           dir: idx % 2 === 0 ? 1 : -1,
+          kind: idx % 2 === 0 ? "slime" : "beetle",
+          idx,
           alive: true,
           squashed: 0,
           bobPhase: idx * 1.7
@@ -2614,6 +3568,7 @@
         S.platFoes,
         S.platHazards
       );
+      S.platSprings = findSpringPads(S, spawnTile, S.platFoes, S.platCheckpoint);
       S.plat = {
         x: spawnX,
         y: spawnY,
@@ -2631,6 +3586,7 @@
         spawnGrace: 0.55,
         respawnAnim: 0,
         flipAnim: 0,
+        springLaunchTimer: 0,
         stompCombo: 0,
         stompBoostTimer: 0,
         coinStreak: 0,
@@ -2664,6 +3620,29 @@
         };
       }
       return { x: S.plat.x, y: S.plat.y };
+    },
+
+    getHudExtras(S) {
+      const plat = S?.plat;
+      const airChain =
+        plat && !plat.onGround && (plat.stompCombo || 0) >= 2 ? plat.stompCombo : 0;
+      const starStreak =
+        plat &&
+        (plat.coinStreakTimer === undefined || plat.coinStreakTimer > 0) &&
+        (plat.coinStreak || 0) >= 2
+          ? plat.coinStreak
+          : 0;
+      const foesAlive = Array.isArray(S?.platFoes) ? S.platFoes.filter(f => f.alive).length : 0;
+      const springsCount = Array.isArray(S?.platSprings) ? S.platSprings.length : 0;
+      return {
+        airChain,
+        starStreak,
+        foesAlive,
+        springsCount,
+        checkpointReached: Boolean(
+          S?.platSpawn?.isCheckpoint || S?.platCheckpoint?.activated || S?.platCheckpoint?.reached
+        )
+      };
     },
 
     onDeath(S, api, respawn) {
@@ -2709,6 +3688,7 @@
         S.plat.spawnGrace = 0;
         S.plat.respawnAnim = 0.34;
         S.plat.flipAnim = 0;
+        S.plat.springLaunchTimer = 0;
         S.plat.squashX = 1.32;
         S.plat.squashY = 0.72;
         S.plat.trailTimer = 0;
@@ -2716,6 +3696,12 @@
         S.platTrail = [];
         S.jumpQueued = false;
         S.actionQueued = false;
+        if (Array.isArray(S.platSprings)) {
+          for (const spItem of S.platSprings) {
+            spItem.boingAnim = 0;
+            spItem.cooldown = 0;
+          }
+        }
 
         // Keep Start & Checkpoint respawns 100% spawn-camp-proof: gently nudge/reverse any foe patrolling right beside the respawn point
         if (Array.isArray(S.platFoes)) {
@@ -2728,16 +3714,21 @@
               const pushDir = dx >= 0 ? 1 : -1;
               f.dir = pushDir;
               const fRow = Math.floor(f.y + FOE_HH - 0.05);
-              for (let step = 0.5; step <= 2.2; step += 0.35) {
-                const candX = clamp(sp.x + pushDir * (1.85 + step * 0.3), 1.4, Math.max(1.4, cols - 1.4));
-                const candCol = Math.floor(candX);
-                if (
-                  S.playGrid[fRow]?.[candCol] !== "#" &&
-                  S.playGrid[fRow + 1]?.[candCol] === "#" &&
-                  !isHazardAt(S, candCol, fRow)
-                ) {
-                  f.x = candX;
-                  break;
+              nudgeSearch: for (const tryDir of [pushDir, -pushDir]) {
+                for (let step = 0.5; step <= 2.2; step += 0.35) {
+                  const candX = clamp(sp.x + tryDir * (1.85 + step * 0.3), 1.4, Math.max(1.4, cols - 1.4));
+                  const candCol = Math.floor(candX);
+                  if (
+                    S.playGrid[fRow]?.[candCol] !== "#" &&
+                    S.playGrid[fRow + 1]?.[candCol] === "#" &&
+                    !isHazardAt(S, candCol, fRow) &&
+                    !api.rectHitsWall(candX, f.y, 0.34, FOE_HH) &&
+                    !hasSpringAt(S, Math.floor(candX), fRow)
+                  ) {
+                    f.x = candX;
+                    f.dir = tryDir;
+                    break nudgeSearch;
+                  }
                 }
               }
             }
@@ -2779,12 +3770,15 @@
       if (plat.spawnGrace > 0) plat.spawnGrace = Math.max(0, plat.spawnGrace - dt);
       if (plat.respawnAnim > 0) plat.respawnAnim = Math.max(0, plat.respawnAnim - dt);
       if (plat.flipAnim > 0) plat.flipAnim = Math.max(0, plat.flipAnim - dt);
+      if (plat.springLaunchTimer > 0) plat.springLaunchTimer = Math.max(0, plat.springLaunchTimer - dt);
       if (plat.stompBoostTimer > 0) plat.stompBoostTimer = Math.max(0, plat.stompBoostTimer - dt);
       if (plat.coinStreakTimer > 0) {
         plat.coinStreakTimer = Math.max(0, plat.coinStreakTimer - dt);
         if (plat.coinStreakTimer === 0) {
+          const hadStreak = (plat.coinStreak || 0) >= 2;
           plat.coinStreak = 0;
           global.SketchSFX?.resetCoinStreak?.();
+          if (hadStreak) api.emitHud();
         }
       }
       if (S.platCheckpoint && S.platCheckpoint.popAnim > 0) {
@@ -2819,7 +3813,11 @@
       if (plat.onGround) {
         plat.coyote = COYOTE_TIME;
         plat.jumpsLeft = 2;
-        plat.stompCombo = 0;
+        if (plat.stompCombo > 0) {
+          const hadAirChain = plat.stompCombo >= 2;
+          plat.stompCombo = 0;
+          if (hadAirChain) api.emitHud();
+        }
       } else {
         if (plat.coyote > 0) {
           plat.coyote = Math.max(0, plat.coyote - dt);
@@ -2865,7 +3863,8 @@
           playSfx("jump");
         } else if (freshJumpPress && plat.stompBoostTimer > 0 && plat.vy < 0) {
           // Forgiving post-stomp Jump tap upgrades a recent stomp bounce into a soaring SUPER BOUNCE without spending double-jump!
-          plat.vy = Math.min(plat.vy, -jumpVel * 1.16);
+          const upgradedMult = plat.stompCombo >= 3 ? 1.32 : plat.stompCombo === 2 ? 1.24 : 1.16;
+          plat.vy = Math.min(plat.vy, -jumpVel * upgradedMult);
           plat.stompBoostTimer = 0;
           plat.jumpBuffer = 0;
           plat.bufferedFromTap = false;
@@ -2967,7 +3966,11 @@
             plat.onGround = true;
             plat.coyote = COYOTE_TIME;
             plat.jumpsLeft = 2;
-            plat.stompCombo = 0;
+            if (!hasSpringAt(S, Math.floor(nx), ledgeRow - 1)) {
+              const hadAirChain = (plat.stompCombo || 0) >= 2;
+              plat.stompCombo = 0;
+              if (hadAirChain) api.emitHud();
+            }
             plat.jumpHoldTracked = false;
             plat.jumpCutApplied = false;
             plat.fastFalling = false;
@@ -3089,6 +4092,50 @@
         }
       }
 
+      // 2.5D Coiled Spring Bounce Pads (high vertical launch, preserves horizontal momentum & stompCombo!)
+      if (Array.isArray(S.platSprings) && S.platSprings.length) {
+        for (const sp of S.platSprings) {
+          if (sp.cooldown > 0) sp.cooldown = Math.max(0, sp.cooldown - dt);
+          if (sp.boingAnim > 0) sp.boingAnim = Math.max(0, sp.boingAnim - dt * 2.6);
+          if (
+            sp.cooldown <= 0 &&
+            plat.vy >= -1.2 &&
+            Math.abs(plat.x - sp.x) < 0.46 &&
+            plat.y + HERO_HH >= sp.y - 0.36 &&
+            plat.y + HERO_HH <= sp.y + 0.18
+          ) {
+            const launchY = Math.min(plat.y, sp.y - HERO_HH - 0.18);
+            if (!api.rectHitsWall(plat.x, launchY, HERO_HW, HERO_HH)) {
+              plat.y = launchY;
+            }
+            plat.vy = -jumpVel * 1.36;
+            plat.onGround = false;
+            plat.coyote = 0;
+            plat.jumpsLeft = 1;
+            plat.jumpHoldTracked = false;
+            plat.jumpCutApplied = false;
+            plat.fastFalling = false;
+            plat.springLaunchTimer = 0.38;
+            plat.squashX = 0.72;
+            plat.squashY = 1.34;
+            sp.boingAnim = 1.0;
+            sp.cooldown = 0.18;
+            spawnRing(S, sp.x, sp.y - 0.18, "#E85D75", 0.68, 0.26, 0.34);
+            spawnDust(S, sp.x, sp.y - 0.05, 5, 1.8, 0, "#FFE082");
+            emitBurst(S, api, sp.x, sp.y - 0.18, "#E85D75");
+            emitPop(S, api, sp.x, sp.row + 0.2, "BOING!", "#D94E67", 1.16);
+            playSfx("jump", { pitch: 1.34 });
+            break;
+          }
+        }
+      }
+
+      if (plat.onGround && plat.stompCombo > 0) {
+        const hadAirChain = plat.stompCombo >= 2;
+        plat.stompCombo = 0;
+        if (hadAirChain) api.emitHud();
+      }
+
       // Update bouncing coin animations, dust particles & expanding rings
       S.platCoinPops = S.platCoinPops.filter(c => {
         c.life -= dt;
@@ -3136,6 +4183,7 @@
       const cp = S.platCheckpoint;
       if (cp && !cp.activated && Math.hypot(plat.x - cp.x, plat.y - cp.y) < 0.78) {
         cp.activated = true;
+        cp.reached = true;
         cp.popAnim = 1.0;
         S.platSpawn = {
           x: cp.x,
@@ -3149,6 +4197,7 @@
         emitBurst(S, api, cp.x, cp.row + 0.45, "#58A686");
         emitPop(S, api, cp.x, cp.row + 0.08, "CHECKPOINT!", "#4B9F78", 1.16);
         playSfx("boost");
+        api.emitHud();
       }
 
       // Floor hazard basins (bubbling lava, shimmering tide, or 2.5D spikes — forgiving hitbox so grazing edges stays fair)
@@ -3206,11 +4255,19 @@
         const fnx = f.x + f.dir * foeSpeed * dt;
         const probeX = fnx + f.dir * 0.34;
         const foeRow = Math.floor(f.y + FOE_HH - 0.05);
-        const aheadWall = api.isWallAt(probeX, f.y) || isHazardAt(S, Math.floor(probeX), foeRow);
+        const probeCol = Math.floor(probeX);
+        const aheadWall =
+          api.isWallAt(probeX, f.y) ||
+          isHazardAt(S, probeCol, foeRow) ||
+          hasSpringAt(S, probeCol, foeRow);
         const floorBelow = api.isWallAt(probeX, f.y + FOE_HH + 0.18);
         if (aheadWall || !floorBelow) {
           const oppX = f.x - f.dir * 0.34;
-          const oppWall = api.isWallAt(oppX, f.y) || isHazardAt(S, Math.floor(oppX), foeRow);
+          const oppCol = Math.floor(oppX);
+          const oppWall =
+            api.isWallAt(oppX, f.y) ||
+            isHazardAt(S, oppCol, foeRow) ||
+            hasSpringAt(S, oppCol, foeRow);
           const oppFloor = api.isWallAt(oppX, f.y + FOE_HH + 0.18);
           if (!oppWall && oppFloor) {
             f.dir *= -1;
@@ -3228,8 +4285,22 @@
             if (!api.rectHitsWall(plat.x, stompSnapY, HERO_HW, HERO_HH)) {
               plat.y = stompSnapY;
             }
+            plat.stompCombo = (plat.stompCombo || 0) + 1;
+            const combo = plat.stompCombo;
             const highBounce = jumpHeld || plat.jumpBuffer > 0;
-            plat.vy = -(highBounce ? jumpVel * 1.16 : jumpVel * 0.9);
+            const bounceMult =
+              combo >= 3
+                ? highBounce
+                  ? 1.32
+                  : 1.18
+                : combo === 2
+                  ? highBounce
+                    ? 1.24
+                    : 1.08
+                  : highBounce
+                    ? 1.16
+                    : 0.94;
+            plat.vy = -jumpVel * bounceMult;
             plat.onGround = false;
             plat.jumpBuffer = 0;
             plat.bufferedFromTap = false;
@@ -3239,19 +4310,25 @@
             plat.minJumpTimer = highBounce ? MIN_JUMP_TIME : 0;
             plat.jumpsLeft = 1;
             plat.invuln = Math.max(plat.invuln, 0.16);
-            plat.stompCombo = (plat.stompCombo || 0) + 1;
-            plat.squashX = highBounce ? 1.32 : 1.26;
-            plat.squashY = highBounce ? 0.7 : 0.75;
-            if (highBounce) {
-              spawnRing(S, f.x, f.y + 0.12, "#E4BE5E", 0.72, 0.28, 0.34);
+            if (combo >= 3) {
+              plat.flipAnim = prefersReducedMotion() ? 0 : 0.28;
+            } else if (combo === 2) {
+              plat.flipAnim = prefersReducedMotion() ? 0 : 0.26;
             }
+            plat.squashX = highBounce || combo >= 2 ? 1.34 : 1.26;
+            plat.squashY = highBounce || combo >= 2 ? 0.68 : 0.75;
+            if (highBounce || combo >= 2) {
+              const ringCol = combo >= 3 ? "#D98A1C" : combo === 2 ? "#2B9EB3" : "#E4BE5E";
+              spawnRing(S, f.x, f.y + 0.12, ringCol, 0.74, 0.28, 0.34);
+            }
+            const bonusCoins = Math.min(3, combo);
             const label =
-              plat.stompCombo > 1
-                ? `${plat.stompCombo}x STOMP!`
-                : highBounce
-                  ? "SUPER BOUNCE!"
-                  : "STOMP!";
-            defeatFoe(S, api, f, label, false, plat.stompCombo);
+              combo >= 3
+                ? `${combo}x AIR COMBO! +${bonusCoins}`
+                : combo === 2
+                  ? "2x CHAIN! +2"
+                  : "STOMP! +1";
+            defeatFoe(S, api, f, label, false, combo);
           } else if (plat.invuln <= 0 && plat.spawnGrace <= 0) {
             api.triggerDeath(true);
             return;
@@ -3525,6 +4602,11 @@
         drawCheckpointFlag(ctx, S.platCheckpoint, tile, offX, offY, animTs);
       }
 
+      // Auto-placed 2.5D Coiled Spring Bounce Pads
+      if (S.platSprings && S.platSprings.length) {
+        drawSpringPads(S, ctx, tile, offX, offY, animTs);
+      }
+
       // Subtle celebration sparkles around the Goal flag (extra golden shimmer once all coins are collected!)
       if (S.finishPos) {
         const gx = offX + (S.finishPos.x + 0.5) * tile;
@@ -3647,156 +4729,71 @@
         ctx.restore();
       });
 
-      // Patrol foes (grounded shadow + high-contrast coral danger badge + animated waddle feet + squashed stomp)
+      // Patrol foes (2.5D Animated Squishy Jelly Slimes & Armored Shell Beetles)
       S.platFoes.forEach(f => {
         if (!f.alive && f.squashed <= 0) return;
         const fx = offX + f.x * tile;
         const fy = offY + f.y * tile;
-        ctx.save();
-        if (!f.alive) {
-          const t = clamp(f.squashed / 0.38, 0, 1);
-          const popOut = 1 - t;
-          ctx.globalAlpha = t;
-          ctx.save();
-          ctx.translate(fx, fy + tile * 0.22);
-          ctx.scale(1.42, 0.3);
-          ctx.fillStyle = "#F7EAEC";
-          ctx.strokeStyle = "#C66374";
-          ctx.lineWidth = Math.max(2, tile * 0.06);
-          ctx.beginPath();
-          ctx.arc(0, 0, tile * 0.31, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          api.drawEmoji(S.sprites.foe || "👾", 0, 1, tile * 0.5);
-          ctx.restore();
-          // Tiny cartoon pop stars springing above the squashed foe
-          ctx.fillStyle = "#E4BE5E";
-          for (const side of [-1, 1]) {
-            const sx = fx + side * tile * (0.18 + popOut * 0.24);
-            const sy = fy - tile * (0.04 + popOut * 0.24);
-            ctx.beginPath();
-            ctx.arc(sx, sy, Math.max(1.8, tile * 0.055 * t), 0, Math.PI * 2);
-            ctx.fill();
-          }
-        } else {
-          const hopNorm = Math.abs(Math.sin(f.bobPhase));
-          const hop = hopNorm * tile * 0.068;
-          const waddle = Math.sin(f.bobPhase * 1.4) * tile * 0.06;
-
-          // Subtle foe ground shadow on the 2.5D top deck (shifted slightly right, scales with hop)
-          ctx.fillStyle = "rgba(35, 30, 56, 0.2)";
-          ctx.beginPath();
-          ctx.ellipse(
-            fx + 2,
-            fy + tile * (FOE_HH + 0.01) - topDepth * 0.26,
-            tile * (0.26 - hopNorm * 0.03),
-            tile * 0.058,
-            0,
-            0,
-            Math.PI * 2
-          );
-          ctx.fill();
-
-          ctx.translate(fx, fy - hop - topDepth * 0.28);
-          ctx.scale(f.dir < 0 ? -1 : 1, 1);
-
-          // Tiny animated feet for playful side-view platformer character
-          ctx.fillStyle = "#AD5364";
-          ctx.beginPath();
-          ctx.ellipse(-tile * 0.11 + waddle, tile * 0.28, tile * 0.08, tile * 0.045, 0, 0, Math.PI * 2);
-          ctx.ellipse(tile * 0.11 - waddle, tile * 0.28, tile * 0.08, tile * 0.045, 0, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Crisp 2.5D muted-rose sticker badge (lit consistently from top-left regardless of patrol direction)
-          const foeR = tile * 0.31;
-          ctx.fillStyle = "rgba(156, 72, 88, 0.3)";
-          ctx.beginPath();
-          ctx.arc(f.dir < 0 ? -1.5 : 1.5, 2, foeR, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = "rgba(250, 242, 244, 0.94)";
-          ctx.strokeStyle = "#C66374";
-          ctx.lineWidth = Math.max(2, tile * 0.06);
-          ctx.beginPath();
-          ctx.arc(0, 0, foeR, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          // Subtle top-left specular arc (mirrored in local space when f.dir < 0 so light always comes from top-left!)
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.75)";
-          ctx.lineWidth = 1.4;
-          ctx.beginPath();
-          if (f.dir < 0) {
-            ctx.arc(0, 0, foeR * 0.78, -Math.PI * 0.55, -Math.PI * 0.05);
-          } else {
-            ctx.arc(0, 0, foeR * 0.78, Math.PI * 1.05, Math.PI * 1.55);
-          }
-          ctx.stroke();
-          api.drawEmoji(S.sprites.foe || "👾", 0, 1, tile * 0.5);
-        }
-        ctx.restore();
+        drawPlatformFoe25D(ctx, tile, f, fx, fy, topDepth, animTs);
       });
 
-      // Bouncing collected coins
+      // Bouncing collected 3D-extruded faceted star coins
       S.platCoinPops.forEach(c => {
         const t = clamp(c.life / c.maxLife, 0, 1);
         const cx = offX + c.x * tile;
         const cy = offY + c.y * tile;
-        const spinScale = Math.max(0.32, Math.abs(Math.cos(c.spin)));
-        const r = tile * 0.26;
+        const r = tile * 0.25;
         ctx.save();
         ctx.globalAlpha = Math.min(1, t * 1.6);
         ctx.translate(cx, cy);
-        ctx.scale(spinScale, 1);
-        ctx.fillStyle = "#E4BE5E";
-        ctx.strokeStyle = "#A8772A";
-        ctx.lineWidth = Math.max(1.5, tile * 0.045);
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "#FBF5DC";
-        drawStarPath(ctx, r * 0.48, r * 0.22);
-        ctx.fill();
+        drawFacetedStarCoin25D(ctx, r, c.spin, tile);
         ctx.restore();
       });
 
       // Playful cartoon tumble ghost when the hero bonks & respawns
+      const customHeroImg = hasCustomHeroImage(S);
       if (S.platTumbles && S.platTumbles.length) {
         S.platTumbles.forEach(tb => {
           const frac = clamp(tb.life / tb.maxLife, 0, 1);
           const tx = offX + tb.x * tile;
           const ty = offY + tb.y * tile;
+          const tScale = 0.72 + frac * 0.28;
           ctx.save();
           ctx.globalAlpha = frac * 0.85;
           ctx.translate(tx, ty);
+          ctx.save();
           ctx.rotate(tb.rot);
-          ctx.scale(tb.face * (0.72 + frac * 0.28), 0.72 + frac * 0.28);
-          if (!S.heroImage) {
-            ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
-            ctx.strokeStyle = "#C66374";
-            ctx.lineWidth = Math.max(1.8, tile * 0.055);
-            ctx.beginPath();
-            ctx.arc(0, 0, tile * 0.3, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-          }
-          if (typeof api.drawHero === "function") {
-            api.drawHero(0, 1, S.heroImage ? tile * 0.72 : tile * 0.54, 0);
+          ctx.scale(tb.face * tScale, tScale);
+          if (customHeroImg) {
+            api.drawHero(0, 1, tile * 0.72, 0);
           } else {
-            api.drawEmoji(S.sprites.hero || "🐸", 0, 1, tile * 0.5);
+            drawPlatformHero25D(ctx, tile, null, colors, animTs, {
+              facing: tb.face || 1,
+              dizzy: true
+            });
           }
-          // Tiny spinning dizzy stars
-          ctx.fillStyle = "#E4BE5E";
+          ctx.restore();
+
+          // Crisp 5-point vector dizzy stars orbiting above bonked hero
           for (let i = 0; i < 2; i++) {
             const sa = tb.rot * 1.4 + i * Math.PI;
-            ctx.beginPath();
-            ctx.arc(Math.cos(sa) * tile * 0.38, Math.sin(sa) * tile * 0.24 - tile * 0.22, Math.max(2, tile * 0.06), 0, Math.PI * 2);
+            const sr = Math.max(2.4, tile * 0.08);
+            ctx.save();
+            ctx.translate(Math.cos(sa) * tile * 0.38, Math.sin(sa) * tile * 0.22 - tile * 0.24);
+            ctx.rotate(sa);
+            ctx.fillStyle = "#F5CF62";
+            ctx.strokeStyle = "#9C691C";
+            ctx.lineWidth = 1;
+            drawStarPath(ctx, sr, sr * 0.45);
             ctx.fill();
+            ctx.stroke();
+            ctx.restore();
           }
           ctx.restore();
         });
       }
 
-      // Hero (drawn via api.drawHero with gentle idle/walk bob, playful respawn pop-in & 2.5D top-left lighting)
+      // Hero (custom kid hero cutout via api.drawHero OR Procedural 2.5D Expressive Platformer Hero)
       if (plat) {
         const px = offX + plat.x * tile;
         const py = offY + plat.y * tile - (plat.onGround ? topDepth * 0.24 : 0);
@@ -3812,7 +4809,6 @@
             : clamp(-plat.vy * 0.012, -0.07, 0.09)
           : 0;
         const respawnProg = plat.respawnAnim > 0 ? 1 - clamp(plat.respawnAnim / 0.34, 0, 1) : 1;
-        // Snappy elastic pop-in on respawn (0.45 -> 1.12 -> 1.0)
         const respawnScale =
           respawnProg < 1
             ? 0.45 + 0.55 * (1 - Math.pow(1 - respawnProg, 3)) + Math.sin(respawnProg * Math.PI) * 0.14
@@ -3824,9 +4820,9 @@
         const flipAngle = flipProg > 0 ? flipProg * Math.PI * 2 : 0;
         const tilt = clamp(plat.vx * 0.025, -0.14, 0.14) + respawnWobble;
 
-        // Crisp twin double-jump wings when airborne with mid-air jump still available (skip tiny step-off coyote flicker!)
+        // Crisp twin double-jump wings when airborne with mid-air jump still available
         if (!plat.onGround && plat.jumpsLeft > 0 && (plat.coyote <= 0 || plat.vy < -0.5 || plat.vy > 2.2)) {
-          const flapWave = Math.sin(animTs / 85);
+          const flapWave = prefersReducedMotion() ? 0 : Math.sin(animTs / 85);
           const flutter = flapWave * tile * 0.04;
           const flapRot = flapWave * 0.16;
           ctx.save();
@@ -3835,7 +4831,6 @@
             ctx.save();
             ctx.translate(px + side * tile * 0.36, py + tile * 0.02 + flutter);
             ctx.rotate(side * (-0.34 + flapRot));
-            // Soft lower secondary feather
             ctx.fillStyle = "#E4DFF4";
             ctx.strokeStyle = "rgba(92, 82, 148, 0.56)";
             ctx.lineWidth = 1.25;
@@ -3843,7 +4838,6 @@
             ctx.ellipse(side * tile * 0.02, tile * 0.045, tile * 0.095, tile * 0.048, side * 0.18, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
-            // Bright upper primary feather
             ctx.fillStyle = "#FFFFFF";
             ctx.strokeStyle = "rgba(92, 82, 148, 0.68)";
             ctx.lineWidth = 1.35;
@@ -3877,48 +4871,14 @@
         if (blinkDim) ctx.globalAlpha = 0.42;
         ctx.translate(px, py - walkBob - idleBob);
         ctx.scale(plat.face * sx, sy);
-        if (!S.heroImage) {
-          // Clean 2.5D cream-white sticker token + theme accent ring (lit consistently from top-left!)
-          const heroR = tile * 0.34;
-          ctx.shadowColor = "rgba(35, 30, 56, 0.22)";
-          ctx.shadowBlur = 7;
-          ctx.shadowOffsetX = 1.5;
-          ctx.shadowOffsetY = 2.5;
-          ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
-          ctx.beginPath();
-          ctx.arc(0, 0, heroR, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.shadowColor = "transparent";
-          ctx.strokeStyle = colors.heroCol;
-          ctx.lineWidth = Math.max(2.2, tile * 0.065);
-          ctx.stroke();
-          // Subtle top-left specular highlight arc on the badge (consistent top-left regardless of facing)
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          if (plat.face < 0) {
-            ctx.arc(0, 0, heroR * 0.78, -Math.PI * 0.55, -Math.PI * 0.05);
-          } else {
-            ctx.arc(0, 0, heroR * 0.78, Math.PI * 1.05, Math.PI * 1.55);
-          }
-          ctx.stroke();
-        }
-        if (typeof api.drawHero === "function") {
-          const heroStr = String(S.sprites?.hero || "🐸");
-          const leftFacingSideEmoji =
-            !S.heroImage &&
-            /(?:🐉|🐲|🏃|🚶|🚴|🏇|🤺|🦄|🦅|🐦|🐤|🦆|🦢|🦜|🦩|🐟|🐠|🐡|🦈|🐬|🐳|🐋|🦕|🦖|🐕|🐩|🐈|🐇|🦘|🐎|🦌|🐆|🐅|🐘|🦔)/u.test(heroStr) &&
-            !/➡️/.test(heroStr);
-          if (leftFacingSideEmoji) {
-            ctx.save();
-            ctx.scale(-1, 1);
-            api.drawHero(0, 1, tile * 0.6, -(tilt * plat.face + flipAngle));
-            ctx.restore();
-          } else {
-            api.drawHero(0, 1, S.heroImage ? tile * 0.78 : tile * 0.6, tilt * plat.face + flipAngle);
-          }
+        if (customHeroImg) {
+          api.drawHero(0, 1, tile * 0.78, tilt * plat.face + flipAngle);
         } else {
-          api.drawEmoji(S.sprites.hero || "🐸", 0, 1, tile * 0.56);
+          ctx.rotate(tilt * plat.face + flipAngle);
+          drawPlatformHero25D(ctx, tile, plat, colors, animTs, {
+            facing: plat.face || 1,
+            dizzy: false
+          });
         }
         ctx.restore();
       }
@@ -3934,11 +4894,97 @@
       drawOffscreenGoalPill(S, ctx, cam, colors, animTs);
     },
 
+    drawOverlay(S, _api, ctx, layout, _colors, ts) {
+      if (!S.plat || S.canvas?.id === "lensCanvas" || S.finished) return;
+      if (S.paused && S.silentPause) return;
+
+      const plat = S.plat;
+      const airChainActive = (plat.stompCombo || 0) >= 2 && !plat.onGround;
+      const starStreakActive = (plat.coinStreak || 0) >= 2 && (plat.coinStreakTimer || 0) > 0;
+      if (!airChainActive && !starStreakActive) return;
+
+      const animTs = getAnimTs(S, ts);
+      const { cw, ch } = getLogicalCanvasDims(S, layout);
+      const is3Plus = airChainActive ? plat.stompCombo >= 3 : plat.coinStreak >= 4;
+      const label = airChainActive
+        ? `${plat.stompCombo}x AIR CHAIN`
+        : `${plat.coinStreak}x STAR STREAK`;
+      const accent = airChainActive
+        ? is3Plus
+          ? "#D98A1C"
+          : "#2B9EB3"
+        : "#D98A1C";
+      const textCol = airChainActive && !is3Plus ? "#0F5E70" : "#8A5208";
+      const barFrac = airChainActive
+        ? clamp(0.32 + (1 - clamp((plat.vy + 12) / 26, 0, 1)) * 0.68, 0.2, 1)
+        : clamp(plat.coinStreakTimer / 2.4, 0, 1);
+
+      const uiScale = clamp(ch / 420, 0.88, 1.12);
+      const pulse = prefersReducedMotion() ? 1 : 1 + Math.sin(animTs / 140) * 0.025;
+
+      ctx.save();
+      ctx.font = '800 11.5px "Plus Jakarta Sans", "DM Sans", sans-serif';
+      const textW = ctx.measureText(label).width;
+      const pillW = Math.max(126, Math.round(textW + 42));
+      const pillH = 28;
+      const cx = cw * 0.5;
+      const cy = Math.max(20, Math.round(22 * uiScale));
+
+      ctx.translate(cx, cy);
+      ctx.scale(uiScale * pulse, uiScale * pulse);
+
+      ctx.shadowColor = "rgba(28, 24, 46, 0.16)";
+      ctx.shadowBlur = 8;
+      ctx.shadowOffsetY = 2;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(-pillW / 2, -pillH / 2, pillW, pillH, pillH / 2);
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      ctx.stroke();
+
+      // Mini 5-point vector star icon
+      ctx.save();
+      ctx.translate(-pillW / 2 + 15, -1.5);
+      ctx.fillStyle = "#F5CF62";
+      ctx.strokeStyle = "#9C691C";
+      ctx.lineWidth = 1;
+      drawStarPath(ctx, 6.2, 2.8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // Crisp uppercase combo typography
+      ctx.fillStyle = textCol;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, -pillW / 2 + 26, -1.5);
+
+      // Draining combo bar along bottom inside edge
+      const trackW = pillW - 26;
+      const trackX = -trackW / 2;
+      const trackY = pillH / 2 - 5.5;
+      ctx.fillStyle = "rgba(120, 112, 162, 0.16)";
+      ctx.beginPath();
+      ctx.roundRect(trackX, trackY, trackW, 3, 1.5);
+      ctx.fill();
+
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.roundRect(trackX, trackY, Math.max(4, trackW * barFrac), 3, 1.5);
+      ctx.fill();
+
+      ctx.restore();
+    },
+
     destroy(S) {
       if (!S) return;
       S._platPalCache = null;
       S._platFrozenTs = undefined;
       S.platCam = null;
+      S.platSprings = [];
       S.platCoinPops = [];
       S.platDust = [];
       S.platRings = [];

@@ -1,11 +1,11 @@
 # Sketch-to-Play — 2.5-Minute Live Demo Script
 
-**Live URL:** https://sketch-to-play-232627067329.asia-south1.run.app  
+**Live URL:** https://sketch-to-play-1097141934092.asia-south1.run.app  
 **Target Time:** `2:30` (hard cap: under `3:00` with live input, sound ON)
 
 ## Before You Walk Up (30-second pre-flight)
 - Open the live URL on your laptop (`1280×800` or projector) with **system volume ON** (confirm the top-right speaker icon is unmuted).
-- Keep a thick dark marker + one sheet of notebook paper (or the 4-guide [Grid Sheet](https://sketch-to-play-232627067329.asia-south1.run.app/print.html)) beside the laptop — **or** stay ready to tap **Draw here** (full-screen notebook SketchPad with tracing stencils) if venue lighting/camera is tricky.
+- Keep a thick dark marker + one sheet of notebook paper (or the 4-guide [Grid Sheet](https://sketch-to-play-1097141934092.asia-south1.run.app/print.html)) beside the laptop — **or** stay ready to tap **Draw here** (full-screen notebook SketchPad with tracing stencils) if venue lighting/camera is tricky.
 - Keep `samples/2-kid-rough-doodle.png` handy on the desktop as an instant file-upload backup if camera or mic permissions fail.
 
 ---

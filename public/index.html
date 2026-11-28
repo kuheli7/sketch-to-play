@@ -4,11 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sketch-to-Play</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M7 14 L9 5 L15 10 Q18 9 21 10 L27 5 L29 14 Q32 18 30 24 Q28 30 18 30 Q8 30 6 24 Q4 18 7 14 Z' fill='%23F7F2FF' stroke='%233A2272' stroke-width='2.6' stroke-linejoin='round'/%3E%3Ccircle cx='14' cy='19' r='1.8' fill='%233A2272'/%3E%3Ccircle cx='22' cy='19' r='1.8' fill='%233A2272'/%3E%3Cpath d='M16 22 Q18 24 20 22' fill='none' stroke='%233A2272' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M7 14 L9 5 L15 10 Q18 9 21 10 L27 5 L29 14 Q32 18 30 24 Q28 30 18 30 Q8 30 6 24 Q4 18 7 14 Z' fill='%23F7F2FF' stroke='%23312E81' stroke-width='2.6' stroke-linejoin='round'/%3E%3Ccircle cx='14' cy='19' r='1.8' fill='%23312E81'/%3E%3Ccircle cx='22' cy='19' r='1.8' fill='%23312E81'/%3E%3Cpath d='M16 22 Q18 24 20 22' fill='none' stroke='%23312E81' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;600;700&family=Fredoka:wght@600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/style.css?v=20261128h" />
 </head>
 <body data-swatch="pastel">
   <!-- Decorative soft pastel sky clouds & dreamy bottom waves -->
@@ -80,6 +80,19 @@
     <!-- SCREEN 1: HOME (LANDING) -->
     <section class="screen active" id="screen1">
       <div class="home-shell">
+        <div class="resume-game-bar" id="resumeGameBar" data-testid="resume-game-bar" hidden>
+          <div class="resume-game-info">
+            <span class="resume-game-tag">Saved</span>
+            <strong class="resume-game-title" id="resumeGameTitle">My Game</strong>
+            <span class="resume-game-meta" id="resumeGameMeta">Lv 1/5</span>
+          </div>
+          <div class="resume-game-actions">
+            <button type="button" class="primary-pill resume-play-btn" id="resumePlayBtn" data-testid="resume-play-btn">Resume</button>
+            <button type="button" class="ghost-btn resume-edit-btn" id="resumeEditBtn">Edit</button>
+            <button type="button" class="icon-pill resume-dismiss-btn" id="resumeDismissBtn" title="Clear saved game" aria-label="Clear saved game">&times;</button>
+          </div>
+        </div>
+
         <div class="home-hero">
           <h1 class="hero-title">
             Draw. Generate. Play.
@@ -92,7 +105,7 @@
           <div class="mascot-stage has-video" id="homeMascotStage">
             <div class="hero-video-wrap" id="heroVideoWrap">
               <video id="heroVideo" class="hero-video" src="/media/hero.mp4" poster="/media/hero.jpg" muted autoplay loop playsinline preload="metadata"></video>
-              <span class="hero-video-pill">✨ Sketch → Living World</span>
+              <span class="hero-video-pill">&#10024; Sketch &rarr; Living World</span>
             </div>
             <div class="mascot-presenter">
               <svg class="sparkle sp-left" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -152,6 +165,12 @@
                 </svg>
                 Draw here
               </button>
+              <button type="button" class="quick-link-btn" id="quickCameraBtn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" /><circle cx="12" cy="13" r="4" />
+                </svg>
+                Camera
+              </button>
               <button type="button" class="quick-link-btn" id="quickUploadBtn">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="8.5" cy="8.5" r="1.5" /><polyline points="21 15 16 10 5 21" />
@@ -167,9 +186,9 @@
             </div>
 
             <button type="button" class="daily-challenge-pill" id="dailyChallengeBtn" data-testid="daily-challenge">
-              <span class="dc-tag">🌟 Today's Sketch Challenge</span>
+              <span class="dc-tag">&#127775; Today's Sketch Challenge</span>
               <span class="dc-text" id="dailyChallengeText">Draw a sky-island obstacle course with 3 floating bridges</span>
-              <span class="dc-go">Try →</span>
+              <span class="dc-go">Try &rarr;</span>
             </button>
           </div>
         </div>
@@ -178,10 +197,13 @@
           <div class="section-head">
             <div class="section-head-left">
               <h2>Play a Game World</h2>
-              <button type="button" class="sticker-count-pill" id="homeStickerPill" data-testid="sticker-album-btn" title="Open your local Sticker Album">🏅 Stickers</button>
+              <button type="button" class="sticker-count-pill" id="homeStickerPill" data-testid="sticker-album-btn" title="Open your local Sticker Album">
+                <span>&#127941;</span>
+                <span id="homeStickerText">0/5 Badges</span>
+              </button>
             </div>
             <button type="button" class="view-all-btn" id="moreModesBtn" data-testid="more-modes">
-              View All →
+              View All &rarr;
             </button>
           </div>
 
@@ -197,7 +219,7 @@
 
           <div class="home-trust-bar">
             <button type="button" class="trust-pill" id="trustPillBtn" data-testid="trust-pill">
-              🛡️ No Login · No Ads · No Chat
+              &#128737;&#65039; No Login &middot; No Ads &middot; No Chat
               <span class="trust-pill-more">For Parents &amp; Teachers</span>
             </button>
           </div>
@@ -249,31 +271,31 @@
               maxlength="400"
               placeholder='e.g. "Catch falling fruit in a cozy garden" or "F1 drift track"'
             />
-            <button type="button" class="idea-clear-btn" id="ideaClearBtn" title="Clear idea" aria-label="Clear idea" hidden>✕</button>
+            <button type="button" class="idea-clear-btn" id="ideaClearBtn" title="Clear idea" aria-label="Clear idea" hidden>&#10005;</button>
           </div>
 
           <div class="idea-examples" id="ideaExamples" aria-label="Example game ideas">
-            <button type="button" class="idea-example-chip" data-idea="A cozy fruit catcher game where I catch falling strawberries and dodge bees" data-mode="auto">🍓 Fruit Catcher</button>
-            <button type="button" class="idea-example-chip" data-idea="A detective mystery game where I find hidden clues in a cozy house" data-mode="auto">🔍 Detective</button>
-            <button type="button" class="idea-example-chip" data-idea="An endless sky-island runner jumping over gaps and grabbing stars" data-mode="auto">🏃 Sky Runner</button>
-            <button type="button" class="idea-example-chip" data-idea="A turbo F1 drift racing track with nitro pads and sharp hairpin corners" data-mode="racer">🏎️ Drift Track</button>
-            <button type="button" class="idea-example-chip" data-idea="A flappy dragon gliding through pastel cloud pillars and sparkling gems" data-mode="auto">🐉 Flappy Flyer</button>
+            <button type="button" class="idea-example-chip" data-idea="A cozy fruit catcher game where I catch falling strawberries and dodge bees" data-mode="auto">&#127827; Fruit Catcher</button>
+            <button type="button" class="idea-example-chip" data-idea="Brick breaker arcade with beveled 3D blocks, multi-ball combos, and laser paddle" data-mode="custom">&#129521; Brick Breaker</button>
+            <button type="button" class="idea-example-chip" data-idea="A strategic Four-in-a-Row board game where I drop glowing discs against a smart AI opponent" data-mode="custom">&#127922; Board vs AI</button>
+            <button type="button" class="idea-example-chip" data-idea="A turbo F1 drift racing track with nitro pads and sharp hairpin corners" data-mode="racer">&#127950;&#65039; Drift Track</button>
+            <button type="button" class="idea-example-chip" data-idea="A flappy dragon gliding through pastel cloud pillars and sparkling gems" data-mode="auto">&#128009; Flappy Flyer</button>
           </div>
 
           <div class="mode-pills" id="modePills" aria-label="Game style">
-            <button type="button" class="mode-pill active" data-mode="auto">✨ Auto</button>
-            <button type="button" class="mode-pill" data-mode="racer">🏎️ Racer</button>
-            <button type="button" class="mode-pill" data-mode="platformer">🍄 Platformer</button>
-            <button type="button" class="mode-pill" data-mode="blaster">🚀 Blaster</button>
-            <button type="button" class="mode-pill" data-mode="custom">🪄 Any Game</button>
-            <button type="button" class="mode-pill" data-mode="quest">🚩 Maze</button>
-            <button type="button" class="mode-pill" data-mode="treasure">🔑 Lock</button>
-            <button type="button" class="mode-pill" data-mode="chase">👾 Tag</button>
-            <button type="button" class="mode-pill" data-mode="rush">⏱️ Dash</button>
+            <button type="button" class="mode-pill active" data-mode="auto">&#10024; Auto</button>
+            <button type="button" class="mode-pill" data-mode="racer">&#127950;&#65039; Racer</button>
+            <button type="button" class="mode-pill" data-mode="platformer">&#127812; Platformer</button>
+            <button type="button" class="mode-pill" data-mode="blaster">&#128640; Blaster</button>
+            <button type="button" class="mode-pill" data-mode="custom">&#129668; Any Game</button>
+            <button type="button" class="mode-pill" data-mode="quest">&#128681; Maze</button>
+            <button type="button" class="mode-pill" data-mode="treasure">&#128273; Lock</button>
+            <button type="button" class="mode-pill" data-mode="chase">&#128126; Tag</button>
+            <button type="button" class="mode-pill" data-mode="rush">&#9201;&#65039; Dash</button>
           </div>
 
           <button class="primary-pill full-pill" type="button" id="ideaOnlyBtn">
-            <span>Generate from Idea</span>
+            <span id="ideaOnlyBtnLabel">Generate from Idea</span>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" />
             </svg>
@@ -282,7 +304,7 @@
           <div class="banner-status" id="buildStatus"></div>
         </div>
 
-        <div class="or-divider step-divider"><span>2 · Draw or snap a sketch (pairs with your idea above!)</span></div>
+        <div class="or-divider step-divider"><span>2 &middot; Draw or upload a sketch (pairs with your idea above!)</span></div>
 
         <div class="choice-stack">
           <button type="button" class="choice-card choice-draw" id="drawHereBtn" data-testid="draw-btn">
@@ -295,7 +317,7 @@
             </span>
             <span class="choice-body">
               <strong>Draw a Sketch</strong>
-              <span>Draw on our canvas — combines with your idea above</span>
+              <span>Draw on our canvas &mdash; combines with your idea above</span>
             </span>
             <svg class="choice-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="9 18 15 12 9 6" />
@@ -306,14 +328,31 @@
             <input class="hidden-file" type="file" accept="image/*" capture="environment" id="photoInput" data-testid="upload-input" />
             <span class="choice-icon" aria-hidden="true">
               <svg width="34" height="34" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M24 20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2h3.2l1.8-2.6h6L18.8 8H22a2 2 0 0 1 2 2z" />
+                <circle cx="14" cy="15" r="3.6" />
+              </svg>
+            </span>
+            <span class="choice-body">
+              <strong id="snapBtnLabel">Snap with Camera</strong>
+              <span>Open your phone camera &mdash; combines with your idea above</span>
+            </span>
+            <svg class="choice-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </button>
+
+          <button type="button" class="choice-card choice-gallery" id="galleryWrapBtn" data-testid="gallery-btn">
+            <input class="hidden-file" type="file" accept="image/*" id="galleryInput" data-testid="gallery-input" />
+            <span class="choice-icon" aria-hidden="true">
+              <svg width="34" height="34" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <rect x="3" y="5" width="22" height="18" rx="3.5" />
                 <circle cx="9.5" cy="11" r="2" />
                 <path d="M4 20l6-6 4 4 4-5 6 7" />
               </svg>
             </span>
             <span class="choice-body">
-              <strong id="snapBtnLabel">Upload a Sketch</strong>
-              <span>Snap or upload a photo — combines with your idea above</span>
+              <strong>Upload from Gallery</strong>
+              <span>Pick an existing sketch photo from your phone or computer</span>
             </span>
             <svg class="choice-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="9 18 15 12 9 6" />
@@ -324,153 +363,261 @@
         <div class="panel backup-sketches-panel">
           <div class="backup-head">
             <span>Try Live Gemini on Sample Kid Sketches</span>
-            <a class="link-mini" href="/print.html" target="_blank" rel="noopener">🖨️ Blank Grid Sheet</a>
+            <a class="link-mini" href="/print.html" target="_blank" rel="noopener">&#128424;&#65039; Blank Grid Sheet</a>
           </div>
           <div class="backup-btns">
-            <button type="button" class="ghost-btn test-sketch-btn" data-url="/samples/3-simple-box-sketch.png" data-prompt="F1 drift racing track with turbo nitro pads and oil slicks" data-mode="auto">🏎️ Sketch → Racer</button>
-            <button type="button" class="ghost-btn test-sketch-btn" data-url="/samples/3-simple-box-sketch.png" data-prompt="Brick Breaker paddle bouncing a ball to smash colorful blocks" data-mode="custom">🪄 Sketch → Arcade</button>
-            <button type="button" class="ghost-btn test-sketch-btn" data-url="/samples/2-kid-rough-doodle.png" data-prompt="">✏️ Rough Doodle</button>
-            <button type="button" class="ghost-btn test-sketch-btn" data-url="/samples/1-grid-maze.png" data-prompt="">📐 Grid Maze</button>
+            <button type="button" class="ghost-btn test-sketch-btn" data-url="/samples/3-simple-box-sketch.png" data-prompt="F1 drift racing track with turbo nitro pads and oil slicks" data-mode="auto">&#127950;&#65039; Sketch &rarr; Racer</button>
+            <button type="button" class="ghost-btn test-sketch-btn" data-url="/samples/3-simple-box-sketch.png" data-prompt="Brick Breaker paddle bouncing a ball to smash colorful blocks" data-mode="custom">&#129668; Sketch &rarr; Arcade</button>
+            <button type="button" class="ghost-btn test-sketch-btn" data-url="/samples/2-kid-rough-doodle.png" data-prompt="">&#9999;&#65039; Rough Doodle</button>
+            <button type="button" class="ghost-btn test-sketch-btn" data-url="/samples/1-grid-maze.png" data-prompt="">&#128208; Grid Maze</button>
           </div>
         </div>
 
         <div class="symbol-strip" aria-label="Drawing legend">
-          <span>⬛ Lines = Wall</span>
-          <span>⭕ Circles = Coins</span>
-          <span>❌ X = Foe</span>
-          <span>🅿️ P = Start</span>
-          <span>🚩 F = Goal</span>
+          <span>&#11035; Lines = Wall</span>
+          <span>&#11093; Circles = Coins</span>
+          <span>&#10060; X = Foe</span>
+          <span>&#127359;&#65039; P = Start</span>
+          <span>&#128681; F = Goal</span>
         </div>
       </div>
     </section>
 
-    <!-- SCREEN 4 (DESIGN): GENERATING / LOADING -->
+    <!-- GENERATING / LOADING -->
     <section class="screen" id="screenGenerating">
       <div class="gen-shell">
         <div class="gen-mascot-wrap">
-          <img src="/img/mascot-laptop.png" alt="Mascot building your game" class="gen-mascot" id="genMascotImg" data-mascot-pose="laptop" />
+          <img src="/img/mascot-laptop.png" alt="Building game" class="gen-mascot" id="genMascotImg" data-mascot-pose="laptop" />
         </div>
-        <h1 class="hero-title sm">Generating Your Game...</h1>
-        <p class="hero-sub">Turning your sketch into a playable game with AI.</p>
+        <h1 class="hero-title sm">Building Game</h1>
+        <p class="hero-sub" id="genSubText">5 playable stages</p>
 
         <div class="panel checklist-card" id="genChecklist" aria-live="polite">
           <div class="check-row active" data-gen-step="0">
             <span class="check-dot" aria-hidden="true"></span>
-            <span class="check-text">Reading your sketch</span>
+            <span class="check-text" id="genStep0Text">Reading input</span>
           </div>
           <div class="check-row" data-gen-step="1">
             <span class="check-dot" aria-hidden="true"></span>
-            <span class="check-text">Checking it's solvable</span>
+            <span class="check-text">Verifying rules</span>
           </div>
           <div class="check-row" data-gen-step="2">
             <span class="check-dot" aria-hidden="true"></span>
-            <span class="check-text">Building the game</span>
+            <span class="check-text">Building 5 stages</span>
           </div>
         </div>
 
         <div class="panel photo-tip-card" id="photoTipCard" hidden>
-          <div class="photo-tip-title">📸 Photo Tip</div>
+          <div class="photo-tip-title">Photo Check</div>
           <p id="photoTipText"></p>
           <div class="photo-tip-actions">
-            <button type="button" class="primary-pill" id="retryPhotoBtn">Try Another Photo</button>
-            <button type="button" class="ghost-btn" id="retryDrawBtn">✏️ Draw Here Instead</button>
-            <button type="button" class="ghost-btn" id="continueAnywayBtn">Continue Anyway →</button>
+            <button type="button" class="primary-pill" id="retryPhotoBtn">Another Photo</button>
+            <button type="button" class="ghost-btn" id="retryDrawBtn">Draw</button>
+            <button type="button" class="ghost-btn" id="continueAnywayBtn">Continue</button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- REVIEW SCREEN: GEMINI'S VIEW CHECK & FIX (keeps #screen2 ID) -->
+    <!-- REVIEW SCREEN (#screen2) -->
     <section class="screen" id="screen2">
       <div class="review-head">
-        <div>
-          <h1 class="hero-title sm">
-            Gemini's View
-            <svg class="title-rays" width="22" height="22" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-              <path d="M7 13L11 4M14 17L24 9M17 24L27 22" stroke="#F6B72E" stroke-width="3.6" stroke-linecap="round" />
-            </svg>
-          </h1>
-          <p class="hero-sub left" id="editTitlePreview">Tap any tile to tweak your level before playing.</p>
+        <div class="review-title-block">
+          <div class="review-title-row">
+            <span class="mascot-badge review-peeking-mascot">
+              <img src="/img/mascot-cheering.png" alt="Sketch-to-Play mascot cheering" id="reviewMascotImg" data-mascot-pose="cheering" />
+            </span>
+            <div class="review-title-stack">
+              <div class="review-title-inline">
+                <h1 class="hero-title sm" id="reviewGameTitle">Your Game</h1>
+                <span class="review-meta-pill" id="editTitlePreview">5 Stages</span>
+              </div>
+            </div>
+          </div>
         </div>
-        <button class="ghost-btn" type="button" id="changeSketchBtn">← New Drawing</button>
+        <button class="ghost-btn" type="button" id="changeSketchBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+          <span>Back</span>
+        </button>
       </div>
 
       <div class="stamp-layout">
         <div class="review-left">
-          <!-- Gemini's Decision Card (judges score this!) -->
           <div class="panel decision-card" id="decisionCard">
-            <div class="decision-head">
-              <div class="decision-title-row">
-                <span class="mascot-badge decision-mascot">
-                  <img src="/img/mascot-thinking.png" alt="" id="decisionMascotImg" data-mascot-pose="thinking" />
-                </span>
-                <h2>✨ Gemini's Decision</h2>
+            <div class="setup-lead">
+              <p class="review-story-text" id="reviewStoryText"></p>
+              <div class="decision-twist" id="decisionTwist" hidden></div>
+            </div>
+
+            <div class="level-stage-bar" id="levelStageBar" aria-label="5 playable stages">
+              <div class="level-stage-top">
+                <span class="remix-label">Levels</span>
+                <span class="level-stage-sub" id="levelStageSub">Stage 1</span>
               </div>
-              <span class="decision-safe" id="decisionSafeBadge">✓ Kid-safe</span>
+              <div class="level-stage-pills" id="levelStagePills">
+                <button type="button" class="stage-pill active" data-stage="1" title="Stage 1">
+                  <span class="stage-pill-num">Lv 1</span>
+                </button>
+                <button type="button" class="stage-pill" data-stage="2" title="Stage 2">
+                  <span class="stage-pill-num">Lv 2</span>
+                </button>
+                <button type="button" class="stage-pill" data-stage="3" title="Stage 3">
+                  <span class="stage-pill-num">Lv 3</span>
+                </button>
+                <button type="button" class="stage-pill" data-stage="4" title="Stage 4">
+                  <span class="stage-pill-num">Lv 4</span>
+                </button>
+                <button type="button" class="stage-pill is-finale" data-stage="5" title="Stage 5">
+                  <span class="stage-pill-num">Lv 5</span>
+                </button>
+              </div>
             </div>
-            <div class="decision-badges" id="geminiMetaChips"></div>
-            <div class="decision-twist" id="decisionTwist" hidden></div>
-            <div class="solver-banner" id="solverBadge">
-              <span class="solver-icon" aria-hidden="true">✓</span>
-              <span id="solverBadgeText">Solver verified</span>
+
+            <div class="char-art-inline" id="screen2CharCard">
+              <span class="char-art-label">Character</span>
+              <div class="char-art-pills" id="screen2CharPills" role="group" aria-label="Character style">
+                <button type="button" class="char-style-pill active" data-hero-style="polished" aria-pressed="true">
+                  <span class="char-mini-ic char-mini-icon" id="charDefaultPreview"></span>
+                  <span class="char-pill-txt">Cute Hero</span>
+                </button>
+                <button type="button" class="char-style-pill" data-hero-style="ai" aria-pressed="false">
+                  <span class="char-mini-ic char-mini-icon is-ai" id="charAiPreview"></span>
+                  <span class="char-pill-txt" id="charAiLabel">AI Sprite</span>
+                </button>
+                <button type="button" class="icon-pill char-reroll-btn" id="rerollAiHeroBtn" title="Generate a fresh cute AI hero" aria-label="Generate a fresh cute AI hero">&#8635;</button>
+                <button type="button" class="char-style-pill" data-hero-style="sketch" aria-pressed="false" hidden>
+                  <span class="char-mini-ic char-mini-icon is-sketch" id="charSketchPreview"></span>
+                  <span class="char-pill-txt">Sketch</span>
+                </button>
+              </div>
             </div>
+
             <div class="kidsafe-note" id="kidSafeNote" hidden></div>
             <div class="validate-note" id="validateNote" hidden></div>
+
+            <div class="setup-rail-foot">
+              <div class="gemini-decision-box" id="techProofDetails" data-testid="decision-card-proof">
+                <div class="gemini-decision-head">
+                  <span class="gemini-decision-title">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.2 5.4L19.6 9.6l-5.4 2.2L12 17.2l-2.2-5.4L4.4 9.6l5.4-2.2L12 2z"/></svg>
+                    Gemini's Decision
+                  </span>
+                  <span class="decision-safe" id="decisionSafeBadge">✓ Kid-safe</span>
+                </div>
+                <div class="solver-banner" id="solverBadge">
+                  <span class="solver-icon" aria-hidden="true">&#10003;</span>
+                  <span id="solverBadgeText">Solver verified</span>
+                </div>
+                <div class="decision-badges" id="geminiMetaChips"></div>
+              </div>
+            </div>
           </div>
 
-          <div class="panel sketch-preview-card" id="sketchPreviewCard">
+          <div class="panel sketch-preview-card" id="sketchPreviewCard" hidden>
             <div class="panel-head">
-              <h3>Your Sketch</h3>
-              <button type="button" class="hero-cutout-badge" id="heroCutoutBadge" aria-pressed="true" title="Tap to toggle between your drawn hero cutout and the emoji sprite" hidden>🎨 Custom Hero: On</button>
+              <div class="sketch-card-title-wrap">
+                <h3>Uploaded Sketch</h3>
+                <span class="sketch-count-badge" id="screen2SketchCount">1</span>
+              </div>
+              <button type="button" class="hero-cutout-badge is-off" id="heroCutoutBadge" aria-pressed="false" title="Toggle cutout" hidden>Cutout</button>
             </div>
             <div class="sketch-preview-body">
+              <input type="file" accept="image/*" multiple id="screen2PhotoInput" hidden />
               <div class="sketch-box" id="stampPhotoBox"></div>
-              <p id="sketchNotesText" class="sketch-notes"></p>
+              <div class="screen2-seq-bar" id="screen2SeqBar">
+                <input
+                  type="text"
+                  id="screen2SeqPrompt"
+                  class="screen2-seq-input"
+                  maxlength="400"
+                  placeholder="Add text or voice &amp; rebuild..."
+                />
+                <button type="button" class="icon-pill screen2-seq-mic mic-btn" id="screen2VoiceBtn" title="Voice note" aria-label="Voice note">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                  </svg>
+                </button>
+                <button type="button" class="primary-pill screen2-seq-rebuild" id="screen2RebuildBtn">Rebuild</button>
+              </div>
+              <p id="sketchNotesText" class="sketch-notes" hidden></p>
             </div>
           </div>
         </div>
 
         <div class="panel editor-card">
-          <div class="panel-head">
-            <div>
-              <h2 id="editorHeading">Tap to Fix Tiles</h2>
-              <div class="editor-sub" id="editorSub">Start (P) and Goal (F) stay protected so your game always works.</div>
+          <select id="editModeSelect" class="mode-select" aria-label="Game mode" hidden>
+            <option value="racer">Drift Racer</option>
+            <option value="platformer">Platformer</option>
+            <option value="blaster">Space Blaster</option>
+            <option value="custom">Custom Game</option>
+            <option value="quest">Maze Quest</option>
+            <option value="treasure">Treasure Lock</option>
+            <option value="chase">Monster Tag</option>
+            <option value="rush">Time Dash</option>
+          </select>
+
+          <div class="remix-bar" aria-label="Remix mode">
+            <div class="remix-head-left">
+              <h2 id="editorHeading">Preview</h2>
+              <span class="editor-sub" id="editorSub" hidden></span>
             </div>
-            <select id="editModeSelect" class="mode-select" aria-label="Game mode">
-              <option value="racer">🏎️ Drift Racer</option>
-              <option value="platformer">🍄 Platformer</option>
-              <option value="blaster">🚀 Space Blaster</option>
-              <option value="custom">🪄 Custom Arcade</option>
-              <option value="quest">🚩 Maze Quest</option>
-              <option value="treasure">🔑 Treasure Lock</option>
-              <option value="chase">👾 Monster Tag</option>
-              <option value="rush">⏱️ Time Dash</option>
-            </select>
+            <div class="remix-chips" id="remixChips" data-testid="remix-chips" role="tablist" aria-label="Switch game mode">
+              <button type="button" class="remix-chip" data-remix="racer">
+                <svg class="remix-ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v6.5M4.2 16.5l5.6-3.2M19.8 16.5l-5.6-3.2"/></svg>
+                <span>Race</span>
+              </button>
+              <button type="button" class="remix-chip" data-remix="platformer">
+                <svg class="remix-ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="16" width="8" height="4" rx="1.5"/><rect x="14" y="10" width="8" height="4" rx="1.5"/><path d="M6 12c1.5-5 6.5-6 9-2"/><circle cx="6" cy="12" r="1.5" fill="currentColor"/></svg>
+                <span>Jump</span>
+              </button>
+              <button type="button" class="remix-chip" data-remix="blaster">
+                <svg class="remix-ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 4 14 11 14 10 22 20 10 13 10 13 2"/></svg>
+                <span>Space</span>
+              </button>
+              <button type="button" class="remix-chip" data-remix="quest">
+                <svg class="remix-ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h12v6H9v6"/><path d="M15 3v6"/></svg>
+                <span>Maze</span>
+              </button>
+              <button type="button" class="remix-chip" data-remix="board-ai">
+                <svg class="remix-ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="2.5" fill="currentColor"/><circle cx="15.5" cy="15.5" r="2.5" fill="currentColor"/><circle cx="15.5" cy="8.5" r="2.5"/><circle cx="8.5" cy="15.5" r="2.5"/></svg>
+                <span>Board AI</span>
+              </button>
+              <button type="button" class="remix-chip remix-any" data-remix="custom">
+                <svg class="remix-ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.6L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.9L12 3z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z"/></svg>
+                <span>Custom</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="maze-variant-bar" id="mazeVariantBar" role="group" aria-label="Maze rule" hidden>
+            <span class="maze-var-lbl">Rule</span>
+            <button type="button" class="maze-var-pill active" data-maze-mode="quest">Quest</button>
+            <button type="button" class="maze-var-pill" data-maze-mode="treasure">Key Lock</button>
+            <button type="button" class="maze-var-pill" data-maze-mode="chase">Tag</button>
+            <button type="button" class="maze-var-pill" data-maze-mode="rush">Time Dash</button>
           </div>
 
           <div class="custom-mode-banner" id="customModeBanner" hidden>
-            <div class="custom-banner-head">
-              <span class="custom-banner-pill" id="customModeGenre">🪄 Custom Arcade</span>
-              <span class="custom-banner-tag">60fps Sandboxed Game</span>
+            <div class="custom-stage-frame" id="customStageFrame" role="button" tabindex="0" aria-label="Play game">
+              <div class="custom-stage-badges">
+                <span class="custom-banner-pill" id="customModeGenre">Custom</span>
+                <span class="custom-banner-tag" id="customModeCueTag">60fps</span>
+              </div>
+              <div class="custom-visual-preview" id="customVisualPreview"></div>
+              <span class="custom-stage-play-hint" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                Play
+              </span>
             </div>
-            <p class="custom-banner-story" id="customModeStory"></p>
+            <p class="custom-banner-story" id="customModeStory" hidden></p>
             <div class="custom-banner-controls" id="customModeControls"></div>
-            <p class="custom-banner-hint">Tap <strong>Play Game</strong> to jump right in — or tap any <em>Remix my sketch</em> chip below to play in another engine!</p>
-          </div>
-
-          <div class="remix-bar" aria-label="Remix this sketch into another game">
-            <span class="remix-label">🎨 Remix my sketch:</span>
-            <div class="remix-chips" id="remixChips" data-testid="remix-chips">
-              <button type="button" class="remix-chip" data-remix="racer">🏎️ Race track</button>
-              <button type="button" class="remix-chip" data-remix="platformer">🍄 Platformer</button>
-              <button type="button" class="remix-chip" data-remix="blaster">🚀 Space blaster</button>
-              <button type="button" class="remix-chip" data-remix="quest">🚩 Maze</button>
-              <button type="button" class="remix-chip remix-any" data-remix="custom">🪄 Any game ✨</button>
-            </div>
           </div>
 
           <div class="underlay-bar" id="underlayBar" hidden>
-            <label for="underlayRange">Photo trace overlay</label>
+            <label for="underlayRange">Trace</label>
             <input type="range" id="underlayRange" min="0" max="65" value="20" />
           </div>
 
@@ -481,21 +628,21 @@
           </div>
 
           <div class="editor-footer">
-            <button class="ghost-btn" type="button" id="resetGridBtn">Reset Grid</button>
-            <button class="primary-pill" type="button" id="playNowBtn" data-testid="play-level">
+            <button class="ghost-btn" type="button" id="resetGridBtn">Reset</button>
+            <button class="primary-pill play-hero-cta" type="button" id="playNowBtn" data-testid="play-level">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <polygon points="5 3 19 12 5 21 5 3" />
               </svg>
               <span>Play Game</span>
+              <span class="play-cta-arrow" aria-hidden="true">&rarr;</span>
             </button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- SCREEN 5 (DESIGN): PLAYABLE CANVAS & FULL-SCREEN GAME STAGE (keeps #screen3 ID) -->
+    <!-- PLAY STAGE (#screen3) -->
     <section class="screen" id="screen3">
-      <!-- Atmospheric Full-Screen Stage Backdrop (only visible in .stage-mode) -->
       <div class="stage-backdrop" id="stageBackdrop" aria-hidden="true">
         <img class="stage-backdrop-img" id="stageBackdropImg" alt="" hidden />
         <div class="stage-ambient-layer" id="stageAmbientLayer">
@@ -511,15 +658,18 @@
       </div>
 
       <div class="play-header">
-        <div class="play-title-group">
-          <h1 class="play-heading" id="playTitle">Sunny Notebook Quest</h1>
-          <span class="mode-badge" id="modeRuleBanner">Maze Quest</span>
+        <div class="play-title-group" hidden>
+          <h1 class="play-heading" id="playTitle">Game</h1>
+          <span class="mode-badge" id="modeRuleBanner">Mode</span>
         </div>
-        <div class="hud-row">
-          <span class="hud-chip coins">🪙 <span id="hudCoins">0 / 0</span></span>
-          <span class="hud-chip deaths">💀 <span id="hudDeaths">0</span></span>
-          <span class="hud-chip time">⏱️ <span id="hudTime">0:00</span></span>
+        <div class="hud-row hud-glass-bar">
+          <span class="hud-chip hud-title-chip" id="hudGameTitle">Game</span>
+          <span class="hud-chip stage-chip" id="hudStage" role="button" tabindex="0" title="Levels &amp; Adapt" aria-label="Select level or Adapt">Lv 1/5</span>
+          <span class="hud-chip hearts-chip" id="hudHearts" hidden>3/3 HP</span>
+          <span class="hud-chip coins"><span class="hud-dot hud-dot-coin" aria-hidden="true"></span><span id="hudCoins">0 / 0</span></span>
+          <span class="hud-chip time"><span id="hudTime">0:00</span></span>
           <span class="hud-chip extra" id="hudExtra" hidden></span>
+          <span class="hud-chip deaths">Retries <span id="hudDeaths">0</span></span>
         </div>
       </div>
 
@@ -530,169 +680,228 @@
           </div>
 
           <div class="play-toolbar">
-            <button class="circle-tool-btn" type="button" id="restartBtn" title="Restart Level" aria-label="Restart level">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button class="circle-tool-btn" type="button" id="restartBtn" title="Restart (R)" aria-label="Restart level">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="1 4 1 10 7 10" />
                 <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
               </svg>
               <span>Restart</span>
             </button>
-            <button class="circle-tool-btn non-stage-tool" type="button" id="editTilesBtn" title="Edit Tiles" aria-label="Edit tiles">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button class="circle-tool-btn stage-only-tool" type="button" id="editTilesBtn" title="Edit" aria-label="Edit level">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
               </svg>
               <span>Edit</span>
             </button>
-            <button class="circle-tool-btn" type="button" id="playMuteBtn" title="Toggle Sound" aria-label="Toggle sound">
-              <svg class="icon-sound-on" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <button class="circle-tool-btn stage-only-tool stage-adapt-btn" type="button" id="stageCoachToggleBtn" title="Adapt" aria-label="Open Adapt Menu">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" />
+                <line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" />
+                <line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" />
+                <line x1="1" y1="14" x2="7" y2="14" />
+                <line x1="9" y1="8" x2="15" y2="8" />
+                <line x1="17" y1="16" x2="23" y2="16" />
               </svg>
-              <svg class="icon-sound-off" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                <line x1="23" y1="9" x2="17" y2="15" />
-                <line x1="17" y1="9" x2="23" y2="15" />
-              </svg>
-              <span id="playMuteLabel">Sound</span>
+              <span>Adapt</span>
             </button>
-            <button class="circle-tool-btn stage-only-tool" type="button" id="stageCoachToggleBtn" title="Coach Drawer" aria-label="Open Coach">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
-              </svg>
-              <span>Coach</span>
-            </button>
-            <button class="circle-tool-btn" type="button" id="shareBtn" title="Share Level" aria-label="Share level">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button class="circle-tool-btn" type="button" id="shareBtn" title="Share" aria-label="Share game">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
                 <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" /><line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
               </svg>
               <span>Share</span>
             </button>
-            <button class="circle-tool-btn non-stage-tool" type="button" id="fullscreenBtn" title="Full-Screen Stage" aria-label="Enter full-screen game stage">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <button class="circle-tool-btn stage-only-tool" type="button" id="fullscreenBtn" title="Fullscreen" aria-label="Toggle fullscreen" aria-pressed="false">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <polyline points="15 3 21 3 21 9" /><polyline points="9 21 3 21 3 15" />
                 <line x1="21" y1="3" x2="14" y2="10" /><line x1="3" y1="21" x2="10" y2="14" />
               </svg>
-              <span>Stage</span>
+              <span id="fullscreenBtnLabel">Full</span>
             </button>
-            <button class="circle-tool-btn stage-only-tool stage-exit-btn" type="button" id="stageExitBtn" data-testid="stage-exit-btn" title="Exit Full-Screen Stage" aria-label="Exit full-screen game stage">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
+            <button class="circle-tool-btn icon-only-stage" type="button" id="playMuteBtn" title="Sound" aria-label="Toggle sound">
+              <svg class="icon-sound-on" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
               </svg>
-              <span>Exit</span>
+              <svg class="icon-sound-off" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="23" y1="9" x2="17" y2="15" />
+                <line x1="17" y1="9" x2="23" y2="15" />
+              </svg>
+              <span id="playMuteLabel" class="sr-only">Sound</span>
+            </button>
+            <button class="circle-tool-btn stage-only-tool stage-exit-btn" type="button" id="stageExitBtn" data-testid="stage-exit-btn" title="Exit" aria-label="Exit game">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
+              <span>Back</span>
             </button>
           </div>
 
-          <!-- One Start Screen Overlay inside Full-Screen Stage -->
           <div class="stage-start-overlay stage-start" id="stageStartOverlay" data-testid="stage-start-overlay" hidden>
             <div class="stage-start-inner">
-              <div class="mascot-badge stage-start-mascot">
-                <img src="/img/mascot-waving.png" alt="" id="stageStartMascotImg" data-mascot-pose="waving" />
+              <div class="stage-start-top">
+                <span class="stage-start-mode" id="stageStartMode">LV 1 / 5</span>
+                <span class="stage-start-best" id="stageStartBest" hidden></span>
               </div>
-              <span class="stage-start-mode" id="stageStartMode">Drift Racer</span>
-              <div class="stage-start-best" id="stageStartBest" hidden></div>
-              <h2 class="stage-start-title" id="stageStartTitle">Turbo Paper Speedway</h2>
+              <h2 class="stage-start-title" id="stageStartTitle">Game Ready</h2>
               <p class="stage-start-story" id="stageStartStory"></p>
               <div class="stage-start-twist" id="stageStartTwist" hidden></div>
               <div class="stage-start-actions">
-                <div class="stage-start-prompt">Tap or press any key to start</div>
-                <button class="stage-listen-btn" type="button" id="stageListenBtn" title="Hear the story read aloud" aria-label="Listen to story">
-                  <span class="listen-icon" aria-hidden="true">🔊</span>
-                  <span class="listen-label" id="stageListenLabel">Listen</span>
-                </button>
+                <div class="stage-start-cta-row">
+                  <div class="stage-start-prompt">Play</div>
+                  <button class="stage-listen-btn" type="button" id="stageListenBtn" title="Read aloud" aria-label="Read aloud">
+                    <svg class="listen-svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                      <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                    </svg>
+                    <span class="listen-label" id="stageListenLabel">Listen</span>
+                  </button>
+                </div>
                 <div class="stage-start-controls" id="stageStartControls"></div>
               </div>
             </div>
           </div>
 
           <div class="win-sheet" id="winSheet">
-            <button class="icon-pill win-close-btn" type="button" id="winCloseBtn" title="Dismiss result card" aria-label="Close result card">✕</button>
-            <div class="win-hero-cluster">
-              <div class="mascot-badge win-mascot">
-                <img src="/img/mascot-cheering.png" alt="" id="winMascotImg" data-mascot-pose="cheering" />
+            <div class="win-card">
+              <button class="icon-pill win-close-btn" type="button" id="winCloseBtn" title="Close" aria-label="Close">&times;</button>
+              <div class="win-stars-row" id="winStarsRow" aria-hidden="true"></div>
+              <h2 id="resultHeading">Level 1 Clear</h2>
+              <div class="win-record-row" id="winRecordRow" hidden></div>
+              <div class="win-stat-grid" id="winStats"></div>
+              <div class="win-primary-row">
+                <button class="primary-pill" type="button" id="winNextLevelBtn" hidden>Next Level</button>
+                <button class="primary-pill" type="button" id="winReplayBtn">Play Again</button>
               </div>
-              <div class="win-badge" id="winBadge" aria-hidden="true">🏆</div>
-            </div>
-            <h2 id="resultHeading">Level Cleared!</h2>
-            <div class="win-record-row" id="winRecordRow" hidden></div>
-            <div class="hud-row" id="winStats"></div>
-            <div class="win-trailer-box" id="winTrailerBox" hidden></div>
-            <div class="win-actions">
-              <button class="primary-pill" type="button" id="winReplayBtn">Play Again</button>
-              <button class="ghost-btn" type="button" id="winHarderBtn">Make Harder</button>
-              <button class="ghost-btn" type="button" id="winAskCoachBtn">💬 Ask Coach…</button>
-              <button class="ghost-btn" type="button" id="winShareBtn">📤 Challenge a Friend</button>
-              <button class="ghost-btn" type="button" id="winAdaptBtn" data-testid="coach-win-adapt">✨ Coach: Adapt My Game</button>
-              <button class="ghost-btn" type="button" id="winTrailerBtn" hidden>🎬 Make a trailer</button>
-              <button class="ghost-btn stage-only-win" type="button" id="winExitBtn">Exit</button>
+              <div class="win-adapt-bar">
+                <div class="win-adapt-pills">
+                  <span class="win-adapt-label">Difficulty</span>
+                  <button class="win-mini-pill" type="button" id="winEasierBtn">Easier</button>
+                  <button class="win-mini-pill" type="button" id="winAdaptBtn" data-testid="coach-win-adapt">Auto</button>
+                  <button class="win-mini-pill" type="button" id="winHarderBtn">Harder</button>
+                </div>
+                <div class="win-adapt-input-row">
+                  <input
+                    type="text"
+                    id="winQuickAdaptInput"
+                    class="win-adapt-input"
+                    maxlength="140"
+                    placeholder="Rule, speed, or theme..."
+                  />
+                  <button class="ghost-btn win-adapt-go" type="button" id="winQuickAdaptBtn">Adapt</button>
+                </div>
+              </div>
+              <div class="win-trailer-box" id="winTrailerBox" hidden></div>
+              <div class="win-footer-links">
+                <button class="win-link-btn" type="button" id="winShareBtn">Share</button>
+                <button class="win-link-btn" type="button" id="winTrailerBtn" hidden>5s Clip</button>
+                <button class="win-link-btn" type="button" id="winAskCoachBtn">Adapt</button>
+                <button class="win-link-btn stage-only-win" type="button" id="winExitBtn">Back</button>
+              </div>
             </div>
           </div>
+          <button class="primary-pill floating-replay-pill" type="button" id="floatingReplayBtn" hidden>Play Again</button>
         </div>
 
-        <div class="story-card" id="storyCard">
+        <div class="story-card" id="storyCard" hidden>
           <div class="story-text" id="playStory"></div>
-          <button class="listen-btn" type="button" id="listenStoryBtn" data-testid="listen-btn" title="Read story aloud with Gemini TTS" aria-label="Listen to story">
-            <span class="listen-icon" aria-hidden="true">🔊</span>
+          <button class="listen-btn" type="button" id="listenStoryBtn" data-testid="listen-btn" title="Read aloud" aria-label="Read aloud">
+            <span class="listen-icon" aria-hidden="true"></span>
             <span class="listen-label" id="listenStoryLabel">Listen</span>
           </button>
         </div>
 
         <div class="coach-drawer-scrim" id="coachDrawerScrim" aria-hidden="true"></div>
-        <div class="panel coach-card coach-drawer" id="coachCard">
+        <div class="panel coach-card coach-drawer" id="coachCard" role="dialog" aria-modal="true" aria-labelledby="coachTitle">
           <div class="panel-head coach-head">
             <div class="coach-title-row">
               <span class="mascot-badge coach-mascot">
-                <img src="/img/mascot-thinking.png" alt="" id="coachMascotImg" data-mascot-pose="thinking" />
+                <img src="/img/mascot-thinking.png" alt="Game Coach mascot" id="coachMascotImg" data-mascot-pose="thinking" />
               </span>
-              <h3 id="coachTitle">✨ Coach</h3>
+              <h3 id="coachTitle">Game</h3>
+              <span class="info-chip speed" id="coachModeTag">Original</span>
             </div>
             <div class="coach-head-right">
-              <span class="info-chip speed" id="coachModeTag">Original</span>
-              <button class="icon-pill stage-coach-restart" type="button" id="coachRestartBtn" title="Restart Level" aria-label="Restart level">↻</button>
-              <button class="icon-pill coach-drawer-close" type="button" id="coachDrawerCloseBtn" aria-label="Close Coach">✕</button>
+              <button class="studio-head-btn stage-coach-restart" type="button" id="coachRestartBtn" title="Restart" aria-label="Restart level">Restart</button>
+              <button class="icon-pill coach-drawer-close" type="button" id="coachDrawerCloseBtn" aria-label="Close">&times;</button>
             </div>
           </div>
-          <div class="coach-note" id="coachNote">
-            Play a round! If it feels too tricky or too easy, ask Coach to adapt the game.
+          <div class="coach-note" id="coachNote" hidden></div>
+
+          <div class="studio-section">
+            <div class="studio-sec-head">
+              <span class="studio-sec-label">Levels</span>
+              <span class="studio-sec-sub" id="stageMenuLevelSub">Stage 1</span>
+            </div>
+            <div class="studio-level-pills" id="stageMenuLevelPills" role="group" aria-label="Select level">
+              <button type="button" class="studio-lvl-pill active" data-stage="1">Lv 1</button>
+              <button type="button" class="studio-lvl-pill" data-stage="2">Lv 2</button>
+              <button type="button" class="studio-lvl-pill" data-stage="3">Lv 3</button>
+              <button type="button" class="studio-lvl-pill" data-stage="4">Lv 4</button>
+              <button type="button" class="studio-lvl-pill" data-stage="5">Lv 5</button>
+            </div>
           </div>
-          <div class="coach-request-row">
-            <input
-              type="text"
-              id="coachRequestInput"
-              class="coach-request-input"
-              maxlength="140"
-              placeholder="Ask Coach (e.g. add coins, faster)"
-            />
-            <button class="ghost-btn coach-send-btn" type="button" id="coachRequestBtn" title="Send request to Coach">Ask</button>
+
+          <div class="studio-section">
+            <div class="studio-sec-head">
+              <span class="studio-sec-label">Difficulty</span>
+            </div>
+            <div class="studio-seg-row" role="group" aria-label="Difficulty">
+              <button class="studio-seg-btn" type="button" id="adaptEasierBtn" data-testid="coach-easier">Easier</button>
+              <button class="studio-seg-btn is-primary" type="button" id="adaptAutoBtn" data-testid="coach-auto">Auto</button>
+              <button class="studio-seg-btn" type="button" id="adaptHarderBtn" data-testid="coach-harder">Harder</button>
+            </div>
+            <div class="coach-request-row">
+              <input
+                type="text"
+                id="coachRequestInput"
+                class="coach-request-input"
+                maxlength="140"
+                placeholder="Rule, speed, or theme..."
+              />
+              <button class="studio-apply-btn coach-send-btn" type="button" id="coachRequestBtn" title="Apply">Apply</button>
+            </div>
+            <div class="coach-quick-chips" id="coachQuickChips" aria-label="Quick presets">
+              <button type="button" class="coach-quick-chip" data-coach-req="add more pickups and bonus coins">+ Pickups</button>
+              <button type="button" class="coach-quick-chip" data-coach-req="fewer hazards and gentler spacing">- Hazards</button>
+              <button type="button" class="coach-quick-chip" data-coach-req="give it a fresh new world theme and palette">New Theme</button>
+            </div>
           </div>
-          <div class="coach-quick-chips" id="coachQuickChips" aria-label="Quick Coach ideas">
-            <button type="button" class="coach-quick-chip" data-coach-req="add lava theme">🌋 Lava</button>
-            <button type="button" class="coach-quick-chip" data-coach-req="make me faster">⚡ Faster</button>
-            <button type="button" class="coach-quick-chip" data-coach-req="make my hero a dinosaur">🦕 Hero Dino</button>
-            <button type="button" class="coach-quick-chip" data-coach-req="add more coins">🪙 More Coins</button>
-          </div>
-          <button class="primary-pill full-pill" id="adaptAutoBtn" data-testid="coach-auto" type="button">
-            ✨ Coach: Adapt My Game
-          </button>
-          <div class="coach-btns">
-            <button class="ghost-btn" type="button" id="adaptEasierBtn" data-testid="coach-easier">Make Easier</button>
-            <button class="ghost-btn" type="button" id="adaptHarderBtn" data-testid="coach-harder">Make Harder</button>
+
+          <div class="studio-section">
+            <div class="studio-sec-head">
+              <span class="studio-sec-label">Style</span>
+            </div>
+            <div class="studio-seg-row char-seg-row" id="stageCharStyleGroup" role="group" aria-label="Character style">
+              <button type="button" class="studio-seg-btn active" data-hero-style="polished" aria-pressed="true">Cute Hero</button>
+              <button type="button" class="studio-seg-btn" data-hero-style="ai" aria-pressed="false">AI Sprite</button>
+              <button type="button" class="studio-seg-btn studio-reroll-btn" id="stageRerollAiHeroBtn" title="Generate a fresh cute AI hero" aria-label="Generate a fresh cute AI hero">&#8635;</button>
+              <button type="button" class="studio-seg-btn" data-hero-style="sketch" aria-pressed="false" disabled>Sketch</button>
+            </div>
+            <button type="button" class="studio-world-btn" id="refreshWorldArtBtn">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="3" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <polyline points="21 15 16 10 5 21" />
+              </svg>
+              <span id="refreshWorldArtLabel">New Backdrop</span>
+            </button>
           </div>
         </div>
 
         <div class="panel dpad-card">
           <div class="dpad-wrap">
             <div class="dpad" aria-label="Touch directional pad">
-              <button class="dpad-btn d-up" type="button" data-dx="0" data-dy="-1" data-dir="up" aria-label="Up">▲</button>
-              <button class="dpad-btn d-left" type="button" data-dx="-1" data-dy="0" data-dir="left" aria-label="Left">◀</button>
-              <button class="dpad-btn d-down" type="button" data-dx="0" data-dy="1" data-dir="down" aria-label="Down">▼</button>
-              <button class="dpad-btn d-right" type="button" data-dx="1" data-dy="0" data-dir="right" aria-label="Right">▶</button>
+              <button class="dpad-btn d-up" type="button" data-dx="0" data-dy="-1" data-dir="up" aria-label="Up">&#9650;</button>
+              <button class="dpad-btn d-left" type="button" data-dx="-1" data-dy="0" data-dir="left" aria-label="Left">&#9664;</button>
+              <button class="dpad-btn d-down" type="button" data-dx="0" data-dy="1" data-dir="down" aria-label="Down">&#9660;</button>
+              <button class="dpad-btn d-right" type="button" data-dx="1" data-dy="0" data-dir="right" aria-label="Right">&#9654;</button>
             </div>
-            <button class="action-btn" id="actionBtn" data-testid="action-btn" type="button">⚡ Boost</button>
-          </div>
-          <div class="controls-help" id="controlsHelpText">
-            Arrow keys · WASD · Space (Action) · Touch
+            <div class="controls-help" id="controlsHelpText">
+              WASD / Arrows &middot; Space &middot; R Restart
+            </div>
+            <button class="action-btn" id="actionBtn" data-testid="action-btn" type="button">Action</button>
           </div>
         </div>
       </div>
@@ -701,12 +910,13 @@
 
   <div class="modal-bg" id="qrModal" role="dialog" aria-modal="true" aria-labelledby="qrModalTitle">
     <div class="modal-panel">
-      <h2 id="qrModalTitle">Share This Game</h2>
-      <p class="modal-sub" id="qrSubText">Scan with a phone camera or copy the link!</p>
+      <h2 id="qrModalTitle">Share Game</h2>
+      <p class="modal-sub" id="qrSubText">Scan or copy link.</p>
       <div id="qrBox" class="qr-box"></div>
       <div id="qrMeta" class="qr-meta" hidden></div>
       <div class="modal-actions">
         <button class="primary-pill" type="button" id="copyShareBtn">Copy Link</button>
+        <button class="ghost-btn" type="button" id="saveComparisonBtn" hidden>Save Card</button>
         <button class="ghost-btn" type="button" id="closeQrBtn">Close</button>
       </div>
     </div>
@@ -716,16 +926,15 @@
     <div class="modal-panel trust-modal-panel">
       <div class="trust-modal-head">
         <span class="mascot-badge trust-mascot"><img src="/img/mascot-waving.png" alt="" data-mascot-pose="waving" /></span>
-        <h2 id="trustModalTitle">Safe for Kids &amp; Classrooms</h2>
+        <h2 id="trustModalTitle">Kid-Safe Studio</h2>
       </div>
       <ul class="trust-list">
-        <li><strong>Zero login or tracking:</strong> No accounts, no ads, no chat with strangers, and nothing stored in the cloud.</li>
-        <li><strong>Kid-safe AI gate:</strong> Every idea and sketch passes a kid-friendly safety check before building.</li>
-        <li><strong>Sandboxed games:</strong> Custom games run inside a locked browser sandbox with freeze protection.</li>
-        <li><strong>Paper-first STEM play:</strong> Encourages hand drawing, spatial planning, and instant creative remixing.</li>
+        <li><strong>No login or ads:</strong> Zero accounts, chat, or cloud PII.</li>
+        <li><strong>Safety gate:</strong> Every prompt and sketch is screened.</li>
+        <li><strong>Sandboxed:</strong> Games run in an isolated frame.</li>
       </ul>
       <div class="modal-actions">
-        <button class="primary-pill" type="button" id="closeTrustBtn">Got it!</button>
+        <button class="primary-pill" type="button" id="closeTrustBtn">Close</button>
       </div>
     </div>
   </div>
@@ -735,31 +944,31 @@
       <div class="trust-modal-head">
         <span class="mascot-badge trust-mascot"><img src="/img/mascot-cheering.png" alt="" data-mascot-pose="cheering" /></span>
         <div>
-          <h2 id="stickersModalTitle">Your Sticker Album</h2>
-          <p class="modal-sub stickers-sub" id="stickersModalSub">Saved only on this device — zero login needed!</p>
+          <h2 id="stickersModalTitle">Badges</h2>
+          <p class="modal-sub stickers-sub" id="stickersModalSub">Saved on this device.</p>
         </div>
       </div>
       <div class="sticker-grid" id="stickerGrid"></div>
       <div class="modal-actions">
-        <button class="primary-pill" type="button" id="closeStickersBtn">Keep Playing!</button>
+        <button class="primary-pill" type="button" id="closeStickersBtn">Close</button>
       </div>
     </div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="/vendor/qrcode.min.js"></script>
-  <script src="/api.js"></script>
-  <script src="/media.js"></script>
-  <script src="/sfx.js"></script>
-  <script src="/doodle.js"></script>
-  <script src="/sketchpad.js"></script>
-  <script src="/arcade.js"></script>
-  <script src="/game.js"></script>
-  <script src="/modes/maze.js"></script>
-  <script src="/modes/racer.js"></script>
-  <script src="/modes/platformer.js"></script>
-  <script src="/modes/blaster.js"></script>
-  <script src="/app.js"></script>
+  <script src="/vendor/qrcode.min.js?v=20261128b"></script>
+  <script src="/api.js?v=20261128b"></script>
+  <script src="/media.js?v=20261128b"></script>
+  <script src="/sfx.js?v=20261128b"></script>
+  <script src="/doodle.js?v=20261128b"></script>
+  <script src="/sketchpad.js?v=20261128b"></script>
+  <script src="/arcade.js?v=20261128b"></script>
+  <script src="/game.js?v=20261128b"></script>
+  <script src="/modes/maze.js?v=20261128b"></script>
+  <script src="/modes/racer.js?v=20261128b"></script>
+  <script src="/modes/platformer.js?v=20261128b"></script>
+  <script src="/modes/blaster.js?v=20261128b"></script>
+  <script src="/app.js?v=20261128h"></script>
 </body>
 </html>
