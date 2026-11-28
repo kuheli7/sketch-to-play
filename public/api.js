@@ -221,7 +221,7 @@
   }
 
   function base64UrlToBytes(b64url) {
-    let b64 = String(b64url || "").replace(/-/g, "+").replace(/_/g, "/");
+    let b64 = String(b64url || "").replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
     while (b64.length % 4) b64 += "=";
     const bin = atob(b64);
     const bytes = new Uint8Array(bin.length);
@@ -441,7 +441,13 @@
     const fallbackGenre = ALLOWED_SHARED_MODES.has(obj.fg) && obj.fg !== "custom" ? obj.fg : "quest";
     let customGame = null;
     const rawCgCode = typeof obj.cg?.code === "string" ? obj.cg.code : (typeof obj.cg?.c === "string" ? obj.cg.c : null);
-    if (obj.cg && typeof obj.cg === "object" && rawCgCode !== null && rawCgCode.length <= MAX_SHARE_CODE_CHARS) {
+    if (
+      obj.cg &&
+      typeof obj.cg === "object" &&
+      rawCgCode !== null &&
+      rawCgCode.trim().length > 0 &&
+      rawCgCode.length <= MAX_SHARE_CODE_CHARS
+    ) {
       customGame = {
         genreLabel: String(obj.cg.genreLabel || obj.cg.l || "Custom Arcade").slice(0, 40),
         controlsHint: String(obj.cg.controlsHint || obj.cg.h || "Arrow keys / WASD + Action / Tap").slice(0, 120),

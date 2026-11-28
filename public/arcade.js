@@ -447,10 +447,12 @@
     noir: { bg: "#23252C", surface: "#323540", accent: "#B89A68", ink: "#ECEAE4", accent2: "#7C8EA3", hazard: "#B8646E", good: "#6D9680" }
   };
 
-  function resolveMutedPalette(levelObj) {
+  function resolveMutedPalette(levelObj, { ignoreStalePalette = false } = {}) {
     const rawTheme = String(levelObj?.theme || "pastel").toLowerCase().trim();
     const base = MUTED_PALETTES[rawTheme] || MUTED_PALETTES.pastel;
-    const custom = levelObj?.palette && typeof levelObj.palette === "object" ? levelObj.palette : {};
+    const custom = !ignoreStalePalette && levelObj?.palette && typeof levelObj.palette === "object"
+      ? levelObj.palette
+      : {};
     return {
       bg: typeof custom.bg === "string" && custom.bg ? custom.bg : base.bg,
       surface: typeof custom.surface === "string" && custom.surface ? custom.surface : base.surface,
@@ -515,8 +517,11 @@
     return null;
   }
 
-  function buildSrcDoc(levelObj, { heroImageDataUrl = null, backdropDataUrl = null, hideStartHint = false } = {}) {
-    const palette = resolveMutedPalette(levelObj);
+  function buildSrcDoc(
+    levelObj,
+    { heroImageDataUrl = null, backdropDataUrl = null, hideStartHint = false, ignoreStalePalette = false } = {}
+  ) {
+    const palette = resolveMutedPalette(levelObj, { ignoreStalePalette });
     const initialBg = /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s]+\))$/i.test(String(palette.bg || "").trim())
       ? String(palette.bg).trim()
       : "#FAF9FE";
@@ -601,11 +606,13 @@
   var confetti = [];
   var confettiElapsed = 0;
   var winSnapshot = null;
+  var pendingWinSnapshot = false;
   var deaths = 0;
   var startTs = Date.now();
   var pausedAt = null;
   var hiddenAt = null;
   var paused = false;
+  var silentPaused = false;
   var waitingForStart = true;
   var ended = false;
   var fatalReported = false;
@@ -954,9 +961,13 @@
     var rawPitch = typeof opts === "number"
       ? opts
       : (opts && typeof opts === "object" && typeof opts.pitch === "number" ? opts.pitch : null);
+    var rawVol = opts && typeof opts === "object" && typeof opts.volume === "number" ? opts.volume : null;
     var payload = { name: norm };
     if (rawPitch !== null && isFinite(rawPitch) && rawPitch > 0) {
       payload.pitch = Math.max(0.5, Math.min(2.5, rawPitch));
+    }
+    if (rawVol !== null && isFinite(rawVol) && rawVol > 0) {
+      payload.volume = Math.max(0.1, Math.min(1.2, rawVol));
     }
     post("arcade:sfx", payload);
   }
@@ -971,7 +982,7 @@
 
   function syncStartHint() {
     if (!startHintEl) return;
-    if (ended || hideStartHint) {
+    if (ended || hideStartHint || silentPaused) {
       startHintEl.style.display = "none";
       return;
     }
@@ -992,8 +1003,9 @@
   }
 
   function resumeFromDirectInput() {
-    if (!paused || ended || fatalReported || hideStartHint) return false;
+    if (!paused || ended || fatalReported || hideStartHint || silentPaused) return false;
     paused = false;
+    silentPaused = false;
     if (pausedAt && !waitingForStart) startTs += Date.now() - pausedAt;
     pausedAt = null;
     lastFrameTs = performance.now();
@@ -1180,6 +1192,7 @@
         }, 90);
       }
     } else if (msg.type === "start" || msg.type === "arcade:start") {
+      silentPaused = false;
       if (paused) {
         paused = false;
         pausedAt = null;
@@ -1198,6 +1211,7 @@
         if (waitingForStart && typeof rerenderPreviewFn === "function") rerenderPreviewFn();
       });
     } else if (msg.type === "arcade:pause") {
+      if (msg.silent) silentPaused = true;
       if (!paused) {
         paused = true;
         pausedAt = Date.now();
@@ -1205,6 +1219,7 @@
       }
       syncStartHint();
     } else if (msg.type === "arcade:resume") {
+      silentPaused = false;
       if (paused) {
         paused = false;
         if (pausedAt && !waitingForStart) startTs += Date.now() - pausedAt;
@@ -1494,7 +1509,14 @@
       var rh = Number(h);
       if (!isFinite(rx) || !isFinite(ry) || !isFinite(rw) || !isFinite(rh)) return;
       ctx.save();
-      var cfg = typeof opts === "number" ? { r: opts } : typeof opts === "string" ? { stroke: opts } : (opts || {});
+      var fillVal = fill;
+      var cfg;
+      if (fill && typeof fill === "object") {
+        cfg = fill;
+        fillVal = cfg.fill !== undefined ? cfg.fill : cfg.color;
+      } else {
+        cfg = typeof opts === "number" ? { r: opts } : typeof opts === "string" ? { stroke: opts } : (opts || {});
+      }
       if (typeof cfg.alpha === "number") ctx.globalAlpha = Math.max(0, Math.min(1, cfg.alpha));
       var r = Math.max(0, Number(cfg.r != null ? cfg.r : cfg.radius) || 0);
       ctx.beginPath();
@@ -1503,8 +1525,8 @@
       } else {
         ctx.rect(rx, ry, rw, rh);
       }
-      if (fill !== null && fill !== "none") {
-        ctx.fillStyle = fill || (INIT.palette && INIT.palette.accent) || "#7B6FA8";
+      if (fillVal !== null && fillVal !== "none") {
+        ctx.fillStyle = fillVal || (INIT.palette && INIT.palette.accent) || "#7B6FA8";
         ctx.fill();
       }
       if (cfg.stroke) {
@@ -1515,8 +1537,8 @@
       ctx.restore();
       // If a game clears the whole screen with sdk.rect(0, 0, W, H, bg), adapt darkness & reveal painted backdrop
       if (
-        fill &&
-        fill !== "none" &&
+        fillVal &&
+        fillVal !== "none" &&
         rx <= 0 &&
         ry <= 0 &&
         rw >= W &&
@@ -1524,12 +1546,12 @@
         !cfg.stroke &&
         cfg.alpha == null
       ) {
-        if (typeof fill === "string" && parseCssColor(fill)) {
-          paletteIsDark = isDarkColor(fill);
+        if (typeof fillVal === "string" && parseCssColor(fillVal)) {
+          paletteIsDark = isDarkColor(fillVal);
         }
         if (backdropImgReady) {
           gameCallsClear = true;
-          drawBackdropCover(typeof fill === "string" ? fill : null, backdropFade);
+          drawBackdropCover(typeof fillVal === "string" ? fillVal : null, backdropFade);
         }
       }
     },
@@ -1539,12 +1561,19 @@
       var rad = Number(r);
       if (!isFinite(cx) || !isFinite(cy) || !isFinite(rad) || rad <= 0) return;
       ctx.save();
-      var cfg = typeof opts === "string" ? { stroke: opts } : (opts || {});
+      var fillVal = fill;
+      var cfg;
+      if (fill && typeof fill === "object") {
+        cfg = fill;
+        fillVal = cfg.fill !== undefined ? cfg.fill : cfg.color;
+      } else {
+        cfg = typeof opts === "string" ? { stroke: opts } : (opts || {});
+      }
       if (typeof cfg.alpha === "number") ctx.globalAlpha = Math.max(0, Math.min(1, cfg.alpha));
       ctx.beginPath();
       ctx.arc(cx, cy, rad, 0, Math.PI * 2);
-      if (fill !== null && fill !== "none") {
-        ctx.fillStyle = fill || (INIT.palette && INIT.palette.accent2) || "#D6A85A";
+      if (fillVal !== null && fillVal !== "none") {
+        ctx.fillStyle = fillVal || (INIT.palette && INIT.palette.accent2) || "#D6A85A";
         ctx.fill();
       }
       if (cfg.stroke) {
@@ -1567,7 +1596,7 @@
       ctx.stroke();
       ctx.restore();
     },
-    text: function (str, x, y, opts, fifthArg) {
+    text: function (str, x, y, opts, fifthArg, sixthArg) {
       var tx = Number(x);
       var ty = Number(y);
       if (!isFinite(tx) || !isFinite(ty)) return;
@@ -1583,6 +1612,13 @@
       } else {
         cfg = opts || {};
         size = fifthArg != null ? fifthArg : cfg.size;
+      }
+      if (
+        typeof sixthArg === "string" &&
+        !cfg.align &&
+        (sixthArg === "left" || sixthArg === "right" || sixthArg === "center" || sixthArg === "start" || sixthArg === "end")
+      ) {
+        cfg = Object.assign({}, cfg, { align: sixthArg });
       }
       size = Math.max(8, Math.min(96, Number(size) || 18));
       var weight = cfg.bold === false ? "500" : "700";
@@ -1636,7 +1672,7 @@
       ctx.fillText(String(emoji || "⭐"), 0, 0);
       ctx.restore();
     },
-    drawBar: function (x, y, w, h, ratio, color) {
+    drawBar: function (x, y, w, h, ratio, color, trackColor) {
       var bx = Number(x);
       var by = Number(y);
       var bw = Number(w);
@@ -1645,8 +1681,12 @@
       var r = Math.max(0, Math.min(1, Number(ratio) || 0));
       var fillCol = color || (INIT.palette && INIT.palette.good) || "#589B7C";
       var rad = Math.min(6, bh / 2);
+      var fillW = bw * r;
+      var fillRad = Math.min(rad, fillW / 2);
       ctx.save();
-      ctx.fillStyle = paletteIsDark ? "rgba(255, 255, 255, 0.16)" : "rgba(35, 34, 43, 0.14)";
+      ctx.fillStyle = (typeof trackColor === "string" && trackColor)
+        ? trackColor
+        : (paletteIsDark ? "rgba(255, 255, 255, 0.16)" : "rgba(35, 34, 43, 0.14)");
       if (typeof ctx.roundRect === "function") {
         ctx.beginPath();
         ctx.roundRect(bx, by, bw, bh, rad);
@@ -1654,32 +1694,35 @@
         ctx.strokeStyle = paletteIsDark ? "rgba(255, 255, 255, 0.22)" : "rgba(35, 34, 43, 0.14)";
         ctx.lineWidth = 1;
         ctx.stroke();
-        if (bw * r > 0) {
+        if (fillW > 0) {
           ctx.fillStyle = fillCol;
           ctx.beginPath();
-          ctx.roundRect(bx, by, bw * r, bh, rad);
+          ctx.roundRect(bx, by, fillW, bh, fillRad);
           ctx.fill();
-          if (bh >= 6) {
+          if (bh >= 6 && fillW >= 4) {
             ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
             ctx.beginPath();
-            ctx.roundRect(bx, by, bw * r, Math.max(2, bh * 0.42), rad);
+            ctx.roundRect(bx, by, fillW, Math.max(2, bh * 0.42), fillRad);
             ctx.fill();
           }
         }
       } else {
         ctx.fillRect(bx, by, bw, bh);
         ctx.fillStyle = fillCol;
-        ctx.fillRect(bx, by, bw * r, bh);
+        ctx.fillRect(bx, by, fillW, bh);
       }
       ctx.restore();
     },
     particles: function (x, y, opts, countArg) {
+      if (inSetup || inSmokeTest) return;
       spawnParticles(x, y, opts, countArg);
     },
     burst: function (x, y, color, count) {
+      if (inSetup || inSmokeTest) return;
       spawnParticles(x, y, { color: color || (INIT.palette && INIT.palette.accent2) || "#D6A85A", count: count || 12 });
     },
     shake: function (strength, duration) {
+      if (inSetup || inSmokeTest) return;
       var s = Math.max(1, Math.min(28, Number(strength) || 8));
       var d = Math.max(0.05, Math.min(1.0, Number(duration) || 0.22));
       shakeStrength = Math.max(shakeStrength, s);
@@ -1687,6 +1730,7 @@
       shakeTimer = Math.max(shakeTimer, d);
     },
     flash: function (color, duration) {
+      if (inSetup || inSmokeTest) return;
       flashColor = typeof color === "string" && color ? color : ((INIT.palette && INIT.palette.hazard) || "#C96A7B");
       flashDuration = Math.max(0.05, Math.min(0.6, Number(duration) || 0.16));
       flashTimer = flashDuration;
@@ -1695,6 +1739,7 @@
       emitSfx(name, opts);
     },
     popup: function (x, y, text, color) {
+      if (inSetup || inSmokeTest) return;
       if (typeof x === "string" && typeof y === "number") {
         var swapTxt = x;
         x = y;
@@ -1739,8 +1784,20 @@
       }
       return Math.hypot(x2 - x1, y2 - y1);
     },
-    overlap: function (ax, ay, ar, bx, by, br) { return Math.hypot(bx - ax, by - ay) < (ar + br); },
+    overlap: function (ax, ay, ar, bx, by, br) {
+      if (ax && typeof ax === "object" && ay && typeof ay === "object") {
+        var ra = Number(ax.r != null ? ax.r : ax.radius) || 12;
+        var rb = Number(ay.r != null ? ay.r : ay.radius) || 12;
+        return Math.hypot((Number(ay.x) || 0) - (Number(ax.x) || 0), (Number(ay.y) || 0) - (Number(ax.y) || 0)) < (ra + rb);
+      }
+      return Math.hypot(bx - ax, by - ay) < (ar + br);
+    },
     hitRect: function (ax, ay, aw, ah, bx, by, bw, bh) {
+      if (ax && typeof ax === "object" && ay && typeof ay === "object") {
+        var rx1 = Number(ax.x) || 0, ry1 = Number(ax.y) || 0, rw1 = Number(ax.w) || 0, rh1 = Number(ax.h) || 0;
+        var rx2 = Number(ay.x) || 0, ry2 = Number(ay.y) || 0, rw2 = Number(ay.w) || 0, rh2 = Number(ay.h) || 0;
+        return rx1 < rx2 + rw2 && rx1 + rw1 > rx2 && ry1 < ry2 + rh2 && ry1 + rh1 > ry2;
+      }
       return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
     },
     circleRect: function (cx, cy, cr, rx, ry, rw, rh) {
@@ -1842,6 +1899,19 @@
   var userSetup = null;
   var userTick = null;
 
+  function captureWinSnapshot() {
+    try {
+      var snap = document.createElement("canvas");
+      snap.width = canvas.width || W;
+      snap.height = canvas.height || H;
+      snap.getContext("2d").drawImage(canvas, 0, 0);
+      winSnapshot = snap;
+    } catch (e) {
+      winSnapshot = null;
+    }
+    pendingWinSnapshot = false;
+  }
+
   function spawnWinConfetti() {
     var palette = ["#8B5CF6", "#F6B51E", "#4B9F78", "#2EA4E0", "#F472B6", "#FB923C"];
     confetti = [];
@@ -1858,15 +1928,9 @@
         color: palette[i % palette.length]
       });
     }
-    try {
-      var snap = document.createElement("canvas");
-      snap.width = canvas.width || W;
-      snap.height = canvas.height || H;
-      snap.getContext("2d").drawImage(canvas, 0, 0);
-      winSnapshot = snap;
-    } catch (e) {
-      winSnapshot = null;
-    }
+    // Defer snapshot until the end of the winning frame so final burst particles & popups are included
+    winSnapshot = null;
+    pendingWinSnapshot = true;
   }
 
   function bootUserGame(nextRunId) {
@@ -1878,11 +1942,13 @@
     confetti = [];
     confettiElapsed = 0;
     winSnapshot = null;
+    pendingWinSnapshot = false;
     deaths = 0;
     startTs = Date.now();
     pausedAt = null;
     hiddenAt = null;
     paused = false;
+    silentPaused = false;
     setWaitingForStart(false);
     ended = false;
     fatalReported = false;
@@ -2048,44 +2114,47 @@
       var dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTs) / 1000));
       lastFrameTs = now;
 
-      if (ended && confetti.length > 0 && winSnapshot && !paused) {
-        confettiElapsed += dt;
-        var allowRespawn = confettiElapsed < 3.0;
-        ctx.save();
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.drawImage(winSnapshot, 0, 0);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        var activeConfetti = 0;
-        for (var ci = 0; ci < confetti.length; ci++) {
-          var cf = confetti[ci];
-          if (cf.done) continue;
-          cf.x += cf.vx * dt;
-          cf.y += cf.vy * dt;
-          cf.rot += cf.vrot * dt;
-          if (cf.y > H + 16) {
-            if (allowRespawn) {
-              cf.y = -12;
-              cf.x = Math.random() * W;
-            } else {
-              cf.done = true;
-              continue;
-            }
-          }
-          activeConfetti++;
+      if (ended && confetti.length > 0 && !paused) {
+        if (pendingWinSnapshot && !winSnapshot) captureWinSnapshot();
+        if (winSnapshot) {
+          confettiElapsed += dt;
+          var allowRespawn = confettiElapsed < 3.0;
           ctx.save();
-          ctx.translate(cf.x, cf.y);
-          ctx.rotate(cf.rot);
-          ctx.fillStyle = cf.color;
-          ctx.fillRect(-cf.size / 2, -cf.size * 0.35, cf.size, cf.size * 0.7);
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.drawImage(winSnapshot, 0, 0);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          var activeConfetti = 0;
+          for (var ci = 0; ci < confetti.length; ci++) {
+            var cf = confetti[ci];
+            if (cf.done) continue;
+            cf.x += cf.vx * dt;
+            cf.y += cf.vy * dt;
+            cf.rot += cf.vrot * dt;
+            if (cf.y > H + 16) {
+              if (allowRespawn) {
+                cf.y = -12;
+                cf.x = Math.random() * W;
+              } else {
+                cf.done = true;
+                continue;
+              }
+            }
+            activeConfetti++;
+            ctx.save();
+            ctx.translate(cf.x, cf.y);
+            ctx.rotate(cf.rot);
+            ctx.fillStyle = cf.color;
+            ctx.fillRect(-cf.size / 2, -cf.size * 0.35, cf.size, cf.size * 0.7);
+            ctx.restore();
+          }
           ctx.restore();
+          if (activeConfetti === 0) {
+            confetti = [];
+            winSnapshot = null;
+          }
+          rafId = requestAnimationFrame(loop);
+          return;
         }
-        ctx.restore();
-        if (activeConfetti === 0) {
-          confetti = [];
-          winSnapshot = null;
-        }
-        rafId = requestAnimationFrame(loop);
-        return;
       }
 
       if (paused || ended || waitingForStart) {
@@ -2241,6 +2310,10 @@
       }
       ctx.restore();
 
+      if (ended && pendingWinSnapshot && !winSnapshot) {
+        captureWinSnapshot();
+      }
+
       // 1-second HUD clock heartbeat so the top timer ticks smoothly in every custom game
       if (!ended) {
         var elapsedNow = getElapsedPlaySec();
@@ -2361,6 +2434,10 @@
     let resizeObserver = null;
     let lastStats = { coinsGot: 0, coinsTotal: 0, deaths: 0, timeSec: 0, finished: false };
     let lastSentInput = Object.create(null);
+    let lastMountedLevelRef = null;
+    let lastMountedTheme = null;
+    let lastMountedPaletteRef = null;
+    let silentPaused = false;
 
     function isStageActive() {
       if (stageModeOverride !== null) return Boolean(stageModeOverride);
@@ -2439,11 +2516,26 @@
       lastSentInput = Object.create(null);
     }
 
+    function tryResumeNonStage() {
+      if (!paused || silentPaused || lastStats.finished || isStageActive() || isOverlayBlockingKeys()) {
+        return false;
+      }
+      paused = false;
+      silentPaused = false;
+      pausedWithStartOverlay = false;
+      global.SketchSFX?.unlock?.();
+      postToFrame({ type: "arcade:resume" });
+      handlers.onResume?.();
+      try { canvasEl.dispatchEvent(new CustomEvent("stp:arcade-resumed", { bubbles: true })); } catch {}
+      return true;
+    }
+
     function sendInputInternal(name, down, { bypassOverlayCheck = false } = {}) {
       if (!active) return;
       const isDown = Boolean(down);
-      if (isDown && (paused || lastStats.finished || (!bypassOverlayCheck && isOverlayBlockingKeys()))) {
-        return;
+      if (isDown) {
+        if (lastStats.finished || (!bypassOverlayCheck && isOverlayBlockingKeys())) return;
+        if (paused && !tryResumeNonStage()) return;
       }
       if (lastSentInput[name] === isDown) return;
       lastSentInput[name] = isDown;
@@ -2593,16 +2685,7 @@
       if (isTypingElement(document.activeElement) || isOverlayBlockingKeys()) return;
       const mapped = mapParentKey(e);
       if (!mapped) return;
-      if (paused) {
-        // Stay paused inside Stage Mode; in normal Play view (e.g. after Exit Stage) let a game key resume cleanly
-        if (isStageActive()) return;
-        paused = false;
-        pausedWithStartOverlay = false;
-        global.SketchSFX?.unlock?.();
-        postToFrame({ type: "arcade:resume" });
-        handlers.onResume?.();
-        try { canvasEl.dispatchEvent(new CustomEvent("stp:arcade-resumed", { bubbles: true })); } catch {}
-      }
+      if (paused && !tryResumeNonStage()) return;
       e.preventDefault();
       if (!e.repeat) {
         sendInputInternal(mapped, true, { bypassOverlayCheck: true });
@@ -2639,7 +2722,8 @@
           msg.type === "arcade:lose" ||
           msg.type === "arcade:sfx" ||
           msg.type === "arcade:ready" ||
-          msg.type === "arcade:started")
+          msg.type === "arcade:started" ||
+          msg.type === "arcade:error")
       ) {
         return;
       }
@@ -2664,6 +2748,7 @@
       } else if (msg.type === "arcade:started" || msg.type === "arcade:resumed") {
         const wasPaused = paused;
         paused = false;
+        silentPaused = false;
         pausedWithStartOverlay = false;
         global.SketchSFX?.unlock?.();
         releaseButtonFocus();
@@ -2673,8 +2758,13 @@
         }
       } else if (msg.type === "arcade:sfx") {
         global.SketchSFX?.unlock?.();
-        const pitchOpts = typeof msg.data?.pitch === "number" ? { pitch: msg.data.pitch } : undefined;
-        global.SketchSFX?.play?.(msg.data?.name || "click", pitchOpts);
+        let sfxOpts;
+        if (typeof msg.data?.pitch === "number" || typeof msg.data?.volume === "number") {
+          sfxOpts = {};
+          if (typeof msg.data?.pitch === "number") sfxOpts.pitch = msg.data.pitch;
+          if (typeof msg.data?.volume === "number") sfxOpts.volume = msg.data.volume;
+        }
+        global.SketchSFX?.play?.(msg.data?.name || "click", sfxOpts);
       } else if (msg.type === "arcade:hud") {
         lastStats = { ...lastStats, ...(msg.data || {}) };
         handlers.onHud?.(lastStats);
@@ -2734,8 +2824,24 @@
         const frame = ensureIframe();
         clearFriendlyNotice();
         global.SketchSFX?.resetCoinStreak?.();
+        const nextTheme = String(levelObj?.theme || "pastel").toLowerCase().trim();
+        const nextPal = levelObj?.palette || null;
+        let ignoreStalePalette = false;
+        if (levelObj && levelObj === lastMountedLevelRef) {
+          if (nextPal !== lastMountedPaletteRef) {
+            lastMountedTheme = nextTheme;
+            lastMountedPaletteRef = nextPal;
+          } else if (nextTheme !== lastMountedTheme && nextPal) {
+            ignoreStalePalette = true;
+          }
+        } else {
+          lastMountedLevelRef = levelObj || null;
+          lastMountedTheme = nextTheme;
+          lastMountedPaletteRef = nextPal;
+        }
         active = true;
         paused = false;
+        silentPaused = false;
         pausedWithStartOverlay = false;
         iframeReady = false;
         expectedRunId = 1;
@@ -2744,19 +2850,21 @@
         lastStats = { coinsGot: 0, coinsTotal: 0, deaths: 0, timeSec: 0, finished: false };
         resetSentInputs();
         canvasEl.style.display = "none";
-        frame.style.background = resolveMutedPalette(levelObj).bg;
+        frame.style.background = resolveMutedPalette(levelObj, { ignoreStalePalette }).bg;
         frame.style.display = "block";
         resizeIframe();
         frame.srcdoc = buildSrcDoc(levelObj, {
           heroImageDataUrl,
           backdropDataUrl,
-          hideStartHint: isStageActive()
+          hideStartHint: isStageActive(),
+          ignoreStalePalette
         });
         releaseButtonFocus();
       },
       hide() {
         active = false;
         paused = false;
+        silentPaused = false;
         pausedWithStartOverlay = false;
         iframeReady = false;
         expectedRunId = 1;
@@ -2771,6 +2879,7 @@
       start() {
         if (!active) return;
         paused = false;
+        silentPaused = false;
         pausedWithStartOverlay = false;
         postToFrame({ type: "start" });
         releaseButtonFocus();
@@ -2788,20 +2897,26 @@
           postToFrame({ type: "arcade:stage-mode", active: isStageActive() });
         }
       },
-      pause() {
+      pause(opts = null) {
         if (!active) return;
         const stageNow = isStageActive();
         postToFrame({ type: "arcade:stage-mode", active: stageNow });
         if (isStartOverlayVisible()) pausedWithStartOverlay = true;
-        if (paused) return;
+        const nextSilent = Boolean(opts?.silent || isOverlayBlockingKeys());
+        if (nextSilent) silentPaused = true;
+        if (paused) {
+          if (nextSilent) postToFrame({ type: "arcade:pause", silent: true });
+          return;
+        }
         paused = true;
         resetSentInputs();
-        postToFrame({ type: "arcade:pause" });
+        postToFrame({ type: "arcade:pause", silent: silentPaused });
       },
       resume() {
         if (!active) return;
         const shouldAutoStart = pausedWithStartOverlay && !isStartOverlayVisible() && !isOverlayBlockingKeys();
         pausedWithStartOverlay = false;
+        silentPaused = false;
         if (paused) {
           paused = false;
           postToFrame({ type: "arcade:resume" });
@@ -2885,13 +3000,15 @@
         sendInputInternal(name, down);
       },
       triggerAction() {
-        if (!active || paused || lastStats.finished || isOverlayBlockingKeys()) return;
+        if (!active || lastStats.finished || isOverlayBlockingKeys()) return;
+        if (paused && !tryResumeNonStage()) return;
         postToFrame({ type: "arcade:action" });
       },
       restart() {
         if (!active || !iframe?.contentWindow) return;
         global.SketchSFX?.resetCoinStreak?.();
         paused = false;
+        silentPaused = false;
         pausedWithStartOverlay = false;
         const prevTotal = lastStats.coinsTotal || 0;
         lastStats = { coinsGot: 0, coinsTotal: prevTotal, deaths: 0, timeSec: 0, finished: false };
