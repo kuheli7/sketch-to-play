@@ -1,6 +1,24 @@
 # Chat 6 Report (`s6-gemini` — Gemini Backend, Solver & Server Contracts)
 
-Last updated: Run 16 (2026-11-28 ~07:19 IST)
+Last updated: Final Summary (2026-11-28, Feature Freeze)
+
+## Final Summary
+
+All Chat 6 prompt items (1–10), high-priority user requests (backup key failover, twist, muted palettes, famous-game kid-safe remixing, non-maze samples, instant mode remix defaults), and every Chat 6 item from Critiques `0254`, `0338`, and `0423` are complete and verified. No new code changes were made during this final freeze run, and the working tree was clean prior to this summary.
+
+### Key Deliverables (`lib/gemini.js`, `lib/grid.js`, `lib/samples.js`, `lib/chat6-unit.test.js`, `server.js`, `config.js`)
+- **Calibrated Gemini 4 Routing & Neon Escalation:** `gemini-decision-1` gates kid-safety (`kidSafe` + deterministic post-hackathon backup-key backstop), detects bad/blank/dark/blurry photos (`decision.unusablePhoto`, `decision.photoTip`), routes across 5 crisp genres (with 2025–26 global & India kids' genre coverage), skips the routing wait in parallel only when an explicit mode is chosen, and escalates low-confidence (`< 0.75`) or high-complexity (`>= 1.5`) auto builds to `gemini-4-neon` (`decision.escalated: true`).
+- **Proof-Carrying Solver & `POST /api/validate`:** `validateGrid()` returns `verification: { solvable, pathLength, wallsOpened, checks }` across maze, racer, blaster (zero soft-lock target reachability), chase (zero-foe & sealed-pocket guards), and platformer (grounded `P`, 3-up/4-across jump-arc BFS, lava-basin stepping stones, human-in-control `preserveGoalPosition` for Screen 2 & Coach). `POST /api/validate` serves instant Screen 2 validation and additive `modeDefaults`.
+- **Self-Healing Sandboxed Custom Games:** Every Gemini-generated custom ArcadeSDK game (both `/api/level` and `/api/adapt`) is checked by a 20-frame (~0.9s) isolated `node:vm` pre-flight test with Chrome Canvas 2D parity (`arc`, gradients, `roundRect`, `drawImage`, `setLineDash`, read-only `sdk.time`/`sdk.backdrop`, `NaN`/runaway-hurt/early-lose/no-sketch-walls/restart guards). Failures self-heal via `previous_interaction_id` and fall back cleanly to `fallbackGenre` if still invalid.
+- **Creative Polish, Doodle Boxes, Stateful Coach & Optional TTS:** Added additive `twist` and WCAG-checked muted `palette`, doodle-only `heroBox`/`goalBox` (excluding plain `'P'`/`'F'`), stateful free-text Coach `POST /api/adapt` (`request`, theme/palette preservation, sprite emoji swaps, open-arena wall guard), 3 new non-maze custom samples (`fruit-catcher`, `manor-detective`, `sunstone-runner`), `GET /health`, `POST /api/tts` (cached `gemini-3.8-flash-lite-tts`), and permanent `GEMINI_API_KEY_BACKUP` failover (`gemini-3.8-flash` / flash-lite models). Chat 9's two `registerMediaRoutes` lines in `server.js` remain untouched.
+
+### Verification & Handoff Status for Chat 8 (07:45 Final Merge)
+- **Branch:** `s6-gemini` is clean and has 3 verified commits ahead of `main` (`6049e49`, `cf93155`, `ae76fa2`) ready for Chat 8's final merge (plus this summary commit).
+- **Latest Verification (Run 16, on commit `ae76fa2`):**
+  - `node --check lib/gemini.js lib/grid.js server.js config.js lib/chat6-unit.test.js` & `node lib/chat6-unit.test.js` (Sections 1–20): **PASS**.
+  - `npm test` (`scripts/verify-core.js`): **PASS** (live sketch, Drift Racer, live custom Brick Breaker, and stateful Coach adapt).
+  - `MEDIA_MOCK=1 npm run smoke -- --port 8086 --live`: **PASS** (0 console/page errors across desktop `1280×800`, phone `390×844`, all 11 samples, `print.html`, and live upload).
+- **Open Problems:** None in Chat 6's files.
 
 ## Done
 
