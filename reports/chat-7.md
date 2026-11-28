@@ -1,6 +1,21 @@
 # Chat 7 Report — UI (`s7-ui`)
 
-Last updated: 2026-11-28 (Run 12, ~07:14 IST)
+Last updated: 2026-11-28 (Final Wrap-Up, ~07:17 IST — post-07:30 freeze)
+
+## Final Summary
+
+All 12 overnight runs on `s7-ui` are complete, verified, and cleanly committed (`89521f8` + this wrap-up commit) with **0 uncommitted changes**, **0 open bugs**, and **0 smoke-test errors** (`MEDIA_MOCK=1 npm run smoke -- --port 8087` passes across all 11 sample worlds on desktop `1280×800` and phone `390×844` plus `/print.html`). No code changes were made in this final wrap-up run.
+
+### Highlights Ready for Chat 8's Final Merge
+- **Visual Redesign & Non-Maze Home (`public/index.html`, `public/style.css`, `public/app.js`):** Full lavender/purple visual system aligned with `docs/design/`, looping Home intro video (`/media/hero.mp4` + `/media/hero.jpg`), all 6 transparent mascot poses (`window.SketchMedia.mascots`) across every screen, 4 featured non-maze worlds with real gameplay screenshots (`Drift Racer`, `Platformer`, `Space Blaster`, `Flappy Arcade`) + `View All (11) →` including Chat 6's 3 new custom worlds (`Fruit Catcher`, `Clue Detective`, `Temple Runner`), Daily Sketch Challenge, local Sticker Album + Personal Best records (`localStorage`), and Parent/Teacher Trust modal.
+- **Create & Screen 2 Gemini's View Review:** Multimodal top-to-bottom Create flow (typed/spoken idea + Draw a Sketch via `SketchPad` + camera Upload with `capture="environment"`), animated 3-step Generating checklist + bad-photo tip, `Gemini's Decision` card (`✓ Kid-safe`, confidence / `Chosen by you`, Neon escalation, `🩹 Self-healed`, 20-frame sandbox / solver verification proof, creative `twist`), protected `P`/`F` tap-to-fix grid with photo trace underlay, instant zero-latency **Remix my sketch** chips with `modeDefaults`, clickable `🎨 Custom Hero: On/Off` doodle cutout toggle, and always-above-the-fold mobile `Play Game` bar.
+- **Atmospheric Full-Screen Game Stage & 3D World:** Frameless full-viewport stage (`document.documentElement.requestFullscreen()` with safe fallback) with 20-theme + WCAG luminance-aware palettes, lazy-loaded Three.js 3D diorama (`theme` + `gameMode` moods), non-blocking `/api/art` backdrop cross-fade with zero-blink cache + `AbortController` cancellation, single Start Screen with `🔊 Listen` narration (`/api/tts` + fallback), arcade iframe start/freeze handshake, slide-up Coach drawer with 1-tap chips + custom requests + accurate Defeat `won: false` / `Make Easier` handling, Victory/Defeat sheet with optional trailer generation (`AbortController`-guarded), compressed `#lvlz=` QR sharing cleanly above native fullscreen, and portrait + landscape (`844×390`) phone layouts.
+- **Printable Worksheet (`public/print.html`):** Landscape single-page classroom/kid sketch sheet with 4 non-printed Paper Guides (`Grid`, `Race Track`, `Sky Ledges`, `Freehand`) and a crisp single-row 5-symbol legend.
+
+### What to Check by Hand Before Demo
+1. Phone camera upload (`capture="environment"`) + SketchPad draw + spoken idea on a real iOS/Android phone.
+2. Live Full-Screen Stage + Coach `"add lava"` / `"make my hero a dinosaur"` + QR scan from a second phone (`#lvlz=` link).
+3. Landscape print preview of `/print.html` to verify clean 1-page fit.
 
 ## Done
 
@@ -336,5 +351,4 @@ Last updated: 2026-11-28 (Run 12, ~07:14 IST)
 
 ## Problems
 
-- None! `node --check public/app.js`, `node test-results/verify-run12.mjs`, and `MEDIA_MOCK=1 npm run smoke -- --port 8087` all passed with **0 errors**, and all browsers/servers exited cleanly. All Chat 7 items from `SESSIONS.md`, `reviews/critique-0254.md` / `0338` / `0423`, Chat 9 media/3D/mascots, Chat 6 20-frame VM + Coach APIs, and Run 12 bug fixes are complete and verified on `s7-ui`.
-- **Next run (post-07:30 wrap-up):** Check `Get-Date` (if `>= 07:30`, make no new code changes — write final summary in `reports/chat-7.md` and commit).
+- None! `node --check public/app.js`, `node test-results/verify-run12.mjs`, and `MEDIA_MOCK=1 npm run smoke -- --port 8087` all passed with **0 errors**, and all browsers/servers exited cleanly. All Chat 7 items from `SESSIONS.md`, `reviews/critique-0254.md` / `0338` / `0423`, Chat 9 media/3D/mascots, Chat 6 20-frame VM + Coach APIs, and Run 12 bug fixes are complete, committed, and verified on `s7-ui` (ready for Chat 8's final merge).
