@@ -1,8 +1,10 @@
 # Chat 6 Report (`s6-gemini` — Gemini Backend, Solver & Server Contracts)
 
-Last updated: Run 18 (2026-11-28, 07:45 IST — post-extension Critique 4 & 6 fixes)
+Last updated: Final Wrap-Up Run (2026-11-28, 07:47 IST — feature freeze, no new code changes)
 
 ## Final Summary
+
+**Overnight build complete and frozen for Chat 8's 08:15 final merge.** Verified working tree was clean with all finished Chat 6 work (Runs 1–18, through `45d1165`) already committed on `s6-gemini`; made no new code changes.
 
 All Chat 6 prompt items (1–10), high-priority user requests (backup key failover, twist, muted palettes, famous-game kid-safe remixing, non-maze samples, instant mode remix defaults), and every Chat 6 item from Critiques `0254`, `0338`, `0423`, `0508`, and `0638` are complete and verified.
 
