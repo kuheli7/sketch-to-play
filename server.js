@@ -69,20 +69,42 @@ const upload = multer({
   },
   fileFilter: (_req, file, cb) => {
     const isImage = file.fieldname === "image" && /^image\//i.test(file.mimetype);
-    const isAudio = file.fieldname === "audio" && /^audio\//i.test(file.mimetype);
+    const isAudio =
+      file.fieldname === "audio" &&
+      (/^(?:audio\/|video\/webm\b|video\/mp4\b)/i.test(file.mimetype) ||
+        (file.mimetype === "application/octet-stream" && /\.(?:webm|mp4|m4a|ogg|wav|mp3)$/i.test(file.originalname || "")));
     if (isImage || isAudio) return cb(null, true);
     return cb(new Error(`Unsupported upload field or mime type: ${file.fieldname} (${file.mimetype})`));
   }
 });
 
+function normalizeAudioMime(rawMime) {
+  const base = String(rawMime || "").split(";")[0].trim().toLowerCase();
+  if (base === "video/webm") return "audio/webm";
+  if (base === "video/mp4") return "audio/mp4";
+  if (base.startsWith("audio/")) return base;
+  return "audio/webm";
+}
+
 function parseDataUrl(dataUrl, expectedPrefix) {
   if (!dataUrl || typeof dataUrl !== "string") return null;
   const match = dataUrl.match(/^data:([^;,]+)(?:;[^,]*)*;base64,(.+)$/);
   if (!match) return null;
-  const mimeType = match[1].trim().toLowerCase();
+  let mimeType = match[1].trim().toLowerCase();
+  if (expectedPrefix === "audio/" && (mimeType === "video/webm" || mimeType === "video/mp4")) {
+    mimeType = mimeType.replace(/^video\//, "audio/");
+  }
   if (!mimeType.startsWith(expectedPrefix)) return null;
   const buffer = Buffer.from(match[2], "base64");
   return { buffer, mimeType };
+}
+
+function cleanSingleLine(raw, fallback, maxLen) {
+  const s = String(raw || "")
+    .replace(/[\r\n]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return (s || fallback).slice(0, maxLen);
 }
 
 function sanitizeSpriteEmoji(raw, fallback) {
@@ -303,7 +325,9 @@ app.post(
     }
 
     let audioBuffer = req.files?.audio?.[0]?.buffer || null;
-    let audioMimeType = req.files?.audio?.[0]?.mimetype || null;
+    let audioMimeType = req.files?.audio?.[0]?.mimetype
+      ? normalizeAudioMime(req.files.audio[0].mimetype)
+      : null;
     if (!audioBuffer && req.body?.audioDataUrl) {
       const parsedAudio = parseDataUrl(req.body.audioDataUrl, "audio/");
       if (parsedAudio) {
@@ -360,8 +384,8 @@ app.post(
       if (chosenMode === "custom") {
         if (data.customGame?.code) {
           customGame = {
-            genreLabel: String(data.customGame.genreLabel || "Custom Arcade").slice(0, 32),
-            controlsHint: String(data.customGame.controlsHint || "Arrow keys / WASD + Action / Tap").slice(0, 110),
+            genreLabel: cleanSingleLine(data.customGame.genreLabel, "Custom Arcade", 32),
+            controlsHint: cleanSingleLine(data.customGame.controlsHint, "Arrow keys / WASD + Action / Tap", 110),
             code: data.customGame.code
           };
         } else {
@@ -395,7 +419,7 @@ app.post(
         checks: [...(validated.verification?.checks || [])]
       };
       if (customGame && data.customGame?.smokeTested) {
-        verification.checks.push("Custom ArcadeSDK 4-frame sandbox test passed");
+        verification.checks.push("Custom ArcadeSDK 20-frame sandbox test passed");
       }
       if (decision?.selfHealed) {
         verification.checks.push("Self-healed custom game code via previous_interaction_id");
@@ -423,10 +447,12 @@ app.post(
       );
 
       return res.json({
-        title: String(data.title || "My Sketch Game").slice(0, 40),
-        story: String(
-          data.story || "Guide your hero past the hazards and reach the goal!"
-        ).slice(0, 320),
+        title: cleanSingleLine(data.title, "My Sketch Game", 40),
+        story: cleanSingleLine(
+          data.story,
+          "Guide your hero past the hazards and reach the goal!",
+          320
+        ),
         twist: sanitizeTwist(data.twist),
         theme: chosenTheme,
         palette: sanitizePalette(data.palette, chosenTheme),
@@ -438,16 +464,16 @@ app.post(
           coin: sanitizeSpriteEmoji(data.coinEmoji, "🪙"),
           foe: sanitizeSpriteEmoji(data.foeEmoji, "👾"),
           goal: sanitizeSpriteEmoji(data.goalEmoji, "🏁"),
-          coinLabel: String(data.coinLabel || "Coins").slice(0, 24),
-          foeLabel: String(data.foeLabel || "Foes").slice(0, 24)
+          coinLabel: cleanSingleLine(data.coinLabel, "Coins", 24),
+          foeLabel: cleanSingleLine(data.foeLabel, "Foes", 24)
         },
         grid: validated.grid,
         fixes: validated.fixes,
         verification,
         heroBox,
         goalBox,
-        sketchNotes: String(data.sketchNotes || "").slice(0, 200),
-        voiceSummary: String(data.voiceSummary || userPrompt || "").slice(0, 240),
+        sketchNotes: cleanSingleLine(data.sketchNotes, "", 200),
+        voiceSummary: cleanSingleLine(data.voiceSummary || userPrompt, "", 240),
         customGame,
         decision,
         interactionId,
@@ -594,12 +620,16 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
     const spriteBase = sprites && typeof sprites === "object" ? sprites : {};
     let nextSprites = null;
     if (data.heroEmoji || data.coinEmoji || data.foeEmoji || data.goalEmoji) {
+      const nextHero = sanitizeSpriteEmoji(data.heroEmoji, null);
+      const nextCoin = sanitizeSpriteEmoji(data.coinEmoji, null);
+      const nextFoe = sanitizeSpriteEmoji(data.foeEmoji, null);
+      const nextGoal = sanitizeSpriteEmoji(data.goalEmoji, null);
       const merged = {
         ...spriteBase,
-        ...(data.heroEmoji ? { hero: sanitizeSpriteEmoji(data.heroEmoji, spriteBase.hero || "🦊") } : {}),
-        ...(data.coinEmoji ? { coin: sanitizeSpriteEmoji(data.coinEmoji, spriteBase.coin || "🪙") } : {}),
-        ...(data.foeEmoji ? { foe: sanitizeSpriteEmoji(data.foeEmoji, spriteBase.foe || "👾") } : {}),
-        ...(data.goalEmoji ? { goal: sanitizeSpriteEmoji(data.goalEmoji, spriteBase.goal || "🏁") } : {})
+        ...(nextHero ? { hero: nextHero } : {}),
+        ...(nextCoin ? { coin: nextCoin } : {}),
+        ...(nextFoe ? { foe: nextFoe } : {}),
+        ...(nextGoal ? { goal: nextGoal } : {})
       };
       if (JSON.stringify(merged) !== JSON.stringify(spriteBase)) {
         nextSprites = merged;
@@ -636,16 +666,33 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       })
     );
 
+    const customCodeReverted = safeMode === "custom" && Boolean(customGame?.code) && !adaptedCustom;
     const adaptVerification = {
       ...validated.verification,
       checks: [...(validated.verification?.checks || [])]
     };
     if (adaptedCustom?.smokeTested) {
-      adaptVerification.checks.push("Custom ArcadeSDK 4-frame sandbox test passed");
+      adaptVerification.checks.push("Custom ArcadeSDK 20-frame sandbox test passed");
+    } else if (customCodeReverted) {
+      adaptVerification.checks.push("Preserved verified custom game code with tuned difficultyScale");
     }
     if (selfHealed) {
       adaptVerification.checks.push("Self-healed custom game code via previous_interaction_id");
     }
+
+    const honestCustomFallbackHint = () => {
+      const parts = [];
+      if (change === "easier") parts.push("Slowed the pace to give you breathing room");
+      else if (change === "harder") parts.push("cranked up the speed for a tougher run");
+      else parts.push("Kept your arcade controls crisp");
+      if (nextTheme) parts.push(`switched to the ${nextTheme} look`);
+      if (nextSprites) parts.push("updated your sprites");
+      const sentence =
+        parts.length <= 2
+          ? parts.join(" and ")
+          : `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
+      return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}!`;
+    };
 
     return res.json({
       grid: validated.grid,
@@ -655,8 +702,8 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       ...(nextSprites ? { sprites: nextSprites } : {}),
       customGame: adaptedCustom
         ? {
-            genreLabel: adaptedCustom.genreLabel,
-            controlsHint: adaptedCustom.controlsHint,
+            genreLabel: cleanSingleLine(adaptedCustom.genreLabel, "Custom Arcade", 32),
+            controlsHint: cleanSingleLine(adaptedCustom.controlsHint, "Arrow keys / WASD + Action / Tap", 110),
             code: adaptedCustom.code
           }
         : safeMode === "custom"
@@ -664,7 +711,9 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
           : null,
       difficultyScale,
       interactionId,
-      hint: String(data.hint || "Keep going — watch the rhythm!").slice(0, 120),
+      hint: customCodeReverted
+        ? cleanSingleLine(honestCustomFallbackHint(), "Tuned the game pace — jump back in!", 120)
+        : cleanSingleLine(data.hint, "Keep going — watch the rhythm!", 120),
       difficultyChange: change,
       fixes: validated.fixes,
       verification: adaptVerification,
@@ -762,7 +811,7 @@ app.post(
   async (req, res) => {
     res.set("Cache-Control", "no-store");
     let audioBuffer = req.file?.buffer || null;
-    let audioMimeType = req.file?.mimetype || null;
+    let audioMimeType = req.file?.mimetype ? normalizeAudioMime(req.file.mimetype) : null;
     if (!audioBuffer && req.body?.audioDataUrl) {
       const parsed = parseDataUrl(req.body.audioDataUrl, "audio/");
       if (parsed) {

@@ -1,89 +1,57 @@
 # Chat 9 Report — Generated Art, Video & 3D Diorama (`s9-media`)
 
-Last updated: 2026-11-28 (Run 3, ~03:48 IST)
+Last updated: 2026-11-28 (Run 6, ~06:06 IST)
 
 ## Done
 
-### Run 3 — Plug-and-Play Chat 7 Integration, Full-Body Sad Mascot, Seamless 3D `setImage` & Diorama Polish (~03:28–03:48 IST)
+### Run 6 — Portrait-Aware 3D Cyclorama Reframing, Theme-Aware Art Prompts & Resilient Shared-World Media (~05:34–06:06 IST)
 
-1. **Plug-and-Play `public/media.js` Handshake with Chat 7 (`app.js`):**
-   - Exposed the exact metadata properties Chat 7's `ensureScene3DLoaded()` and `initHomeHeroVideo()` already check on `window.SketchMedia`:
-     - `available: { art, trailer, scene3d: true, heroVideo: true }` (live-synced from `GET /api/media/status`)
-     - `scene3dUrl: "/scene3d.js"` and `scene3dModule: false` (classic script; lazy-imports `/vendor/three.module.min.js` internally)
-     - `heroVideoUrl: "/media/hero.mp4"` and `heroPosterUrl: "/media/hero.jpg"`
-     - `mascots: { laptop, waving, pencil, thinking, cheering, sad }` (read-only URL map for all 6 transparent mascot stickers)
-   - Fixed shared-key `AbortSignal` safety in `SketchMedia.backdrop(level, { signal })`: aborting one caller now resolves `null` for that caller via `raceWithAbort()` without cancelling an in-flight shared request for another caller or wasting a Gemini image call.
-   - **How to test:** Inject `<script src="/media.js"></script>` before `/app.js` (with `MEDIA_MOCK=1`); confirm Home automatically plays `/media/hero.mp4` (`640×360`) with `/media/hero.jpg` poster (`mascot-stage.has-video`), Full-Screen Stage automatically lazy-loads `/scene3d.js`, and aborting one of two concurrent `backdrop()` calls resolves `[null, HTMLImageElement]` with 0 console errors.
+1. **Portrait-Aware 3D Diorama Cyclorama Reframing & Race Guards (`public/scene3d.js`):**
+   - Solved a major mobile visual gap where `16:9` peripheral-framed paintings (with scenery around the edges and a calm open center) were previously center-cropped by ~3.8× on `390×844` phones, hiding the painted arches, lanterns, desert mesas, coral, and botanical leaves off-screen.
+   - Added `buildPortraitBackdropCanvas(imgObj, palette, targetAspect)` in `public/scene3d.js`, which composes an aspect-preserved portrait cyclorama canvas on the fly (~2 ms, zero extra API calls) placing the painted top scenery crown above the game canvas and the painted foreground ground below it, smoothly feathered into a soft ambient paper wash with mirrored camera-sway bleed strips.
+   - Added automatic orientation-flip texture swapping (`portrait ↔ landscape`) in `updateSize()` while preserving fade-in opacity, plus `sameImageSource()` no-op guarding and an `artLoadSeq` race guard so redundant or out-of-order `setImage()` calls never flicker or overwrite newer art.
+   - Broadened `inferWorldMood()` to recognize dark violet-indigo `galaxy` palettes as `space`, `snow`/`winter` palettes as `dreamy`, and replaced daytime clouds with warm ember sparkles on dark volcanic (`lava`) worlds.
+   - **How to test:** Run `node test-results/verify-chat9-run6.mjs` and `npm run smoke -- --port 8089`; inspect `test-results/phone-sunlit-courtyard-play.png`, `phone-manor-detective-play.png`, `phone-star-blaster-play.png`, `phone-flappy-dragon-play.png`, `verify-run6-phone-turbo.png`, `verify-run6-phone-pearl.png`, and `verify-run6-rotated-landscape.png`.
 
-2. **Seamless In-Place `setImage()` & 3D Storybook Diorama Polish (`public/scene3d.js`):**
-   - Added `SketchScene3D.setImage(image, palette)` and `SketchScene3D.setPalette(palette)` so Chat 7's `mountStageScene3D(img)` crossfades asynchronously arriving generated art onto the curved cyclorama **in-place** with **zero WebGL unmount/recreate flicker** (verified in Chrome: `mount: 1, setImage: 1, unmount: 0`).
-   - Added gentle grounded cut-paper storybook hills along the bottom outer corners, subtle 3D bevel flutter (`rotation.y`) on floating cutouts, and soft starlight/mote opacity shimmer while keeping the middle 75% completely clear behind gameplay.
-   - Fixed two edge-case bugs:
-     - Extracted `applyWingSpread(aspect, portrait)` and called it in both `updateSize()` and `recolorScene()` so dark↔light theme swaps keep ultrawide/landscape wing spacing intact.
-     - Restarted `rafId` inside `updateSize()` even when cached `width/height` matched, preventing a stalled animation loop if the container mounted at `0×0` during a CSS transition.
-     - Reset `artMat.opacity = 0` when binding a fresh art texture so live Coach theme-swap backdrops fade in smoothly instead of snapping.
-   - **How to test:** Enter Full-Screen Stage on desktop (`1280×800`), ultrawide (`1920×720`), and phone (`390×844`), call `SketchScene3D.setImage(img, palette)` and `SketchScene3D.setPalette(darkPalette)`, then press `Escape` — verify 0 console errors, grounded corner hills, smooth fade-in, and 0 leftover `.sketch-scene3d-layer` nodes on exit.
+2. **Theme-Aware Art Prompts for All 20 Worlds & Cached Static Asset Probes (`lib/media.js`):**
+   - Added `THEME_SCENE_HINTS` across all 20 themes (`lava`, `ocean`, `coastal`, `snow`, `winter`, `castle`, `candy`, `desert`, `sunset`, `space`, `galaxy`, `lantern`, `detective`, `noir`, `moss`, `jungle`, `forest`, `meadow`, `terracotta`, `pastel`) and expanded `inferCustomWorldMood()` (`lava/volcano`, `snow/winter`, `castle/knight`, `desert/sunstone`, `city/pizza/scooter`).
+   - Updated `buildArtPrompt()` so non-custom themes like a `lava` platformer or `ocean` racer paint theme-matched volcanic/underwater worlds instead of generic mode scenery.
+   - Cached the static filesystem probe (`heroVideo`, `heroPoster`, `staticWorlds`) lazily in `getStaticMediaSnapshot()` so `GET /api/media/status` avoids repeated synchronous disk I/O per request, and hardened `getVisitorIp()` to handle array `X-Forwarded-For` headers cleanly.
+   - **How to test:** Run `node test-results/verify-chat9-run6.mjs` (verifies prompt keywords for `lava` platformer, `ocean` racer, `snow` quest, and custom city scooter, plus cached `/api/media/status` consistency).
 
-3. **Full-Body Regeneration of `public/img/mascot-sad.png` (`scripts/make-mascots.mjs`):**
-   - Visual inspection of all 5 mascot stickers spotted a flat cropped bottom edge between the paws on `mascot-sad.png`. Updated the `sad` pose prompt in `scripts/make-mascots.mjs` to enforce a complete full-body silhouette down to tiny rounded feet with closed deep-purple outlines and regenerated `public/img/mascot-sad.png` (182.9 KB, `381×384`, 1 live image call).
-   - Visually verified all 6 mascot PNGs (`laptop`, `waving`, `pencil`, `thinking`, `cheering`, `sad`) side-by-side on both light lavender (`#ece4fa`) and dark midnight (`#1d2138`) backgrounds — crisp transparency and 100% consistent character art across every pose.
-   - **How to test:** Open `/img/mascot-sad.png` (and all 5 sibling poses) on both light and dark backgrounds and confirm clean closed outlines and zero white halos.
+3. **Title+Theme+Mode Static World Matching & In-Flight Backdrop Await for Trailers (`public/media.js`):**
+   - Added `STATIC_WORLDS_BY_SIG` (`title::theme::gameMode`) fallback inside `resolveStaticWorldUrl()` so unmodified built-in showcase worlds still load their instant ~15 ms Gemini-painted backdrops even when `level.id` is omitted (such as shared `#lvlz=` QR links or `pickSampleFallback` responses under backup-key mode), while Coach theme changes, custom sketches, and user-created games still call live `POST /api/art`.
+   - Updated `SketchMedia.trailer()` to wait briefly (up to 4 s, abort-aware) if a `backdrop()` request for the same level is still in-flight so the painted world JPEG is forwarded as `artDataUrl` to `POST /api/trailer` even when a player clicks `"🎬 Make a trailer"` quickly.
+   - **How to test:** Run `node test-results/verify-chat9-run6.mjs` (verifies shared-sample static match without `id`, live `/api/art` on theme-remixed levels, in-flight backdrop await before `/api/trailer`, and 10 consecutive WebGL mount/unmount cycles).
 
-4. **Backend Media Refinements (`lib/media.js`):**
-   - Made `buildArtPrompt()` and `buildMockBackdropDataUrl()` luminance-aware (`hexLuminance(palette.bg) < 0.36`): dark nocturnal palettes explicitly instruct Gemini to paint a deep, calm misty twilight center (matching dark stage HUDs), while pastel palettes request airy pale low-contrast centers (matching `.stage-light`).
-   - Added `scene3d: true` and `heroPoster: fs.existsSync(HERO_POSTER_PATH)` to `GET /api/media/status`.
-   - Fixed RFC 7233 suffix byte ranges (`Range: bytes=-500`) and added clean `HEAD /api/trailer/:id/video` support for Safari/iOS `<video>` trailer compatibility.
-   - **How to test:** Run `node test-results/verify-chat9-run3.mjs` (backend suite + real Chrome integration suite with `MEDIA_MOCK=1`), `npm test`, and `npm run smoke -- --port 8089`.
-
-5. **Run 3 Verification:**
+4. **Run 6 Verification:**
    - Syntax check (`node --check` on all 5 owned scripts): **PASS**.
-   - Backend unit/route suite (`lib/media.js`: status fields, dark/light prompt luminance, mock stars, LRU cache, RFC 7233 prefix & suffix `206` ranges, `416` out-of-bounds, `HEAD`, stateless cache-cleared fetch, 403 auth latch): **ALL PASSED**.
-   - Real Chrome end-to-end integration with Chat 7's `app.js` + injected `<script src="/media.js"></script>` (`MEDIA_MOCK=1`): **ALL PASSED, 0 console/page errors** (verified Home `hero.mp4` auto-play, lazy `/scene3d.js` load, `mount: 1 / setImage: 1 / unmount: 0`, ultrawide `1920×720`, phone `390×844`, `Escape` unmount, shared-key abort safety, and all 6 mascot PNGs on light & dark backgrounds; visually inspected all screenshots).
    - `npm test` (`scripts/verify-core.js`): **ALL PASSED**.
-   - `npm run smoke -- --port 8089` (desktop `1280×800` + phone `390×844` across all 8 samples + `print.html`): **ALL PASSED, 0 errors**; visually inspected screenshots.
+   - `node test-results/verify-chat9-run6.mjs`: **ALL PASSED (0 errors)** — backend suite + real Chrome E2E across 6 phone worlds, portrait↔landscape orientation flip, shared-sample matching, trailer in-flight await, galaxy/lava moods, and 10× WebGL remounts. Visually inspected all 7 Run 6 verification screenshots.
+   - `npm run smoke -- --port 8089` (desktop + phone across all 11 samples + `print.html`, spending 0 live image calls): **ALL PASSED, 0 errors**; visually inspected `phone-sunlit-courtyard-play.png`, `phone-manor-detective-play.png`, `phone-star-blaster-play.png`, `phone-flappy-dragon-play.png`, and `desktop-manor-detective-play.png`.
 
 ---
 
-### Run 2 Summary (~02:50–03:21 IST)
-1. **5 Transparent Mascot Pose PNGs (`scripts/make-mascots.mjs`, `public/img/mascot-*.png`):** Generated `cheering`, `thinking`, `waving`, `sad`, and `pencil` from `docs/design/mascot-laptop.png` via `gemini-nano-banana-2.1` + edge-seeded neutral-white flood-fill cutout.
-2. **Hardened `lib/media.js`:** Bounded read-through trailer byte cache (100% stateless across Cloud Run instances on miss), `video.uri` download fallback (`x-goog-api-key` header only), non-wasting hourly cap accounting, 401/403 auth latching, expanded `THEME_PALETTES`.
-3. **Upgraded `public/media.js`:** Client-side `sketchDataUrl` downscaling (> 100 KB → max 384 px JPEG), `twist` + sketch fingerprint cache key, 24-entry LRU caches, `SketchMedia.ready`, `{ signal }` cancellation.
-4. **Upgraded `public/scene3d.js`:** Dynamic FOV full-bleed cover cyclorama across all aspects, race-free placeholder mount, nocturnal crescent moon lighting, `webglcontextlost` fallback.
-5. **Optimized `public/media/hero.jpg`:** Re-encoded to 1280×720 JPEG (147.6 KB, 5.3× smaller).
-
-### Run 1 Summary (~02:36 IST)
-1. **`POST /api/art` & `GET /api/media/status` (`lib/media.js` + exact 2 lines in `server.js`):** `gemini-3.1-flash-lite-image` (`512`, 16:9 JPEG) with `gemini-nano-banana-2.1` fallback, 20 s timeout, LRU cache, rate limiting, `MEDIA_MOCK=1`, fail-soft HTTP 200 `{ imageDataUrl: null }`.
-2. **`public/media.js` (`window.SketchMedia`):** Fail-soft `{ backdrop(level), trailer(level), available }` helper.
-3. **Home intro clip (`scripts/make-media.mjs`, `public/media/hero.jpg`, `public/media/hero.mp4`):** Pre-rendered 6.04 s 1.92 MB 16:9 looping clip via `gemini-nano-banana-2.1` + `gemini-omni-1.2-flash`.
-4. **Stateless on-demand game trailers (`POST /api/trailer`, `GET /api/trailer/:id`, `GET /api/trailer/:id/video`):** 5 s `360p` `gemini-omni-1.2-flash` clips polled statelessly via Gemini interaction ID, 20/hr server cap & 1-per-visitor lock.
-5. **3D Storybook Diorama (`public/scene3d.js`, `public/vendor/three.module.min.js`, `public/vendor/LICENSE`):** Vendored Three.js `0.169.0` (687 KB single ESM bundle, no `package.json` edits).
+### Earlier Runs Summary
+- **Run 5 (~04:55–05:30 IST):** Exported `mascotPoses` alongside `mascots` (lighting up all 5 transparent mascot poses across live UI), generated 7 pre-rendered showcase world backdrops (`public/media/worlds/*.jpg`) with instant static fast-path, added `lantern` 3D paper-craft mood and `palettesEqual` guard.
+- **Run 4 (~03:55–04:45 IST):** World-matched 3D diorama moods (`space`, `ocean`, `nature`, `warm`, `dreamy`), single shared `WebGLRenderer` across stage mounts, `X-Forwarded-For` Cloud Run multi-visitor trailer isolation, 12 MB byte cap on `artCache`, custom-genre art prompts, client-side trailer cache & `sketchmedia:ready` event.
+- **Run 3 (~03:28–03:48 IST):** Plug-and-play `public/media.js` handshake, in-place `SketchScene3D.setImage()` & `setPalette()`, full-body `public/img/mascot-sad.png` regeneration, luminance-aware prompts & RFC 7233 `HEAD`/suffix ranges on `/api/trailer/:id/video`.
+- **Run 2 (~02:50–03:21 IST):** 5 transparent mascot pose PNGs (`scripts/make-mascots.mjs`, `public/img/mascot-*.png`), hardened `lib/media.js` (read-through trailer cache, `video.uri` fallback, auth latching), client sketch downscaling, dynamic FOV cyclorama, `hero.jpg` optimization.
+- **Run 1 (~02:36 IST):** `POST /api/art`, `GET /api/media/status`, `public/media.js`, Home intro `hero.mp4` (1.92 MB, 6s) & `hero.jpg` (`scripts/make-media.mjs`), stateless on-demand `/api/trailer`, vendored Three.js `0.169.0` & `public/scene3d.js`.
 
 ## Decisions
 
-- **Run 3 — Classic script (`scene3dModule: false`) + auto-discovery descriptors on `window.SketchMedia`:** Chat 7's `public/app.js` already reads `SketchMedia.scene3dUrl`, `SketchMedia.available.scene3d`, `SketchMedia.scene3dModule`, `SketchMedia.heroVideoUrl`, `SketchMedia.heroPosterUrl`, and `SketchMedia.available.heroVideo`. Exposing all of these directly on `window.SketchMedia` means adding a single `<script src="/media.js"></script>` in `public/index.html` lights up Home video, async painted backdrops, and lazy-loaded 3D dioramas automatically with zero extra code in `app.js`.
-- **Run 3 — Expose `SketchScene3D.setImage(image, palette)` & `setPalette(palette)`:** Chat 7's `mountStageScene3D()` checks `typeof scene3d.setImage === "function"` before falling back to `unmount()` + `mount()`. Implementing `setImage()` eliminates WebGL teardown/flicker when async generated art arrives.
-- **Run 3 — Regenerated `mascot-sad.png` as complete full-body sticker (1 live image call):** Eliminated the cropped bottom fur edge so all 6 mascot stickers (`laptop`, `waving`, `pencil`, `thinking`, `cheering`, `sad`) have uniform full-body closed outlines on any light or dark surface.
-- **Live quota used tonight (cumulative):** 11 live image calls (3 in Run 1 + 7 in Run 2 + 1 in Run 3, well within ~20 budget) + 3 live video calls (budget 3, none spent in Runs 2–3).
+- **Run 6 — Client-side portrait cyclorama reframing (`buildPortraitBackdropCanvas`) instead of generating separate portrait images:** Zero extra API quota or build latency, works for BOTH the 7 static showcase worlds AND every live Gemini `/api/art` painting generated from kids' sketches, preserves 1:1 pixel aspect ratio (zero stretching), and swaps seamlessly on orientation change.
+- **Run 6 — Zero live image/video API calls spent in Run 6:** Preserved the remaining ~2 image call headroom inside the ~20-call budget (`18/20` image calls, `3/3` video calls used tonight cumulative).
+- **Run 6 — Match unmodified showcase samples by `title::theme::gameMode` when `id` is absent:** Ensures QR-shared sample links and `pickSampleFallback` worlds stay lush with instant ~15 ms painted art (including under backup-key mode) without affecting user sketches, custom ideas, or Coach theme remixes.
 
 ## Requests for other chats
 
-- **Chat 7 (`public/index.html`, `public/app.js`):**
-  1. **Add `<script src="/media.js"></script>` in `public/index.html`** (right after `<script src="/api.js"></script>` and before `/app.js`). Once that single tag is added, everything in `app.js` lights up automatically:
-     - `initHomeHeroVideo()` activates `/media/hero.mp4` + `/media/hero.jpg` via `SketchMedia.heroVideoUrl` / `heroPosterUrl`.
-     - `ensureScene3DLoaded()` lazy-loads `/scene3d.js` as a classic script (`scene3dModule: false`) only when the stage opens (no separate `<script src="/scene3d.js">` tag needed!).
-     - `mountStageScene3D(img)` calls `SketchScene3D.setImage(img, palette)` in-place with zero WebGL flicker.
-     - `syncWinTrailerUi()` enables `"🎬 Make a trailer"` once `SketchMedia.available.trailer` resolves true.
-  2. **All 5 new transparent mascot poses are ready in `public/img/`** (and listed on `window.SketchMedia.mascots`):
-     - `/img/mascot-waving.png` (Home / Start screen)
-     - `/img/mascot-pencil.png` (Create / Draw screen)
-     - `/img/mascot-thinking.png` (Coach drawer / Generating / Review)
-     - `/img/mascot-cheering.png` (Win card / celebration)
-     - `/img/mascot-sad.png` (Lose card / Bad photo tip — regenerated full-body in Run 3!)
-     - All 5 have true transparent backgrounds with clean outlines on both light lavender and dark stage themes.
+- **Chat 7 (`public/app.js`):** *(Optional nice-to-have)* Everything is already wired and working cleanly! Optionally passing `theme: levelRef.theme, gameMode: levelRef.gameMode` alongside `{ image, palette }` to `SketchScene3D.mount()` keeps 3D diorama moods exact even when a custom level uses unusual accent hues.
 - **Chat 8 (`README.md`):**
   - Suggested bullet for **"How it uses Gemini 4"**:
-    > - **Painted Game Worlds & Intro Video (`gemini-3.1-flash-lite-image`, `gemini-nano-banana-2.1`, `gemini-omni-1.2-flash`):** Image generation paints a soft, low-contrast storybook backdrop for each game asynchronously after Play starts (zero added build latency), creates consistent transparent mascot poses, and Gemini Omni 1.2 Flash generates the pre-rendered looping Home intro clip plus optional on-demand 5-second game trailers.
+    > - **Painted Game Worlds, Mascots & Intro Video (`gemini-3.1-flash-lite-image`, `gemini-nano-banana-2.1`, `gemini-omni-1.2-flash`):** Image generation paints a soft, low-contrast storybook backdrop for each game asynchronously after Play starts (zero added build latency, with 7 instant pre-rendered showcase worlds and a lazy Three.js 3D paper-craft diorama that adapts to both desktop widescreen and portrait phones) and renders 5 transparent mascot poses, while Gemini Omni 1.2 Flash generates the pre-rendered looping Home intro clip plus optional stateless on-demand 5-second game trailers.
 
 ## Problems
 
-- None. All Chat 9 items and Run 3 integration & visual polish are complete, verified with `test-results/verify-chat9-run3.mjs`, `npm test`, and `npm run smoke -- --port 8089` (0 errors).
+- None. All Chat 9 items plus Run 6 portrait-aware 3D cyclorama reframing, 20-theme art prompt enrichment, shared-sample static world matching, and in-flight trailer art waiting are complete and verified with `test-results/verify-chat9-run6.mjs`, `npm test`, and `npm run smoke -- --port 8089` (0 errors).
