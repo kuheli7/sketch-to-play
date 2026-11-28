@@ -2584,7 +2584,7 @@
     }
   }
 
-  function loadStageBackdropAsync(level) {
+  function loadStageBackdropAsync(level, { preserveWhileLoading = false } = {}) {
     const reqId = ++backdropReqSeq;
     if (backdropAbort) {
       try { backdropAbort.abort(); } catch {}
@@ -2611,13 +2611,27 @@
       return;
     }
 
-    currentStageBackdropImg = null;
-    if (bgImg) {
-      bgImg.classList.remove("loaded");
-      bgImg.hidden = true;
-      bgImg.removeAttribute("src");
+    const keepPrevious = Boolean(
+      preserveWhileLoading && currentStageBackdropImg && currentStageBackdropImg.src
+    );
+    if (keepPrevious) {
+      if (bgImg) {
+        if (bgImg.src !== currentStageBackdropImg.src) {
+          bgImg.src = currentStageBackdropImg.src;
+        }
+        bgImg.hidden = false;
+        bgImg.classList.add("loaded");
+      }
+      try { game?.setBackdrop?.(currentStageBackdropImg); } catch {}
+    } else {
+      currentStageBackdropImg = null;
+      if (bgImg) {
+        bgImg.classList.remove("loaded");
+        bgImg.hidden = true;
+        bgImg.removeAttribute("src");
+      }
+      try { game?.setBackdrop?.(null); } catch {}
     }
-    try { game?.setBackdrop?.(null); } catch {}
     if (typeof window.SketchMedia?.backdrop !== "function") return;
     const controller = typeof AbortController === "function" ? new AbortController() : null;
     backdropAbort = controller;
@@ -2627,12 +2641,31 @@
       )
       .then(img => {
         if (backdropAbort === controller) backdropAbort = null;
-        if (reqId !== backdropReqSeq || !img || currentLevel !== level) return;
+        if (reqId !== backdropReqSeq || currentLevel !== level) return;
+        if (!img || !img.src) {
+          if (keepPrevious) {
+            currentStageBackdropImg = null;
+            if (bgImg) {
+              bgImg.classList.remove("loaded");
+              bgImg.hidden = true;
+              bgImg.removeAttribute("src");
+            }
+            try { game?.setBackdrop?.(null); } catch {}
+            if (inStageMode) {
+              mountStageScene3D(null);
+            }
+          }
+          return;
+        }
         currentStageBackdropImg = img;
-        if (bgImg && img.src) {
+        if (bgImg) {
           bgImg.src = img.src;
           bgImg.hidden = false;
-          requestAnimationFrame(() => bgImg.classList.add("loaded"));
+          if (keepPrevious) {
+            bgImg.classList.add("loaded");
+          } else {
+            requestAnimationFrame(() => bgImg.classList.add("loaded"));
+          }
         }
         try { game?.setBackdrop?.(img); } catch {}
         if (inStageMode) {
@@ -3061,7 +3094,9 @@
     if (game?.setHeroImage) {
       try { game.setHeroImage(useCustomHeroCutout ? currentHeroCanvas : null); } catch {}
     }
-    loadStageBackdropAsync(currentLevel);
+    loadStageBackdropAsync(currentLevel, {
+      preserveWhileLoading: !showStart && inStageMode
+    });
 
     if (openStage) {
       enterGameStage({ showStart, tryFullscreen: true });

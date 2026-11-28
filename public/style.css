@@ -165,7 +165,7 @@ body {
     radial-gradient(ellipse 70% 45% at 50% 96%, rgba(255, 236, 206, 0.42), transparent 62%),
     linear-gradient(180deg, #F6F0FF 0%, var(--desk) 55%, #FAF4FF 100%);
   padding: 14px 16px 48px;
-  overflow-x: hidden;
+  overflow-x: clip;
   position: relative;
 }
 
@@ -341,10 +341,15 @@ h1, h2, h3 {
 
 .screen { display: none; }
 .screen.active { display: block; animation: riseIn 0.14s ease-out; }
+#screen2.active { animation: fadeInSoft 0.14s ease-out; }
 
 @keyframes riseIn {
   from { opacity: 0.72; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fadeInSoft {
+  from { opacity: 0.76; }
+  to { opacity: 1; }
 }
 
 /* Shared Cards & Buttons */
@@ -2561,6 +2566,71 @@ canvas#playCanvas {
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
 /* Responsive Breakpoints */
+@media (min-width: 900px) {
+  /* Critique 6 #2: keep desktop Screen 2 grid + Play Game above the 800px laptop fold */
+  #screen2 .review-head {
+    margin-bottom: 10px;
+  }
+  #screen2 .editor-card {
+    padding: 16px 18px;
+  }
+  #screen2 .editor-card .panel-head {
+    margin-bottom: 8px;
+  }
+  #screen2 .remix-bar {
+    margin-bottom: 9px;
+    padding: 8px 11px;
+  }
+  #screen2 .underlay-bar {
+    margin-bottom: 8px;
+  }
+  #screen2 .stamp-dock {
+    margin-bottom: 9px;
+  }
+  #screen2 .stamp-board-wrap {
+    max-width: 500px;
+    margin: 0 auto;
+  }
+  #screen2 .editor-footer {
+    position: sticky;
+    bottom: 12px;
+    z-index: 25;
+    margin-top: 12px;
+    padding: 8px 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(125, 76, 224, 0.22);
+    box-shadow: 0 10px 28px -10px rgba(44, 26, 87, 0.28);
+  }
+  #screen2 .editor-footer:has(#resetGridBtn[hidden]) {
+    width: fit-content;
+    margin-left: auto;
+    padding: 6px;
+  }
+  /* Critique 6 #8: fit non-stage Standard Play (Board + Toolbar + Story + Listen) inside 1280x800 */
+  body.is-play-screen:not(.is-stage-mode) .topbar {
+    margin-bottom: 12px;
+  }
+  body.is-play-screen:not(.is-stage-mode) .play-header {
+    margin-bottom: 10px;
+  }
+  body.is-play-screen:not(.is-stage-mode) .play-shell {
+    gap: 10px 18px;
+  }
+  body.is-play-screen:not(.is-stage-mode) .board-card {
+    padding: 12px 14px;
+  }
+  body.is-play-screen:not(.is-stage-mode) .board-card .canvas-frame {
+    max-width: 686px;
+    margin: 0 auto;
+    padding: 6px;
+  }
+  body.is-play-screen:not(.is-stage-mode) .play-toolbar {
+    margin-top: 10px;
+  }
+}
+
 @media (max-width: 899px) {
   .play-shell {
     grid-template-columns: 1fr;
@@ -2689,18 +2759,62 @@ canvas#playCanvas {
     line-height: 1.25;
   }
   .review-head {
-    margin-bottom: 10px;
+    margin-bottom: 8px;
+  }
+  .stamp-layout {
+    gap: 12px;
+  }
+  .review-left {
+    gap: 12px;
+  }
+  #screen2 .decision-card {
+    padding: 12px 13px;
+  }
+  #screen2 .decision-head {
+    margin-bottom: 7px;
+  }
+  #screen2 .decision-badges {
+    margin-bottom: 7px;
+    gap: 5px;
+  }
+  #screen2 .decision-twist {
+    margin-bottom: 7px;
+    padding: 7px 10px;
+    font-size: 0.78rem;
+  }
+  #screen2 .solver-banner {
+    padding: 7px 10px;
+    font-size: 0.78rem;
+  }
+  #screen2 .editor-card {
+    padding: 13px;
   }
   .editor-card .panel-head {
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .custom-mode-banner {
     margin-bottom: 10px;
+    padding: 11px 12px;
+    gap: 7px;
+  }
+  .custom-banner-story {
+    font-size: 0.84rem;
+    line-height: 1.38;
+  }
+  .custom-banner-controls {
+    padding: 7px 10px;
+    font-size: 0.76rem;
+  }
+  .custom-banner-hint {
+    font-size: 0.74rem;
   }
   .mode-select {
     font-size: 0.8rem;
     padding: 6px 12px;
   }
-  .remix-bar { padding: 8px 10px; }
+  .remix-bar { padding: 8px 10px; margin-bottom: 10px; }
   .remix-chip { padding: 5px 10px; font-size: 0.74rem; }
   .step-tiles { gap: 8px; margin-bottom: 16px; }
   .step-tile { padding: 12px 6px; border-radius: 18px; }
