@@ -603,10 +603,10 @@
     for (const c of comps) {
       if (c.label === mainComp.label) continue;
 
-      const touchesTop = c.minY === 0;
-      const touchesBottom = c.maxY === h - 1;
-      const touchesLeft = c.minX === 0;
-      const touchesRight = c.maxX === w - 1;
+      const touchesTop = c.minY <= 1;
+      const touchesBottom = c.maxY >= h - 2;
+      const touchesLeft = c.minX <= 1;
+      const touchesRight = c.maxX >= w - 2;
       const touchesBorder = touchesTop || touchesBottom || touchesLeft || touchesRight;
 
       // Case A: Thin wall/grid sliver hugging an outer border of the crop
@@ -687,7 +687,7 @@
     const total = w * h;
     let sumLuma = 0;
     let sumChroma = 0;
-    let minLuma = 255;
+    let darkCount = 0;
     let opaqueCount = 0;
 
     for (let i = 0; i < total * 4; i += 4) {
@@ -699,14 +699,15 @@
       const chroma = Math.max(r, g, b) - Math.min(r, g, b);
       sumLuma += luma;
       sumChroma += chroma;
-      if (luma < minLuma) minLuma = luma;
+      if (luma <= 62) darkCount++;
       opaqueCount++;
     }
 
     if (opaqueCount < 16) return;
     const avgLuma = sumLuma / opaqueCount;
     const avgChroma = sumChroma / opaqueCount;
-    if (avgLuma <= 96 || minLuma <= 62 || avgChroma >= 22) return;
+    const darkFraction = darkCount / opaqueCount;
+    if (avgLuma <= 96 || darkFraction >= 0.08 || avgChroma >= 28) return;
 
     const scale = Math.max(0.54, Math.min(0.76, 74 / avgLuma));
     for (let i = 0; i < total * 4; i += 4) {

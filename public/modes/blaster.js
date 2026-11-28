@@ -420,8 +420,9 @@
     if (stageBg.classList.contains("has-3d")) return true;
     const bgImg = document.getElementById("stageBackdropImg");
     if (bgImg && !bgImg.hidden && bgImg.classList.contains("loaded")) return true;
-    // Dark stage CSS background stays seamless behind space-themed arenas even before 3D loads
-    if (!screen3.classList.contains("stage-light")) return true;
+    // Dark stage CSS background stays seamless behind dark space arenas even before 3D loads,
+    // while sunlit non-space arenas keep their daytime sky until 3D/painted art arrives.
+    if (!screen3.classList.contains("stage-light") && !getSpacePalette(S).isLight) return true;
     return false;
   }
 
@@ -670,8 +671,10 @@
       if (dist < 0.3 || dist > 9.5) continue;
       const targetAng = Math.atan2(dy, dx);
       const diff = Math.abs(angleDiff(baseAngle, targetAng));
-      // Generous ±34deg (0.60 rad) lock cone eliminates angular dead zones between 8-way 45deg keyboard/D-pad directions
-      if (diff <= 0.6 && hasClearLineOfSight(api, S.ship.x, S.ship.y, f.x, f.y)) {
+      // Generous ±34deg (0.60 rad) forward lock cone eliminates angular dead zones between 8-way 45deg keyboard/D-pad directions;
+      // widen slightly to ±50deg (0.88 rad) at close range (<= 2.4 tiles) for responsive self-defense shots.
+      const maxCone = dist <= 2.4 ? 0.88 : 0.6;
+      if (diff <= maxCone && hasClearLineOfSight(api, S.ship.x, S.ship.y, f.x, f.y)) {
         const score = diff * 3.6 + dist * 0.16;
         if (score < bestScore) {
           bestScore = score;
@@ -849,6 +852,7 @@
       S.blasterPowerupSpawned = false;
       S.blasterElapsed = 0;
       S.blasterPlayerActed = false;
+      S.blasterGateHintCd = 0;
       S.blasterWaveBanner = null;
 
       S.ship = {
@@ -939,9 +943,12 @@
           if (!f.alive) continue;
           const dx = f.x - S.ship.x;
           const dy = f.y - S.ship.y;
-          if (Math.hypot(dx, dy) < 1.9) {
+          const dist = Math.hypot(dx, dy);
+          if (dist < 3.0) {
             f.chargeTimer = 0;
             f.fireTimer = Math.max(f.fireTimer, 1.4);
+          }
+          if (dist < 1.9) {
             const awayDir =
               Math.abs(dx) >= Math.abs(dy)
                 ? [dx >= 0 ? 1 : -1, 0]
@@ -962,21 +969,29 @@
     onAction() {},
 
     onPointerDown(S, api, info) {
-      if (S.finished) return;
+      if (S.finished || S.paused) return;
       S.blasterPlayerActed = true;
       const { tile, offX, offY } = info.layout;
       const gx = (info.cx - offX) / tile;
       const gy = (info.cy - offY) / tile;
       const dx = gx - S.ship.x;
       const dy = gy - S.ship.y;
-      const d = Math.hypot(dx, dy) || 1;
-      S.ship.faceX = dx / d;
-      S.ship.faceY = dy / d;
+      const rawDist = Math.hypot(dx, dy);
+      const hasFace = Math.hypot(S.ship.faceX || 0, S.ship.faceY || 0) > 0.01;
+      let aimX = hasFace ? S.ship.faceX : 1;
+      let aimY = hasFace ? S.ship.faceY : 0;
+      // Preserve current facing when tapping directly on top of the ship so faceX/faceY never zero out
+      if (rawDist > 0.08) {
+        aimX = dx / rawDist;
+        aimY = dy / rawDist;
+        S.ship.faceX = aimX;
+        S.ship.faceY = aimY;
+      }
       S.blasterAimPings = S.blasterAimPings || [];
       S.blasterAimPings.push({ x: gx, y: gy, life: 0.22, maxLife: 0.22 });
       if (S.blasterAimPings.length > 4) S.blasterAimPings.shift();
       if (S.ship.fireCd <= 0) {
-        spawnPlayerLaser(S, api, dx, dy, false);
+        spawnPlayerLaser(S, api, aimX, aimY, false);
       } else if (S.ship.fireCd <= 0.14) {
         S.actionQueued = true;
       }
@@ -996,6 +1011,7 @@
       if (ship.recoil > 0) ship.recoil = Math.max(0, ship.recoil - dt * 1.4);
       if (ship.hitFlash > 0) ship.hitFlash -= dt;
       if (S.blasterTrailCd > 0) S.blasterTrailCd -= dt;
+      if (S.blasterGateHintCd > 0) S.blasterGateHintCd -= dt;
       if (S.blasterStreakTimer > 0) {
         S.blasterStreakTimer -= dt;
         if (S.blasterStreakTimer <= 0) S.blasterStreak = 0;
@@ -1376,7 +1392,7 @@
               }
             }
           }
-        } else if (canAggro) {
+        } else if (canAggro && ship.invuln <= 0) {
           f.fireTimer -= dt;
           if (f.fireTimer <= 0) {
             f.fireTimer = (f.isCommander ? 1.85 : 2.15) + Math.random() * 1.1;
@@ -1429,7 +1445,8 @@
       // Reach unlocked warp gate to win
       if (Math.hypot(ship.x - (S.finishPos.x + 0.5), ship.y - (S.finishPos.y + 0.5)) < 0.62) {
         if (S.foesRemaining > 0) {
-          if (Math.random() < 0.08) {
+          if ((S.blasterGateHintCd || 0) <= 0) {
+            S.blasterGateHintCd = 1.25;
             api.addPopup(S.finishPos.x + 0.5, S.finishPos.y + 0.2, `Blast ${S.foesRemaining} left!`, "#E06448");
           }
         } else {
@@ -2217,6 +2234,33 @@
           const pad = tile * (locked.isCommander ? 0.54 : 0.46) + Math.sin(ts / 160) * 1.5;
           const arm = Math.max(5, tile * 0.16);
           ctx.save();
+          // Subtle dashed lock-on sightline from ship to locked UFO so keyboard/D-pad players know a shot will connect
+          const shipPx = offX + S.ship.x * tile;
+          const shipPy = offY + S.ship.y * tile + Math.sin(ts / 260) * 1.8;
+          const ldx = lx - shipPx;
+          const ldy = ly - shipPy;
+          const ldist = Math.hypot(ldx, ldy);
+          if (ldist > tile * 0.9) {
+            const ux = ldx / ldist;
+            const uy = ldy / ldist;
+            ctx.save();
+            ctx.strokeStyle = isLightArena
+              ? S.ship.spreadTimer > 0
+                ? "rgba(186, 118, 22, 0.30)"
+                : "rgba(32, 118, 152, 0.28)"
+              : S.ship.spreadTimer > 0
+                ? "rgba(234, 185, 92, 0.28)"
+                : "rgba(118, 212, 230, 0.26)";
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([5, 6]);
+            ctx.lineDashOffset = -(ts / 36);
+            ctx.beginPath();
+            ctx.moveTo(shipPx + ux * tile * 0.56, shipPy + uy * tile * 0.56);
+            ctx.lineTo(lx - ux * (pad + 2), ly - uy * (pad + 2));
+            ctx.stroke();
+            ctx.restore();
+          }
+
           ctx.strokeStyle = isLightArena
             ? S.ship.spreadTimer > 0
               ? "rgba(186, 118, 22, 0.90)"
@@ -2686,7 +2730,9 @@
         }
       }
       const arenaTopY = offY + (hasTopWall && S.playGrid.length > 2 ? tile : 0);
-      const py = arenaTopY >= pillH + 16 ? Math.max(8, Math.round(arenaTopY - pillH - 8)) : 8;
+      const inStage = typeof document !== "undefined" && Boolean(document.body?.classList?.contains("is-stage-mode"));
+      const minTopY = inStage && S.canvas.width < 500 && arenaTopY >= pillH + 56 ? 56 : 8;
+      const py = arenaTopY >= pillH + 16 ? Math.max(minTopY, Math.round(arenaTopY - pillH - 8)) : minTopY;
 
       ctx.fillStyle = S.foesRemaining > 0 ? "rgba(22, 18, 48, 0.84)" : "rgba(38, 122, 92, 0.90)";
       ctx.strokeStyle = S.foesRemaining > 0 ? "rgba(154, 140, 218, 0.42)" : "rgba(148, 226, 194, 0.52)";

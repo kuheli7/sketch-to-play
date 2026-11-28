@@ -1211,17 +1211,27 @@
       previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
       if (!st) return;
       previewCtx.save();
-      previewCtx.strokeStyle = st.color || DEFAULT_INK;
+      const col = st.color || DEFAULT_INK;
+      previewCtx.strokeStyle = col;
+      previewCtx.fillStyle = col;
       previewCtx.lineWidth = RECT_WIDTH;
       previewCtx.lineJoin = "round";
-      previewCtx.setLineDash([16, 10]);
       const x = Math.min(st.x0, st.x1);
       const y = Math.min(st.y0, st.y1);
       const w = Math.abs(st.x1 - st.x0);
       const h = Math.abs(st.y1 - st.y0);
-      previewCtx.beginPath();
-      previewCtx.roundRect(x, y, Math.max(2, w), Math.max(2, h), 8);
-      previewCtx.stroke();
+      if (w < 8 && h < 8) {
+        // Match renderStroke's 32x32 solid wall-block tap stamp so quick taps preview accurately
+        previewCtx.globalAlpha = 0.55;
+        previewCtx.beginPath();
+        previewCtx.roundRect(x - 16, y - 16, 32, 32, 6);
+        previewCtx.fill();
+      } else {
+        previewCtx.setLineDash([16, 10]);
+        previewCtx.beginPath();
+        previewCtx.roundRect(x, y, w, h, 8);
+        previewCtx.stroke();
+      }
       previewCtx.restore();
     }
 
@@ -1360,6 +1370,7 @@
     }
 
     function finishStroke(e) {
+      if (settled || doneBtn.disabled) return;
       if (!currentStroke || (e && e.pointerId !== activePointerId)) return;
       if (e) {
         try {
@@ -1367,11 +1378,18 @@
         } catch {}
       }
       previewCtx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
-      // Discard accidental 1-point palm taps interrupted by OS pointercancel gestures
-      if (e?.type === "pointercancel" && currentStroke.tool === "pen" && (currentStroke.points?.length || 0) <= 1) {
-        currentStroke = null;
-        activePointerId = null;
-        return;
+      // Discard accidental 1-point palm taps interrupted by OS pointercancel gestures across Pen, Eraser, and Box
+      if (e?.type === "pointercancel") {
+        const isTinyPenOrEraser =
+          (currentStroke.tool === "pen" || currentStroke.tool === "eraser") &&
+          (currentStroke.points?.length || 0) <= 1;
+        const isTinyRect =
+          currentStroke.tool === "rect" &&
+          Math.hypot(currentStroke.x1 - currentStroke.x0, currentStroke.y1 - currentStroke.y0) < 6;
+        if (isTinyPenOrEraser || isTinyRect) {
+          cancelInFlightStroke();
+          return;
+        }
       }
       strokes.push(currentStroke);
       redoStack = [];
