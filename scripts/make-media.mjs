@@ -13,10 +13,63 @@ delete process.env.GOOGLE_CLOUD_PROJECT;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const MEDIA_DIR = path.join(ROOT, "public", "media");
+const WORLDS_DIR = path.join(MEDIA_DIR, "worlds");
 const HERO_JPG = path.join(MEDIA_DIR, "hero.jpg");
 const HERO_MP4 = path.join(MEDIA_DIR, "hero.mp4");
 
 const MAX_VIDEO_BYTES = 3 * 1024 * 1024; // 3 MB strict cap
+
+const SHOWCASE_WORLDS = [
+  {
+    id: "turbo-drift",
+    dark: false,
+    palette: { bg: "#F5ECE6", surface: "#FCF8F5", accent: "#B86B4B" },
+    scene:
+      "warm sunlit terracotta desert mesas, soft dusty peach cliffs, tiny distant cypress trees, and wispy cream watercolor clouds tucked gently along the far left, right, and bottom outer corners"
+  },
+  {
+    id: "sky-jumper",
+    dark: false,
+    palette: { bg: "#EDF2EC", surface: "#F8FAF7", accent: "#5D8768" },
+    scene:
+      "soft rolling sage-green meadow hills, gentle botanical watercolor leaves, tiny wildflower tufts, and fluffy morning clouds framing only the outer edges and corners"
+  },
+  {
+    id: "star-blaster",
+    dark: true,
+    palette: { bg: "#1D2436", surface: "#283148", accent: "#7F95C9" },
+    scene:
+      "soft dusty deep-indigo space nebula clouds, tiny twinkling warm-gold stars, and one faint ringed pastel planet tucked gently near the outer corners"
+  },
+  {
+    id: "flappy-dragon",
+    dark: false,
+    palette: { bg: "#F7EFF3", surface: "#FFF9FB", accent: "#B87393" },
+    scene:
+      "dreamy high-altitude pastel rose and cotton-candy clouds with faint distant fairytale tower silhouettes tucked gently along the far left and right outer margins"
+  },
+  {
+    id: "manor-detective",
+    dark: true,
+    palette: { bg: "#26232E", surface: "#332F3D", accent: "#C9965B" },
+    scene:
+      "cozy muted storybook noir parlor silhouettes, soft arched bookshelf shadows, and warm diffused golden lantern light glowing gently around the outer corners"
+  },
+  {
+    id: "sunlit-courtyard",
+    dark: false,
+    palette: { bg: "#F4F0FA", surface: "#FFFFFF", accent: "#7C5CBF" },
+    scene:
+      "cozy dreamy lavender storybook garden courtyard with soft rounded stone arches, pastel lilac blossoms, and airy morning mist tucked around the outer perimeter"
+  },
+  {
+    id: "pearl-reef",
+    dark: false,
+    palette: { bg: "#EAF1F5", surface: "#F7FAFC", accent: "#4E8399" },
+    scene:
+      "gentle underwater sea-glass watercolor glow with swaying muted teal kelp, soft coral silhouettes, and delicate rising pearl bubbles tucked around the outer corners"
+  }
+];
 
 const POSTER_PROMPT = [
   "A cozy, dreamy storybook gouache and watercolor illustration in 16:9 widescreen.",
@@ -41,6 +94,8 @@ function parseArgs(argv) {
     force: false,
     posterOnly: false,
     videoOnly: false,
+    worldsOnly: false,
+    onlyWorld: null,
     duration: "6s",
     resolution: "360p"
   };
@@ -48,6 +103,8 @@ function parseArgs(argv) {
     if (raw === "--force") args.force = true;
     else if (raw === "--poster-only") args.posterOnly = true;
     else if (raw === "--video-only") args.videoOnly = true;
+    else if (raw === "--worlds") args.worldsOnly = true;
+    else if (raw.startsWith("--only=")) args.onlyWorld = raw.split("=")[1] || null;
     else if (raw.startsWith("--duration=")) args.duration = raw.split("=")[1] || "6s";
     else if (raw.startsWith("--resolution=")) args.resolution = raw.split("=")[1] || "360p";
   }
@@ -191,10 +248,85 @@ async function generateHeroVideo(ai, { duration = "6s", resolution = "360p" } = 
   return buf;
 }
 
+function buildWorldPrompt(world) {
+  const centerRule = world.dark
+    ? `- Keep the entire middle 70% a deep, calm, misty twilight tone (${world.palette.bg} to ${world.palette.surface}) with very low contrast so bright game tiles and sprites drawn on top pop cleanly.`
+    : `- Keep the entire middle 70% very calm, airy, hazy, and low-contrast pale pastel (${world.palette.bg} to ${world.palette.surface}) so a game board drawn on top stays crisp and easy to read.`;
+  const lightingRule = world.dark
+    ? `- Muted twilight storybook gouache & watercolor palette harmonizing with background ${world.palette.bg}, surface ${world.palette.surface}, accent ${world.palette.accent}; gentle diffused glow, no harsh black outlines.`
+    : `- Muted, low-saturation picture-book gouache & watercolor palette harmonizing with background ${world.palette.bg}, surface ${world.palette.surface}, accent ${world.palette.accent}; soft diffused morning light, no harsh black outlines.`;
+  return [
+    "Paint a soft, muted, low-contrast gouache and watercolor storybook background illustration in 16:9 widescreen for a children's 2D browser game.",
+    `Environment: ${world.scene}.`,
+    "Composition rules (strict):",
+    centerRule,
+    "- Place gentle painterly scenery only around the outer perimeter and corners, leaving the central play area completely open and uncluttered.",
+    lightingRule,
+    "- Strictly NO text, NO letters, NO numbers, NO logos, NO UI boxes, NO grid lines, NO borders, and NO characters in the center.",
+    "- Kid-friendly, warm, peaceful, and charming."
+  ].join("\n");
+}
+
+async function generateWorldBackdrops(ai, { force = false, onlyWorld = null } = {}) {
+  fs.mkdirSync(WORLDS_DIR, { recursive: true });
+  const targets = onlyWorld
+    ? SHOWCASE_WORLDS.filter(w => w.id === onlyWorld)
+    : SHOWCASE_WORLDS;
+  const models = [
+    { name: "gemini-3.1-flash-lite-image", size: "512" },
+    { name: "gemini-nano-banana-2.1", size: "1K" }
+  ];
+
+  for (const world of targets) {
+    const outPath = path.join(WORLDS_DIR, `${world.id}.jpg`);
+    if (!force && fs.existsSync(outPath)) {
+      console.log(`[make-media] public/media/worlds/${world.id}.jpg already exists (use --force to regenerate)`);
+      continue;
+    }
+    let saved = false;
+    for (const { name: model, size } of models) {
+      const t0 = Date.now();
+      console.log(`[make-media] Generating world backdrop ${world.id}.jpg with ${model} (${size})...`);
+      try {
+        const interaction = await ai.interactions.create({
+          model,
+          input: buildWorldPrompt(world),
+          response_format: {
+            type: "image",
+            mime_type: "image/jpeg",
+            aspect_ratio: "16:9",
+            image_size: size
+          },
+          store: false
+        });
+        const img = extractImage(interaction);
+        if (!img?.data) throw new Error(`No image output from ${model}`);
+        const buf = Buffer.from(img.data, "base64");
+        fs.writeFileSync(outPath, buf);
+        console.log(
+          `[make-media] Saved public/media/worlds/${world.id}.jpg (${(buf.length / 1024).toFixed(1)} KB, ${img.mime_type || "image/jpeg"}) in ${Date.now() - t0}ms`
+        );
+        saved = true;
+        break;
+      } catch (err) {
+        console.warn(`[make-media] World ${world.id} (${model}) failed: ${safeErrorMessage(err)}`);
+      }
+    }
+    if (!saved) {
+      throw new Error(`Failed to generate world backdrop ${world.id}`);
+    }
+  }
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   fs.mkdirSync(MEDIA_DIR, { recursive: true });
   const ai = getClient();
+
+  if (args.worldsOnly) {
+    await generateWorldBackdrops(ai, { force: args.force, onlyWorld: args.onlyWorld });
+    return;
+  }
 
   if (!args.videoOnly) {
     if (args.force || !fs.existsSync(HERO_JPG)) {
