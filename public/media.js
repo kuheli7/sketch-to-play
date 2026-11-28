@@ -32,18 +32,80 @@
   // Pre-rendered Gemini-painted storybook backdrops for unmodified built-in sample worlds
   // (instant ~15ms load, zero API wait, and still work if the lab API key is later disabled).
   const STATIC_WORLDS = Object.freeze({
-    "turbo-drift": { url: "/media/worlds/turbo-drift.jpg", theme: "terracotta", gameMode: "racer" },
-    "sunstone-runner": { url: "/media/worlds/turbo-drift.jpg", theme: "terracotta", gameMode: "custom" },
-    "dino-dash": { url: "/media/worlds/turbo-drift.jpg", theme: "terracotta", gameMode: "rush" },
-    "sky-jumper": { url: "/media/worlds/sky-jumper.jpg", theme: "moss", gameMode: "platformer" },
-    "fruit-catcher": { url: "/media/worlds/sky-jumper.jpg", theme: "moss", gameMode: "custom" },
-    "star-blaster": { url: "/media/worlds/star-blaster.jpg", theme: "space", gameMode: "blaster" },
-    "space-tag": { url: "/media/worlds/star-blaster.jpg", theme: "space", gameMode: "chase" },
-    "flappy-dragon": { url: "/media/worlds/flappy-dragon.jpg", theme: "candy", gameMode: "custom" },
-    "manor-detective": { url: "/media/worlds/manor-detective.jpg", theme: "lantern", gameMode: "custom" },
-    "sunlit-courtyard": { url: "/media/worlds/sunlit-courtyard.jpg", theme: "pastel", gameMode: "quest" },
-    "pearl-reef": { url: "/media/worlds/pearl-reef.jpg", theme: "coastal", gameMode: "treasure" }
+    "turbo-drift": {
+      url: "/media/worlds/turbo-drift.jpg",
+      title: "turbo paper speedway",
+      theme: "terracotta",
+      gameMode: "racer"
+    },
+    "sunstone-runner": {
+      url: "/media/worlds/turbo-drift.jpg",
+      title: "sunstone jump runner",
+      theme: "terracotta",
+      gameMode: "custom"
+    },
+    "dino-dash": {
+      url: "/media/worlds/turbo-drift.jpg",
+      title: "volcano dino dash",
+      theme: "terracotta",
+      gameMode: "rush"
+    },
+    "sky-jumper": {
+      url: "/media/worlds/sky-jumper.jpg",
+      title: "cloud hop ledges",
+      theme: "moss",
+      gameMode: "platformer"
+    },
+    "fruit-catcher": {
+      url: "/media/worlds/sky-jumper.jpg",
+      title: "starfruit orchard catch",
+      theme: "moss",
+      gameMode: "custom"
+    },
+    "star-blaster": {
+      url: "/media/worlds/star-blaster.jpg",
+      title: "nebula laser arena",
+      theme: "space",
+      gameMode: "blaster"
+    },
+    "space-tag": {
+      url: "/media/worlds/star-blaster.jpg",
+      title: "starlight monster tag",
+      theme: "space",
+      gameMode: "chase"
+    },
+    "flappy-dragon": {
+      url: "/media/worlds/flappy-dragon.jpg",
+      title: "flappy candy dragon",
+      theme: "candy",
+      gameMode: "custom"
+    },
+    "manor-detective": {
+      url: "/media/worlds/manor-detective.jpg",
+      title: "lantern manor clues",
+      theme: "lantern",
+      gameMode: "custom"
+    },
+    "sunlit-courtyard": {
+      url: "/media/worlds/sunlit-courtyard.jpg",
+      title: "sunny notebook quest",
+      theme: "pastel",
+      gameMode: "quest"
+    },
+    "pearl-reef": {
+      url: "/media/worlds/pearl-reef.jpg",
+      title: "coral pearl lock",
+      theme: "coastal",
+      gameMode: "treasure"
+    }
   });
+
+  const STATIC_WORLDS_BY_SIG = Object.freeze(
+    Object.values(STATIC_WORLDS).reduce((acc, entry) => {
+      acc[`${entry.title}::${entry.theme}::${entry.gameMode}`] = entry.url;
+      return acc;
+    }, {})
+  );
 
   const imageCache = new Map();
   const pendingCache = new Map();
@@ -257,13 +319,20 @@
     if (!level || typeof level !== "object" || options?.skipStatic) return null;
     if (resolveSketchUrl(level)) return null;
     const id = typeof level.id === "string" ? level.id.trim().toLowerCase() : "";
-    if (!id) return null;
-    const entry = STATIC_WORLDS[id];
-    if (!entry) return null;
-    const theme = String(level.theme || entry.theme).trim().toLowerCase();
-    const gameMode = String(level.gameMode || entry.gameMode).trim().toLowerCase();
-    if (theme !== entry.theme || gameMode !== entry.gameMode) return null;
-    return entry.url;
+    if (id) {
+      const entry = STATIC_WORLDS[id];
+      if (!entry) return null;
+      const theme = String(level.theme || entry.theme).trim().toLowerCase();
+      const gameMode = String(level.gameMode || entry.gameMode).trim().toLowerCase();
+      if (theme !== entry.theme || gameMode !== entry.gameMode) return null;
+      return entry.url;
+    }
+    // Also match unmodified built-in samples opened via shared QR links or server fallback (where id is omitted)
+    const title = String(level.title || "").trim().toLowerCase();
+    const theme = String(level.theme || "").trim().toLowerCase();
+    const gameMode = String(level.gameMode || "").trim().toLowerCase();
+    if (!title || !theme || !gameMode) return null;
+    return STATIC_WORLDS_BY_SIG[`${title}::${theme}::${gameMode}`] || null;
   }
 
   function imageToCompactDataUrl(img, maxDim = 512) {
@@ -460,6 +529,14 @@
           : null) ||
         boundedGet(dataUrlCache, key) ||
         null;
+      if (!artDataUrl && pendingCache.has(key)) {
+        await raceWithAbort(
+          Promise.race([pendingCache.get(key).catch(() => null), sleepSoft(4000, signal)]),
+          signal
+        );
+        if (signal?.aborted) return null;
+        artDataUrl = boundedGet(dataUrlCache, key) || null;
+      }
       if (!artDataUrl) {
         const cachedImg = boundedGet(imageCache, key);
         if (cachedImg) {

@@ -128,6 +128,9 @@
     if (t === "ocean" || t === "coastal") return "ocean";
     if (t === "moss" || t === "jungle" || t === "forest" || t === "meadow") return "nature";
     if (t === "terracotta" || t === "lava" || t === "desert" || t === "sunset") return "warm";
+    if (t === "snow" || t === "winter" || t === "candy" || t === "pastel" || t === "castle") {
+      return "dreamy";
+    }
 
     const accentRgb = parseHexRgb(palette?.accent);
     const bgRgb = parseHexRgb(palette?.bg);
@@ -136,7 +139,9 @@
       const aHsl = rgbToHsl(accentRgb[0], accentRgb[1], accentRgb[2]);
       const bHsl = bgRgb ? rgbToHsl(bgRgb[0], bgRgb[1], bgRgb[2]) : null;
       if (aHsl.s > 0.16) {
-        if (dark && aHsl.h >= 212 && aHsl.h <= 245 && aHsl.s > 0.24) return "space";
+        if (dark && aHsl.h >= 205 && aHsl.h <= 278 && aHsl.s > 0.22 && (!bHsl || (bHsl.h >= 195 && bHsl.h <= 285))) {
+          return "space";
+        }
         if (dark && aHsl.h >= 24 && aHsl.h <= 56 && aHsl.s > 0.22) return "lantern";
         if (aHsl.h >= 172 && aHsl.h <= 211) return "ocean";
         if (aHsl.h >= 82 && aHsl.h <= 171) return "nature";
@@ -146,6 +151,13 @@
       }
     }
     return "dreamy";
+  }
+
+  function sameImageSource(a, b) {
+    if (a === b) return true;
+    const sa = resolveImageSource(a);
+    const sb = resolveImageSource(b);
+    return Boolean(sa && sb && sa === sb);
   }
 
   function palettesEqual(a, b) {
@@ -266,6 +278,133 @@
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 64);
     return c;
+  }
+
+  /**
+   * Reframe a 16:9 peripheral-framed storybook painting into a portrait canvas so phone
+   * screens display the painted top/bottom world scenery (arches, mesas, coral, lanterns,
+   * clouds, hills) at natural 1:1 pixel proportions instead of zooming into the empty center.
+   */
+  function buildPortraitBackdropCanvas(imgObj, palette, targetAspect) {
+    try {
+      const srcW = imgObj?.naturalWidth || imgObj?.width || 0;
+      const srcH = imgObj?.naturalHeight || imgObj?.height || 0;
+      if (!srcW || !srcH || srcW <= srcH * 1.1) return null;
+
+      const safeAspect = Math.max(0.42, Math.min(0.85, targetAspect || 0.5));
+      const cw = 480;
+      const ch = Math.max(560, Math.min(1160, Math.round(cw / safeAspect)));
+
+      const c = document.createElement("canvas");
+      c.width = cw;
+      c.height = ch;
+      const ctx = c.getContext("2d");
+      if (!ctx) return null;
+
+      // 1. Base palette vertical wash
+      const grad = ctx.createLinearGradient(0, 0, 0, ch);
+      grad.addColorStop(0, palette.bg);
+      grad.addColorStop(0.55, palette.surface);
+      grad.addColorStop(1, palette.bg);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, cw, ch);
+
+      // 2. Soft low-opacity center-cropped wash to unify paper grain & hue
+      const coverScale = Math.max(cw / srcW, ch / srcH);
+      const ambW = srcW * coverScale;
+      const ambH = srcH * coverScale;
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      ctx.drawImage(imgObj, (cw - ambW) / 2, (ch - ambH) / 2, ambW, ambH);
+      ctx.restore();
+
+      const drawFeatheredBand = ({ srcY, srcBandH, destY, destW, fadeEdge }) => {
+        const destH = Math.max(1, Math.round((srcBandH / srcW) * destW));
+        const strip = document.createElement("canvas");
+        strip.width = cw;
+        strip.height = destH;
+        const sctx = strip.getContext("2d");
+        if (!sctx) return destH;
+        const dx = Math.round((cw - destW) / 2);
+        sctx.drawImage(imgObj, 0, srcY, srcW, srcBandH, dx, 0, destW, destH);
+        sctx.globalCompositeOperation = "destination-in";
+        const mask = sctx.createLinearGradient(0, 0, 0, destH);
+        if (fadeEdge === "bottom") {
+          mask.addColorStop(0, "rgba(0,0,0,1)");
+          mask.addColorStop(0.56, "rgba(0,0,0,0.95)");
+          mask.addColorStop(0.84, "rgba(0,0,0,0.36)");
+          mask.addColorStop(1, "rgba(0,0,0,0)");
+        } else {
+          mask.addColorStop(0, "rgba(0,0,0,0)");
+          mask.addColorStop(0.16, "rgba(0,0,0,0.36)");
+          mask.addColorStop(0.44, "rgba(0,0,0,0.95)");
+          mask.addColorStop(1, "rgba(0,0,0,1)");
+        }
+        sctx.fillStyle = mask;
+        sctx.fillRect(0, 0, cw, destH);
+        ctx.drawImage(strip, 0, destY);
+        return destH;
+      };
+
+      const destW = cw;
+      const bleedPad = Math.round(ch * 0.072);
+      const dx = 0;
+
+      // 3. Top scenery crown (arches, lanterns, clouds, mesas, planets, coral)
+      const topSrcH = Math.round(srcH * 0.68);
+      if (bleedPad > 0) {
+        const topFullH = Math.round((topSrcH / srcW) * destW);
+        const mirH = Math.min(bleedPad + 4, topFullH);
+        const mirSrcH = Math.max(4, Math.round((mirH / destW) * srcW));
+        ctx.save();
+        ctx.translate(0, bleedPad);
+        ctx.scale(1, -1);
+        ctx.drawImage(imgObj, 0, 0, srcW, mirSrcH, dx, 0, destW, mirH);
+        ctx.restore();
+      }
+      drawFeatheredBand({
+        srcY: 0,
+        srcBandH: topSrcH,
+        destY: bleedPad,
+        destW,
+        fadeEdge: "bottom"
+      });
+
+      // 4. Bottom foreground scenery (hills, dunes, kelp, parlor rug, garden flowers)
+      const botSrcH = Math.round(srcH * 0.72);
+      const botDestH = Math.round((botSrcH / srcW) * destW);
+      const botY = ch - bleedPad - botDestH;
+      if (bleedPad > 0) {
+        const mirH = Math.min(bleedPad + 4, botDestH);
+        const mirSrcH = Math.max(4, Math.round((mirH / destW) * srcW));
+        ctx.save();
+        ctx.translate(0, ch - bleedPad);
+        ctx.scale(1, -1);
+        ctx.drawImage(
+          imgObj,
+          0,
+          Math.max(0, srcH - mirSrcH),
+          srcW,
+          mirSrcH,
+          dx,
+          -mirH,
+          destW,
+          mirH
+        );
+        ctx.restore();
+      }
+      drawFeatheredBand({
+        srcY: Math.max(0, srcH - botSrcH),
+        srcBandH: botSrcH,
+        destY: botY,
+        destW,
+        fadeEdge: "top"
+      });
+
+      return c;
+    } catch {
+      return null;
+    }
   }
 
   function createPaperShape(THREE, kind) {
@@ -596,7 +735,7 @@
         return [
           { kind: "hill", x: -1.36, y: -3.48, z: -3.55, s: 1.2, role: "secondary", op: 0.42, grounded: true },
           { kind: "hill", x: 1.42, y: -3.56, z: -3.45, s: 1.14, role: "accent", op: 0.35, grounded: true },
-          { kind: "cloud", x: -1.28, y: 2.65, z: -2.6, s: 0.72, role: "secondary", op: 0.5 },
+          { kind: dark ? "sparkle" : "cloud", x: -1.28, y: 2.65, z: -2.6, s: dark ? 0.44 : 0.72, role: dark ? "primary" : "secondary", op: dark ? 0.78 : 0.5 },
           { kind: dark ? "crescent" : "cloud", x: 1.32, y: 2.55, z: -2.75, s: 0.76, role: "primary", op: dark ? 0.82 : 0.54 },
           { kind: "diamond", x: -1.18, y: 1.78, z: -1.85, s: 0.36, role: "accent", op: 0.7 },
           { kind: "sparkle", x: 1.2, y: -1.76, z: -1.85, s: 0.36, role: "primary", op: 0.74 },
@@ -607,7 +746,7 @@
       return [
         { kind: "hill", x: -5.75, y: -3.28, z: -3.65, s: 1.72, role: "secondary", op: 0.42, grounded: true },
         { kind: "hill", x: 5.8, y: -3.36, z: -3.5, s: 1.64, role: "accent", op: 0.35, grounded: true },
-        { kind: "cloud", x: -6.12, y: 2.45, z: -3.1, s: 0.96, role: "secondary", op: 0.54 },
+        { kind: dark ? "sparkle" : "cloud", x: -6.12, y: 2.45, z: -3.1, s: dark ? 0.52 : 0.96, role: dark ? "primary" : "secondary", op: dark ? 0.78 : 0.54 },
         { kind: dark ? "crescent" : "cloud", x: 6.18, y: 2.38, z: -3.15, s: dark ? 0.94 : 1.0, role: "primary", op: dark ? 0.84 : 0.58 },
         { kind: "diamond", x: -5.6, y: 1.08, z: -1.9, s: 0.46, role: "accent", op: 0.72 },
         { kind: "sparkle", x: 5.64, y: 1.18, z: -2.0, s: 0.44, role: "primary", op: 0.74 },
@@ -710,42 +849,112 @@
     disposables.push(artMat);
 
     let activeArtTex = null;
+    let activeArtRawImg = null;
+    let activeArtIsPortrait = false;
+    let activeArtAspect = 16 / 9;
     let artTargetOpacity = 0;
+    let artLoadSeq = 0;
 
     function getArtMaxOpacity() {
       return palCols.dark ? 0.88 : 0.95;
     }
 
-    function applyArtTexture(nextImage) {
-      currentImage = nextImage;
-      if (activeArtTex) {
-        activeArtTex.dispose();
-        activeArtTex = null;
+    function applyArtMeshScale(visW, visH) {
+      if (!visW || !visH) return;
+      if (activeArtIsPortrait && activeArtAspect > 0) {
+        const coverH = Math.max(visH * 1.14, (visW * 1.14) / activeArtAspect);
+        const coverW = coverH * activeArtAspect;
+        artMesh.scale.set(coverW / 16, coverH / 9, 1);
+      } else {
+        const coverScale = Math.max((visH * 1.24) / 9, (visW * 1.24) / 16);
+        artMesh.scale.set(coverScale, coverScale, 1);
       }
+    }
+
+    function getCurrentVisibleBackdropDims() {
+      const rect = layer.getBoundingClientRect();
+      const w = Math.max(1, Math.round(rect.width || width || el.clientWidth || global.innerWidth || 640));
+      const h = Math.max(1, Math.round(rect.height || height || el.clientHeight || global.innerHeight || 360));
+      const aspect = w / h;
+      const vFovRad = (camera.fov * Math.PI) / 180;
+      const dist = camera.position.z - backdropMesh.position.z;
+      const visH = 2 * dist * Math.tan(vFovRad / 2);
+      const visW = visH * aspect;
+      return { w, h, aspect, portrait: h > w * 1.05, visW, visH };
+    }
+
+    function bindArtTextureForViewport(imgObj, { preserveOpacity = false } = {}) {
+      if (destroyed || !imgObj) return;
+      const dims = getCurrentVisibleBackdropDims();
+      let texSource = imgObj;
+      let isPortraitTex = false;
+      let texAspect = 16 / 9;
+
+      if (dims.portrait) {
+        const framed = buildPortraitBackdropCanvas(imgObj, currentPalette, dims.aspect);
+        if (framed) {
+          texSource = framed;
+          isPortraitTex = true;
+          texAspect = framed.width / framed.height;
+        }
+      } else {
+        const nw = imgObj.naturalWidth || imgObj.width || 16;
+        const nh = imgObj.naturalHeight || imgObj.height || 9;
+        texAspect = nw / Math.max(1, nh);
+      }
+
+      const tex =
+        typeof HTMLCanvasElement !== "undefined" && texSource instanceof HTMLCanvasElement
+          ? new THREE.CanvasTexture(texSource)
+          : new THREE.Texture(texSource);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      if (activeArtTex) activeArtTex.dispose();
+      activeArtTex = tex;
+      activeArtIsPortrait = isPortraitTex;
+      activeArtAspect = texAspect;
+      layer.dataset.artFraming = isPortraitTex ? "portrait" : "landscape";
+      artMat.map = tex;
+      artMat.needsUpdate = true;
+      artTargetOpacity = getArtMaxOpacity();
+      applyArtMeshScale(dims.visW, dims.visH);
+
+      if (reduced) {
+        artMat.opacity = artTargetOpacity;
+        renderOnce();
+      } else if (preserveOpacity) {
+        artMat.opacity = Math.max(artMat.opacity, artTargetOpacity);
+      } else {
+        artMat.opacity = 0;
+      }
+    }
+
+    function applyArtTexture(nextImage, { force = false } = {}) {
+      if (!force && activeArtTex && nextImage && sameImageSource(currentImage, nextImage)) {
+        return;
+      }
+      const seq = ++artLoadSeq;
+      currentImage = nextImage;
       if (!nextImage) {
+        activeArtRawImg = null;
+        activeArtIsPortrait = false;
+        activeArtAspect = 16 / 9;
+        if (activeArtTex) {
+          activeArtTex.dispose();
+          activeArtTex = null;
+        }
         artMat.map = null;
         artMat.opacity = 0;
         artTargetOpacity = 0;
         artMat.needsUpdate = true;
+        delete layer.dataset.artFraming;
         return;
       }
 
-      const bindTexture = imgObj => {
-        if (destroyed || !imgObj) return;
-        const tex = new THREE.Texture(imgObj);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.needsUpdate = true;
-        if (activeArtTex) activeArtTex.dispose();
-        activeArtTex = tex;
-        artMat.map = tex;
-        artMat.needsUpdate = true;
-        artTargetOpacity = getArtMaxOpacity();
-        if (reduced) {
-          artMat.opacity = artTargetOpacity;
-          renderOnce();
-        } else {
-          artMat.opacity = 0;
-        }
+      const onLoaded = imgObj => {
+        if (destroyed || seq !== artLoadSeq || !imgObj) return;
+        activeArtRawImg = imgObj;
+        bindArtTextureForViewport(imgObj, { preserveOpacity: false });
       };
 
       if (typeof nextImage === "string") {
@@ -753,7 +962,7 @@
         loader.setCrossOrigin("anonymous");
         loader.load(
           nextImage,
-          imgObj => bindTexture(imgObj),
+          imgObj => onLoaded(imgObj),
           undefined,
           () => {
             // Fail soft if URL fails to decode
@@ -764,9 +973,9 @@
         (typeof HTMLCanvasElement !== "undefined" && nextImage instanceof HTMLCanvasElement)
       ) {
         if (nextImage instanceof HTMLImageElement && !nextImage.complete) {
-          nextImage.addEventListener("load", () => bindTexture(nextImage), { once: true });
+          nextImage.addEventListener("load", () => onLoaded(nextImage), { once: true });
         } else {
-          bindTexture(nextImage);
+          onLoaded(nextImage);
         }
       }
     }
@@ -952,7 +1161,12 @@
       const visW = visH * aspect;
       const coverScale = Math.max((visH * 1.24) / 9, (visW * 1.24) / 16);
       backdropMesh.scale.set(coverScale, coverScale, 1);
-      artMesh.scale.set(coverScale, coverScale, 1);
+
+      if (activeArtRawImg && portrait !== activeArtIsPortrait) {
+        bindArtTextureForViewport(activeArtRawImg, { preserveOpacity: true });
+      } else {
+        applyArtMeshScale(visW, visH);
+      }
 
       // Keep landscape perimeter cutouts hugging the outer wings from 4:3 tablets to 21:9 ultrawides
       applyWingSpread(aspect, portrait);
@@ -1168,6 +1382,7 @@
           activeArtTex.dispose();
           activeArtTex = null;
         }
+        activeArtRawImg = null;
         for (const d of disposables) {
           try {
             d.dispose();
