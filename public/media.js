@@ -148,7 +148,7 @@
   const ready = (async function syncStatus() {
     try {
       if (typeof global.fetch !== "function") return available;
-      const res = await fetch("/api/media/status", { method: "GET" });
+      const res = await fetch("/api/media/status", { method: "GET", cache: "no-store" });
       if (!res.ok) return available;
       const data = await res.json().catch(() => null);
       if (data && typeof data === "object") {
@@ -184,7 +184,22 @@
   function resolveSketchUrl(level) {
     const raw =
       level?.sketchDataUrl || level?.sourcePhotoDataUrl || level?.photoDataUrl || null;
-    return typeof raw === "string" && raw.startsWith("data:image/") ? raw : null;
+    if (typeof raw === "string" && raw.startsWith("data:image/")) return raw;
+    // Recover the active uploaded/drawn sketch from Screen 2's preview DOM for non-sample levels
+    // if the caller didn't attach sketchDataUrl directly onto the level object.
+    const id = typeof level?.id === "string" ? level.id.trim().toLowerCase() : "";
+    if (!id || !STATIC_WORLDS[id]) {
+      try {
+        const previewImg =
+          typeof document !== "undefined" &&
+          document.querySelector('#sketchPreviewCard:not(.no-photo) #stampPhotoBox img[src^="data:image/"]');
+        const domSrc = previewImg?.getAttribute?.("src") || "";
+        if (domSrc.startsWith("data:image/")) return domSrc;
+      } catch {
+        // Ignore DOM read errors
+      }
+    }
+    return null;
   }
 
   function makeCacheKey(level) {
@@ -591,7 +606,7 @@
         if (signal?.aborted) return null;
         const poll = await fetchJsonSoft(
           `/api/trailer/${encodeURIComponent(start.id)}`,
-          { method: "GET" },
+          { method: "GET", cache: "no-store" },
           14000,
           signal
         );

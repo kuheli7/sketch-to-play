@@ -347,36 +347,56 @@
       };
 
       const destW = cw;
-      const bleedPad = Math.round(ch * 0.072);
+      const bleedPad = Math.round(ch * 0.032);
+      const bandPresence = 1.18;
       const dx = 0;
 
       // 3. Top scenery crown (arches, lanterns, clouds, mesas, planets, coral)
-      const topSrcH = Math.round(srcH * 0.68);
+      const topSrcH = Math.round(srcH * 0.74);
+      const topDestH = Math.round((topSrcH / srcW) * destW * bandPresence);
       if (bleedPad > 0) {
-        const topFullH = Math.round((topSrcH / srcW) * destW);
-        const mirH = Math.min(bleedPad + 4, topFullH);
-        const mirSrcH = Math.max(4, Math.round((mirH / destW) * srcW));
+        const mirH = Math.min(bleedPad + 4, topDestH);
+        const mirSrcH = Math.max(4, Math.round((mirH / (destW * bandPresence)) * srcW));
         ctx.save();
         ctx.translate(0, bleedPad);
         ctx.scale(1, -1);
         ctx.drawImage(imgObj, 0, 0, srcW, mirSrcH, dx, 0, destW, mirH);
         ctx.restore();
       }
-      drawFeatheredBand({
-        srcY: 0,
-        srcBandH: topSrcH,
-        destY: bleedPad,
-        destW,
-        fadeEdge: "bottom"
-      });
+      {
+        const strip = document.createElement("canvas");
+        strip.width = cw;
+        strip.height = Math.max(1, topDestH);
+        const sctx = strip.getContext("2d");
+        if (sctx) {
+          sctx.drawImage(imgObj, 0, 0, srcW, topSrcH, dx, 0, destW, topDestH);
+          sctx.globalCompositeOperation = "destination-in";
+          const mask = sctx.createLinearGradient(0, 0, 0, topDestH);
+          mask.addColorStop(0, "rgba(0,0,0,1)");
+          mask.addColorStop(0.58, "rgba(0,0,0,0.94)");
+          mask.addColorStop(0.84, "rgba(0,0,0,0.34)");
+          mask.addColorStop(1, "rgba(0,0,0,0)");
+          sctx.fillStyle = mask;
+          sctx.fillRect(0, 0, cw, topDestH);
+          ctx.drawImage(strip, 0, bleedPad);
+        } else {
+          drawFeatheredBand({
+            srcY: 0,
+            srcBandH: topSrcH,
+            destY: bleedPad,
+            destW,
+            fadeEdge: "bottom"
+          });
+        }
+      }
 
       // 4. Bottom foreground scenery (hills, dunes, kelp, parlor rug, garden flowers)
-      const botSrcH = Math.round(srcH * 0.72);
-      const botDestH = Math.round((botSrcH / srcW) * destW);
+      const botSrcH = Math.round(srcH * 0.74);
+      const botDestH = Math.round((botSrcH / srcW) * destW * bandPresence);
       const botY = ch - bleedPad - botDestH;
       if (bleedPad > 0) {
         const mirH = Math.min(bleedPad + 4, botDestH);
-        const mirSrcH = Math.max(4, Math.round((mirH / destW) * srcW));
+        const mirSrcH = Math.max(4, Math.round((mirH / (destW * bandPresence)) * srcW));
         ctx.save();
         ctx.translate(0, ch - bleedPad);
         ctx.scale(1, -1);
@@ -393,13 +413,32 @@
         );
         ctx.restore();
       }
-      drawFeatheredBand({
-        srcY: Math.max(0, srcH - botSrcH),
-        srcBandH: botSrcH,
-        destY: botY,
-        destW,
-        fadeEdge: "top"
-      });
+      {
+        const strip = document.createElement("canvas");
+        strip.width = cw;
+        strip.height = Math.max(1, botDestH);
+        const sctx = strip.getContext("2d");
+        if (sctx) {
+          sctx.drawImage(imgObj, 0, Math.max(0, srcH - botSrcH), srcW, botSrcH, dx, 0, destW, botDestH);
+          sctx.globalCompositeOperation = "destination-in";
+          const mask = sctx.createLinearGradient(0, 0, 0, botDestH);
+          mask.addColorStop(0, "rgba(0,0,0,0)");
+          mask.addColorStop(0.16, "rgba(0,0,0,0.34)");
+          mask.addColorStop(0.42, "rgba(0,0,0,0.94)");
+          mask.addColorStop(1, "rgba(0,0,0,1)");
+          sctx.fillStyle = mask;
+          sctx.fillRect(0, 0, cw, botDestH);
+          ctx.drawImage(strip, 0, botY);
+        } else {
+          drawFeatheredBand({
+            srcY: Math.max(0, srcH - botSrcH),
+            srcBandH: botSrcH,
+            destY: botY,
+            destW,
+            fadeEdge: "top"
+          });
+        }
+      }
 
       return c;
     } catch {
@@ -455,26 +494,38 @@
       }
       shape.closePath();
     } else if (kind === "leaf") {
-      shape.moveTo(0, -0.44);
-      shape.bezierCurveTo(0.36, -0.26, 0.38, 0.22, 0, 0.46);
-      shape.bezierCurveTo(-0.38, 0.22, -0.36, -0.26, 0, -0.44);
+      shape.moveTo(0, -0.46);
+      shape.bezierCurveTo(0.36, -0.24, 0.36, 0.22, 0, 0.48);
+      shape.bezierCurveTo(-0.36, 0.22, -0.36, -0.24, 0, -0.46);
       shape.closePath();
+      const vein = new THREE.Path();
+      vein.moveTo(0, -0.22);
+      vein.quadraticCurveTo(0.055, 0, 0, 0.22);
+      vein.quadraticCurveTo(-0.055, 0, 0, -0.22);
+      shape.holes.push(vein);
     } else if (kind === "ring") {
       shape.absarc(0, 0, 0.42, 0, Math.PI * 2, false);
       const hole = new THREE.Path();
-      hole.absarc(0, 0, 0.25, 0, Math.PI * 2, true);
+      hole.absarc(0, 0, 0.26, 0, Math.PI * 2, true);
       shape.holes.push(hole);
     } else if (kind === "lantern") {
-      // Cozy paper lantern silhouette with small top cap and tapered base
-      shape.moveTo(-0.14, 0.44);
-      shape.lineTo(0.14, 0.44);
-      shape.lineTo(0.18, 0.34);
-      shape.bezierCurveTo(0.38, 0.22, 0.38, -0.2, 0.16, -0.34);
-      shape.lineTo(0.12, -0.44);
-      shape.lineTo(-0.12, -0.44);
-      shape.lineTo(-0.16, -0.34);
-      shape.bezierCurveTo(-0.38, -0.2, -0.38, 0.22, -0.18, 0.34);
+      // Delicate openwork paper lantern with cap, tapered frame, and arched glowing window cutout
+      shape.moveTo(-0.14, 0.46);
+      shape.lineTo(0.14, 0.46);
+      shape.lineTo(0.2, 0.32);
+      shape.bezierCurveTo(0.34, 0.18, 0.34, -0.18, 0.17, -0.34);
+      shape.lineTo(0.11, -0.44);
+      shape.lineTo(-0.11, -0.44);
+      shape.lineTo(-0.17, -0.34);
+      shape.bezierCurveTo(-0.34, -0.18, -0.34, 0.18, -0.2, 0.32);
       shape.closePath();
+      const win = new THREE.Path();
+      win.moveTo(-0.13, -0.22);
+      win.lineTo(0.13, -0.22);
+      win.bezierCurveTo(0.18, -0.06, 0.18, 0.14, 0.1, 0.22);
+      win.quadraticCurveTo(0, 0.28, -0.1, 0.22);
+      win.bezierCurveTo(-0.18, 0.14, -0.18, -0.06, -0.13, -0.22);
+      shape.holes.push(win);
     } else if (kind === "wave") {
       shape.moveTo(-1.65, -1.25);
       shape.quadraticCurveTo(-1.18, 0.28, -0.64, 0.08);
@@ -491,12 +542,12 @@
       shape.absellipse(0, 0, 0.44, 0.28, 0, Math.PI * 2, false, 0);
     }
     const extrudeOpts = {
-      depth: 0.035,
+      depth: 0.045,
       bevelEnabled: true,
-      bevelThickness: 0.015,
-      bevelSize: 0.015,
-      bevelSegments: 2,
-      curveSegments: 10
+      bevelThickness: 0.02,
+      bevelSize: 0.018,
+      bevelSegments: 3,
+      curveSegments: 12
     };
     return new THREE.ExtrudeGeometry(shape, extrudeOpts);
   }
@@ -510,8 +561,8 @@
       const y = pos.getY(i);
       const nx = x / 8;
       const ny = y / 4.5;
-      // Gentle concave storybook cyclorama curve
-      const zCurve = nx * nx * 1.15 + ny * ny * 0.22;
+      // Gentle concave storybook cyclorama curve (preserves outer-wing scenery proportions)
+      const zCurve = nx * nx * 0.58 + ny * ny * 0.14;
       pos.setZ(i, zCurve);
     }
     geom.computeVertexNormals();
@@ -553,16 +604,39 @@
     ].join(";");
     layer.appendChild(imgEl);
 
-    const applyImage = nextImg => {
-      const src = resolveImageSource(nextImg);
-      if (!src) {
-        imgEl.style.opacity = "0";
-        return;
+    let currentPal = palette;
+    let currentImg = null;
+    let loadedImgObj = null;
+    let loadSeq = 0;
+    let destroyed = false;
+    let lastPortrait = null;
+
+    const renderFramed = imgObj => {
+      if (destroyed || !imgObj) return;
+      const rect = layer.getBoundingClientRect();
+      const w = Math.max(1, Math.round(rect.width || el.clientWidth || global.innerWidth || 640));
+      const h = Math.max(1, Math.round(rect.height || el.clientHeight || global.innerHeight || 360));
+      const portrait = h > w * 1.05;
+      lastPortrait = portrait;
+      if (portrait) {
+        const framed = buildPortraitBackdropCanvas(imgObj, currentPal, w / h);
+        if (framed) {
+          try {
+            imgEl.src = framed.toDataURL("image/jpeg", 0.85);
+            imgEl.style.opacity = "0.92";
+            layer.dataset.artFraming = "portrait";
+            return;
+          } catch {
+            // Fall through to raw image
+          }
+        }
       }
+      layer.dataset.artFraming = "landscape";
+      const src = resolveImageSource(imgObj);
       if (typeof src === "string") {
         imgEl.src = src;
         imgEl.style.opacity = "0.92";
-      } else if (typeof src.toDataURL === "function") {
+      } else if (src && typeof src.toDataURL === "function") {
         try {
           imgEl.src = src.toDataURL("image/jpeg", 0.85);
           imgEl.style.opacity = "0.92";
@@ -572,6 +646,72 @@
       }
     };
 
+    const applyImage = nextImg => {
+      currentImg = nextImg;
+      const seq = ++loadSeq;
+      const src = resolveImageSource(nextImg);
+      if (!src) {
+        loadedImgObj = null;
+        imgEl.style.opacity = "0";
+        delete layer.dataset.artFraming;
+        return;
+      }
+      if (typeof HTMLImageElement !== "undefined" && nextImg instanceof HTMLImageElement) {
+        if (nextImg.complete && nextImg.naturalWidth > 0) {
+          loadedImgObj = nextImg;
+          renderFramed(nextImg);
+        } else {
+          nextImg.addEventListener(
+            "load",
+            () => {
+              if (!destroyed && seq === loadSeq) {
+                loadedImgObj = nextImg;
+                renderFramed(nextImg);
+              }
+            },
+            { once: true }
+          );
+        }
+        return;
+      }
+      if (typeof HTMLCanvasElement !== "undefined" && nextImg instanceof HTMLCanvasElement) {
+        loadedImgObj = nextImg;
+        renderFramed(nextImg);
+        return;
+      }
+      if (typeof src === "string") {
+        const probe = new Image();
+        probe.decoding = "async";
+        probe.onload = () => {
+          if (!destroyed && seq === loadSeq && probe.naturalWidth > 0) {
+            loadedImgObj = probe;
+            renderFramed(probe);
+          }
+        };
+        probe.onerror = () => {
+          if (!destroyed && seq === loadSeq) imgEl.style.opacity = "0";
+        };
+        probe.src = src;
+      }
+    };
+
+    const onResize = () => {
+      if (destroyed || !loadedImgObj) return;
+      const rect = layer.getBoundingClientRect();
+      const w = Math.max(1, Math.round(rect.width || el.clientWidth || global.innerWidth || 640));
+      const h = Math.max(1, Math.round(rect.height || el.clientHeight || global.innerHeight || 360));
+      const portrait = h > w * 1.05;
+      if (portrait !== lastPortrait) {
+        renderFramed(loadedImgObj);
+      }
+    };
+    global.addEventListener("resize", onResize, { passive: true });
+    let resizeObserver = null;
+    if (typeof ResizeObserver === "function") {
+      resizeObserver = new ResizeObserver(onResize);
+      resizeObserver.observe(layer);
+    }
+
     applyImage(image);
 
     return {
@@ -580,14 +720,21 @@
       layer,
       update({ image: nextImage, palette: nextPalette }) {
         if (nextPalette) {
-          const p = normalizePalette(nextPalette);
-          layer.style.background = `linear-gradient(180deg, ${p.bg} 0%, ${p.surface} 65%, ${p.bg} 100%)`;
+          currentPal = normalizePalette(nextPalette);
+          layer.style.background = `linear-gradient(180deg, ${currentPal.bg} 0%, ${currentPal.surface} 65%, ${currentPal.bg} 100%)`;
+          if (loadedImgObj && lastPortrait) {
+            renderFramed(loadedImgObj);
+          }
         }
         if (nextImage !== undefined) {
+          if (nextImage && sameImageSource(currentImg, nextImage)) return;
           applyImage(nextImage);
         }
       },
       destroy() {
+        destroyed = true;
+        global.removeEventListener("resize", onResize);
+        if (resizeObserver) resizeObserver.disconnect();
         layer.remove();
       }
     };
@@ -600,28 +747,30 @@
     if (dark) {
       return {
         dark: true,
-        primary: new THREE.Color("#f6e7c1").lerp(baseAccent, 0.35),
-        secondary: baseSurface.clone().lerp(new THREE.Color("#ffffff"), 0.18),
-        accent: baseAccent.clone().lerp(new THREE.Color("#fff5d6"), 0.25),
-        particle: new THREE.Color("#fff6d6").lerp(baseAccent, 0.3),
-        ambientIntensity: 0.98,
-        hemiIntensity: 0.68,
-        dirIntensity: 0.68,
-        emissiveIntensity: 0.42,
-        opacityScale: 0.78
+        primary: new THREE.Color("#f8e8c4").lerp(baseAccent, 0.28),
+        secondary: baseSurface.clone().lerp(new THREE.Color("#ffffff"), 0.22),
+        accent: baseAccent.clone().lerp(new THREE.Color("#fff3d4"), 0.34),
+        particle: new THREE.Color("#fff6d6").lerp(baseAccent, 0.26),
+        ambientIntensity: 0.68,
+        hemiIntensity: 0.48,
+        dirIntensity: 1.08,
+        rimIntensity: 0.46,
+        emissiveIntensity: 0.24,
+        opacityScale: 0.8
       };
     }
     return {
       dark: false,
       primary: new THREE.Color("#fffcf6"),
-      secondary: baseSurface.clone().lerp(new THREE.Color("#ffffff"), 0.45),
-      accent: baseAccent.clone().lerp(new THREE.Color("#ffffff"), 0.28),
-      particle: new THREE.Color("#fffcf6").lerp(baseAccent, 0.35),
-      ambientIntensity: 1.55,
-      hemiIntensity: 0.95,
-      dirIntensity: 0.85,
-      emissiveIntensity: 0.28,
-      opacityScale: 1.0
+      secondary: baseSurface.clone().lerp(new THREE.Color("#ffffff"), 0.48),
+      accent: baseAccent.clone().lerp(new THREE.Color("#ffffff"), 0.24),
+      particle: new THREE.Color("#fffcf6").lerp(baseAccent, 0.32),
+      ambientIntensity: 1.12,
+      hemiIntensity: 0.68,
+      dirIntensity: 1.18,
+      rimIntensity: 0.42,
+      emissiveIntensity: 0.18,
+      opacityScale: 0.96
     };
   }
 
@@ -629,50 +778,50 @@
     if (mood === "space") {
       if (portrait) {
         return [
-          { kind: "crescent", x: 1.24, y: 2.68, z: -2.6, s: 0.74, role: "primary", op: 0.86 },
-          { kind: "ring", x: -1.22, y: 2.62, z: -2.55, s: 0.72, role: "accent", op: 0.64 },
-          { kind: "ring", x: 1.22, y: -2.68, z: -2.7, s: 0.66, role: "secondary", op: 0.56 },
-          { kind: "star", x: -0.64, y: 1.58, z: -1.85, s: 0.34, role: "primary", op: 0.82 },
-          { kind: "sparkle", x: 1.12, y: 1.56, z: -1.9, s: 0.34, role: "primary", op: 0.78 },
-          { kind: "star", x: -1.16, y: -2.26, z: -2.0, s: 0.36, role: "accent", op: 0.74 },
-          { kind: "sparkle", x: 0.58, y: -1.62, z: -1.85, s: 0.34, role: "accent", op: 0.76 }
+          { kind: "crescent", x: 1.24, y: 2.55, z: -2.6, s: 0.56, role: "primary", op: 0.84 },
+          { kind: "ring", x: -1.22, y: 2.48, z: -2.55, s: 0.54, role: "accent", op: 0.62 },
+          { kind: "ring", x: 1.22, y: -2.55, z: -2.7, s: 0.52, role: "secondary", op: 0.56 },
+          { kind: "star", x: -0.68, y: 1.56, z: -1.85, s: 0.3, role: "primary", op: 0.82 },
+          { kind: "sparkle", x: 1.12, y: 1.54, z: -1.9, s: 0.3, role: "primary", op: 0.78 },
+          { kind: "star", x: -1.16, y: -2.18, z: -2.0, s: 0.32, role: "accent", op: 0.74 },
+          { kind: "sparkle", x: 0.58, y: -1.6, z: -1.85, s: 0.3, role: "accent", op: 0.76 }
         ];
       }
       return [
-        { kind: "crescent", x: 6.18, y: 2.48, z: -3.1, s: 0.96, role: "primary", op: 0.86 },
-        { kind: "ring", x: -6.15, y: 2.28, z: -3.0, s: 0.94, role: "accent", op: 0.64 },
-        { kind: "ring", x: 6.22, y: -2.1, z: -2.85, s: 0.86, role: "secondary", op: 0.56 },
-        { kind: "star", x: -5.62, y: 1.05, z: -1.9, s: 0.44, role: "primary", op: 0.82 },
-        { kind: "sparkle", x: 5.58, y: 1.15, z: -2.0, s: 0.44, role: "primary", op: 0.78 },
-        { kind: "sparkle", x: -5.72, y: -0.92, z: -1.8, s: 0.42, role: "accent", op: 0.74 },
-        { kind: "star", x: 5.65, y: -0.78, z: -1.85, s: 0.4, role: "primary", op: 0.78 },
-        { kind: "diamond", x: -5.95, y: -2.35, z: -2.4, s: 0.44, role: "accent", op: 0.62 },
-        { kind: "sparkle", x: 5.85, y: 3.15, z: -2.5, s: 0.38, role: "accent", op: 0.7 }
+        { kind: "crescent", x: 6.18, y: 2.48, z: -3.1, s: 0.84, role: "primary", op: 0.86 },
+        { kind: "ring", x: -6.15, y: 2.28, z: -3.0, s: 0.82, role: "accent", op: 0.64 },
+        { kind: "ring", x: 6.22, y: -2.1, z: -2.85, s: 0.76, role: "secondary", op: 0.56 },
+        { kind: "star", x: -5.62, y: 1.05, z: -1.9, s: 0.4, role: "primary", op: 0.82 },
+        { kind: "sparkle", x: 5.58, y: 1.15, z: -2.0, s: 0.4, role: "primary", op: 0.78 },
+        { kind: "sparkle", x: -5.72, y: -0.92, z: -1.8, s: 0.38, role: "accent", op: 0.74 },
+        { kind: "star", x: 5.65, y: -0.78, z: -1.85, s: 0.36, role: "primary", op: 0.78 },
+        { kind: "diamond", x: -5.95, y: -2.35, z: -2.4, s: 0.4, role: "accent", op: 0.62 },
+        { kind: "sparkle", x: 5.85, y: 3.15, z: -2.5, s: 0.34, role: "accent", op: 0.7 }
       ];
     }
 
     if (mood === "lantern") {
       if (portrait) {
         return [
-          { kind: "crescent", x: 1.24, y: 2.68, z: -2.6, s: 0.74, role: "primary", op: 0.86 },
-          { kind: "lantern", x: -1.22, y: 2.62, z: -2.45, s: 0.68, role: "accent", op: 0.78 },
-          { kind: "lantern", x: 1.22, y: -2.62, z: -2.45, s: 0.66, role: "accent", op: 0.74 },
-          { kind: "sparkle", x: -0.62, y: 1.58, z: -1.85, s: 0.34, role: "primary", op: 0.82 },
-          { kind: "diamond", x: 1.12, y: 1.56, z: -1.9, s: 0.32, role: "accent", op: 0.72 },
-          { kind: "sparkle", x: -1.16, y: -2.22, z: -1.95, s: 0.34, role: "primary", op: 0.78 },
-          { kind: "star", x: 0.58, y: -1.62, z: -1.85, s: 0.32, role: "primary", op: 0.74 }
+          { kind: "crescent", x: 1.26, y: 2.52, z: -2.6, s: 0.56, role: "primary", op: 0.84 },
+          { kind: "lantern", x: -1.24, y: 2.48, z: -2.45, s: 0.5, role: "accent", op: 0.78 },
+          { kind: "lantern", x: 1.24, y: -2.46, z: -2.45, s: 0.48, role: "accent", op: 0.74 },
+          { kind: "sparkle", x: -0.64, y: 1.56, z: -1.85, s: 0.3, role: "primary", op: 0.82 },
+          { kind: "diamond", x: 1.12, y: 1.54, z: -1.9, s: 0.28, role: "accent", op: 0.72 },
+          { kind: "sparkle", x: -1.16, y: -2.14, z: -1.95, s: 0.3, role: "primary", op: 0.78 },
+          { kind: "star", x: 0.58, y: -1.6, z: -1.85, s: 0.28, role: "primary", op: 0.74 }
         ];
       }
       return [
-        { kind: "crescent", x: 6.18, y: 2.48, z: -3.1, s: 0.94, role: "primary", op: 0.86 },
-        { kind: "lantern", x: -6.08, y: 2.22, z: -2.75, s: 0.92, role: "accent", op: 0.8 },
-        { kind: "lantern", x: 6.15, y: -2.02, z: -2.75, s: 0.86, role: "accent", op: 0.76 },
-        { kind: "lantern", x: -6.12, y: -2.18, z: -2.9, s: 0.74, role: "secondary", op: 0.62 },
-        { kind: "sparkle", x: -5.58, y: 0.95, z: -1.85, s: 0.44, role: "primary", op: 0.82 },
-        { kind: "sparkle", x: 5.58, y: 1.08, z: -1.95, s: 0.44, role: "primary", op: 0.8 },
-        { kind: "diamond", x: -5.72, y: -0.92, z: -1.8, s: 0.4, role: "accent", op: 0.72 },
-        { kind: "sparkle", x: 5.66, y: -0.78, z: -1.85, s: 0.4, role: "primary", op: 0.78 },
-        { kind: "star", x: 5.88, y: 3.12, z: -2.45, s: 0.36, role: "primary", op: 0.7 }
+        { kind: "crescent", x: 6.18, y: 2.48, z: -3.1, s: 0.82, role: "primary", op: 0.86 },
+        { kind: "lantern", x: -6.08, y: 2.18, z: -2.75, s: 0.72, role: "accent", op: 0.82 },
+        { kind: "lantern", x: 6.15, y: -1.98, z: -2.75, s: 0.68, role: "accent", op: 0.78 },
+        { kind: "lantern", x: -6.12, y: -2.14, z: -2.9, s: 0.58, role: "secondary", op: 0.64 },
+        { kind: "sparkle", x: -5.58, y: 0.95, z: -1.85, s: 0.4, role: "primary", op: 0.82 },
+        { kind: "sparkle", x: 5.58, y: 1.08, z: -1.95, s: 0.4, role: "primary", op: 0.8 },
+        { kind: "diamond", x: -5.72, y: -0.92, z: -1.8, s: 0.36, role: "accent", op: 0.72 },
+        { kind: "sparkle", x: 5.66, y: -0.78, z: -1.85, s: 0.36, role: "primary", op: 0.78 },
+        { kind: "star", x: 5.88, y: 3.12, z: -2.45, s: 0.34, role: "primary", op: 0.7 }
       ];
     }
 
@@ -819,8 +968,11 @@
     );
     scene.add(hemi);
     const dir = new THREE.DirectionalLight(0xfffaf0, palCols.dirIntensity);
-    dir.position.set(-3, 5, 10);
+    dir.position.set(-4, 5.5, 9.5);
     scene.add(dir);
+    const rim = new THREE.DirectionalLight(0xeef2ff, palCols.rimIntensity);
+    rim.position.set(4.5, -3.5, 6);
+    scene.add(rim);
 
     // 1. Gently curved painted backdrop cyclorama (full-bleed cover scaled in updateSize)
     const backdropGeo = createCurvedBackdropGeometry(THREE);
@@ -856,18 +1008,33 @@
     let artLoadSeq = 0;
 
     function getArtMaxOpacity() {
-      return palCols.dark ? 0.88 : 0.95;
+      return palCols.dark ? 0.9 : 0.96;
     }
 
-    function applyArtMeshScale(visW, visH) {
-      if (!visW || !visH) return;
+    function applyArtMeshScale(dims) {
+      if (!dims || !dims.visWSide || !dims.visHTop) return;
+      // Camera sway at z = -5.12 shifts <= ±2.2%; 1.065x overscan guarantees zero exposed seams
+      // while keeping ~94% of the peripheral Gemini-painted artwork visible on screen.
+      const swayMargin = 1.065;
+      const reqW = dims.visWSide * swayMargin;
+      const reqH = dims.visHTop * swayMargin;
+
       if (activeArtIsPortrait && activeArtAspect > 0) {
-        const coverH = Math.max(visH * 1.14, (visW * 1.14) / activeArtAspect);
+        const coverH = Math.max(reqH, reqW / activeArtAspect);
         const coverW = coverH * activeArtAspect;
         artMesh.scale.set(coverW / 16, coverH / 9, 1);
       } else {
-        const coverScale = Math.max((visH * 1.24) / 9, (visW * 1.24) / 16);
-        artMesh.scale.set(coverScale, coverScale, 1);
+        // Gentle aspect-harmony fit (capped at 1.12x so watercolor scenery never looks stretched)
+        // preserves the outer mesas/leaves/coral/lanterns on 16:10 laptops & 4:3 tablets.
+        let sx = reqW / 16;
+        let sy = reqH / 9;
+        const maxAspectStretch = 1.12;
+        if (sy > sx * maxAspectStretch) {
+          sx = sy / maxAspectStretch;
+        } else if (sx > sy * maxAspectStretch) {
+          sy = sx / maxAspectStretch;
+        }
+        artMesh.scale.set(sx, sy, 1);
       }
     }
 
@@ -877,10 +1044,16 @@
       const h = Math.max(1, Math.round(rect.height || height || el.clientHeight || global.innerHeight || 360));
       const aspect = w / h;
       const vFovRad = (camera.fov * Math.PI) / 180;
-      const dist = camera.position.z - backdropMesh.position.z;
-      const visH = 2 * dist * Math.tan(vFovRad / 2);
+      const tanHalf = Math.tan(vFovRad / 2);
+      const distCenter = camera.position.z - backdropMesh.position.z;
+      const visH = 2 * distCenter * tanHalf;
       const visW = visH * aspect;
-      return { w, h, aspect, portrait: h > w * 1.05, visW, visH };
+      // Exact visible extents at the forward-curved cyclorama side (z+0.58) & top/bottom (z+0.14) edges
+      const distSide = Math.max(2, camera.position.z - (artMesh.position.z + 0.58));
+      const distTop = Math.max(2, camera.position.z - (artMesh.position.z + 0.14));
+      const visWSide = 2 * distSide * tanHalf * aspect;
+      const visHTop = 2 * distTop * tanHalf;
+      return { w, h, aspect, portrait: h > w * 1.05, visW, visH, visWSide, visHTop };
     }
 
     function bindArtTextureForViewport(imgObj, { preserveOpacity = false } = {}) {
@@ -917,7 +1090,7 @@
       artMat.map = tex;
       artMat.needsUpdate = true;
       artTargetOpacity = getArtMaxOpacity();
-      applyArtMeshScale(dims.visW, dims.visH);
+      applyArtMeshScale(dims);
 
       if (reduced) {
         artMat.opacity = artTargetOpacity;
@@ -1066,6 +1239,7 @@
       hemi.intensity = palCols.hemiIntensity;
       hemi.groundColor.set(nextPalette.surface);
       dir.intensity = palCols.dirIntensity;
+      rim.intensity = palCols.rimIntensity;
 
       artMat.color.set(palCols.dark ? 0xe6e2f2 : 0xffffff);
       if (activeArtTex) {
@@ -1077,6 +1251,10 @@
 
       const aspect = width > 0 && height > 0 ? width / height : 16 / 9;
       const portrait = currentLayoutPortrait ?? height > width * 1.05;
+
+      if (activeArtRawImg && activeArtIsPortrait && portrait) {
+        bindArtTextureForViewport(activeArtRawImg, { preserveOpacity: true });
+      }
 
       if (currentLayoutDark !== palCols.dark || currentLayoutMood !== nextMood) {
         buildCutouts(portrait, palCols, nextMood);
@@ -1155,17 +1333,14 @@
       renderer.setSize(w, h, false);
 
       // Compute exact full-bleed cover scale for the 16x9 curved backdrop at z = -5.2 (+ sway margin)
-      const vFovRad = (camera.fov * Math.PI) / 180;
-      const dist = camera.position.z - backdropMesh.position.z;
-      const visH = 2 * dist * Math.tan(vFovRad / 2);
-      const visW = visH * aspect;
-      const coverScale = Math.max((visH * 1.24) / 9, (visW * 1.24) / 16);
+      const dims = getCurrentVisibleBackdropDims();
+      const coverScale = Math.max((dims.visH * 1.2) / 9, (dims.visW * 1.2) / 16);
       backdropMesh.scale.set(coverScale, coverScale, 1);
 
       if (activeArtRawImg && portrait !== activeArtIsPortrait) {
         bindArtTextureForViewport(activeArtRawImg, { preserveOpacity: true });
       } else {
-        applyArtMeshScale(visW, visH);
+        applyArtMeshScale(dims);
       }
 
       // Keep landscape perimeter cutouts hugging the outer wings from 4:3 tablets to 21:9 ultrawides
