@@ -93,6 +93,34 @@
       pebbleRim: "rgba(196, 166, 198, 0.22)",
       border: "rgba(216, 162, 198, 0.25)",
       bracket: "rgba(228, 180, 212, 0.58)"
+    },
+    lantern: {
+      sky: ["#151728", "#22233B", "#1A182D"],
+      neb1: ["rgba(198, 162, 102, 0.20)", "rgba(148, 118, 72, 0.07)"],
+      neb2: ["rgba(104, 118, 168, 0.18)", "rgba(74, 86, 132, 0.07)"],
+      neb3: "rgba(214, 178, 122, 0.08)",
+      rockTop: ["#968B9E", "#756B82", "#554D64"],
+      rockSide: "#363044",
+      pebbleTop: ["#6E667A", "#4E475C"],
+      pebbleSide: "#2C273A",
+      rim: "rgba(238, 220, 188, 0.34)",
+      pebbleRim: "rgba(198, 184, 162, 0.22)",
+      border: "rgba(212, 182, 126, 0.26)",
+      bracket: "rgba(228, 198, 144, 0.58)"
+    },
+    noir: {
+      sky: ["#14161F", "#1F2230", "#171A24"],
+      neb1: ["rgba(182, 164, 134, 0.17)", "rgba(130, 116, 94, 0.06)"],
+      neb2: ["rgba(116, 128, 152, 0.16)", "rgba(82, 92, 114, 0.06)"],
+      neb3: "rgba(198, 178, 142, 0.07)",
+      rockTop: ["#8D8E9B", "#6D6E7C", "#4E505E"],
+      rockSide: "#30323E",
+      pebbleTop: ["#686A76", "#4A4C58"],
+      pebbleSide: "#282A35",
+      rim: "rgba(228, 224, 214, 0.32)",
+      pebbleRim: "rgba(188, 184, 176, 0.22)",
+      border: "rgba(198, 180, 146, 0.24)",
+      bracket: "rgba(216, 196, 158, 0.56)"
     }
   };
 
@@ -201,11 +229,25 @@
     if (raw === "moss" || raw === "jungle") return SPACE_PALETTES.moss;
     if (raw === "ocean" || raw === "coastal") return SPACE_PALETTES.ocean;
     if (raw === "candy") return SPACE_PALETTES.candy;
+    if (raw === "lantern") return SPACE_PALETTES.lantern;
+    if (raw === "noir") return SPACE_PALETTES.noir;
     return SPACE_PALETTES.default;
   }
 
+  function hasExternalDarkStage(S) {
+    if (S?.canvas?.id !== "playCanvas") return false;
+    if (typeof document === "undefined") return false;
+    if (!document.body?.classList?.contains("is-stage-mode")) return false;
+    const screen3 = document.getElementById("screen3");
+    if (!screen3 || screen3.classList.contains("stage-light")) return false;
+    return Boolean(document.getElementById("stageBackdrop"));
+  }
+
   function getBackdropAlpha(S, api) {
-    const active = Boolean(S.backdrop || S.backdropImage || S.hasBackdrop || api?.hasBackdrop?.());
+    if (hasExternalDarkStage(S)) {
+      return 1;
+    }
+    const active = Boolean(S.backdrop || S.backdropImage || S.backdropExternal || S.hasBackdrop || api?.hasBackdrop?.());
     if (!active) return 0;
     if (typeof S.backdropAlpha === "number") {
       return Math.max(0, Math.min(1, S.backdropAlpha));
@@ -314,10 +356,24 @@
     ctx.restore();
   }
 
-  function sfx(name) {
+  function sfx(name, opts) {
     try {
-      global.SketchSFX?.play?.(name);
+      global.SketchSFX?.play?.(name, opts);
     } catch {}
+  }
+
+  function recordRockHit(S, gx, gy, kind) {
+    const ix = Math.floor(gx);
+    const iy = Math.floor(gy);
+    if (S.playGrid?.[iy]?.[ix] !== "#") return;
+    S.blasterRockHits = S.blasterRockHits || {};
+    S.blasterRockHits[`${ix},${iy}`] = { life: 0.24, maxLife: 0.24, kind };
+  }
+
+  function isCustomBlasterSprite(val, defaults) {
+    if (typeof val !== "string") return false;
+    const s = val.trim();
+    return Boolean(s && !defaults.includes(s));
   }
 
   function findSafeSpawnTile(S, preferred, minShipDist, occupied = []) {
@@ -586,6 +642,7 @@
       S.blasterTrails = [];
       S.blasterSparks = [];
       S.blasterAimPings = [];
+      S.blasterRockHits = {};
       S.blasterKillCount = 0;
       S.blasterStreak = 0;
       S.blasterStreakTimer = 0;
@@ -622,6 +679,30 @@
       } else {
         S.blasterFoes = [];
         S.foesRemaining = 0;
+      }
+
+      // Face toward the nearest Wave 1 foe (or arena center) so levels where P starts on the right/bottom aim into the arena
+      const rows = S.playGrid.length || 1;
+      const cols = S.playGrid[0]?.length || 1;
+      let aimTarget = { x: cols * 0.5, y: rows * 0.5 };
+      if (S.blasterFoes.length > 0) {
+        let nearest = null;
+        let bestD = Infinity;
+        for (const f of S.blasterFoes) {
+          const d = Math.hypot(f.x - S.ship.x, f.y - S.ship.y);
+          if (d < bestD) {
+            bestD = d;
+            nearest = f;
+          }
+        }
+        if (nearest) aimTarget = nearest;
+      }
+      const initDx = aimTarget.x - S.ship.x;
+      const initDy = aimTarget.y - S.ship.y;
+      if (Math.hypot(initDx, initDy) > 0.25) {
+        const snapAng = Math.round(Math.atan2(initDy, initDx) / (Math.PI / 4)) * (Math.PI / 4);
+        S.ship.faceX = Math.cos(snapAng);
+        S.ship.faceY = Math.sin(snapAng);
       }
     },
 
@@ -747,10 +828,42 @@
       const hw = 0.27;
       const prevX = ship.x;
       const prevY = ship.y;
-      const nx = ship.x + (mx ? (mx / Math.hypot(mx, my)) * spd * dt : 0);
-      if (!api.rectHitsWall(nx, ship.y, hw, hw)) ship.x = nx;
-      const ny = ship.y + (my ? (my / Math.hypot(mx, my)) * spd * dt : 0);
-      if (!api.rectHitsWall(ship.x, ny, hw, hw)) ship.y = ny;
+      const moveLen = isMoving ? Math.hypot(mx, my) : 1;
+      const stepX = mx ? (mx / moveLen) * spd * dt : 0;
+      const stepY = my ? (my / moveLen) * spd * dt : 0;
+      if (stepX) {
+        if (!api.rectHitsWall(ship.x + stepX, ship.y, hw, hw)) {
+          ship.x += stepX;
+        } else if (my === 0) {
+          // Smooth arcade corner-sliding around cover asteroids when slightly off-center
+          const nudge = Math.min(0.24, Math.abs(stepX) * 1.15);
+          for (const dir of [-1, 1]) {
+            if (
+              !api.rectHitsWall(ship.x, ship.y + dir * nudge, hw, hw) &&
+              !api.rectHitsWall(ship.x + stepX, ship.y + dir * 0.24, hw, hw)
+            ) {
+              ship.y += dir * Math.min(0.24, spd * 0.78 * dt);
+              break;
+            }
+          }
+        }
+      }
+      if (stepY) {
+        if (!api.rectHitsWall(ship.x, ship.y + stepY, hw, hw)) {
+          ship.y += stepY;
+        } else if (mx === 0) {
+          const nudge = Math.min(0.24, Math.abs(stepY) * 1.15);
+          for (const dir of [-1, 1]) {
+            if (
+              !api.rectHitsWall(ship.x + dir * nudge, ship.y, hw, hw) &&
+              !api.rectHitsWall(ship.x + dir * 0.24, ship.y + stepY, hw, hw)
+            ) {
+              ship.x += dir * Math.min(0.24, spd * 0.78 * dt);
+              break;
+            }
+          }
+        }
+      }
       ship.moving = isMoving && Math.hypot(ship.x - prevX, ship.y - prevY) > 0.002;
 
       if (ship.moving && S.blasterTrailCd <= 0) {
@@ -805,7 +918,13 @@
         return true;
       });
 
-      // Update hit rings, aim pings & space debris sparks
+      // Update hit rings, aim pings, cover rock glints & space debris sparks
+      if (S.blasterRockHits) {
+        for (const key of Object.keys(S.blasterRockHits)) {
+          S.blasterRockHits[key].life -= dt;
+          if (S.blasterRockHits[key].life <= 0) delete S.blasterRockHits[key];
+        }
+      }
       S.blasterHitRings = (S.blasterHitRings || []).filter(r => {
         r.life -= dt;
         return r.life > 0;
@@ -831,6 +950,7 @@
         if (b.life <= 0 || api.isWallAt(b.x, b.y)) {
           api.burst(b.x, b.y, b.powered ? "#EAB95C" : "#76D4E6");
           if (b.life > 0) {
+            recordRockHit(S, b.x, b.y, b.powered ? "powered" : "player");
             spawnSpaceSparks(
               S,
               b.x,
@@ -891,20 +1011,46 @@
               }
               S.foesRemaining = countRemainingFoes(S);
               const activeLeft = S.blasterFoes.filter(k => k.alive).length;
+              if (f.isCommander) {
+                api.flash("rgba(234, 185, 92, 0.22)");
+                S.blasterHitRings.push({
+                  x: f.x,
+                  y: f.y,
+                  r: 0.32,
+                  maxR: 1.45,
+                  life: 0.34,
+                  maxLife: 0.34,
+                  color: "#76D4E6"
+                });
+              }
               if (S.foesRemaining === 0) {
-                sfx("boost");
-                api.addPopup(f.x, f.y - 0.35, "WARP GATE OPEN!", "#4B9F78");
+                sfx("boost", { pitch: 1.28 });
+                api.addPopup(
+                  f.x,
+                  f.y - 0.35,
+                  f.isCommander ? "COMMANDER DOWN! GATE OPEN!" : "WARP GATE OPEN!",
+                  "#4B9F78",
+                  f.isCommander ? 1.12 : 1.05
+                );
+              } else if (f.isCommander) {
+                sfx("boost", { pitch: 1.26 });
+                api.addPopup(f.x, f.y - 0.36, "COMMANDER DOWN!", "#EAB95C", 1.15);
               } else if (activeLeft === 0) {
+                sfx("boost", { pitch: 1.12 });
                 api.addPopup(f.x, f.y - 0.35, "WAVE CLEAR!", "#7C74BD");
               } else if (S.blasterStreak >= 3) {
+                sfx("boost", { pitch: 1.24 });
                 api.addPopup(f.x, f.y - 0.34, "MEGA BLAST!", "#F4B63D");
               } else if (S.blasterStreak === 2) {
+                sfx("boost", { pitch: 1.12 });
                 api.addPopup(f.x, f.y - 0.34, "DOUBLE BLAST!", "#3BA3C7");
               } else {
+                sfx("boost", { pitch: 0.96 });
                 api.addPopup(f.x, f.y - 0.32, "BLAST!", "#4B9F78");
               }
               api.emitHud();
             } else {
+              sfx("click", { pitch: f.isCommander ? 1.25 : 1.55 });
               api.shake(1.5);
             }
             return false;
@@ -932,6 +1078,18 @@
         if (f.warpTimer > 0) {
           f.warpTimer -= dt;
           continue;
+        }
+
+        // Subtle battle-damage spark wisps on wounded UFOs so players read damaged ships immediately
+        if (f.hp < f.maxHp && Math.random() < dt * 4.5) {
+          spawnSpaceSparks(
+            S,
+            f.x + (Math.random() - 0.5) * 0.25,
+            f.y + (Math.random() - 0.5) * 0.2,
+            1,
+            f.isCommander ? ["#EED084", "#D88AB8"] : ["#E88A98", "#F2D188"],
+            [0.5, 1.3]
+          );
         }
 
         const foeSpd = f.isCommander ? 1.95 : 1.55;
@@ -965,6 +1123,15 @@
               const baseAng = Math.atan2(dy, dx);
               const shotAngles = f.isCommander ? [baseAng - 0.26, baseAng + 0.26] : [baseAng];
               const shotSpd = f.isCommander ? 3.55 : 3.8;
+              S.blasterHitRings.push({
+                x: f.x,
+                y: f.y,
+                r: 0.24,
+                maxR: 0.62,
+                life: 0.16,
+                maxLife: 0.16,
+                color: f.isCommander ? "#D88AB8" : "#E88A98"
+              });
               for (const ang of shotAngles) {
                 S.foeBullets.push({
                   x: f.x + Math.cos(ang) * 0.26,
@@ -1009,6 +1176,7 @@
         if (b.life <= 0 || api.isWallAt(b.x, b.y)) {
           api.burst(b.x, b.y, "#DF6B7F");
           if (b.life > 0) {
+            recordRockHit(S, b.x, b.y, "foe");
             spawnSpaceSparks(S, b.x, b.y, 4, ["#E58A9C", "#B8B2D4", "#F2D188"], [1.0, 2.8]);
           }
           return false;
@@ -1080,24 +1248,25 @@
         ctx.fillRect(0, 0, w, h);
 
         // Soft storybook ringed planet tucked into open sky farthest from Start (P) & Warp Gate (F)
-        // (fades out smoothly with skyAlpha when a generated world backdrop loads)
-        const pr = Math.max(16, Math.min(40, Math.min(w, h) * 0.078));
-        let px = w - pr * 2.05;
-        let py = Math.max(pr * 1.3, h * 0.15);
-        if (offY > pr * 2.3) {
-          // Tall portrait canvas: plenty of open sky above the arena
-          py = Math.max(pr * 1.25, offY * 0.5);
+        // (fades out smoothly with skyAlpha when a generated world backdrop or 3D stage is active)
+        const pr = Math.max(16, Math.min(38, Math.min(w, h) * 0.074));
+        let px = w - pr * 2.15;
+        let py = h - pr * 1.5;
+        if (h > w * 1.15 && offY > pr * 2.6) {
+          // Tall portrait canvas: generous open sky centered above the arena
+          px = Math.max(pr * 2.1, Math.min(w - pr * 2.1, w * 0.72));
+          py = Math.max(pr * 1.45, offY * 0.5);
         } else {
-          // Landscape canvas: choose the outer corner farthest from both startPos and finishPos
+          // Landscape / compact canvas: choose the outer corner farthest from both startPos and finishPos
           const spx = S.startPos ? offX + (S.startPos.x + 0.5) * tile : w * 0.15;
           const spy = S.startPos ? offY + (S.startPos.y + 0.5) * tile : h * 0.2;
           const fpx = S.finishPos ? offX + (S.finishPos.x + 0.5) * tile : w * 0.85;
           const fpy = S.finishPos ? offY + (S.finishPos.y + 0.5) * tile : h * 0.2;
           const candidates = [
-            [w - pr * 2.1, h - pr * 1.45],
-            [pr * 2.1, h - pr * 1.45],
-            [w - pr * 2.1, pr * 1.4],
-            [pr * 2.1, pr * 1.4]
+            [w - pr * 2.15, h - pr * 1.55],
+            [pr * 2.15, h - pr * 1.55],
+            [w - pr * 2.15, pr * 1.55],
+            [pr * 2.15, pr * 1.55]
           ];
           let bestDist = -1;
           for (const [cx, cy] of candidates) {
@@ -1232,6 +1401,14 @@
         const aw = Math.max(tile, (cols - insetL - insetR) * tile);
         const ah = Math.max(tile, (rows - insetT - insetB) * tile);
 
+        // Over light-mode painted/3D backdrops, softly tint the arena box so glowing lasers & stars stay crisp
+        if (backdropAlpha > 0.5 && document.getElementById("screen3")?.classList?.contains("stage-light")) {
+          ctx.fillStyle = "rgba(16, 15, 36, 0.26)";
+          ctx.beginPath();
+          ctx.roundRect(ax, ay, aw, ah, 12);
+          ctx.fill();
+        }
+
         ctx.strokeStyle = pal.border;
         ctx.lineWidth = 1.6;
         ctx.setLineDash([8, 6]);
@@ -1306,10 +1483,26 @@
         // Interior cover asteroid rock (sized to match cover collision cleanly)
         const baseR = tile * 0.48;
         drawAsteroidRock(ctx, cx, cy, baseR, x, y, false, pal);
+        const rockHit = S.blasterRockHits?.[`${x},${y}`];
+        if (rockHit && rockHit.life > 0) {
+          const hitT = Math.max(0, Math.min(1, rockHit.life / rockHit.maxLife));
+          ctx.save();
+          ctx.strokeStyle =
+            rockHit.kind === "foe"
+              ? `rgba(236, 122, 144, ${(hitT * 0.85).toFixed(3)})`
+              : rockHit.kind === "powered"
+                ? `rgba(244, 198, 102, ${(hitT * 0.85).toFixed(3)})`
+                : `rgba(138, 220, 235, ${(hitT * 0.8).toFixed(3)})`;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(cx, cy - baseR * 0.08, baseR * 1.02, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
         return true;
       }
 
-      // Power Cell (soft honey-gold Rapid-Fire battery orb with 2.5D hover shadow)
+      // Power Cell (soft honey-gold Rapid-Fire battery orb with 2.5D hover shadow; respects Coach custom sprites!)
       if (ch === "o") {
         const bob = Math.sin(ts / 220 + x * 0.9 + y * 0.5) * 2.4;
         const pulse = 1 + Math.sin(ts / 190 + x) * 0.1;
@@ -1339,18 +1532,22 @@
         ctx.fill();
         ctx.stroke();
 
-        // Crisp vector lightning bolt inside power cell
-        const s = tile * 0.14;
-        ctx.fillStyle = "#B87314";
-        ctx.beginPath();
-        ctx.moveTo(s * 0.15, -s * 1.15);
-        ctx.lineTo(-s * 0.72, s * 0.1);
-        ctx.lineTo(-s * 0.05, s * 0.1);
-        ctx.lineTo(-s * 0.22, s * 1.15);
-        ctx.lineTo(s * 0.72, -s * 0.15);
-        ctx.lineTo(s * 0.05, -s * 0.15);
-        ctx.closePath();
-        ctx.fill();
+        if (isCustomBlasterSprite(S.sprites?.coin, ["⚡", "🔋", "🪙", "o"])) {
+          api.drawEmoji(S.sprites.coin.trim(), 0, 0.5, tile * 0.32);
+        } else {
+          // Crisp vector lightning bolt inside power cell
+          const s = tile * 0.14;
+          ctx.fillStyle = "#B87314";
+          ctx.beginPath();
+          ctx.moveTo(s * 0.15, -s * 1.15);
+          ctx.lineTo(-s * 0.72, s * 0.1);
+          ctx.lineTo(-s * 0.05, s * 0.1);
+          ctx.lineTo(-s * 0.22, s * 1.15);
+          ctx.lineTo(s * 0.72, -s * 0.15);
+          ctx.lineTo(s * 0.05, -s * 0.15);
+          ctx.closePath();
+          ctx.fill();
+        }
         ctx.restore();
         return true;
       }
@@ -1391,19 +1588,23 @@
           ctx.roundRect(cx - tile * 0.16, cy - tile * 0.06, tile * 0.32, tile * 0.26, 4);
           ctx.fill();
 
-          // Remaining foes badge
+          // Remaining foes badge (sized with readable minimum dimensions on 390px phones)
+          const badgeW = Math.max(16, tile * 0.36);
+          const badgeH = Math.max(14, tile * 0.31);
+          const badgeX = Math.min(S.canvas.width - badgeW - 3, cx + tile * 0.08);
+          const badgeY = Math.max(3, cy - tile * 0.46);
           ctx.fillStyle = "#1E163E";
           ctx.strokeStyle = "#E8BA5A";
           ctx.lineWidth = 1.4;
           ctx.beginPath();
-          ctx.roundRect(cx + tile * 0.1, cy - tile * 0.42, tile * 0.34, tile * 0.29, 6);
+          ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 6);
           ctx.fill();
           ctx.stroke();
           ctx.fillStyle = "#F4D47C";
           ctx.font = `700 ${Math.max(10, Math.round(tile * 0.21))}px 'DM Sans', sans-serif`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText(String(S.foesRemaining), cx + tile * 0.27, cy - tile * 0.27);
+          ctx.fillText(String(S.foesRemaining), badgeX + badgeW / 2, badgeY + badgeH / 2 + 0.5);
         } else {
           // Open swirling hyperspace Warp Portal
           ctx.translate(cx, cy);
@@ -1449,6 +1650,20 @@
             ctx.beginPath();
             ctx.arc(Math.cos(ang) * sr, Math.sin(ang) * sr, Math.max(1.8, tile * 0.055), 0, Math.PI * 2);
             ctx.fill();
+          }
+
+          // Expanding soft hyperspace beacon ripple so kids spot the unlocked exit immediately
+          const rip = (ts % 1400) / 1400;
+          ctx.strokeStyle = `rgba(114, 206, 222, ${((1 - rip) * 0.55).toFixed(3)})`;
+          ctx.lineWidth = 1.8 * (1 - rip * 0.5);
+          ctx.beginPath();
+          ctx.arc(0, 0, tile * (0.4 + rip * 0.48), 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Respect Coach custom goal emoji inside the swirling portal when customized
+          if (isCustomBlasterSprite(S.sprites?.goal, ["🌀", "🏁"])) {
+            ctx.rotate(-ts / 440);
+            api.drawEmoji(S.sprites.goal.trim(), 0, 0.5, tile * 0.36);
           }
         }
         ctx.restore();
@@ -1535,7 +1750,17 @@
 
         if (f.warpTimer > 0) {
           const progress = 1 - f.warpTimer / 0.85;
+          const beamHalfW = Math.max(3, tile * 0.24 * (1 - progress * 0.72));
           ctx.save();
+          // Vertical hyperspace arrival beam fading out as the UFO materializes
+          const beamGrad = ctx.createLinearGradient(fx, fy - tile * 2.2, fx, fy + tile * 0.45);
+          beamGrad.addColorStop(0, "rgba(255, 255, 255, 0)");
+          beamGrad.addColorStop(0.75, f.isCommander ? "rgba(244, 182, 61, 0.34)" : "rgba(138, 220, 235, 0.30)");
+          beamGrad.addColorStop(1, "rgba(255, 255, 255, 0)");
+          ctx.globalAlpha = Math.max(0, 1 - progress * 0.85);
+          ctx.fillStyle = beamGrad;
+          ctx.fillRect(fx - beamHalfW, fy - tile * 2.2, beamHalfW * 2, tile * 2.65);
+
           ctx.strokeStyle = f.isCommander ? "#F4B63D" : "#7C74BD";
           ctx.lineWidth = 3;
           ctx.globalAlpha = 0.4 + progress * 0.6;
@@ -1571,16 +1796,41 @@
         ctx.fill();
         ctx.restore();
 
-        // Rotating gold shield ring for Wave 2 Commander mini-boss
+        // Rotating gold shield ring + mini crown crest for Wave 2 Commander mini-boss
         if (f.isCommander) {
+          const lowHp = f.hp <= 1;
+          const shieldPulse = lowHp ? 0.55 + 0.45 * Math.abs(Math.sin(ts / 95)) : 1;
           ctx.save();
           ctx.translate(fx, fy);
-          ctx.rotate(ts / 650);
-          ctx.strokeStyle = "rgba(244, 182, 61, 0.88)";
+          ctx.rotate(ts / (lowHp ? 360 : 650));
+          ctx.globalAlpha = shieldPulse;
+          ctx.strokeStyle = lowHp ? "rgba(238, 126, 118, 0.94)" : "rgba(244, 182, 61, 0.88)";
           ctx.lineWidth = 2.2;
-          ctx.setLineDash([7, 5]);
+          ctx.setLineDash(lowHp ? [4, 6] : [7, 5]);
           ctx.beginPath();
           ctx.arc(0, 0, baseRad + 5, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+
+          // Tiny crisp 3-point golden Commander crest hovering just above the pod
+          const cw = Math.max(7, tile * 0.18);
+          const ch = Math.max(4.5, tile * 0.11);
+          const cyCrest = fy - baseRad - 1.5;
+          ctx.save();
+          ctx.fillStyle = lowHp ? "#F4A494" : "#F4C44E";
+          ctx.strokeStyle = "#34224A";
+          ctx.lineWidth = 1.2;
+          ctx.lineJoin = "round";
+          ctx.beginPath();
+          ctx.moveTo(fx - cw * 0.55, cyCrest);
+          ctx.lineTo(fx - cw * 0.7, cyCrest - ch * 0.85);
+          ctx.lineTo(fx - cw * 0.22, cyCrest - ch * 0.42);
+          ctx.lineTo(fx, cyCrest - ch * 1.15);
+          ctx.lineTo(fx + cw * 0.22, cyCrest - ch * 0.42);
+          ctx.lineTo(fx + cw * 0.7, cyCrest - ch * 0.85);
+          ctx.lineTo(fx + cw * 0.55, cyCrest);
+          ctx.closePath();
+          ctx.fill();
           ctx.stroke();
           ctx.restore();
         }
@@ -1648,13 +1898,13 @@
           ctx.restore();
         }
 
-        // Mini HP pips when damaged or Commander
+        // Mini HP pips when damaged or Commander (extra headroom above Commander's golden crest)
         if (f.hp < f.maxHp || f.isCommander) {
           const pipW = 6;
           const gap = 3;
           const totalW = f.maxHp * pipW + (f.maxHp - 1) * gap;
           const startX = fx - totalW / 2;
-          const barY = fy - baseRad - 9;
+          const barY = fy - baseRad - (f.isCommander ? 14 : 9);
           for (let i = 0; i < f.maxHp; i++) {
             ctx.fillStyle = i < f.hp ? (f.isCommander ? "#EED084" : "#74CF9E") : "rgba(255, 255, 255, 0.24)";
             ctx.fillRect(startX + i * (pipW + gap), barY, pipW, 3.8);
@@ -1728,23 +1978,40 @@
         ctx.restore();
       });
 
-      // Dodgeable enemy plasma shots (high-visibility glowing orbs)
+      // Dodgeable enemy plasma shots (high-visibility glowing orbs with directional comet tail)
       S.foeBullets.forEach(b => {
         const bx = offX + b.x * tile;
         const by = offY + b.y * tile;
+        const ang = Math.atan2(b.vy, b.vx);
         const pulse = 1 + Math.sin(ts / 90 + b.x) * 0.14;
         ctx.save();
-        ctx.fillStyle = "rgba(223, 107, 127, 0.30)";
+        ctx.translate(bx, by);
+        ctx.rotate(ang);
+        const tailGrad = ctx.createLinearGradient(-15, 0, -2, 0);
+        tailGrad.addColorStop(0, "rgba(223, 107, 127, 0)");
+        tailGrad.addColorStop(1, b.isCommander ? "rgba(197, 92, 150, 0.50)" : "rgba(223, 107, 127, 0.48)");
+        ctx.fillStyle = tailGrad;
         ctx.beginPath();
-        ctx.arc(bx, by, 8.6 * pulse, 0, Math.PI * 2);
+        ctx.moveTo(-15, 0);
+        ctx.lineTo(-2, -4.2);
+        ctx.lineTo(-2, 4.2);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = b.isCommander ? "rgba(197, 92, 150, 0.30)" : "rgba(223, 107, 127, 0.30)";
+        ctx.beginPath();
+        ctx.arc(0, 0, 8.6 * pulse, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = b.isCommander ? "#C55C96" : "#DF6B7F";
+        ctx.strokeStyle = "rgba(18, 14, 38, 0.48)";
+        ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.arc(bx, by, 5.3, 0, Math.PI * 2);
+        ctx.arc(0, 0, 5.3, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
         ctx.fillStyle = "#FFF4F6";
         ctx.beginPath();
-        ctx.arc(bx, by, 2.3, 0, Math.PI * 2);
+        ctx.arc(0, 0, 2.3, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       });
@@ -1866,11 +2133,14 @@
           ctx.restore();
         }
 
-        // Active power-up duration ring + orbiting energy sparks
+        // Active power-up duration ring + orbiting energy sparks (pulses gently under 1.8s remaining)
         if (ship.spreadTimer > 0 || ship.rapidTimer > 0) {
+          const rem = ship.spreadTimer > 0 ? ship.spreadTimer : ship.rapidTimer;
           const pct = ship.spreadTimer > 0 ? ship.spreadTimer / 8.0 : ship.rapidTimer / 6.0;
           const ringCol = ship.spreadTimer > 0 ? "#76D4E6" : "#EAB95C";
+          const lowPulse = rem < 1.8 ? 0.45 + 0.55 * Math.abs(Math.sin(ts / 95)) : 1;
           ctx.save();
+          ctx.globalAlpha = lowPulse;
           ctx.strokeStyle = ringCol;
           ctx.lineWidth = 3.2;
           ctx.beginPath();
@@ -1922,16 +2192,31 @@
         ctx.closePath();
         ctx.fill();
         if (ship.muzzleFlash > 0) {
+          const mfR = Math.max(4.5, tile * 0.14);
           ctx.fillStyle = "#FFF8CC";
           ctx.beginPath();
-          ctx.arc(tile * 0.52, 0, 6, 0, Math.PI * 2);
+          ctx.arc(tile * 0.52, 0, mfR, 0, Math.PI * 2);
           ctx.fill();
+          if (ship.spreadTimer > 0) {
+            ctx.strokeStyle = "rgba(118, 212, 230, 0.9)";
+            ctx.lineWidth = 2;
+            ctx.lineCap = "round";
+            for (const fa of [-0.26, 0, 0.26]) {
+              ctx.beginPath();
+              ctx.moveTo(tile * 0.52, 0);
+              ctx.lineTo(tile * 0.52 + Math.cos(fa) * mfR * 2.1, Math.sin(fa) * mfR * 2.1);
+              ctx.stroke();
+            }
+          }
         }
         ctx.restore();
 
-        // Subtle upright tilt so a kid's hand-drawn hero stays upright instead of flipping upside down
-        const tilt = Math.max(-0.22, Math.min(0.22, ship.faceX * 0.18));
-        api.drawHero(sx, sy, tile * 0.54, tilt);
+        // Default rocket emoji (🚀 natively points -45deg) rotates directly along aimAng so nose matches aim chevron & exhaust;
+        // custom kid doodles (S.heroImage) & character emojis keep a gentle upright tilt so faces never flip upside-down.
+        const heroEmoji = S.sprites?.hero || "🚀";
+        const isRocket = !S.heroImage && heroEmoji === "🚀";
+        const heroAngle = isRocket ? aimAng + Math.PI / 4 : Math.max(-0.22, Math.min(0.22, ship.faceX * 0.18));
+        api.drawHero(sx, sy, tile * 0.54, heroAngle);
 
         if (ship.hitFlash > 0) {
           ctx.save();
@@ -2032,22 +2317,35 @@
       }
       ctx.restore();
 
-      // Animated wave-start banner (responsive on narrow portraits & suppressed while paused for single start screen)
+      // Animated wave-start banner positioned neatly below the arena frame so it never obscures center UFOs
       if (!S.paused && S.blasterWaveBanner && S.blasterWaveBanner.timer > 0) {
         const compact = S.canvas.width < 460;
         const alpha = Math.min(1, S.blasterWaveBanner.timer * 1.45);
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.font = compact
-          ? "800 15px 'Plus Jakarta Sans', 'DM Sans', sans-serif"
-          : "800 19px 'Plus Jakarta Sans', 'DM Sans', sans-serif";
+          ? "800 14.5px 'Plus Jakarta Sans', 'DM Sans', sans-serif"
+          : "800 18px 'Plus Jakarta Sans', 'DM Sans', sans-serif";
         const tw = ctx.measureText(S.blasterWaveBanner.text).width;
         const hasSub = Boolean(S.blasterWaveBanner.sub);
-        const bw = Math.min(S.canvas.width - 36, Math.max(tw + (compact ? 28 : 38), hasSub ? (compact ? 162 : 190) : 0));
-        const bh = hasSub ? (compact ? 46 : 52) : compact ? 32 : 36;
-        const bx = (S.canvas.width - bw) / 2;
-        const by = (S.canvas.height - bh) / 2;
-        ctx.fillStyle = "rgba(28, 22, 58, 0.86)";
+        const bw = Math.min(S.canvas.width - 36, Math.max(tw + (compact ? 28 : 38), hasSub ? (compact ? 162 : 196) : 0));
+        const bh = hasSub ? (compact ? 44 : 50) : compact ? 30 : 34;
+        const bx = Math.round((S.canvas.width - bw) / 2);
+        let hasBottomWall = true;
+        const rows = S.playGrid.length || 1;
+        for (let x = 0; x < cols; x++) {
+          if (S.playGrid[rows - 1]?.[x] !== "#") {
+            hasBottomWall = false;
+            break;
+          }
+        }
+        const arenaBottomY = offY + (rows - (hasBottomWall && rows > 2 ? 1 : 0)) * tile;
+        const spaceBelow = S.canvas.height - arenaBottomY;
+        const by =
+          spaceBelow >= bh + 18
+            ? Math.min(S.canvas.height - bh - 10, Math.round(arenaBottomY + Math.min(16, (spaceBelow - bh) * 0.35)))
+            : Math.max(py + pillH + 10, Math.round(arenaBottomY - bh - 10));
+        ctx.fillStyle = "rgba(24, 19, 50, 0.88)";
         ctx.beginPath();
         ctx.roundRect(bx, by, bw, bh, bh / 2);
         ctx.fill();
@@ -2057,11 +2355,11 @@
         ctx.fillStyle = "#FFFFFF";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(S.blasterWaveBanner.text, S.canvas.width / 2, by + (hasSub ? (compact ? 17 : 19) : bh / 2 + 0.5));
+        ctx.fillText(S.blasterWaveBanner.text, S.canvas.width / 2, by + (hasSub ? (compact ? 16 : 18) : bh / 2 + 0.5));
         if (hasSub) {
           ctx.font = compact ? "700 10.5px 'DM Sans', sans-serif" : "700 11.5px 'DM Sans', sans-serif";
           ctx.fillStyle = "#F4D47C";
-          ctx.fillText(S.blasterWaveBanner.sub, S.canvas.width / 2, by + (compact ? 33 : 37));
+          ctx.fillText(S.blasterWaveBanner.sub, S.canvas.width / 2, by + (compact ? 31 : 35));
         }
         ctx.restore();
       }

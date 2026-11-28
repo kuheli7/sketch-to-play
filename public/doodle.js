@@ -90,10 +90,19 @@
     if (!raw) return null;
     const nums = raw.map(v => Number(v));
     if (nums.some(n => !Number.isFinite(n))) return null;
-    const ymin = Math.max(0, Math.min(1000, nums[0]));
-    const xmin = Math.max(0, Math.min(1000, nums[1]));
-    const ymax = Math.max(0, Math.min(1000, nums[2]));
-    const xmax = Math.max(0, Math.min(1000, nums[3]));
+    // Gracefully normalize 0..1 fractional boxes to 0..1000 if a model returns unit coordinates
+    const isUnitNormalized =
+      nums[0] >= 0 &&
+      nums[1] >= 0 &&
+      nums[2] <= 1 &&
+      nums[3] <= 1 &&
+      nums[2] - nums[0] >= 0.01 &&
+      nums[3] - nums[1] >= 0.01;
+    const scale = isUnitNormalized ? 1000 : 1;
+    const ymin = Math.max(0, Math.min(1000, nums[0] * scale));
+    const xmin = Math.max(0, Math.min(1000, nums[1] * scale));
+    const ymax = Math.max(0, Math.min(1000, nums[2] * scale));
+    const xmax = Math.max(0, Math.min(1000, nums[3] * scale));
     if (ymax <= ymin || xmax <= xmin) return null;
     return { ymin, xmin, ymax, xmax };
   }
@@ -180,11 +189,14 @@
     const bl = averageBrightestFraction(quadSamples[2], globalPaper, 0.45);
     const br = averageBrightestFraction(quadSamples[3], globalPaper, 0.45);
 
-    // Guard against a corner quadrant being covered by dark OR brightly-colored doodle ink touching the crop edge
+    // Guard against a corner quadrant being covered by dark OR brightly-colored doodle ink touching the crop edge,
+    // while preserving genuine neutral phone/hand cast shadows (55-90 luma steps darker than the lit side of paper).
     const clampCorner = c => {
       const cDist = Math.hypot(c.r - globalPaper.r, c.g - globalPaper.g, c.b - globalPaper.b);
-      if (c.luma < globalPaper.luma - 50) return globalPaper;
-      if (cDist > 58 && (Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b)) > 36) return globalPaper;
+      const cChroma = Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
+      if (c.luma < 115 || c.luma < globalPaper.luma - 95) return globalPaper;
+      if (c.luma < globalPaper.luma - 50 && cChroma > 34) return globalPaper;
+      if (cDist > 58 && cChroma > 36) return globalPaper;
       return c;
     };
 
@@ -254,14 +266,17 @@
         const excessChroma = Math.max(0, rawChroma - paperChroma);
         const colorDist = Math.sqrt(dr * dr + dg * dg + db * db);
 
-        // Dampen faint pastel notebook ruled/graph-paper/margin lines that are nearly as bright as paper
-        // and low-to-moderate in chroma, while keeping vivid bright markers (gold eyes/coins) & pencil strokes crisp.
+        // Dampen faint pastel notebook ruled/graph-paper/margin lines (cyan, pink, pale green math/engineering, or neutral grey grids)
+        // that are nearly as bright as paper, while keeping vivid bright markers (gold eyes/coins), green fills, & pencil crisp.
         const isPaleGraphOrRuled =
-          luma > 168 &&
-          darkness < 46 &&
-          relChroma < 62 &&
-          excessChroma < 52 &&
-          ((b - r > 12 && g - r > 4) || (r - g > 12 && r - b > 6 && darkness < 30));
+          (luma > 168 &&
+            darkness < 46 &&
+            relChroma < 62 &&
+            excessChroma < 52 &&
+            ((b - r > 12 && g - r > 4) ||
+              (r - g > 12 && r - b > 6 && darkness < 30) ||
+              (g - r > 7 && g - b > 3 && luma > 172 && darkness < 44 && relChroma < 54 && excessChroma < 46))) ||
+          (luma > 186 && darkness < 48 && relChroma < 18 && excessChroma < 18);
         const paleLineWeight = isPaleGraphOrRuled
           ? 0.36 + 0.34 * Math.min(1, darkness / 46)
           : darkness < 22 && relChroma < 48 && excessChroma < 42
@@ -280,6 +295,101 @@
         } else if (inkScore < highThresh) {
           const t = (inkScore - lowThresh) / span;
           data[i + 3] = Math.round(a * t * t);
+        }
+      }
+    }
+  }
+
+  /**
+   * Restores tiny enclosed interior pinholes (e.g. 1-2px anti-aliased color-blend seams
+   * between bright yellow eyes and a blue body on warm-lit paper) that never connect to
+   * the exterior border, while leaving genuine hollow interiors (O coins, P loops, hollow stars) transparent.
+   */
+  function fillInteriorPinholes(imgData, origData) {
+    const { data, width: w, height: h } = imgData;
+    const total = w * h;
+    if (total < 25) return;
+
+    const visited = new Uint8Array(total); // 1 = exterior transparent, 2 = inspected enclosed pocket
+    const queue = new Int32Array(total);
+    let head = 0;
+    let tail = 0;
+
+    // 1. Seed 4-connected flood-fill from all non-opaque border pixels so exterior anti-aliasing is untouched
+    const trySeed = idx => {
+      if (visited[idx] === 0 && data[idx * 4 + 3] < 220) {
+        visited[idx] = 1;
+        queue[tail++] = idx;
+      }
+    };
+    for (let x = 0; x < w; x++) {
+      trySeed(x);
+      trySeed((h - 1) * w + x);
+    }
+    for (let y = 1; y < h - 1; y++) {
+      trySeed(y * w);
+      trySeed(y * w + (w - 1));
+    }
+
+    while (head < tail) {
+      const idx = queue[head++];
+      const cx = idx % w;
+      const cy = (idx - cx) / w;
+      if (cx > 0) trySeed(idx - 1);
+      if (cx < w - 1) trySeed(idx + 1);
+      if (cy > 0) trySeed(idx - w);
+      if (cy < h - 1) trySeed(idx + w);
+    }
+
+    // 2. Inspect enclosed low-alpha pockets; restore 1px anti-aliased interior color-blend seams
+    //    (zero open interior core pixels, i.e. every pixel touches opaque ink) without filling real holes (P, O, hollow stars)
+    const comp = [];
+    for (let start = 0; start < total; start++) {
+      if (visited[start] !== 0 || data[start * 4 + 3] >= 220) continue;
+      comp.length = 0;
+      head = 0;
+      tail = 0;
+      visited[start] = 2;
+      queue[tail++] = start;
+
+      let interiorCore = 0;
+
+      while (head < tail) {
+        const idx = queue[head++];
+        comp.push(idx);
+        const cx = idx % w;
+        const cy = (idx - cx) / w;
+
+        let opaqueNeighbors = 0;
+        const neighbors = [];
+        if (cx > 0) neighbors.push(idx - 1);
+        if (cx < w - 1) neighbors.push(idx + 1);
+        if (cy > 0) neighbors.push(idx - w);
+        if (cy < h - 1) neighbors.push(idx + w);
+
+        for (const nIdx of neighbors) {
+          if (data[nIdx * 4 + 3] < 220) {
+            if (visited[nIdx] === 0) {
+              visited[nIdx] = 2;
+              queue[tail++] = nIdx;
+            }
+          } else {
+            opaqueNeighbors++;
+          }
+        }
+        if (opaqueNeighbors === 0 && neighbors.length === 4) {
+          interiorCore++;
+        }
+      }
+
+      // Restore 1px anti-aliased blend seams (0 core pixels) and tiny enclosed 1-2px specks
+      if ((interiorCore === 0 && comp.length <= 72) || comp.length <= 4) {
+        for (let k = 0; k < comp.length; k++) {
+          const p = comp[k] * 4;
+          data[p] = origData[p];
+          data[p + 1] = origData[p + 1];
+          data[p + 2] = origData[p + 2];
+          data[p + 3] = origData[p + 3];
         }
       }
     }
@@ -488,9 +598,29 @@
         c.minX > mainComp.maxX + padX ||
         c.maxY < mainComp.minY - padY ||
         c.minY > mainComp.maxY + padY;
-      const isStraySpeckle = c.count <= 5 && mainComp.count >= 36 && farFromMain;
+      const isStraySpeckle =
+        farFromMain &&
+        ((c.count <= 5 && mainComp.count >= 36) || (c.count <= 8 && mainComp.count >= 64));
 
-      if (isThinBorderSliver || isStraySpeckle) {
+      // Case C: L-shaped maze wall corner intruding into a crop corner (touches both H & V borders)
+      const touchesCorner = (touchesTop || touchesBottom) && (touchesLeft || touchesRight);
+      const cornerBandX = Math.max(6, w * 0.28);
+      const cornerBandY = Math.max(6, h * 0.28);
+      const insideCornerBand =
+        (touchesLeft ? c.maxX < cornerBandX : c.minX > w - 1 - cornerBandX) &&
+        (touchesTop ? c.maxY < cornerBandY : c.minY > h - 1 - cornerBandY);
+      const disjointFromMain =
+        c.maxX < mainComp.minX ||
+        c.minX > mainComp.maxX ||
+        c.maxY < mainComp.minY ||
+        c.minY > mainComp.maxY;
+      const isCornerWallArtifact =
+        touchesCorner &&
+        insideCornerBand &&
+        disjointFromMain &&
+        c.count < mainComp.count * 0.45;
+
+      if (isThinBorderSliver || isStraySpeckle || isCornerWallArtifact) {
         dropLabels.add(c.label);
       }
     }
@@ -501,6 +631,45 @@
       if (dropLabels.has(labels[i])) {
         data[i * 4 + 3] = 0;
       }
+    }
+  }
+
+  /**
+   * Gently deepens faint low-contrast #2 graphite pencil cutouts so hand-drawn pencil
+   * heroes read crisply on colorful and dark game boards, without altering colored markers.
+   */
+  function enhanceFaintPencil(imgData) {
+    const { data, width: w, height: h } = imgData;
+    const total = w * h;
+    let sumLuma = 0;
+    let sumChroma = 0;
+    let minLuma = 255;
+    let opaqueCount = 0;
+
+    for (let i = 0; i < total * 4; i += 4) {
+      if (data[i + 3] < 180) continue;
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+      const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+      sumLuma += luma;
+      sumChroma += chroma;
+      if (luma < minLuma) minLuma = luma;
+      opaqueCount++;
+    }
+
+    if (opaqueCount < 16) return;
+    const avgLuma = sumLuma / opaqueCount;
+    const avgChroma = sumChroma / opaqueCount;
+    if (avgLuma <= 96 || minLuma <= 62 || avgChroma >= 22) return;
+
+    const scale = Math.max(0.54, Math.min(0.76, 74 / avgLuma));
+    for (let i = 0; i < total * 4; i += 4) {
+      if (data[i + 3] === 0) continue;
+      data[i] = Math.round(data[i] * scale);
+      data[i + 1] = Math.round(data[i + 1] * scale);
+      data[i + 2] = Math.round(data[i + 2] * scale);
     }
   }
 
@@ -567,9 +736,12 @@
         return null;
       }
 
+      const origSnapshot = new Uint8ClampedArray(imgData.data);
       stripPaperBackground(imgData);
+      fillInteriorPinholes(imgData, origSnapshot);
       decontaminateEdges(imgData);
       pruneBorderArtifacts(imgData);
+      enhanceFaintPencil(imgData);
       const bounds = findOpaqueBounds(imgData);
       if (!bounds) return null;
 
