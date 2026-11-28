@@ -36,73 +36,84 @@
       url: "/media/worlds/turbo-drift.jpg",
       title: "turbo paper speedway",
       theme: "terracotta",
-      gameMode: "racer"
+      gameMode: "racer",
+      bg: "#f5ece6"
     },
     "sunstone-runner": {
       url: "/media/worlds/turbo-drift.jpg",
       title: "sunstone jump runner",
       theme: "terracotta",
-      gameMode: "custom"
+      gameMode: "custom",
+      bg: "#f5ece6"
     },
     "dino-dash": {
       url: "/media/worlds/turbo-drift.jpg",
       title: "volcano dino dash",
       theme: "terracotta",
-      gameMode: "rush"
+      gameMode: "rush",
+      bg: "#f5ece6"
     },
     "sky-jumper": {
       url: "/media/worlds/sky-jumper.jpg",
       title: "cloud hop ledges",
       theme: "moss",
-      gameMode: "platformer"
+      gameMode: "platformer",
+      bg: "#edf2ec"
     },
     "fruit-catcher": {
       url: "/media/worlds/sky-jumper.jpg",
       title: "starfruit orchard catch",
       theme: "moss",
-      gameMode: "custom"
+      gameMode: "custom",
+      bg: "#edf2ec"
     },
     "star-blaster": {
       url: "/media/worlds/star-blaster.jpg",
       title: "nebula laser arena",
       theme: "space",
-      gameMode: "blaster"
+      gameMode: "blaster",
+      bg: "#1d2436"
     },
     "space-tag": {
       url: "/media/worlds/star-blaster.jpg",
       title: "starlight monster tag",
       theme: "space",
-      gameMode: "chase"
+      gameMode: "chase",
+      bg: "#1d2436"
     },
     "flappy-dragon": {
       url: "/media/worlds/flappy-dragon.jpg",
       title: "flappy candy dragon",
       theme: "candy",
-      gameMode: "custom"
+      gameMode: "custom",
+      bg: "#f7eff3"
     },
     "manor-detective": {
       url: "/media/worlds/manor-detective.jpg",
       title: "lantern manor clues",
       theme: "lantern",
-      gameMode: "custom"
+      gameMode: "custom",
+      bg: "#26232e"
     },
     "sunlit-courtyard": {
       url: "/media/worlds/sunlit-courtyard.jpg",
       title: "sunny notebook quest",
       theme: "pastel",
-      gameMode: "quest"
+      gameMode: "quest",
+      bg: "#f4f0fa"
     },
     "pearl-reef": {
       url: "/media/worlds/pearl-reef.jpg",
       title: "coral pearl lock",
       theme: "coastal",
-      gameMode: "treasure"
+      gameMode: "treasure",
+      bg: "#eaf1f5"
     }
   });
 
   const STATIC_WORLDS_BY_SIG = Object.freeze(
     Object.values(STATIC_WORLDS).reduce((acc, entry) => {
-      acc[`${entry.title}::${entry.theme}::${entry.gameMode}`] = entry.url;
+      acc[`${entry.title}::${entry.theme}::${entry.gameMode}`] = entry;
       return acc;
     }, {})
   );
@@ -115,6 +126,10 @@
   let statusResolved = false;
   let statusKnown = false;
   let trailerActive = false;
+  let activeTrailerKey = null;
+  let activeTrailerPromise = null;
+  let activeTrailerStage = "starting";
+  const activeTrailerListeners = new Set();
 
   function boundedGet(map, key) {
     if (!map.has(key)) return undefined;
@@ -148,7 +163,7 @@
   const ready = (async function syncStatus() {
     try {
       if (typeof global.fetch !== "function") return available;
-      const res = await fetch("/api/media/status", { method: "GET" });
+      const res = await fetch("/api/media/status", { method: "GET", cache: "no-store" });
       if (!res.ok) return available;
       const data = await res.json().catch(() => null);
       if (data && typeof data === "object") {
@@ -184,17 +199,34 @@
   function resolveSketchUrl(level) {
     const raw =
       level?.sketchDataUrl || level?.sourcePhotoDataUrl || level?.photoDataUrl || null;
-    return typeof raw === "string" && raw.startsWith("data:image/") ? raw : null;
+    if (typeof raw === "string" && raw.startsWith("data:image/")) return raw;
+    // Recover the active uploaded/drawn sketch from Screen 2's preview DOM for non-sample levels
+    // if the caller didn't attach sketchDataUrl directly onto the level object.
+    const id = typeof level?.id === "string" ? level.id.trim().toLowerCase() : "";
+    if (!id || !STATIC_WORLDS[id]) {
+      try {
+        const previewImg =
+          typeof document !== "undefined" &&
+          document.querySelector('#sketchPreviewCard:not(.no-photo) #stampPhotoBox img[src^="data:image/"]');
+        const domSrc = previewImg?.getAttribute?.("src") || "";
+        if (domSrc.startsWith("data:image/")) return domSrc;
+      } catch {
+        // Ignore DOM read errors
+      }
+    }
+    return null;
   }
 
   function makeCacheKey(level) {
     if (!level || typeof level !== "object") return "default";
     const pal = level.palette
-      ? `${level.palette.bg || ""}|${level.palette.surface || ""}|${level.palette.accent || ""}`
+      ? [level.palette.bg, level.palette.surface, level.palette.accent]
+          .map(v => String(v || "").trim().toLowerCase())
+          .join("|")
       : "";
     const sketchUrl = resolveSketchUrl(level);
     return [
-      String(level.title || "").trim().slice(0, 60),
+      String(level.title || "").trim().toLowerCase().slice(0, 60),
       String(level.theme || "pastel").trim().toLowerCase(),
       String(level.gameMode || "quest").trim().toLowerCase(),
       String(level.story || "").trim().slice(0, 100),
@@ -315,6 +347,36 @@
     });
   }
 
+  function hexToRgbTuple(hex) {
+    if (typeof hex !== "string") return null;
+    const s = hex.trim().replace(/^#/, "");
+    if (s.length === 3 && /^[0-9a-fA-F]{3}$/.test(s)) {
+      return [
+        parseInt(s[0] + s[0], 16),
+        parseInt(s[1] + s[1], 16),
+        parseInt(s[2] + s[2], 16)
+      ];
+    }
+    if (s.length >= 6 && /^[0-9a-fA-F]{6}/.test(s)) {
+      return [
+        parseInt(s.slice(0, 2), 16),
+        parseInt(s.slice(2, 4), 16),
+        parseInt(s.slice(4, 6), 16)
+      ];
+    }
+    return null;
+  }
+
+  function paletteMatchesStaticEntry(level, entry) {
+    if (!entry?.bg || !level?.palette?.bg) return true;
+    const a = hexToRgbTuple(level.palette.bg);
+    const b = hexToRgbTuple(entry.bg);
+    if (!a || !b) return true;
+    // Allow minor shade jitter, but bypass static world if Coach shifted the world palette
+    const dist = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    return dist <= 58;
+  }
+
   function resolveStaticWorldUrl(level, options = {}) {
     if (!level || typeof level !== "object" || options?.skipStatic) return null;
     if (resolveSketchUrl(level)) return null;
@@ -322,9 +384,11 @@
     if (id) {
       const entry = STATIC_WORLDS[id];
       if (!entry) return null;
+      const title = String(level.title || entry.title).trim().toLowerCase();
       const theme = String(level.theme || entry.theme).trim().toLowerCase();
       const gameMode = String(level.gameMode || entry.gameMode).trim().toLowerCase();
-      if (theme !== entry.theme || gameMode !== entry.gameMode) return null;
+      if (title !== entry.title || theme !== entry.theme || gameMode !== entry.gameMode) return null;
+      if (!paletteMatchesStaticEntry(level, entry)) return null;
       return entry.url;
     }
     // Also match unmodified built-in samples opened via shared QR links or server fallback (where id is omitted)
@@ -332,7 +396,9 @@
     const theme = String(level.theme || "").trim().toLowerCase();
     const gameMode = String(level.gameMode || "").trim().toLowerCase();
     if (!title || !theme || !gameMode) return null;
-    return STATIC_WORLDS_BY_SIG[`${title}::${theme}::${gameMode}`] || null;
+    const entry = STATIC_WORLDS_BY_SIG[`${title}::${theme}::${gameMode}`];
+    if (!entry || !paletteMatchesStaticEntry(level, entry)) return null;
+    return entry.url;
   }
 
   function imageToCompactDataUrl(img, maxDim = 512) {
@@ -505,7 +571,6 @@
   }
 
   async function trailer(level, options = {}) {
-    if (trailerActive) return null;
     const onProgress = typeof options?.onProgress === "function" ? options.onProgress : null;
     const signal = options?.signal || null;
     if (!level || typeof level !== "object" || signal?.aborted) return null;
@@ -517,100 +582,139 @@
       return cachedTrailer;
     }
 
-    trailerActive = true;
-    try {
-      await raceWithAbort(waitForStatusBriefly(), signal);
-      if (signal?.aborted) return null;
-      if (statusKnown && !available.trailer) return null;
-
-      let artDataUrl =
-        (typeof level.artDataUrl === "string" && level.artDataUrl.startsWith("data:image/")
-          ? level.artDataUrl
-          : null) ||
-        boundedGet(dataUrlCache, key) ||
-        null;
-      if (!artDataUrl && pendingCache.has(key)) {
-        await raceWithAbort(
-          Promise.race([pendingCache.get(key).catch(() => null), sleepSoft(4000, signal)]),
-          signal
-        );
-        if (signal?.aborted) return null;
-        artDataUrl = boundedGet(dataUrlCache, key) || null;
-      }
-      if (!artDataUrl) {
-        const cachedImg = boundedGet(imageCache, key);
-        if (cachedImg) {
-          artDataUrl = imageToCompactDataUrl(cachedImg);
-          if (artDataUrl) boundedSet(dataUrlCache, key, artDataUrl);
+    // Deduplicate concurrent requests for the exact same level instead of failing with null
+    if (trailerActive) {
+      if (activeTrailerKey === key && activeTrailerPromise) {
+        if (onProgress) {
+          onProgress(activeTrailerStage);
+          activeTrailerListeners.add(onProgress);
+        }
+        try {
+          return await raceWithAbort(activeTrailerPromise, signal);
+        } finally {
+          if (onProgress) activeTrailerListeners.delete(onProgress);
         }
       }
+      return null;
+    }
 
-      if (onProgress) onProgress("starting");
-
-      const body = {
-        title: level.title || "",
-        story: level.story || "",
-        theme: level.theme || "pastel",
-        gameMode: level.gameMode || "quest",
-        palette: level.palette || null,
-        artDataUrl
-      };
-      if (level.twist) {
-        body.twist = level.twist;
+    const emitStage = stage => {
+      activeTrailerStage = stage;
+      for (const fn of activeTrailerListeners) {
+        try {
+          fn(stage);
+        } catch {
+          // Ignore listener errors
+        }
       }
+    };
 
-      const start = await fetchJsonSoft(
-        "/api/trailer",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body)
-        },
-        20000,
-        signal
-      );
+    trailerActive = true;
+    activeTrailerKey = key;
+    activeTrailerStage = "starting";
+    if (onProgress) activeTrailerListeners.add(onProgress);
 
-      if (!start || start.status === "unavailable") {
-        return null;
-      }
-      if (start.status === "completed" && start.url) {
-        const done = { url: start.url, model: start.model || "gemini-omni-1.2-flash" };
-        setCachedTrailer(key, done);
-        if (onProgress) onProgress("completed");
-        return done;
-      }
-      if (!start.id) {
-        return null;
-      }
-
-      const deadline = Date.now() + TRAILER_MAX_WAIT_MS;
-      while (Date.now() < deadline) {
+    const runPromise = (async () => {
+      try {
+        await raceWithAbort(waitForStatusBriefly(), signal);
         if (signal?.aborted) return null;
-        if (onProgress) onProgress("in_progress");
-        await sleepSoft(TRAILER_POLL_MS, signal);
-        if (signal?.aborted) return null;
-        const poll = await fetchJsonSoft(
-          `/api/trailer/${encodeURIComponent(start.id)}`,
-          { method: "GET" },
-          14000,
+        if (statusKnown && !available.trailer) return null;
+
+        let artDataUrl =
+          (typeof level.artDataUrl === "string" && level.artDataUrl.startsWith("data:image/")
+            ? level.artDataUrl
+            : null) ||
+          boundedGet(dataUrlCache, key) ||
+          null;
+        if (!artDataUrl && pendingCache.has(key)) {
+          await raceWithAbort(
+            Promise.race([pendingCache.get(key).catch(() => null), sleepSoft(4000, signal)]),
+            signal
+          );
+          if (signal?.aborted) return null;
+          artDataUrl = boundedGet(dataUrlCache, key) || null;
+        }
+        if (!artDataUrl) {
+          const cachedImg = boundedGet(imageCache, key);
+          if (cachedImg) {
+            artDataUrl = imageToCompactDataUrl(cachedImg);
+            if (artDataUrl) boundedSet(dataUrlCache, key, artDataUrl);
+          }
+        }
+
+        emitStage("starting");
+
+        const body = {
+          title: level.title || "",
+          story: level.story || "",
+          theme: level.theme || "pastel",
+          gameMode: level.gameMode || "quest",
+          palette: level.palette || null,
+          artDataUrl
+        };
+        if (level.twist) {
+          body.twist = level.twist;
+        }
+
+        const start = await fetchJsonSoft(
+          "/api/trailer",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+          },
+          20000,
           signal
         );
-        if (!poll || poll.status === "unavailable") {
+
+        if (!start || start.status === "unavailable") {
           return null;
         }
-        if (poll.status === "completed" && poll.url) {
-          const done = { url: poll.url, model: start.model || "gemini-omni-1.2-flash" };
+        if (start.status === "completed" && start.url) {
+          const done = { url: start.url, model: start.model || "gemini-omni-1.2-flash" };
           setCachedTrailer(key, done);
-          if (onProgress) onProgress("completed");
+          emitStage("completed");
           return done;
         }
+        if (!start.id) {
+          return null;
+        }
+
+        const deadline = Date.now() + TRAILER_MAX_WAIT_MS;
+        while (Date.now() < deadline) {
+          if (signal?.aborted) return null;
+          emitStage("in_progress");
+          await sleepSoft(TRAILER_POLL_MS, signal);
+          if (signal?.aborted) return null;
+          const poll = await fetchJsonSoft(
+            `/api/trailer/${encodeURIComponent(start.id)}`,
+            { method: "GET", cache: "no-store" },
+            14000,
+            signal
+          );
+          if (!poll || poll.status === "unavailable") {
+            return null;
+          }
+          if (poll.status === "completed" && poll.url) {
+            const done = { url: poll.url, model: start.model || "gemini-omni-1.2-flash" };
+            setCachedTrailer(key, done);
+            emitStage("completed");
+            return done;
+          }
+        }
+        return null;
+      } catch {
+        return null;
+      } finally {
+        trailerActive = false;
+        activeTrailerKey = null;
+        activeTrailerPromise = null;
+        activeTrailerListeners.clear();
       }
-      return null;
-    } catch {
-      return null;
-    } finally {
-      trailerActive = false;
-    }
+    })();
+
+    activeTrailerPromise = runPromise;
+    return await runPromise;
   }
 
   global.SketchMedia = {

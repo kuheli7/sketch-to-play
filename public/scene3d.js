@@ -123,12 +123,22 @@
   function inferWorldMood(palette, theme = "", gameMode = "") {
     const t = String(theme || "").toLowerCase().trim();
     const gm = String(gameMode || "").toLowerCase().trim();
-    if (t === "space" || t === "galaxy" || gm === "blaster") return "space";
-    if (t === "lantern" || t === "noir" || t === "detective") return "lantern";
-    if (t === "ocean" || t === "coastal") return "ocean";
-    if (t === "moss" || t === "jungle" || t === "forest" || t === "meadow") return "nature";
-    if (t === "terracotta" || t === "lava" || t === "desert" || t === "sunset") return "warm";
-    if (t === "snow" || t === "winter" || t === "candy" || t === "pastel" || t === "castle") {
+    if (t === "space" || t === "galaxy" || t === "nebula" || t === "cosmic" || t === "astro" || gm === "blaster") {
+      return "space";
+    }
+    if (t === "lantern" || t === "noir" || t === "detective" || t === "mystery" || t === "spooky" || t === "haunted" || t === "midnight") {
+      return "lantern";
+    }
+    if (t === "ocean" || t === "coastal" || t === "underwater" || t === "sea" || t === "reef" || t === "coral" || t === "beach" || t === "lagoon") {
+      return "ocean";
+    }
+    if (t === "moss" || t === "jungle" || t === "forest" || t === "meadow" || t === "garden" || t === "orchard" || t === "park" || t === "farm") {
+      return "nature";
+    }
+    if (t === "terracotta" || t === "lava" || t === "desert" || t === "sunset" || t === "volcano" || t === "volcanic" || t === "magma" || t === "canyon" || t === "autumn") {
+      return "warm";
+    }
+    if (t === "snow" || t === "winter" || t === "ice" || t === "icy" || t === "frost" || t === "crystal" || t === "candy" || t === "pastel" || t === "castle" || t === "kingdom" || t === "fairy" || t === "magic") {
       return "dreamy";
     }
 
@@ -139,7 +149,9 @@
       const aHsl = rgbToHsl(accentRgb[0], accentRgb[1], accentRgb[2]);
       const bHsl = bgRgb ? rgbToHsl(bgRgb[0], bgRgb[1], bgRgb[2]) : null;
       if (aHsl.s > 0.16) {
-        if (dark && aHsl.h >= 205 && aHsl.h <= 278 && aHsl.s > 0.22 && (!bHsl || (bHsl.h >= 195 && bHsl.h <= 285))) {
+        // Deep cobalt/indigo-blue palettes map to "space" (214-245 deg), while deep sea-blue
+        // palettes (172-213 deg) stay "ocean" and lavender/violet dark stages stay "dreamy".
+        if (dark && aHsl.h >= 214 && aHsl.h <= 245 && aHsl.s > 0.22 && (!bHsl || (bHsl.h >= 210 && bHsl.h <= 248))) {
           return "space";
         }
         if (dark && aHsl.h >= 24 && aHsl.h <= 56 && aHsl.s > 0.22) return "lantern";
@@ -283,9 +295,10 @@
   /**
    * Reframe a 16:9 peripheral-framed storybook painting into a portrait canvas so phone
    * screens display the painted top/bottom world scenery (arches, mesas, coral, lanterns,
-   * clouds, hills) at natural 1:1 pixel proportions instead of zooming into the empty center.
+   * clouds, hills) at natural proportions inside the visible viewport instead of zooming
+   * into the empty center or clipping outer corners behind camera-sway overscan.
    */
-  function buildPortraitBackdropCanvas(imgObj, palette, targetAspect) {
+  function buildPortraitBackdropCanvas(imgObj, palette, targetAspect, { overscanInset = false } = {}) {
     try {
       const srcW = imgObj?.naturalWidth || imgObj?.width || 0;
       const srcH = imgObj?.naturalHeight || imgObj?.height || 0;
@@ -318,86 +331,67 @@
       ctx.drawImage(imgObj, (cw - ambW) / 2, (ch - ambH) / 2, ambW, ambH);
       ctx.restore();
 
-      const drawFeatheredBand = ({ srcY, srcBandH, destY, destW, fadeEdge }) => {
-        const destH = Math.max(1, Math.round((srcBandH / srcW) * destW));
+      const drawFeatheredBand = ({ srcY, srcBandH, destY, destW, destH, fadeEdge }) => {
+        const bandH = Math.max(1, destH || Math.round((srcBandH / srcW) * destW));
         const strip = document.createElement("canvas");
         strip.width = cw;
-        strip.height = destH;
+        strip.height = bandH;
         const sctx = strip.getContext("2d");
-        if (!sctx) return destH;
+        if (!sctx) return bandH;
         const dx = Math.round((cw - destW) / 2);
-        sctx.drawImage(imgObj, 0, srcY, srcW, srcBandH, dx, 0, destW, destH);
+        sctx.drawImage(imgObj, 0, srcY, srcW, srcBandH, dx, 0, destW, bandH);
         sctx.globalCompositeOperation = "destination-in";
-        const mask = sctx.createLinearGradient(0, 0, 0, destH);
+        const mask = sctx.createLinearGradient(0, 0, 0, bandH);
         if (fadeEdge === "bottom") {
           mask.addColorStop(0, "rgba(0,0,0,1)");
-          mask.addColorStop(0.56, "rgba(0,0,0,0.95)");
-          mask.addColorStop(0.84, "rgba(0,0,0,0.36)");
+          mask.addColorStop(0.62, "rgba(0,0,0,0.95)");
+          mask.addColorStop(0.86, "rgba(0,0,0,0.36)");
           mask.addColorStop(1, "rgba(0,0,0,0)");
         } else {
           mask.addColorStop(0, "rgba(0,0,0,0)");
-          mask.addColorStop(0.16, "rgba(0,0,0,0.36)");
-          mask.addColorStop(0.44, "rgba(0,0,0,0.95)");
+          mask.addColorStop(0.14, "rgba(0,0,0,0.36)");
+          mask.addColorStop(0.38, "rgba(0,0,0,0.95)");
           mask.addColorStop(1, "rgba(0,0,0,1)");
         }
         sctx.fillStyle = mask;
-        sctx.fillRect(0, 0, cw, destH);
+        sctx.fillRect(0, 0, cw, bandH);
         ctx.drawImage(strip, 0, destY);
-        return destH;
+        return bandH;
       };
 
+      // Reserve a seam-free clamped-edge margin for WebGL's 1.065x camera-sway overscan so
+      // painted top planets/arches and bottom dunes/hills sit 100% inside the phone viewport.
+      const padY = overscanInset ? Math.round(ch * 0.036) : 0;
       const destW = cw;
-      const bleedPad = Math.round(ch * 0.072);
-      const dx = 0;
+      const bandPresence = 1.24;
 
-      // 3. Top scenery crown (arches, lanterns, clouds, mesas, planets, coral)
-      const topSrcH = Math.round(srcH * 0.68);
-      if (bleedPad > 0) {
-        const topFullH = Math.round((topSrcH / srcW) * destW);
-        const mirH = Math.min(bleedPad + 4, topFullH);
-        const mirSrcH = Math.max(4, Math.round((mirH / destW) * srcW));
-        ctx.save();
-        ctx.translate(0, bleedPad);
-        ctx.scale(1, -1);
-        ctx.drawImage(imgObj, 0, 0, srcW, mirSrcH, dx, 0, destW, mirH);
-        ctx.restore();
+      if (padY > 0) {
+        // Clamp-stretch the outermost 1px source rows into the overscan safety margin (no mirror seam)
+        ctx.drawImage(imgObj, 0, 0, srcW, 1, 0, 0, cw, padY + 1);
+        ctx.drawImage(imgObj, 0, Math.max(0, srcH - 1), srcW, 1, 0, ch - padY - 1, cw, padY + 1);
       }
+
+      // 3. Top scenery crown anchored to visible top edge (planets, arches, lanterns, clouds, mesas, coral)
+      const topSrcH = Math.round(srcH * 0.72);
+      const topDestH = Math.round((topSrcH / srcW) * destW * bandPresence);
       drawFeatheredBand({
         srcY: 0,
         srcBandH: topSrcH,
-        destY: bleedPad,
+        destY: padY,
         destW,
+        destH: topDestH,
         fadeEdge: "bottom"
       });
 
-      // 4. Bottom foreground scenery (hills, dunes, kelp, parlor rug, garden flowers)
+      // 4. Bottom foreground scenery anchored to visible bottom edge (dunes, hills, kelp, rug, flowers)
       const botSrcH = Math.round(srcH * 0.72);
-      const botDestH = Math.round((botSrcH / srcW) * destW);
-      const botY = ch - bleedPad - botDestH;
-      if (bleedPad > 0) {
-        const mirH = Math.min(bleedPad + 4, botDestH);
-        const mirSrcH = Math.max(4, Math.round((mirH / destW) * srcW));
-        ctx.save();
-        ctx.translate(0, ch - bleedPad);
-        ctx.scale(1, -1);
-        ctx.drawImage(
-          imgObj,
-          0,
-          Math.max(0, srcH - mirSrcH),
-          srcW,
-          mirSrcH,
-          dx,
-          -mirH,
-          destW,
-          mirH
-        );
-        ctx.restore();
-      }
+      const botDestH = Math.round((botSrcH / srcW) * destW * bandPresence);
       drawFeatheredBand({
         srcY: Math.max(0, srcH - botSrcH),
         srcBandH: botSrcH,
-        destY: botY,
+        destY: ch - padY - botDestH,
         destW,
+        destH: botDestH,
         fadeEdge: "top"
       });
 
@@ -455,26 +449,73 @@
       }
       shape.closePath();
     } else if (kind === "leaf") {
-      shape.moveTo(0, -0.44);
-      shape.bezierCurveTo(0.36, -0.26, 0.38, 0.22, 0, 0.46);
-      shape.bezierCurveTo(-0.38, 0.22, -0.36, -0.26, 0, -0.44);
+      shape.moveTo(0, -0.46);
+      shape.bezierCurveTo(0.36, -0.24, 0.36, 0.22, 0, 0.48);
+      shape.bezierCurveTo(-0.36, 0.22, -0.36, -0.24, 0, -0.46);
       shape.closePath();
+      const vein = new THREE.Path();
+      vein.moveTo(0, -0.22);
+      vein.quadraticCurveTo(0.055, 0, 0, 0.22);
+      vein.quadraticCurveTo(-0.055, 0, 0, -0.22);
+      shape.holes.push(vein);
     } else if (kind === "ring") {
       shape.absarc(0, 0, 0.42, 0, Math.PI * 2, false);
       const hole = new THREE.Path();
-      hole.absarc(0, 0, 0.25, 0, Math.PI * 2, true);
+      hole.absarc(0, 0, 0.26, 0, Math.PI * 2, true);
       shape.holes.push(hole);
-    } else if (kind === "lantern") {
-      // Cozy paper lantern silhouette with small top cap and tapered base
-      shape.moveTo(-0.14, 0.44);
-      shape.lineTo(0.14, 0.44);
-      shape.lineTo(0.18, 0.34);
-      shape.bezierCurveTo(0.38, 0.22, 0.38, -0.2, 0.16, -0.34);
-      shape.lineTo(0.12, -0.44);
-      shape.lineTo(-0.12, -0.44);
-      shape.lineTo(-0.16, -0.34);
-      shape.bezierCurveTo(-0.38, -0.2, -0.38, 0.22, -0.18, 0.34);
+    } else if (kind === "planet") {
+      // Iconic ringed storybook planet silhouette: central globe + sweeping tilted Saturn ring wings
+      shape.moveTo(-0.26, 0.14);
+      shape.bezierCurveTo(-0.18, 0.37, 0.18, 0.37, 0.27, 0.14);
+      shape.quadraticCurveTo(0.64, 0.11, 0.66, -0.02);
+      shape.quadraticCurveTo(0.64, -0.15, 0.26, -0.14);
+      shape.bezierCurveTo(0.18, -0.37, -0.18, -0.37, -0.27, -0.14);
+      shape.quadraticCurveTo(-0.64, -0.11, -0.66, 0.02);
+      shape.quadraticCurveTo(-0.64, 0.15, -0.26, 0.14);
       shape.closePath();
+      // Openwork crescent ring-gap slots on left and right wings so the Saturn ring pops clearly
+      const leftGap = new THREE.Path();
+      leftGap.moveTo(-0.34, 0.05);
+      leftGap.quadraticCurveTo(-0.5, 0.05, -0.52, 0.01);
+      leftGap.quadraticCurveTo(-0.5, -0.04, -0.34, -0.04);
+      leftGap.closePath();
+      shape.holes.push(leftGap);
+      const rightGap = new THREE.Path();
+      rightGap.moveTo(0.34, 0.04);
+      rightGap.quadraticCurveTo(0.5, 0.04, 0.52, -0.01);
+      rightGap.quadraticCurveTo(0.5, -0.05, 0.34, -0.05);
+      rightGap.closePath();
+      shape.holes.push(rightGap);
+    } else if (kind === "lantern") {
+      // Iconic origami hanging lantern: top finial loop, flared roof eaves, cinched neck,
+      // rounded lantern chamber with small arched cutout window, base rim, and bottom tassel tip
+      shape.moveTo(-0.07, 0.54);
+      shape.quadraticCurveTo(0, 0.62, 0.07, 0.54);
+      shape.lineTo(0.11, 0.44);
+      shape.lineTo(0.35, 0.31);
+      shape.lineTo(0.32, 0.25);
+      shape.lineTo(0.21, 0.23);
+      shape.bezierCurveTo(0.32, 0.11, 0.3, -0.15, 0.18, -0.27);
+      shape.lineTo(0.25, -0.32);
+      shape.lineTo(0.22, -0.38);
+      shape.lineTo(0.06, -0.39);
+      shape.lineTo(0, -0.54);
+      shape.lineTo(-0.06, -0.39);
+      shape.lineTo(-0.22, -0.38);
+      shape.lineTo(-0.25, -0.32);
+      shape.lineTo(-0.18, -0.27);
+      shape.bezierCurveTo(-0.3, -0.15, -0.32, 0.11, -0.21, 0.23);
+      shape.lineTo(-0.32, 0.25);
+      shape.lineTo(-0.35, 0.31);
+      shape.lineTo(-0.11, 0.44);
+      shape.closePath();
+      const win = new THREE.Path();
+      win.moveTo(-0.1, -0.16);
+      win.lineTo(0.1, -0.16);
+      win.bezierCurveTo(0.13, -0.04, 0.12, 0.1, 0.06, 0.16);
+      win.quadraticCurveTo(0, 0.21, -0.06, 0.16);
+      win.bezierCurveTo(-0.12, 0.1, -0.13, -0.04, -0.1, -0.16);
+      shape.holes.push(win);
     } else if (kind === "wave") {
       shape.moveTo(-1.65, -1.25);
       shape.quadraticCurveTo(-1.18, 0.28, -0.64, 0.08);
@@ -491,12 +532,12 @@
       shape.absellipse(0, 0, 0.44, 0.28, 0, Math.PI * 2, false, 0);
     }
     const extrudeOpts = {
-      depth: 0.035,
+      depth: 0.045,
       bevelEnabled: true,
-      bevelThickness: 0.015,
-      bevelSize: 0.015,
-      bevelSegments: 2,
-      curveSegments: 10
+      bevelThickness: 0.02,
+      bevelSize: 0.018,
+      bevelSegments: 3,
+      curveSegments: 12
     };
     return new THREE.ExtrudeGeometry(shape, extrudeOpts);
   }
@@ -510,8 +551,8 @@
       const y = pos.getY(i);
       const nx = x / 8;
       const ny = y / 4.5;
-      // Gentle concave storybook cyclorama curve
-      const zCurve = nx * nx * 1.15 + ny * ny * 0.22;
+      // Gentle concave storybook cyclorama curve (preserves outer-wing scenery proportions)
+      const zCurve = nx * nx * 0.58 + ny * ny * 0.14;
       pos.setZ(i, zCurve);
     }
     geom.computeVertexNormals();
@@ -538,39 +579,170 @@
 
   function mountFlatFallback(el, { image, palette }) {
     const layer = ensureLayerContainer(el, palette);
-    const imgEl = document.createElement("img");
-    imgEl.alt = "";
-    imgEl.decoding = "async";
-    imgEl.style.cssText = [
-      "position:absolute",
-      "inset:0",
-      "width:100%",
-      "height:100%",
-      "object-fit:cover",
-      "opacity:0",
-      "transition:opacity 450ms ease",
-      "pointer-events:none"
-    ].join(";");
-    layer.appendChild(imgEl);
+    const makeImgLayer = zIndex => {
+      const node = document.createElement("img");
+      node.alt = "";
+      node.decoding = "async";
+      node.style.cssText = [
+        "position:absolute",
+        "inset:0",
+        "width:100%",
+        "height:100%",
+        "object-fit:cover",
+        "opacity:0",
+        "transition:opacity 450ms ease",
+        "pointer-events:none",
+        `z-index:${zIndex}`
+      ].join(";");
+      layer.appendChild(node);
+      return node;
+    };
+    let backImgEl = makeImgLayer(1);
+    let frontImgEl = makeImgLayer(2);
 
-    const applyImage = nextImg => {
-      const src = resolveImageSource(nextImg);
-      if (!src) {
-        imgEl.style.opacity = "0";
-        return;
+    let currentPal = palette;
+    let currentImg = null;
+    let loadedImgObj = null;
+    let loadSeq = 0;
+    let destroyed = false;
+    let lastPortrait = null;
+    let fadeCleanupTimer = 0;
+
+    const showSrcSmooth = src => {
+      if (destroyed || !src) return;
+      if (fadeCleanupTimer) {
+        clearTimeout(fadeCleanupTimer);
+        fadeCleanupTimer = 0;
       }
+      // Cross-fade into the inactive layer when a previous image is already visible
+      const hasVisibleFront = parseFloat(frontImgEl.style.opacity || "0") > 0.05 && Boolean(frontImgEl.src);
+      if (hasVisibleFront) {
+        const outgoing = frontImgEl;
+        const incoming = backImgEl;
+        outgoing.style.zIndex = "1";
+        incoming.style.zIndex = "2";
+        incoming.style.transition = "none";
+        incoming.style.opacity = "0";
+        incoming.src = src;
+        void incoming.offsetWidth;
+        incoming.style.transition = "opacity 450ms ease";
+        incoming.style.opacity = "0.92";
+        frontImgEl = incoming;
+        backImgEl = outgoing;
+        fadeCleanupTimer = setTimeout(() => {
+          fadeCleanupTimer = 0;
+          if (!destroyed) backImgEl.style.opacity = "0";
+        }, 480);
+      } else {
+        frontImgEl.style.zIndex = "2";
+        backImgEl.style.zIndex = "1";
+        frontImgEl.src = src;
+        frontImgEl.style.opacity = "0.92";
+      }
+    };
+
+    const renderFramed = imgObj => {
+      if (destroyed || !imgObj) return;
+      const rect = layer.getBoundingClientRect();
+      const w = Math.max(1, Math.round(rect.width || el.clientWidth || global.innerWidth || 640));
+      const h = Math.max(1, Math.round(rect.height || el.clientHeight || global.innerHeight || 360));
+      const portrait = h > w * 1.05;
+      lastPortrait = portrait;
+      if (portrait) {
+        const framed = buildPortraitBackdropCanvas(imgObj, currentPal, w / h, { overscanInset: false });
+        if (framed) {
+          try {
+            showSrcSmooth(framed.toDataURL("image/jpeg", 0.85));
+            layer.dataset.artFraming = "portrait";
+            return;
+          } catch {
+            // Fall through to raw image
+          }
+        }
+      }
+      layer.dataset.artFraming = "landscape";
+      const src = resolveImageSource(imgObj);
       if (typeof src === "string") {
-        imgEl.src = src;
-        imgEl.style.opacity = "0.92";
-      } else if (typeof src.toDataURL === "function") {
+        showSrcSmooth(src);
+      } else if (src && typeof src.toDataURL === "function") {
         try {
-          imgEl.src = src.toDataURL("image/jpeg", 0.85);
-          imgEl.style.opacity = "0.92";
+          showSrcSmooth(src.toDataURL("image/jpeg", 0.85));
         } catch {
-          imgEl.style.opacity = "0";
+          frontImgEl.style.opacity = "0";
         }
       }
     };
+
+    const applyImage = nextImg => {
+      currentImg = nextImg;
+      const seq = ++loadSeq;
+      const src = resolveImageSource(nextImg);
+      if (!src) {
+        loadedImgObj = null;
+        if (fadeCleanupTimer) {
+          clearTimeout(fadeCleanupTimer);
+          fadeCleanupTimer = 0;
+        }
+        frontImgEl.style.opacity = "0";
+        backImgEl.style.opacity = "0";
+        delete layer.dataset.artFraming;
+        return;
+      }
+      if (typeof HTMLImageElement !== "undefined" && nextImg instanceof HTMLImageElement) {
+        if (nextImg.complete && nextImg.naturalWidth > 0) {
+          loadedImgObj = nextImg;
+          renderFramed(nextImg);
+        } else {
+          nextImg.addEventListener(
+            "load",
+            () => {
+              if (!destroyed && seq === loadSeq) {
+                loadedImgObj = nextImg;
+                renderFramed(nextImg);
+              }
+            },
+            { once: true }
+          );
+        }
+        return;
+      }
+      if (typeof HTMLCanvasElement !== "undefined" && nextImg instanceof HTMLCanvasElement) {
+        loadedImgObj = nextImg;
+        renderFramed(nextImg);
+        return;
+      }
+      if (typeof src === "string") {
+        const probe = new Image();
+        probe.decoding = "async";
+        probe.onload = () => {
+          if (!destroyed && seq === loadSeq && probe.naturalWidth > 0) {
+            loadedImgObj = probe;
+            renderFramed(probe);
+          }
+        };
+        probe.onerror = () => {
+          if (!destroyed && seq === loadSeq) frontImgEl.style.opacity = "0";
+        };
+        probe.src = src;
+      }
+    };
+
+    const onResize = () => {
+      if (destroyed || !loadedImgObj) return;
+      const rect = layer.getBoundingClientRect();
+      const w = Math.max(1, Math.round(rect.width || el.clientWidth || global.innerWidth || 640));
+      const h = Math.max(1, Math.round(rect.height || el.clientHeight || global.innerHeight || 360));
+      const portrait = h > w * 1.05;
+      if (portrait !== lastPortrait) {
+        renderFramed(loadedImgObj);
+      }
+    };
+    global.addEventListener("resize", onResize, { passive: true });
+    let resizeObserver = null;
+    if (typeof ResizeObserver === "function") {
+      resizeObserver = new ResizeObserver(onResize);
+      resizeObserver.observe(layer);
+    }
 
     applyImage(image);
 
@@ -580,14 +752,25 @@
       layer,
       update({ image: nextImage, palette: nextPalette }) {
         if (nextPalette) {
-          const p = normalizePalette(nextPalette);
-          layer.style.background = `linear-gradient(180deg, ${p.bg} 0%, ${p.surface} 65%, ${p.bg} 100%)`;
+          currentPal = normalizePalette(nextPalette);
+          layer.style.background = `linear-gradient(180deg, ${currentPal.bg} 0%, ${currentPal.surface} 65%, ${currentPal.bg} 100%)`;
+          if (loadedImgObj && lastPortrait) {
+            renderFramed(loadedImgObj);
+          }
         }
         if (nextImage !== undefined) {
+          if (nextImage && sameImageSource(currentImg, nextImage)) return;
           applyImage(nextImage);
         }
       },
       destroy() {
+        destroyed = true;
+        if (fadeCleanupTimer) {
+          clearTimeout(fadeCleanupTimer);
+          fadeCleanupTimer = 0;
+        }
+        global.removeEventListener("resize", onResize);
+        if (resizeObserver) resizeObserver.disconnect();
         layer.remove();
       }
     };
@@ -600,28 +783,30 @@
     if (dark) {
       return {
         dark: true,
-        primary: new THREE.Color("#f6e7c1").lerp(baseAccent, 0.35),
-        secondary: baseSurface.clone().lerp(new THREE.Color("#ffffff"), 0.18),
-        accent: baseAccent.clone().lerp(new THREE.Color("#fff5d6"), 0.25),
-        particle: new THREE.Color("#fff6d6").lerp(baseAccent, 0.3),
-        ambientIntensity: 0.98,
-        hemiIntensity: 0.68,
-        dirIntensity: 0.68,
-        emissiveIntensity: 0.42,
-        opacityScale: 0.78
+        primary: new THREE.Color("#f8e8c4").lerp(baseAccent, 0.28),
+        secondary: baseSurface.clone().lerp(new THREE.Color("#ffffff"), 0.22),
+        accent: baseAccent.clone().lerp(new THREE.Color("#fff3d4"), 0.34),
+        particle: new THREE.Color("#fff6d6").lerp(baseAccent, 0.26),
+        ambientIntensity: 0.68,
+        hemiIntensity: 0.48,
+        dirIntensity: 1.08,
+        rimIntensity: 0.46,
+        emissiveIntensity: 0.24,
+        opacityScale: 0.8
       };
     }
     return {
       dark: false,
       primary: new THREE.Color("#fffcf6"),
-      secondary: baseSurface.clone().lerp(new THREE.Color("#ffffff"), 0.45),
-      accent: baseAccent.clone().lerp(new THREE.Color("#ffffff"), 0.28),
-      particle: new THREE.Color("#fffcf6").lerp(baseAccent, 0.35),
-      ambientIntensity: 1.55,
-      hemiIntensity: 0.95,
-      dirIntensity: 0.85,
-      emissiveIntensity: 0.28,
-      opacityScale: 1.0
+      secondary: baseSurface.clone().lerp(new THREE.Color("#ffffff"), 0.48),
+      accent: baseAccent.clone().lerp(new THREE.Color("#ffffff"), 0.24),
+      particle: new THREE.Color("#fffcf6").lerp(baseAccent, 0.32),
+      ambientIntensity: 1.12,
+      hemiIntensity: 0.68,
+      dirIntensity: 1.18,
+      rimIntensity: 0.42,
+      emissiveIntensity: 0.18,
+      opacityScale: 0.96
     };
   }
 
@@ -629,50 +814,50 @@
     if (mood === "space") {
       if (portrait) {
         return [
-          { kind: "crescent", x: 1.24, y: 2.68, z: -2.6, s: 0.74, role: "primary", op: 0.86 },
-          { kind: "ring", x: -1.22, y: 2.62, z: -2.55, s: 0.72, role: "accent", op: 0.64 },
-          { kind: "ring", x: 1.22, y: -2.68, z: -2.7, s: 0.66, role: "secondary", op: 0.56 },
-          { kind: "star", x: -0.64, y: 1.58, z: -1.85, s: 0.34, role: "primary", op: 0.82 },
-          { kind: "sparkle", x: 1.12, y: 1.56, z: -1.9, s: 0.34, role: "primary", op: 0.78 },
-          { kind: "star", x: -1.16, y: -2.26, z: -2.0, s: 0.36, role: "accent", op: 0.74 },
-          { kind: "sparkle", x: 0.58, y: -1.62, z: -1.85, s: 0.34, role: "accent", op: 0.76 }
+          { kind: "crescent", x: 1.24, y: 2.55, z: -2.6, s: 0.56, role: "primary", op: 0.84 },
+          { kind: "planet", x: -1.16, y: 2.48, z: -2.55, s: 0.56, role: "accent", op: 0.72 },
+          { kind: "planet", x: 1.18, y: -2.52, z: -2.7, s: 0.52, role: "secondary", op: 0.64 },
+          { kind: "star", x: -0.68, y: 1.56, z: -1.85, s: 0.3, role: "primary", op: 0.82 },
+          { kind: "sparkle", x: 1.12, y: 1.54, z: -1.9, s: 0.3, role: "primary", op: 0.78 },
+          { kind: "star", x: -1.16, y: -2.18, z: -2.0, s: 0.32, role: "accent", op: 0.74 },
+          { kind: "sparkle", x: 0.58, y: -1.6, z: -1.85, s: 0.3, role: "accent", op: 0.76 }
         ];
       }
       return [
-        { kind: "crescent", x: 6.18, y: 2.48, z: -3.1, s: 0.96, role: "primary", op: 0.86 },
-        { kind: "ring", x: -6.15, y: 2.28, z: -3.0, s: 0.94, role: "accent", op: 0.64 },
-        { kind: "ring", x: 6.22, y: -2.1, z: -2.85, s: 0.86, role: "secondary", op: 0.56 },
-        { kind: "star", x: -5.62, y: 1.05, z: -1.9, s: 0.44, role: "primary", op: 0.82 },
-        { kind: "sparkle", x: 5.58, y: 1.15, z: -2.0, s: 0.44, role: "primary", op: 0.78 },
-        { kind: "sparkle", x: -5.72, y: -0.92, z: -1.8, s: 0.42, role: "accent", op: 0.74 },
-        { kind: "star", x: 5.65, y: -0.78, z: -1.85, s: 0.4, role: "primary", op: 0.78 },
-        { kind: "diamond", x: -5.95, y: -2.35, z: -2.4, s: 0.44, role: "accent", op: 0.62 },
-        { kind: "sparkle", x: 5.85, y: 3.15, z: -2.5, s: 0.38, role: "accent", op: 0.7 }
+        { kind: "crescent", x: 6.18, y: 2.48, z: -3.1, s: 0.84, role: "primary", op: 0.86 },
+        { kind: "planet", x: -6.12, y: 2.28, z: -3.0, s: 0.84, role: "accent", op: 0.74 },
+        { kind: "planet", x: 6.18, y: -2.1, z: -2.85, s: 0.76, role: "secondary", op: 0.66 },
+        { kind: "star", x: -5.62, y: 1.05, z: -1.9, s: 0.4, role: "primary", op: 0.82 },
+        { kind: "sparkle", x: 5.58, y: 1.15, z: -2.0, s: 0.4, role: "primary", op: 0.78 },
+        { kind: "sparkle", x: -5.72, y: -0.92, z: -1.8, s: 0.38, role: "accent", op: 0.74 },
+        { kind: "star", x: 5.65, y: -0.78, z: -1.85, s: 0.36, role: "primary", op: 0.78 },
+        { kind: "diamond", x: -5.95, y: -2.35, z: -2.4, s: 0.4, role: "accent", op: 0.62 },
+        { kind: "sparkle", x: 5.85, y: 3.15, z: -2.5, s: 0.34, role: "accent", op: 0.7 }
       ];
     }
 
     if (mood === "lantern") {
       if (portrait) {
         return [
-          { kind: "crescent", x: 1.24, y: 2.68, z: -2.6, s: 0.74, role: "primary", op: 0.86 },
-          { kind: "lantern", x: -1.22, y: 2.62, z: -2.45, s: 0.68, role: "accent", op: 0.78 },
-          { kind: "lantern", x: 1.22, y: -2.62, z: -2.45, s: 0.66, role: "accent", op: 0.74 },
-          { kind: "sparkle", x: -0.62, y: 1.58, z: -1.85, s: 0.34, role: "primary", op: 0.82 },
-          { kind: "diamond", x: 1.12, y: 1.56, z: -1.9, s: 0.32, role: "accent", op: 0.72 },
-          { kind: "sparkle", x: -1.16, y: -2.22, z: -1.95, s: 0.34, role: "primary", op: 0.78 },
-          { kind: "star", x: 0.58, y: -1.62, z: -1.85, s: 0.32, role: "primary", op: 0.74 }
+          { kind: "crescent", x: 1.26, y: 2.52, z: -2.6, s: 0.56, role: "primary", op: 0.84 },
+          { kind: "lantern", x: -1.24, y: 2.48, z: -2.45, s: 0.5, role: "accent", op: 0.78 },
+          { kind: "lantern", x: 1.24, y: -2.46, z: -2.45, s: 0.48, role: "accent", op: 0.74 },
+          { kind: "sparkle", x: -0.64, y: 1.56, z: -1.85, s: 0.3, role: "primary", op: 0.82 },
+          { kind: "diamond", x: 1.12, y: 1.54, z: -1.9, s: 0.28, role: "accent", op: 0.72 },
+          { kind: "sparkle", x: -1.16, y: -2.14, z: -1.95, s: 0.3, role: "primary", op: 0.78 },
+          { kind: "star", x: 0.58, y: -1.6, z: -1.85, s: 0.28, role: "primary", op: 0.74 }
         ];
       }
       return [
-        { kind: "crescent", x: 6.18, y: 2.48, z: -3.1, s: 0.94, role: "primary", op: 0.86 },
-        { kind: "lantern", x: -6.08, y: 2.22, z: -2.75, s: 0.92, role: "accent", op: 0.8 },
-        { kind: "lantern", x: 6.15, y: -2.02, z: -2.75, s: 0.86, role: "accent", op: 0.76 },
-        { kind: "lantern", x: -6.12, y: -2.18, z: -2.9, s: 0.74, role: "secondary", op: 0.62 },
-        { kind: "sparkle", x: -5.58, y: 0.95, z: -1.85, s: 0.44, role: "primary", op: 0.82 },
-        { kind: "sparkle", x: 5.58, y: 1.08, z: -1.95, s: 0.44, role: "primary", op: 0.8 },
-        { kind: "diamond", x: -5.72, y: -0.92, z: -1.8, s: 0.4, role: "accent", op: 0.72 },
-        { kind: "sparkle", x: 5.66, y: -0.78, z: -1.85, s: 0.4, role: "primary", op: 0.78 },
-        { kind: "star", x: 5.88, y: 3.12, z: -2.45, s: 0.36, role: "primary", op: 0.7 }
+        { kind: "crescent", x: 6.18, y: 2.48, z: -3.1, s: 0.82, role: "primary", op: 0.86 },
+        { kind: "lantern", x: -6.08, y: 2.18, z: -2.75, s: 0.72, role: "accent", op: 0.82 },
+        { kind: "lantern", x: 6.15, y: -1.98, z: -2.75, s: 0.68, role: "accent", op: 0.78 },
+        { kind: "lantern", x: -6.12, y: -2.14, z: -2.9, s: 0.58, role: "secondary", op: 0.64 },
+        { kind: "sparkle", x: -5.58, y: 0.95, z: -1.85, s: 0.4, role: "primary", op: 0.82 },
+        { kind: "sparkle", x: 5.58, y: 1.08, z: -1.95, s: 0.4, role: "primary", op: 0.8 },
+        { kind: "diamond", x: -5.72, y: -0.92, z: -1.8, s: 0.36, role: "accent", op: 0.72 },
+        { kind: "sparkle", x: 5.66, y: -0.78, z: -1.85, s: 0.36, role: "primary", op: 0.78 },
+        { kind: "star", x: 5.88, y: 3.12, z: -2.45, s: 0.34, role: "primary", op: 0.7 }
       ];
     }
 
@@ -819,13 +1004,18 @@
     );
     scene.add(hemi);
     const dir = new THREE.DirectionalLight(0xfffaf0, palCols.dirIntensity);
-    dir.position.set(-3, 5, 10);
+    dir.position.set(-4, 5.5, 9.5);
     scene.add(dir);
+    const rim = new THREE.DirectionalLight(0xeef2ff, palCols.rimIntensity);
+    rim.position.set(4.5, -3.5, 6);
+    scene.add(rim);
 
     // 1. Gently curved painted backdrop cyclorama (full-bleed cover scaled in updateSize)
     const backdropGeo = createCurvedBackdropGeometry(THREE);
     let gradTex = new THREE.CanvasTexture(makeGradientCanvas(palette));
     gradTex.colorSpace = THREE.SRGBColorSpace;
+    gradTex.minFilter = THREE.LinearFilter;
+    gradTex.generateMipmaps = false;
     const backdropMat = new THREE.MeshBasicMaterial({
       map: gradTex,
       transparent: true,
@@ -836,7 +1026,20 @@
     scene.add(backdropMesh);
     disposables.push(backdropGeo, backdropMat);
 
-    // Overlay art mesh so generated art fades smoothly over the gradient
+    // Outgoing cross-fade mesh sits right behind artMesh so Coach theme swaps cross-fade with zero flash
+    const prevArtMat = new THREE.MeshBasicMaterial({
+      color: palCols.dark ? 0xe6e2f2 : 0xffffff,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false
+    });
+    const prevArtMesh = new THREE.Mesh(backdropGeo, prevArtMat);
+    prevArtMesh.position.set(0, 0, -5.14);
+    prevArtMesh.visible = false;
+    scene.add(prevArtMesh);
+    disposables.push(prevArtMat);
+
+    // Overlay art mesh so generated art fades smoothly over the gradient or outgoing world
     const artMat = new THREE.MeshBasicMaterial({
       color: palCols.dark ? 0xe6e2f2 : 0xffffff,
       transparent: true,
@@ -848,6 +1051,7 @@
     scene.add(artMesh);
     disposables.push(artMat);
 
+    let prevArtTex = null;
     let activeArtTex = null;
     let activeArtRawImg = null;
     let activeArtIsPortrait = false;
@@ -855,19 +1059,46 @@
     let artTargetOpacity = 0;
     let artLoadSeq = 0;
 
-    function getArtMaxOpacity() {
-      return palCols.dark ? 0.88 : 0.95;
+    function disposePrevArt() {
+      if (prevArtTex) {
+        prevArtTex.dispose();
+        prevArtTex = null;
+      }
+      prevArtMat.map = null;
+      prevArtMat.opacity = 0;
+      prevArtMat.needsUpdate = true;
+      prevArtMesh.visible = false;
+      delete layer.dataset.artCrossfading;
     }
 
-    function applyArtMeshScale(visW, visH) {
-      if (!visW || !visH) return;
+    function getArtMaxOpacity() {
+      return palCols.dark ? 0.9 : 0.96;
+    }
+
+    function applyArtMeshScale(dims) {
+      if (!dims || !dims.visWSide || !dims.visHTop) return;
+      // Camera sway at z = -5.12 shifts <= ±2.2%; 1.065x overscan guarantees zero exposed seams
+      // while keeping ~94% of the peripheral Gemini-painted artwork visible on screen.
+      const swayMargin = 1.065;
+      const reqW = dims.visWSide * swayMargin;
+      const reqH = dims.visHTop * swayMargin;
+
       if (activeArtIsPortrait && activeArtAspect > 0) {
-        const coverH = Math.max(visH * 1.14, (visW * 1.14) / activeArtAspect);
+        const coverH = Math.max(reqH, reqW / activeArtAspect);
         const coverW = coverH * activeArtAspect;
         artMesh.scale.set(coverW / 16, coverH / 9, 1);
       } else {
-        const coverScale = Math.max((visH * 1.24) / 9, (visW * 1.24) / 16);
-        artMesh.scale.set(coverScale, coverScale, 1);
+        // Gentle aspect-harmony fit (capped at 1.12x so watercolor scenery never looks stretched)
+        // preserves the outer mesas/leaves/coral/lanterns on 16:10 laptops & 4:3 tablets.
+        let sx = reqW / 16;
+        let sy = reqH / 9;
+        const maxAspectStretch = 1.12;
+        if (sy > sx * maxAspectStretch) {
+          sx = sy / maxAspectStretch;
+        } else if (sx > sy * maxAspectStretch) {
+          sy = sx / maxAspectStretch;
+        }
+        artMesh.scale.set(sx, sy, 1);
       }
     }
 
@@ -877,10 +1108,16 @@
       const h = Math.max(1, Math.round(rect.height || height || el.clientHeight || global.innerHeight || 360));
       const aspect = w / h;
       const vFovRad = (camera.fov * Math.PI) / 180;
-      const dist = camera.position.z - backdropMesh.position.z;
-      const visH = 2 * dist * Math.tan(vFovRad / 2);
+      const tanHalf = Math.tan(vFovRad / 2);
+      const distCenter = camera.position.z - backdropMesh.position.z;
+      const visH = 2 * distCenter * tanHalf;
       const visW = visH * aspect;
-      return { w, h, aspect, portrait: h > w * 1.05, visW, visH };
+      // Exact visible extents at the forward-curved cyclorama side (z+0.58) & top/bottom (z+0.14) edges
+      const distSide = Math.max(2, camera.position.z - (artMesh.position.z + 0.58));
+      const distTop = Math.max(2, camera.position.z - (artMesh.position.z + 0.14));
+      const visWSide = 2 * distSide * tanHalf * aspect;
+      const visHTop = 2 * distTop * tanHalf;
+      return { w, h, aspect, portrait: h > w * 1.05, visW, visH, visWSide, visHTop };
     }
 
     function bindArtTextureForViewport(imgObj, { preserveOpacity = false } = {}) {
@@ -891,7 +1128,7 @@
       let texAspect = 16 / 9;
 
       if (dims.portrait) {
-        const framed = buildPortraitBackdropCanvas(imgObj, currentPalette, dims.aspect);
+        const framed = buildPortraitBackdropCanvas(imgObj, currentPalette, dims.aspect, { overscanInset: true });
         if (framed) {
           texSource = framed;
           isPortraitTex = true;
@@ -908,8 +1145,29 @@
           ? new THREE.CanvasTexture(texSource)
           : new THREE.Texture(texSource);
       tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.minFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
       tex.needsUpdate = true;
-      if (activeArtTex) activeArtTex.dispose();
+
+      // Keep the currently visible painting on prevArtMesh during swaps so worlds cross-fade seamlessly
+      const shouldCrossfade = !reduced && !preserveOpacity && Boolean(activeArtTex) && artMat.opacity > 0.05;
+      if (shouldCrossfade) {
+        disposePrevArt();
+        prevArtTex = activeArtTex;
+        prevArtMat.map = prevArtTex;
+        prevArtMat.color.copy(artMat.color);
+        prevArtMat.opacity = artMat.opacity;
+        prevArtMat.needsUpdate = true;
+        prevArtMesh.scale.copy(artMesh.scale);
+        prevArtMesh.visible = true;
+        layer.dataset.artCrossfading = "true";
+      } else {
+        if (activeArtTex) activeArtTex.dispose();
+        if (reduced || !preserveOpacity) disposePrevArt();
+      }
+
       activeArtTex = tex;
       activeArtIsPortrait = isPortraitTex;
       activeArtAspect = texAspect;
@@ -917,7 +1175,7 @@
       artMat.map = tex;
       artMat.needsUpdate = true;
       artTargetOpacity = getArtMaxOpacity();
-      applyArtMeshScale(dims.visW, dims.visH);
+      applyArtMeshScale(dims);
 
       if (reduced) {
         artMat.opacity = artTargetOpacity;
@@ -939,6 +1197,7 @@
         activeArtRawImg = null;
         activeArtIsPortrait = false;
         activeArtAspect = 16 / 9;
+        disposePrevArt();
         if (activeArtTex) {
           activeArtTex.dispose();
           activeArtTex = null;
@@ -990,6 +1249,7 @@
       lantern: createPaperShape(THREE, "lantern"),
       leaf: createPaperShape(THREE, "leaf"),
       ring: createPaperShape(THREE, "ring"),
+      planet: createPaperShape(THREE, "planet"),
       wave: createPaperShape(THREE, "wave"),
       hill: createPaperShape(THREE, "hill")
     };
@@ -1038,7 +1298,8 @@
         const mesh = new THREE.Mesh(geoCache[cfg.kind] || geoCache.cloud, mat);
         mesh.position.set(cfg.x, cfg.y, cfg.z);
         mesh.scale.setScalar(cfg.s);
-        mesh.rotation.z = cfg.grounded ? 0 : (idx % 2 === 0 ? 1 : -1) * 0.14;
+        const tilt = cfg.kind === "planet" ? 0.34 : 0.14;
+        mesh.rotation.z = cfg.grounded ? 0 : (idx % 2 === 0 ? 1 : -1) * tilt;
         cutoutGroup.add(mesh);
         cutouts.push({
           mesh,
@@ -1066,6 +1327,7 @@
       hemi.intensity = palCols.hemiIntensity;
       hemi.groundColor.set(nextPalette.surface);
       dir.intensity = palCols.dirIntensity;
+      rim.intensity = palCols.rimIntensity;
 
       artMat.color.set(palCols.dark ? 0xe6e2f2 : 0xffffff);
       if (activeArtTex) {
@@ -1077,6 +1339,10 @@
 
       const aspect = width > 0 && height > 0 ? width / height : 16 / 9;
       const portrait = currentLayoutPortrait ?? height > width * 1.05;
+
+      if (activeArtRawImg && activeArtIsPortrait && portrait) {
+        bindArtTextureForViewport(activeArtRawImg, { preserveOpacity: true });
+      }
 
       if (currentLayoutDark !== palCols.dark || currentLayoutMood !== nextMood) {
         buildCutouts(portrait, palCols, nextMood);
@@ -1155,17 +1421,14 @@
       renderer.setSize(w, h, false);
 
       // Compute exact full-bleed cover scale for the 16x9 curved backdrop at z = -5.2 (+ sway margin)
-      const vFovRad = (camera.fov * Math.PI) / 180;
-      const dist = camera.position.z - backdropMesh.position.z;
-      const visH = 2 * dist * Math.tan(vFovRad / 2);
-      const visW = visH * aspect;
-      const coverScale = Math.max((visH * 1.24) / 9, (visW * 1.24) / 16);
+      const dims = getCurrentVisibleBackdropDims();
+      const coverScale = Math.max((dims.visH * 1.2) / 9, (dims.visW * 1.2) / 16);
       backdropMesh.scale.set(coverScale, coverScale, 1);
 
       if (activeArtRawImg && portrait !== activeArtIsPortrait) {
         bindArtTextureForViewport(activeArtRawImg, { preserveOpacity: true });
       } else {
-        applyArtMeshScale(visW, visH);
+        applyArtMeshScale(dims);
       }
 
       // Keep landscape perimeter cutouts hugging the outer wings from 4:3 tablets to 21:9 ultrawides
@@ -1213,6 +1476,7 @@
           global.cancelAnimationFrame(rafId);
           rafId = 0;
         }
+        disposePrevArt();
         if (activeArtTex) artMat.opacity = artTargetOpacity;
         renderOnce();
       } else if (!paused && !destroyed && !rafId && el.isConnected) {
@@ -1274,9 +1538,17 @@
       lastFrameMs = now;
       const t = (now - startMs) * 0.001;
 
-      // Smooth art fade-in
+      // Smooth art fade-in & zero-flash outgoing cross-fade cleanup
       if (artMat.opacity < artTargetOpacity) {
-        artMat.opacity = Math.min(artTargetOpacity, artMat.opacity + dt * 1.4);
+        artMat.opacity = Math.min(artTargetOpacity, artMat.opacity + dt * 1.5);
+      }
+      if (prevArtTex && prevArtMesh.visible) {
+        if (artTargetOpacity > 0 && artMat.opacity >= artTargetOpacity - 0.01) {
+          disposePrevArt();
+        } else if (artTargetOpacity > 0) {
+          const progress = Math.min(1, artMat.opacity / artTargetOpacity);
+          prevArtMat.opacity = Math.max(0, artTargetOpacity * (1 - progress * 0.45));
+        }
       }
 
       // Gentle camera sway + pointer/tilt parallax
@@ -1296,15 +1568,35 @@
         }
       }
 
-      // Soft particle drift & gentle starlight/mote shimmer
+      // World-matched atmospheric particle drift & gentle shimmer
       const arr = pGeo.attributes.position.array;
+      const mood = currentLayoutMood || "dreamy";
+      const driftY =
+        mood === "space"
+          ? 0.02
+          : mood === "ocean"
+            ? 0.2
+            : mood === "lantern" || mood === "warm"
+              ? 0.15
+              : 0.11;
+      const swayX =
+        mood === "space"
+          ? 0.012
+          : mood === "ocean"
+            ? 0.075
+            : mood === "nature" || mood === "dreamy"
+              ? 0.06
+              : 0.04;
+      const swayFreq = mood === "ocean" ? 0.95 : mood === "space" ? 0.3 : 0.55;
       for (let i = 0; i < particleCount; i++) {
-        arr[i * 3 + 1] += dt * 0.14;
-        arr[i * 3] += Math.sin(t * 0.5 + pSeeds[i]) * dt * 0.04;
+        arr[i * 3 + 1] += dt * driftY;
+        arr[i * 3] += Math.sin(t * swayFreq + pSeeds[i]) * dt * swayX;
         if (arr[i * 3 + 1] > 3.8) arr[i * 3 + 1] = -3.8;
       }
       pGeo.attributes.position.needsUpdate = true;
-      pMat.opacity = baseParticleOpacity * (0.86 + 0.14 * Math.sin(t * 1.35));
+      const shimmerDepth = mood === "space" || mood === "lantern" ? 0.18 : 0.13;
+      const shimmerRate = mood === "space" ? 1.85 : 1.35;
+      pMat.opacity = baseParticleOpacity * (1 - shimmerDepth + shimmerDepth * Math.sin(t * shimmerRate));
 
       renderer.render(scene, camera);
     }
@@ -1343,6 +1635,8 @@
             layer.style.background = `linear-gradient(180deg, ${p.bg} 0%, ${p.surface} 65%, ${p.bg} 100%)`;
             const nextGrad = new THREE.CanvasTexture(makeGradientCanvas(p));
             nextGrad.colorSpace = THREE.SRGBColorSpace;
+            nextGrad.minFilter = THREE.LinearFilter;
+            nextGrad.generateMipmaps = false;
             backdropMat.map = nextGrad;
             backdropMat.needsUpdate = true;
             if (gradTex) gradTex.dispose();
@@ -1378,6 +1672,7 @@
           gradTex.dispose();
           gradTex = null;
         }
+        disposePrevArt();
         if (activeArtTex) {
           activeArtTex.dispose();
           activeArtTex = null;
@@ -1526,20 +1821,28 @@
     }
   }
 
-  function setImage(image, palette) {
+  function setImage(image, palette, opts = {}) {
     try {
       const hasPalette = Boolean(palette && typeof palette === "object");
       const nextPalette = hasPalette ? normalizePalette(palette) : undefined;
+      const hasTheme = Boolean(opts && Object.prototype.hasOwnProperty.call(opts, "theme"));
+      const hasMode = Boolean(opts && Object.prototype.hasOwnProperty.call(opts, "gameMode"));
+      const nextTheme = hasTheme ? String(opts.theme || "") : undefined;
+      const nextGameMode = hasMode ? String(opts.gameMode || "") : undefined;
       if (active) {
         active.update({
           image: image ?? null,
-          palette: nextPalette
+          palette: nextPalette,
+          theme: nextTheme,
+          gameMode: nextGameMode
         });
         return true;
       }
       if (pendingMount) {
         pendingMount.image = image ?? null;
         if (hasPalette) pendingMount.palette = nextPalette;
+        if (hasTheme) pendingMount.theme = nextTheme;
+        if (hasMode) pendingMount.gameMode = nextGameMode;
         pendingMount.placeholder?.update({
           image: pendingMount.image,
           palette: nextPalette
@@ -1552,16 +1855,26 @@
     }
   }
 
-  function setPalette(palette) {
+  function setPalette(palette, opts = {}) {
     try {
       if (!palette || typeof palette !== "object") return false;
       const nextPalette = normalizePalette(palette);
+      const hasTheme = Boolean(opts && Object.prototype.hasOwnProperty.call(opts, "theme"));
+      const hasMode = Boolean(opts && Object.prototype.hasOwnProperty.call(opts, "gameMode"));
+      const nextTheme = hasTheme ? String(opts.theme || "") : undefined;
+      const nextGameMode = hasMode ? String(opts.gameMode || "") : undefined;
       if (active) {
-        active.update({ palette: nextPalette });
+        active.update({
+          palette: nextPalette,
+          theme: nextTheme,
+          gameMode: nextGameMode
+        });
         return true;
       }
       if (pendingMount) {
         pendingMount.palette = nextPalette;
+        if (hasTheme) pendingMount.theme = nextTheme;
+        if (hasMode) pendingMount.gameMode = nextGameMode;
         pendingMount.placeholder?.update({ palette: nextPalette });
         return true;
       }
