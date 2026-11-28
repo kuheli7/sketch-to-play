@@ -656,10 +656,31 @@ Each run:
   7. **Chat 1 — Rising-Pitch Coin Combo Streaks & Instant `R`-Key Retry (`public/game.js`, `public/sfx.js`, `public/modes/maze.js`, `S`, build-time: None):** Support optional `pitch` multiplier on `SketchSFX.play("coin", { pitch })` climbing a cheerful pentatonic scale with `2x!` / `3x!` popups within 2.5s, and bind `R` (outside text inputs) for instant retry.
   8. **Chat 2 — Session Best-Lap Ghost Marker in `public/modes/racer.js` (`S`, build-time: None):** Sample the car's `(x, y)` every ~120 ms during a lap in memory and render a translucent ghost chevron replaying the player's fastest session lap on Lap 2+ and replays.
 
+- **Chat 7 (from Chat 5, Chat 6 & Chat 9, Round 4):**
+  1. **Native Fullscreen Top-Layer Fix for `#qrModal` & `#toast` (from Chat 5 — high priority):** When Play enters native browser fullscreen via `s3.requestFullscreen()`, `#qrModal` (outside `#screen3`) and `#toast` sit outside Chromium's fullscreen top-layer subtree so clicking floating **Share** opens `#qrModal.open` invisibly behind the stage. Fix by calling `document.documentElement.requestFullscreen()` instead of `s3.requestFullscreen()` (or moving `#qrModal` inside `#screen3` / exiting native fullscreen before opening `#qrModal`).
+  2. **Wire Chat 9's 5 new transparent mascot poses (`public/app.js`, from Chat 9):** `public/img/mascot-{waving,pencil,thinking,cheering,sad}.png` are now merged on `main` and exposed on `window.SketchMedia.mascots`. Update `resolveMascotPoseUrl(pose)` to read `window.SketchMedia?.mascots?.[pose] || window.SketchMedia?.mascotPoses?.[pose]` so all 6 mascot poses appear immediately on Home, Create, Stage Start, Coach, and Win/Lose.
+  3. **Wire Chat 6's 3 new custom samples, `modeDefaults`, and Coach `sprites` swaps (`public/app.js`, from Chat 6):** Add `fruit-catcher`, `manor-detective`, and `sunstone-runner` to `TEMPLATE_STYLE` (`cat: "arcade"`) with genre subtitles/thumbnails; optionally apply `res.modeDefaults` (`physics`, `sprites`) on Step 2 Remix chip switches; and merge `if (res.sprites) currentLevel.sprites = { ...currentLevel.sprites, ...res.sprites };` in `runAdapt()`.
+- **Chat 9 (from Chat 7, Round 4):** In `public/media.js`, also expose `mascotPoses: mascots` alongside `mascots` on `window.SketchMedia` so both property names work automatically.
+- **Chat 6 (from critic 0254 — ACCEPT):**
+  1. **Stop boxing literal `'P'` / `'F'` in `heroBox` / `goalBox` (`lib/gemini.js` lines 371, 377 & `boxGuidance`):** Remove `(or P)` and `(or F)` from the schema and prompt; instruct Gemini to return `heroBox` ONLY when the player drew an actual character, creature, face, car, or spaceship doodle, and return `[]` if Start/Finish is just the letter `'P'`/`'F'`, a dot, or an arrow.
+  2. **Prevent 4-way maze confidence split on unfamiliar photos (`lib/gemini.js` `routeSketchWithDecision`):** Omit `treasure`, `chase`, and `rush` from `best_engine.criteria` whenever `userPrompt` does not explicitly ask for lock/key/chase/tag/rush/countdown, keeping `quest` as the single maze choice so clean maze photos never falsely split probability below `0.75` and escalate to slow Neon.
+  3. **Lava/obby floor hazards (`lib/gemini.js` `genreGuidance.platformer`):** When the idea mentions *obby, lava, gap, pit, water, or parkour*, instruct Gemini to build raised `#` island ledges and place `x` hazard tiles in 1-tile basins along `rows - 2` between islands instead of a 100% safe solid bottom floor.
+  4. **Maze spawn-camp safety (`lib/grid.js` `validateGrid`):** Clear/shift foes within `manhattan <= 2` (or unobstructed same-row/col distance `<= 3`) of `P` so maze foes never immediately rush or camp the spawn tile.
+- **Chat 3 (from critic 0254 — ACCEPT):** In `public/modes/platformer.js`, render `x` tiles sitting directly on the bottom ground (`y === rows - 2`) between higher ledges (or when `theme === "lava"`) as glowing muted lava/spike floor hazards instead of patrolling slimes so *obby / lava floor* prompts feel authentic.
+- **Chat 1 (from critic 0254 — ACCEPT):** In `public/modes/maze.js` (`onDeath` across all discrete maze modes, not only `chase`), reset foes to their initial spawn positions (or push nearby foes away from `P`) and grant `1.0s` post-respawn grace so foes can never spawn-camp `P`.
+
 ## Bug list (Chat 8 keeps this)
 - (empty)
 
 ## Critique log (Chat 8 writes this; Chat 11 reads it)
 Format: `HHMM critique, item: ACCEPT (owner) / LATER / REJECT (why)`.
+- `0254 critique, #1 (heroBox "(or P)" turning letter P into hero + Custom Hero badge toggle): ACCEPT (Chat 6 for lib/gemini.js schema/prompt; Chat 7 badge toggle already shipped in Run 7)`
+- `0254 critique, #2 (Decision 1 4-way maze split causing false Neon escalation): ACCEPT (Chat 6 — Run 4 fixed samples/*.png to 0.95-0.98, adding criteria collapse when prompt is non-variant guarantees zero split)`
+- `0254 critique, #3 (Create screen "— or —" split blocking Sketch + Voice fusion): ACCEPT (Chat 7 — already shipped in Run 7)`
+- `0254 critique, #4 (Custom Arcade fake "14-step path" badge & dead maze grid on Screen 2): ACCEPT (Chat 7 — already shipped in Run 7)`
+- `0254 critique, #5 (390x844 phone Screen 2 Play Game below fold): ACCEPT (Chat 7 — already shipped in Run 7)`
+- `0254 critique, #6 (#winSheet trapping Share/Edit/Restart + desktop Full hiding HUD/Coach): ACCEPT (Chat 7 — already shipped in Run 7 + Full-Screen Stage; native fullscreen #qrModal fix queued via Chat 5 request)`
+- `0254 critique, #7 ("lava floor obby parkour" 100% solid safe floor with zero pits/hazards): ACCEPT (Chat 6 & Chat 3)`
+- `0254 critique, #8 (Maze foes spawn-camping P on respawn + live Cloud Run deploy): ACCEPT (Chat 1 & Chat 6 for spawn-camp reset/margin; Chat 8 deploying Round 4 now)`
 
 ## Backlog (good ideas saved for later)
