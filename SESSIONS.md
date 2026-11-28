@@ -684,5 +684,9 @@ Format: `HHMM critique, item: ACCEPT (owner) / LATER / REJECT (why)`.
 - `0254 critique, #6 (#winSheet trapping Share/Edit/Restart + desktop Full hiding HUD/Coach): ACCEPT (Chat 7 — already shipped in Run 7 + Full-Screen Stage; native fullscreen #qrModal fix queued via Chat 5 request)`
 - `0254 critique, #7 ("lava floor obby parkour" 100% solid safe floor with zero pits/hazards): ACCEPT (Chat 6 & Chat 3)`
 - `0254 critique, #8 (Maze foes spawn-camping P on respawn + live Cloud Run deploy): ACCEPT (Chat 1 & Chat 6 for spawn-camp reset/margin; Chat 8 deploying Round 4 now)`
+- `0338 / 0423 / 0508 critiques (Stage fullscreen #qrModal, #winSheet z-index & Defeat Make Easier, Coach palette/sprites/sketchDataUrl, text-only auto Neon escalation, no-sketch custom wall guard, 3D backdrop alpha & frame-1 transparency, 11 real thumbnails & 6 mascot poses, 7 pre-rendered showcase backdrops, vehicle orientation): ACCEPT — all fixed across Chats 1–7 & 9 and merged/deployed in Final Run (good-0839)`
+- `0638 critique, #1–#8 (Cloud Run deploy; desktop Screen 2 sticky Play Game & mobile custom banner above Remix; custom Arcade non-countdown timeLeftSec:0 & silent reset; Blaster ±34°/±50° aim-assist + external 3D backdrop alpha; living heroEmoji enforcement; zero-blank Coach backdrop cross-fade; multi-lap racer boost-pad chirality; desktop non-stage Play fit): ACCEPT — all 8 fixed across Chats 1, 2, 4, 5, 6, 7, 8 & 9 and deployed live in sketch-to-play-00008-zgt (good-0839)`
 
 ## Backlog (good ideas saved for later)
+- Streaming live generation token progress (covered for now by Chat 7's 3-step animated Generating checklist).
+- Persistent user sketchbook / multi-level campaign storage (out of scope for zero-login hackathon build).
