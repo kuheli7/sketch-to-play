@@ -1084,12 +1084,15 @@
         spinTimer: 0,
         boostTimer: 0,
         boostCooldown: 0,
+        boostStyle: null,
+        turboBufferTimer: 0,
         turboReadyFlash: 0,
         invuln: 0,
         bumpTimer: 0,
         crashSoundCd: 0,
         scrapeSparkCd: 0,
         cpHintCd: 0,
+        wrongWayTimer: 0,
         smokeCd: 0,
         revSmokeCd: 0,
         brakeSmokeCd: 0,
@@ -1207,6 +1210,7 @@
       if (car.lastLapFlash > 0) car.lastLapFlash = Math.max(0, car.lastLapFlash - dt);
       if (car.cpUnlockFlash > 0) car.cpUnlockFlash = Math.max(0, car.cpUnlockFlash - dt);
       if (car.turboReadyFlash > 0) car.turboReadyFlash = Math.max(0, car.turboReadyFlash - dt);
+      if (car.turboBufferTimer > 0) car.turboBufferTimer = Math.max(0, car.turboBufferTimer - dt);
       if (car.sectorDeltaTimer > 0) car.sectorDeltaTimer = Math.max(0, car.sectorDeltaTimer - dt);
       if (car.milestoneTimer > 0) car.milestoneTimer = Math.max(0, car.milestoneTimer - dt);
       if (car.guideTimer > 0) car.guideTimer = Math.max(0, car.guideTimer - dt);
@@ -1235,6 +1239,8 @@
         S.startTs = Date.now();
         S.elapsed = 0;
         S.actionQueued = false;
+        car.turboBufferTimer = 0;
+        car.wrongWayTimer = 0;
 
         // Tactile engine rev feedback when player holds throttle on the starting grid
         car.revving = Boolean(held.up && !held.down);
@@ -1275,6 +1281,7 @@
             const fx0 = Math.cos(car.angle);
             const fy0 = Math.sin(car.angle);
             car.boostTimer = 0.65;
+            car.boostStyle = "rocket";
             car.vx = fx0 * (1.8 * speedScale);
             car.vy = fy0 * (1.8 * speedScale);
             playSfx("boost", { pitch: 1.28 });
@@ -1307,7 +1314,10 @@
       }
       if (car.boostTimer > 0) {
         car.boostTimer = Math.max(0, car.boostTimer - dt);
-        if (car.boostTimer === 0) car.nitroChain = 0;
+        if (car.boostTimer === 0) {
+          car.nitroChain = 0;
+          car.boostStyle = null;
+        }
       }
 
       const fx = Math.cos(car.angle);
@@ -1316,8 +1326,17 @@
       const ry = fx;
       const boostMax = 7.8 * speedScale;
 
-      if (S.actionQueued && car.boostCooldown <= 0 && car.spinTimer <= 0) {
+      // Crisp 0.18s Turbo input buffer so early taps right before cooldown/spinout ends always fire cleanly
+      if (S.actionQueued && !S.finished) {
+        if (car.boostCooldown > 0 || car.spinTimer > 0) {
+          car.turboBufferTimer = 0.18;
+        }
+      }
+      const wantsTurbo = Boolean((S.actionQueued || car.turboBufferTimer > 0) && !S.finished);
+      if (wantsTurbo && car.boostCooldown <= 0 && car.spinTimer <= 0) {
+        car.turboBufferTimer = 0;
         car.boostTimer = 0.9;
+        car.boostStyle = car.nitroChain >= 2 ? "chain" : "turbo";
         car.boostCooldown = 2.6;
         playSfx("boost");
         spawnRing(car, car.x, car.y, "#FFD166", 0.92, 0.36);
@@ -1442,6 +1461,7 @@
           // Release a charged Drift Mini-Turbo (Tier 1) or Super Drift (Tier 2) when straightening out!
           if (car.driftCharge >= 2 && forwardVel > 1.2 && !held.down) {
             car.boostTimer = Math.max(car.boostTimer, 0.88);
+            car.boostStyle = "super";
             nextFwd = Math.min(boostMax, forwardVel + 1.75);
             playSfx("boost", { pitch: 1.32 });
             playSfx("coin", { pitch: 1.5 });
@@ -1453,6 +1473,9 @@
             car.driftAudioTier = 0;
           } else if (car.driftCharge >= 1 && forwardVel > 1.2 && !held.down) {
             car.boostTimer = Math.max(car.boostTimer, 0.58);
+            if (car.boostStyle !== "super" && car.boostStyle !== "chain") {
+              car.boostStyle = "turbo";
+            }
             nextFwd = Math.min(boostMax, forwardVel + 1.25);
             playSfx("boost", { pitch: 1.08 });
             spawnRing(car, car.x, car.y, "#6CE0FF", 1.0, 0.38);
@@ -1707,13 +1730,21 @@
         }
       }
 
-      // Smooth BFS-guided waypoint angle toward CP (if locked) or Finish (if unlocked)
+      // Smooth BFS-guided waypoint angle toward CP (if locked) or Finish (if unlocked) + debounced wrong-way tracker
       if (car.trackMeta) {
         const target = car.lapsTotal > 1 && !car.hitCheckpoint ? car.checkpoint : S.finishPos;
         const distField =
           car.lapsTotal > 1 && !car.hitCheckpoint ? car.trackMeta.distCp : car.trackMeta.distGoal;
         const desiredWp = computeBfsTargetAngle(S.playGrid, distField, car.x, car.y, target);
         car.waypointAngle = lerpAngle(car.waypointAngle, desiredWp, Math.min(1, dt * 11));
+        const curSpdWp = Math.hypot(car.vx, car.vy);
+        const distTarget = Math.hypot(target.x + 0.5 - car.x, target.y + 0.5 - car.y);
+        const headingGap = Math.abs(normalizeAngle(desiredWp - car.angle));
+        if (car.spinTimer <= 0 && !S.finished && distTarget > 1.8 && curSpdWp > 1.8 && headingGap > 2.15) {
+          car.wrongWayTimer = Math.min(2.0, (car.wrongWayTimer || 0) + dt);
+        } else {
+          car.wrongWayTimer = Math.max(0, (car.wrongWayTimer || 0) - dt * 3.2);
+        }
       }
 
       // Tile interactions: Nitro pads & Oil slicks
@@ -1730,6 +1761,7 @@
           if (S.coinsGot < S.coinsTotal) S.coinsGot++;
         }
         car.boostTimer = 1.5;
+        car.boostStyle = car.nitroChain >= 2 ? "chain" : "nitro";
         const nitroPitch = NITRO_CHAIN_PITCH[Math.min(NITRO_CHAIN_PITCH.length - 1, Math.max(0, car.nitroChain - 1))];
         playSfx("boost", { pitch: nitroPitch });
         spawnRing(car, tx + 0.5, ty + 0.5, "#FFD166", 1.15, 0.42);
@@ -1759,6 +1791,7 @@
         car.invuln = 1.4;
         car.bumpTimer = 0.22;
         car.boostTimer = 0;
+        car.boostStyle = null;
         car.nitroChain = 0;
         car.driftCharge = 0;
         car.driftAudioTier = 0;
@@ -3417,27 +3450,50 @@
         }
       }
 
-      // Turbo flame plume & sleek flank speed lines
+      // Turbo flame plume & sleek flank speed lines (shifts color for Nitro Chains, Super Drift & Rocket Start!)
       if (car.boostTimer > 0) {
         const flicker = 0.85 + Math.sin(ts * 0.06) * 0.25;
-        ctx.fillStyle = "rgba(255, 168, 52, 0.92)";
+        const isChain = car.boostStyle === "chain" || car.nitroChain >= 2;
+        const isSuper = car.boostStyle === "super";
+        const isRocket = car.boostStyle === "rocket";
+        const outerFlame = isChain
+          ? "rgba(92, 224, 255, 0.94)"
+          : isSuper
+            ? "rgba(224, 123, 224, 0.94)"
+            : isRocket
+              ? "rgba(93, 242, 155, 0.94)"
+              : "rgba(255, 168, 52, 0.92)";
+        const innerFlame = isChain
+          ? "rgba(232, 252, 255, 0.97)"
+          : isSuper
+            ? "rgba(255, 244, 186, 0.97)"
+            : isRocket
+              ? "rgba(232, 255, 210, 0.97)"
+              : "rgba(255, 246, 178, 0.96)";
+        const plumeScale = isChain || isSuper ? 0.88 : 0.76;
+
+        ctx.fillStyle = outerFlame;
         ctx.beginPath();
-        ctx.moveTo(-tile * 0.26, -tile * 0.15);
-        ctx.lineTo(-tile * (0.76 * flicker), 0);
-        ctx.lineTo(-tile * 0.26, tile * 0.15);
+        ctx.moveTo(-tile * 0.26, -tile * (isChain ? 0.17 : 0.15));
+        ctx.lineTo(-tile * (plumeScale * flicker), 0);
+        ctx.lineTo(-tile * 0.26, tile * (isChain ? 0.17 : 0.15));
         ctx.closePath();
         ctx.fill();
 
-        ctx.fillStyle = "rgba(255, 246, 178, 0.96)";
+        ctx.fillStyle = innerFlame;
         ctx.beginPath();
         ctx.moveTo(-tile * 0.26, -tile * 0.075);
-        ctx.lineTo(-tile * (0.52 * flicker), 0);
+        ctx.lineTo(-tile * ((plumeScale * 0.68) * flicker), 0);
         ctx.lineTo(-tile * 0.26, tile * 0.075);
         ctx.closePath();
         ctx.fill();
 
         if (spd > 3.0) {
-          ctx.strokeStyle = "rgba(255, 244, 190, 0.56)";
+          ctx.strokeStyle = isChain
+            ? "rgba(176, 242, 255, 0.64)"
+            : isSuper
+              ? "rgba(245, 194, 255, 0.62)"
+              : "rgba(255, 244, 190, 0.56)";
           ctx.lineWidth = Math.max(1.4, tile * 0.048);
           ctx.lineCap = "round";
           const streak = tile * (0.36 + 0.14 * flicker);
@@ -3707,11 +3763,16 @@
       leftText = `${lapLabel}  ·  ${timeLabel}${bestLabel}`;
     }
 
-    // Top-right: Turbo readiness pill
+    // Top-right: Turbo readiness & live Nitro Chain pill
     let turboText = "⚡ TURBO READY";
     let turboColor = "#FFD166";
     let fillFrac = 1;
-    if (car.boostTimer > 0) {
+    const isChainBoost = car.boostTimer > 0 && car.nitroChain >= 2;
+    if (isChainBoost) {
+      turboText = narrowCanvas ? `⚡ x${car.nitroChain}!` : `⚡ NITRO x${car.nitroChain}!`;
+      turboColor = "#B8F4FF";
+      fillFrac = Math.min(1, car.boostTimer / 1.5);
+    } else if (car.boostTimer > 0) {
       turboText = "⚡ BOOST!";
       turboColor = "#FF9F43";
       fillFrac = Math.min(1, car.boostTimer / 1.5);
@@ -3839,11 +3900,13 @@
         ? `rgba(74, 58, 22, ${(0.86 + turboPulse * 0.08).toFixed(3)})`
         : "rgba(18, 22, 32, 0.86)";
     ctx.strokeStyle =
-      turboPulse > 0.05
-        ? "rgba(255, 232, 138, 0.96)"
-        : car.boostCooldown <= 0 || car.boostTimer > 0
-          ? "rgba(255, 209, 102, 0.72)"
-          : "rgba(255, 255, 255, 0.2)";
+      isChainBoost
+        ? "rgba(108, 224, 255, 0.92)"
+        : turboPulse > 0.05
+          ? "rgba(255, 232, 138, 0.96)"
+          : car.boostCooldown <= 0 || car.boostTimer > 0
+            ? "rgba(255, 209, 102, 0.72)"
+            : "rgba(255, 255, 255, 0.2)";
     ctx.lineWidth = strokeW;
     ctx.beginPath();
     ctx.roundRect(rx, topY, rightW, pillH, pillH / 2);
@@ -3855,7 +3918,11 @@
       ctx.roundRect(rx, topY, rightW, pillH, pillH / 2);
       ctx.clip();
       ctx.fillStyle =
-        car.boostTimer > 0 ? "rgba(255, 159, 67, 0.38)" : "rgba(255, 209, 102, 0.22)";
+        isChainBoost
+          ? "rgba(108, 224, 255, 0.4)"
+          : car.boostTimer > 0
+            ? "rgba(255, 159, 67, 0.38)"
+            : "rgba(255, 209, 102, 0.22)";
       ctx.fillRect(rx, topY, rightW * fillFrac, pillH);
       ctx.restore();
     }
@@ -3866,11 +3933,15 @@
     ctx.textBaseline = "middle";
     ctx.fillText(turboText, rx + rightW / 2, topY + pillH / 2 + 0.5);
 
-    // Bottom-right compact speedometer pill (sits cleanly over the outer margin)
+    // Bottom-right compact speedometer / countdown rev tachometer pill (sits cleanly over the outer margin)
     const speedScale = Math.max(0.55, Math.min(1.85, Number(S.physics?.speed) || 1));
     const maxDisplaySpd = 7.8 * speedScale;
     const curSpd = Math.hypot(car.vx, car.vy);
-    const spdFrac = Math.min(1, curSpd / Math.max(0.1, maxDisplaySpd));
+    const isCountdownRev = car.countdown > 0 && car.revving && !S.finished;
+    const revFinalBeat = isCountdownRev && car.countdown < COUNTDOWN_BEAT_SEC;
+    const spdFrac = isCountdownRev
+      ? 0.62 + 0.32 * (0.5 + 0.5 * Math.sin(ts / 65))
+      : Math.min(1, curSpd / Math.max(0.1, maxDisplaySpd));
     const kmh = Math.round(curSpd * 30);
 
     const spPillW = Math.round((narrowCanvas ? 96 : phoneScaled ? 124 : 114) * scale);
@@ -3878,11 +3949,15 @@
 
     ctx.fillStyle = "rgba(18, 22, 32, 0.86)";
     ctx.strokeStyle =
-      car.boostTimer > 0
-        ? "rgba(255, 159, 67, 0.78)"
-        : car.driftCharge >= 1
-          ? "rgba(255, 214, 102, 0.78)"
-          : "rgba(255, 255, 255, 0.2)";
+      revFinalBeat
+        ? "rgba(93, 242, 155, 0.88)"
+        : isCountdownRev
+          ? "rgba(255, 209, 102, 0.84)"
+          : car.boostTimer > 0
+            ? "rgba(255, 159, 67, 0.78)"
+            : car.driftCharge >= 1
+              ? "rgba(255, 214, 102, 0.78)"
+              : "rgba(255, 255, 255, 0.2)";
     ctx.lineWidth = strokeW;
     ctx.beginPath();
     ctx.roundRect(spX, spY, spPillW, spPillH, spPillH / 2);
@@ -3894,11 +3969,15 @@
       ctx.roundRect(spX, spY, spPillW, spPillH, spPillH / 2);
       ctx.clip();
       ctx.fillStyle =
-        car.boostTimer > 0
-          ? "rgba(255, 148, 56, 0.44)"
-          : spdFrac > 0.58
-            ? "rgba(255, 209, 102, 0.3)"
-            : "rgba(108, 224, 255, 0.28)";
+        revFinalBeat
+          ? "rgba(93, 242, 155, 0.42)"
+          : isCountdownRev
+            ? "rgba(255, 209, 102, 0.4)"
+            : car.boostTimer > 0
+              ? "rgba(255, 148, 56, 0.44)"
+              : spdFrac > 0.58
+                ? "rgba(255, 209, 102, 0.3)"
+                : "rgba(108, 224, 255, 0.28)";
       ctx.fillRect(spX, spY, spPillW * spdFrac, spPillH);
       ctx.restore();
     }
@@ -3906,10 +3985,20 @@
 
     const spFont = Math.round((narrowCanvas ? 10.5 : phoneScaled ? 13 : 11.5) * scale * 10) / 10;
     ctx.font = `700 ${spFont}px 'DM Sans', sans-serif`;
-    ctx.fillStyle = car.boostTimer > 0 ? "#FFE57F" : "#EEF2FA";
+    ctx.fillStyle = revFinalBeat
+      ? "#9CF3C8"
+      : isCountdownRev || car.boostTimer > 0
+        ? "#FFE57F"
+        : "#EEF2FA";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const spLabel = car.reversing ? `R ${kmh} KM/H` : `${kmh} KM/H`;
+    const spLabel = isCountdownRev
+      ? revFinalBeat
+        ? "🔥 LAUNCH!"
+        : "🔥 REV!"
+      : car.reversing
+        ? `R ${kmh} KM/H`
+        : `${kmh} KM/H`;
     ctx.fillText(spLabel, spX + spPillW / 2, spY + spPillH / 2 + 0.5);
 
     // Bottom-left Objective / Live Drift Mini-Turbo micro-pill (never collides with speedometer)
@@ -3945,6 +4034,11 @@
           : charged
             ? "rgba(255, 180, 62, 0.46)"
             : "rgba(108, 224, 255, 0.34)";
+      } else if (car.wrongWayTimer > 0.65 && car.spinTimer <= 0) {
+        objText = narrowCanvas ? "↺ TURN!" : "↺ TURN AROUND";
+        objTextCol = "#FFE6A8";
+        objStroke = "rgba(255, 198, 72, 0.9)";
+        objBg = Math.floor(ts / 220) % 2 === 0 ? "rgba(124, 68, 16, 0.92)" : "rgba(74, 42, 16, 0.9)";
       } else if (car.slipstreaming && car.spinTimer <= 0) {
         objText = narrowCanvas ? "💨 DRAFT!" : "💨 SLIPSTREAM!";
         objTextCol = "#CCF4FF";

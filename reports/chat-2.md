@@ -197,6 +197,16 @@
     - Refined the locked Finish Gate (`0.42` strip alpha, `0.34 * tile` dashed amber lock ring, `0.26 * tile` backing disc) for a crisp breathing gap beside kerb-mounted finish gantry pylons (`0.455`), and framed the unlocked `🏁` (`0.43 * tile`) inside its emerald-rimmed 2.5D medal (`0.27 * tile`) with a subtle top-left glass specular highlight arc.
     - *How to test:* Run `node test-results/verify-racer.mjs` (51/51 assertions passing, including `glancingGuardrailAligned`, `oilSpinoutFull360`, `ghostSlipstreamDraft`, and `lapCrossingSplitDelta`) and `npm run smoke -- --port 8082` (0 console/page errors across all 11 desktop + 11 phone samples). Visually inspect `test-results/verify-racer-ghost-replay.png`, `verify-racer-drift-boost.png`, `verify-racer-countdown.png`, `verify-racer-remix-maze.png`, `desktop-turbo-drift-play.png`, and `phone-turbo-drift-play.png`.
 
+### Run 15 (2026-11-28, 07:08–07:18 IST) — Turbo Input Buffer, Electric Nitro-Chain Visuals, Live Rev Tachometer & Debounced Wrong-Way Guidance
+49. **0.18s Arcade Turbo Input Buffer (`update`)**
+    - Buffered early `Space` / `⚡ Turbo` taps (`car.turboBufferTimer = 0.18`) when pressed just before `boostCooldown` or `spinTimer` ends, firing Turbo immediately on the exact frame it becomes ready (strictly cleared during countdown and post-finish, and still never forces throttle on from rest).
+50. **Styled Boost Plumes & Live `⚡ NITRO xN!` Chain HUD (`update`, `drawActors`, `drawRacerHud`)**
+    - Tracked `car.boostStyle` (`"rocket"`, `"chain"`, `"super"`, `"nitro"`, `"turbo"`) so Rocket Starts fire an emerald-gold launch plume, Nitro Chains (`NITRO x2!`–`x5!`) ignite a longer superheated electric cyan-white exhaust plume with cyan flank speed lines and a glowing cyan **`⚡ NITRO x2!`** top-right HUD pill, and Tier 2 Super Drifts fire an orchid-violet-gold plume.
+51. **Live Countdown Rev Tachometer (`🔥 REV!` / `🔥 LAUNCH!`) & Debounced `↺ TURN AROUND` Kid Guidance (`update`, `drawRacerHud`)**
+    - Upgraded the bottom-right speedometer pill during countdown revving (`car.revving && car.countdown > 0`) into a pulsing live RPM tachometer (`🔥 REV!` amber → `🔥 LAUNCH!` emerald on the final beat), snapping cleanly back to `KM/H` at `GO!`.
+    - Added a debounced wrong-way tracker (`car.wrongWayTimer > 0.65`) that shows a gentle pulsing amber **`↺ TURN AROUND`** indicator in the bottom-left pill when a player drives backwards away from the BFS racing line for more than `0.65s` (never triggers during quick hairpin drifts or active drift charging, and clears immediately when turning forward).
+    - *How to test:* Run `node test-results/verify-racer.mjs` (52/52 assertions passing, including `turboInputBufferFiresOnReady`, `wrongWayTimerDebounced`, and `boostStyle` checks for `"rocket"`, `"chain"`, and `"super"`) and `npm run smoke -- --port 8082` (0 console/page errors across all 11 desktop + 11 phone samples). Visually inspect `test-results/verify-racer-countdown.png` (`🔥 REV!` tachometer), `verify-racer-drift-boost.png` (`⚡ NITRO x2!` pill + electric cyan exhaust), `desktop-turbo-drift-play.png`, and `phone-turbo-drift-play.png`.
+
 ## Decisions
 - **Keep left-facing vehicle flip strictly scoped to known vehicle emojis when `!S.heroImage`:** Guarantees kid doodle cutouts (`SketchDoodle.cutout`) and animal/rocket emojis are never unexpectedly mirrored, while making default `🏎️`/`🚗` racers look immediately polished and upright in every heading.
 - **Precompute `trackMeta` (rounded road geometry, tangent-matched kerbs, curved centerlines, grass props, pad flow angles, and BFS distance maps) in `init()`:** Keeps 60fps canvas rendering and BFS waypoint routing allocation-free on phones.
@@ -228,9 +238,10 @@
 - **Honor `S.ignoreStalePalette` and emit HUD immediately on `boostCooldown`/`spinTimer` expiry:** Keeps Drift Racer biomes in lockstep with Chat 1's Coach theme-swap fix and eliminates `#actionBtn` cooldown-label lag.
 - **Gate glancing guardrail alignment (`< 32°`) and ghost slipstream drafting (`gas > 0 && forwardVel > 2.2`) on active forward motion:** Makes tight 1-tile kid-drawn corridors glide smoothly and makes chasing your `★ BEST` ghost thrilling while strictly preserving head-on crash feedback (`BONK!`/shake) and zero-motion-at-rest safety.
 - **Tune `LEFT_FACING_VEHICLES` `roofShift` to `0.08 * heroSize` and `finish` lock ring to `0.34 * tile`:** Keeps `🏎️`/`🚗` centered inside its oval chassis on both horizontal and vertical headings and keeps a clean gap between the locked finish ring and kerb-mounted gantry pylons.
+- **Buffer early Turbo taps for `0.18s` and debounce wrong-way guidance at `0.65s`:** Gives phone/keyboard players crisp arcade responsiveness right at cooldown expiry without breaking strict no-throttle-on-Turbo rules, and helps 9-year-olds recover quickly from accidental U-turns without false alarms during hairpin drifts.
 
 ## Requests for other chats
 - None needed. Everything integrates cleanly with the merged Chat 1 `game.js`/`sfx.js` (`api.hasBackdrop()`, `S.ignoreStalePalette`, `game.resize()`, `game.setBackdrop()`, `SketchSFX.play(name, { pitch, volume })`, `R`-key retry), Chat 7's merged Full-Screen Game Stage & 3D diorama mount, Chat 6's `palette`, and Chat 9's painted worlds.
 
 ## Problems
-- None. All 51 racer verification assertions and all 11 desktop + 11 phone smoke tests pass with 0 errors on the merged Full-Screen Game Stage with live 3D painted backdrops.
+- None. All 52 racer verification assertions and all 11 desktop + 11 phone smoke tests pass with 0 errors on the merged Full-Screen Game Stage with live 3D painted backdrops.
