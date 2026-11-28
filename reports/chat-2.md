@@ -1,14 +1,14 @@
 # Chat 2 Report — Drift Racer (`public/modes/racer.js`)
 
 ## Final Summary
-- **Status:** Complete and clean on branch `s2-racer` across 17 overnight runs (Run 17 resolved Critique 6 Issue #7 and visual polish before the extended 08:00 cutoff; ready for Chat 8's merge of `public/modes/racer.js` into `main`).
+- **Status:** Final wrap-up complete — no new code changes made. Branch `s2-racer` is clean with zero uncommitted work, all Run 1–17 changes committed (`232ed6e`), and already merged with latest `main` (`163b746`), ready for Chat 8's final 08:15 merge of `public/modes/racer.js`.
 - **Core requirements delivered:**
   - Car rendered via `api.drawHero` rotated to heading (with upright 360° alignment for vehicle emojis including `🏎️`, `🚗`, `🛺` tuk-tuk, and `🛷` snowmobile, plus full support for custom kid doodle cutouts via `S.heroImage`), plus headlights, `boostStyle`-matched chassis underglow/particles/speed-lines, brake/reverse lamps, and styled boost plumes.
   - Strict throttle physics (`held.action` / Turbo never forces throttle on from rest), plus `0.18s` Turbo input buffering, Rocket Start, Tier 1/2 drift mini-turbo (`DRIFT BOOST!` / `SUPER DRIFT!`), Nitro Chain combos (`NITRO x2!`–`x5!`), single-thumb phone cornering assist, and glancing guardrail slide-assist for 1-tile kid-drawn corridors.
   - Dual-BFS halfway lap checkpoint placement (`CP`) with forward-flow circuit alignment, loop-chirality-aware multi-lap boost pad alignment (Critique 6 #7), locked/unlocked checkered finish gate (`isGoalLocked`), BFS path-following waypoint chevron, and debounced `↺ TURN AROUND` guidance.
   - Full race-day polish: `3 · 2 · 1 · GO!` gantry countdown with live rev tachometer, pause-aware Stage Start framing, lap/best timers, F1 sector splits, origin-matched in-memory `★ BEST` pace ghost with slipstream drafting, drift skid ribbons & sparks, crash `api.shake`/`api.flash`, and rising-pitch `SketchSFX` audio (`boost`, `hurt`, `win`, `click`, `coin`).
   - Full-bleed 2.5D curved asphalt circuit with seamless clockwise kerbs, multi-biome muted palettes (including frost/snow fallback, honoring `data-swatch`, Gemini `palette`, and `S.ignoreStalePalette`), and instant/smooth transparency over Chat 1/7/9's Full-Screen Game Stage, 3D diorama, and painted backdrops.
-- **Verification:** Verified in Run 17 with 53/53 racer checks passing (`test-results/verify-racer.mjs`) and 0 console/page errors across all 11 desktop (`1280×800`) and 11 phone (`390×844`) smoke tests (`npm run smoke -- --port 8082`). No open bugs or cross-chat requests.
+- **Verification & handoff:** Last code commit (`232ed6e`) verified with 53/53 racer checks passing (`test-results/verify-racer.mjs`) and 0 console/page errors across all 11 desktop (`1280×800`) and 11 phone (`390×844`) smoke tests (`npm run smoke -- --port 8082`). Only `public/modes/racer.js` and `reports/chat-2.md` are ahead of `main`. No open bugs, no remaining requests, and no running background processes.
 
 ## Done
 
