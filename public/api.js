@@ -181,8 +181,7 @@
       18000
     );
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || "Voice narration is busy right now");
+      throw new Error(await friendlyHttpError(res, "Voice narration is busy right now"));
     }
     const blob = await res.blob();
     return {
@@ -282,7 +281,7 @@
     } else if (raw.startsWith("#lvl%3D") || raw.startsWith("#lvl%3d")) {
       raw = "#lvl=" + raw.slice(7);
     }
-    return raw.replace(/[.,;!?)]+$/, "");
+    return raw.replace(/[.,;!?)\]>"']+$/, "");
   }
 
   function compactSprites(sprites) {
@@ -403,24 +402,40 @@
       if (safe.length > width) return safe.slice(0, width);
       return safe + ".".repeat(width - safe.length);
     });
-    const hasP = cleanGrid.some(r => r.includes("P"));
-    const hasF = cleanGrid.some(r => r.includes("F"));
-    if (!hasP || !hasF) {
-      const rows = cleanGrid.length;
-      const mat = cleanGrid.map(r => [...r]);
-      if (!hasP) {
-        const px = width > 2 ? 1 : 0;
-        const py = rows > 2 ? 1 : 0;
+    const rows = cleanGrid.length;
+    const mat = cleanGrid.map(r => [...r]);
+    let seenP = false;
+    let seenF = false;
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < width; x++) {
+        if (mat[y][x] === "P") {
+          if (seenP) mat[y][x] = ".";
+          else seenP = true;
+        } else if (mat[y][x] === "F") {
+          if (seenF) mat[y][x] = ".";
+          else seenF = true;
+        }
+      }
+    }
+    if (!seenP) {
+      const px = width > 2 ? 1 : 0;
+      const py = rows > 2 ? 1 : 0;
+      if (mat[py][px] === "F") {
+        mat[Math.min(rows - 1, py + 1)][px] = "P";
+      } else {
         mat[py][px] = "P";
       }
-      if (!hasF) {
-        const fx = width > 2 ? width - 2 : width - 1;
-        const fy = rows > 2 ? rows - 2 : rows - 1;
-        mat[fy][fx] = mat[fy][fx] === "P" ? "P" : "F";
-        if (mat[fy][fx] !== "F") mat[Math.max(0, fy - 1)][fx] = "F";
-      }
-      for (let i = 0; i < rows; i++) cleanGrid[i] = mat[i].join("");
     }
+    if (!seenF) {
+      const fx = width > 2 ? width - 2 : width - 1;
+      const fy = rows > 2 ? rows - 2 : rows - 1;
+      if (mat[fy][fx] === "P") {
+        mat[Math.max(0, fy - 1)][fx] = "F";
+      } else {
+        mat[fy][fx] = "F";
+      }
+    }
+    for (let i = 0; i < rows; i++) cleanGrid[i] = mat[i].join("");
 
     const mode = ALLOWED_SHARED_MODES.has(obj.m) ? obj.m : "quest";
     const fallbackGenre = ALLOWED_SHARED_MODES.has(obj.fg) && obj.fg !== "custom" ? obj.fg : "quest";

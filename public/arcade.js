@@ -599,6 +599,7 @@
   var particles = [];
   var popups = [];
   var confetti = [];
+  var confettiElapsed = 0;
   var winSnapshot = null;
   var deaths = 0;
   var startTs = Date.now();
@@ -799,7 +800,9 @@
 
   function drawBackdropCover(washColor, alphaScale) {
     if (!backdropImgReady || !backdropImg || backdropImg.naturalWidth <= 0) return false;
-    var a = alphaScale != null ? alphaScale : Math.max(0.15, Math.min(1, backdropFade || 1));
+    var rawAlpha = alphaScale != null ? alphaScale : (backdropFade != null ? backdropFade : 1);
+    var a = Math.max(0, Math.min(1, rawAlpha));
+    if (a <= 0.005) return false;
     var iw = backdropImg.naturalWidth;
     var ih = backdropImg.naturalHeight;
     var scale = Math.max(W / iw, H / ih);
@@ -869,8 +872,10 @@
     pointer: { x: 320, y: 210, down: false, justPressed: false, justReleased: false }
   };
 
+  var activeRunId = 0;
+  var compiledFactory = null;
   function post(type, data) {
-    try { parent.postMessage({ type: type, data: data }, "*"); } catch (e) {}
+    try { parent.postMessage({ type: type, data: data, runId: activeRunId }, "*"); } catch (e) {}
   }
 
   function notifyGesture() {
@@ -1208,7 +1213,7 @@
       }
       syncStartHint();
     } else if (msg.type === "arcade:restart") {
-      bootUserGame();
+      bootUserGame(typeof msg.runId === "number" ? msg.runId : undefined);
     }
   });
 
@@ -1216,7 +1221,11 @@
     var px = Number(x);
     var py = Number(y);
     if (!isFinite(px) || !isFinite(py)) return;
-    var cfg = typeof opts === "string" ? { color: opts, count: countArg } : (opts || {});
+    var cfg = typeof opts === "string"
+      ? { color: opts, count: countArg }
+      : typeof opts === "number"
+        ? { count: opts, color: (typeof countArg === "string" || Array.isArray(countArg)) ? countArg : undefined }
+        : (opts || {});
     var count = Math.max(1, Math.min(40, Math.round(Number(cfg.count != null ? cfg.count : countArg) || 12)));
     var speed = Number(cfg.speed);
     if (!isFinite(speed) || speed <= 0) speed = 2.4;
@@ -1485,7 +1494,7 @@
       var rh = Number(h);
       if (!isFinite(rx) || !isFinite(ry) || !isFinite(rw) || !isFinite(rh)) return;
       ctx.save();
-      var cfg = typeof opts === "number" ? { r: opts } : (opts || {});
+      var cfg = typeof opts === "number" ? { r: opts } : typeof opts === "string" ? { stroke: opts } : (opts || {});
       if (typeof cfg.alpha === "number") ctx.globalAlpha = Math.max(0, Math.min(1, cfg.alpha));
       var r = Math.max(0, Number(cfg.r != null ? cfg.r : cfg.radius) || 0);
       ctx.beginPath();
@@ -1582,6 +1591,7 @@
       ctx.textAlign = cfg.align || "center";
       ctx.textBaseline = cfg.baseline || "middle";
       var txt = String(str == null ? "" : str);
+      var fillCol = cfg.color || (INIT.palette && INIT.palette.ink) || "#23222B";
       if (cfg.stroke) {
         ctx.strokeStyle = cfg.stroke;
         ctx.lineWidth = Number(cfg.lineWidth) || 3;
@@ -1589,10 +1599,12 @@
         if (cfg.maxWidth) ctx.strokeText(txt, tx, ty, cfg.maxWidth);
         else ctx.strokeText(txt, tx, ty);
       } else if (backdropImgReady) {
-        ctx.shadowColor = paletteIsDark ? "rgba(10, 8, 18, 0.58)" : "rgba(255, 255, 255, 0.78)";
+        var txtLum = colorLuminance(fillCol);
+        var darkHalo = txtLum !== null ? txtLum > 0.55 : paletteIsDark;
+        ctx.shadowColor = darkHalo ? "rgba(10, 8, 18, 0.62)" : "rgba(255, 255, 255, 0.82)";
         ctx.shadowBlur = 4;
       }
-      ctx.fillStyle = cfg.color || (INIT.palette && INIT.palette.ink) || "#23222B";
+      ctx.fillStyle = fillCol;
       if (cfg.maxWidth) ctx.fillText(txt, tx, ty, cfg.maxWidth);
       else ctx.fillText(txt, tx, ty);
       ctx.restore();
@@ -1639,6 +1651,9 @@
         ctx.beginPath();
         ctx.roundRect(bx, by, bw, bh, rad);
         ctx.fill();
+        ctx.strokeStyle = paletteIsDark ? "rgba(255, 255, 255, 0.22)" : "rgba(35, 34, 43, 0.14)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
         if (bw * r > 0) {
           ctx.fillStyle = fillCol;
           ctx.beginPath();
@@ -1680,6 +1695,12 @@
       emitSfx(name, opts);
     },
     popup: function (x, y, text, color) {
+      if (typeof x === "string" && typeof y === "number") {
+        var swapTxt = x;
+        x = y;
+        y = text;
+        text = swapTxt;
+      }
       if (popups.length >= 24) popups.shift();
       var px = Math.max(46, Math.min(W - 46, isFinite(Number(x)) ? Number(x) : W / 2));
       var py = Math.max(22, Math.min(H - 18, isFinite(Number(y)) ? Number(y) : H / 2));
@@ -1712,7 +1733,12 @@
       if (max == null) { hi = lo; lo = 0; }
       return lo + Math.random() * (hi - lo);
     },
-    dist: function (x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); },
+    dist: function (x1, y1, x2, y2) {
+      if (x1 && typeof x1 === "object" && y1 && typeof y1 === "object") {
+        return Math.hypot((Number(y1.x) || 0) - (Number(x1.x) || 0), (Number(y1.y) || 0) - (Number(x1.y) || 0));
+      }
+      return Math.hypot(x2 - x1, y2 - y1);
+    },
     overlap: function (ax, ay, ar, bx, by, br) { return Math.hypot(bx - ax, by - ay) < (ar + br); },
     hitRect: function (ax, ay, aw, ah, bx, by, bw, bh) {
       return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
@@ -1819,6 +1845,7 @@
   function spawnWinConfetti() {
     var palette = ["#8B5CF6", "#F6B51E", "#4B9F78", "#2EA4E0", "#F472B6", "#FB923C"];
     confetti = [];
+    confettiElapsed = 0;
     for (var i = 0; i < 42; i++) {
       confetti.push({
         x: Math.random() * W,
@@ -1842,12 +1869,14 @@
     }
   }
 
-  function bootUserGame() {
+  function bootUserGame(nextRunId) {
     if (rafId) cancelAnimationFrame(rafId);
+    activeRunId = typeof nextRunId === "number" && nextRunId > activeRunId ? nextRunId : (activeRunId + 1);
     clearUserTimers();
     particles = [];
     popups = [];
     confetti = [];
+    confettiElapsed = 0;
     winSnapshot = null;
     deaths = 0;
     startTs = Date.now();
@@ -1880,29 +1909,35 @@
       if (typeof INIT.code !== "string" || !INIT.code.trim() || INIT.code.length > 24000) {
         throw new Error("Custom game code is empty or too large");
       }
-      var guardedCode = instrumentLoops(INIT.code);
-      var factory = new Function(
-        "__stpLoopGuard",
-        "setTimeout",
-        "clearTimeout",
-        "setInterval",
-        "clearInterval",
-        "parent",
-        "top",
-        "opener",
-        "fetch",
-        "XMLHttpRequest",
-        "WebSocket",
-        "EventSource",
-        "localStorage",
-        "sessionStorage",
-        "indexedDB",
-        "document",
-        "location",
-        "navigator",
-        guardedCode + "\\nreturn { setup: typeof setup === 'function' ? setup : null, tick: typeof tick === 'function' ? tick : null };"
-      );
-      var fns = factory(__stpLoopGuard, safeSetTimeout, safeClearTimeout, safeSetInterval, safeClearInterval);
+      if (!compiledFactory) {
+        var guardedCode = instrumentLoops(INIT.code);
+        compiledFactory = new Function(
+          "__stpLoopGuard",
+          "setTimeout",
+          "clearTimeout",
+          "setInterval",
+          "clearInterval",
+          "parent",
+          "top",
+          "opener",
+          "fetch",
+          "XMLHttpRequest",
+          "WebSocket",
+          "EventSource",
+          "localStorage",
+          "sessionStorage",
+          "indexedDB",
+          "document",
+          "location",
+          "navigator",
+          "postMessage",
+          "alert",
+          "confirm",
+          "prompt",
+          guardedCode + "\\nreturn { setup: typeof setup === 'function' ? setup : null, tick: typeof tick === 'function' ? tick : null };"
+        );
+      }
+      var fns = compiledFactory(__stpLoopGuard, safeSetTimeout, safeClearTimeout, safeSetInterval, safeClearInterval);
       if (!fns || typeof fns.setup !== "function" || typeof fns.tick !== "function") {
         throw new Error("Custom game missing setup or tick");
       }
@@ -2014,19 +2049,29 @@
       lastFrameTs = now;
 
       if (ended && confetti.length > 0 && winSnapshot && !paused) {
+        confettiElapsed += dt;
+        var allowRespawn = confettiElapsed < 3.0;
         ctx.save();
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.drawImage(winSnapshot, 0, 0);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        var activeConfetti = 0;
         for (var ci = 0; ci < confetti.length; ci++) {
           var cf = confetti[ci];
+          if (cf.done) continue;
           cf.x += cf.vx * dt;
           cf.y += cf.vy * dt;
           cf.rot += cf.vrot * dt;
           if (cf.y > H + 16) {
-            cf.y = -12;
-            cf.x = Math.random() * W;
+            if (allowRespawn) {
+              cf.y = -12;
+              cf.x = Math.random() * W;
+            } else {
+              cf.done = true;
+              continue;
+            }
           }
+          activeConfetti++;
           ctx.save();
           ctx.translate(cf.x, cf.y);
           ctx.rotate(cf.rot);
@@ -2035,6 +2080,10 @@
           ctx.restore();
         }
         ctx.restore();
+        if (activeConfetti === 0) {
+          confetti = [];
+          winSnapshot = null;
+        }
         rafId = requestAnimationFrame(loop);
         return;
       }
@@ -2260,10 +2309,11 @@
     return false;
   }
 
-  function isOverlayBlockingKeys() {
-    const blocking = document.querySelectorAll(
-      '.modal-bg.open, .win-sheet.show, #stageStartOverlay:not([hidden]), [data-testid="stage-start-overlay"]:not([hidden]), .stage-start-overlay:not([hidden]), .stage-start:not([hidden]), [data-testid="stage-start"]:not([hidden]), #screen3.coach-open .coach-card, .stage-coach.open, .coach-drawer.open, [role="dialog"]:not([hidden])'
-    );
+  function isOverlayBlockingKeys({ allowWinSheet = false } = {}) {
+    const selector = allowWinSheet
+      ? '.modal-bg.open, #stageStartOverlay:not([hidden]), [data-testid="stage-start-overlay"]:not([hidden]), .stage-start-overlay:not([hidden]), .stage-start:not([hidden]), [data-testid="stage-start"]:not([hidden]), #screen3.coach-open .coach-card, .stage-coach.open, .coach-drawer.open, [role="dialog"]:not([hidden])'
+      : '.modal-bg.open, .win-sheet.show, #stageStartOverlay:not([hidden]), [data-testid="stage-start-overlay"]:not([hidden]), .stage-start-overlay:not([hidden]), .stage-start:not([hidden]), [data-testid="stage-start"]:not([hidden]), #screen3.coach-open .coach-card, .stage-coach.open, .coach-drawer.open, [role="dialog"]:not([hidden])';
+    const blocking = document.querySelectorAll(selector);
     for (const el of blocking) {
       if (isElementEffectivelyVisible(el, { requirePointerEvents: true })) return true;
     }
@@ -2300,6 +2350,7 @@
     let paused = false;
     let pausedWithStartOverlay = false;
     let iframeReady = false;
+    let expectedRunId = 1;
     let pendingQueue = [];
     let currentFallbackGenre = "blaster";
     let heroImageDataUrl = null;
@@ -2323,6 +2374,7 @@
         canvasEl.parentNode.insertBefore(iframe, canvasEl.nextSibling);
         if (wasActive) {
           iframeReady = false;
+          expectedRunId = 1;
           pendingQueue = [];
           resetSentInputs();
           postToFrame({ type: "arcade:stage-mode", active: isStageActive() });
@@ -2347,8 +2399,10 @@
       if (stageActive && parent) {
         const rect = parent.getBoundingClientRect();
         const cs = getComputedStyle(parent);
-        const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
-        const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+        const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) +
+          (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+        const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) +
+          (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
         const availW = Math.max(0, rect.width - padX);
         const availH = Math.max(0, rect.height - padY);
         if (availW > 80 && availH > 80) {
@@ -2546,6 +2600,8 @@
         pausedWithStartOverlay = false;
         global.SketchSFX?.unlock?.();
         postToFrame({ type: "arcade:resume" });
+        handlers.onResume?.();
+        try { canvasEl.dispatchEvent(new CustomEvent("stp:arcade-resumed", { bubbles: true })); } catch {}
       }
       e.preventDefault();
       if (!e.repeat) {
@@ -2574,6 +2630,19 @@
     function onMessage(ev) {
       if (!active || !iframe || ev.source !== iframe.contentWindow) return;
       const msg = ev.data || {};
+      if (
+        typeof msg.runId === "number" &&
+        msg.runId < expectedRunId &&
+        (msg.type === "arcade:hud" ||
+          msg.type === "arcade:hurt" ||
+          msg.type === "arcade:win" ||
+          msg.type === "arcade:lose" ||
+          msg.type === "arcade:sfx" ||
+          msg.type === "arcade:ready" ||
+          msg.type === "arcade:started")
+      ) {
+        return;
+      }
       if (msg.type === "arcade:ready") {
         iframeReady = true;
         if (pendingQueue.length > 0 && iframe.contentWindow) {
@@ -2589,14 +2658,19 @@
       } else if (msg.type === "arcade:escape") {
         window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
       } else if (msg.type === "arcade:retry-key") {
-        if (!isOverlayBlockingKeys() && !isTypingElement(document.activeElement)) {
+        if (!isOverlayBlockingKeys({ allowWinSheet: true }) && !isTypingElement(document.activeElement)) {
           window.dispatchEvent(new KeyboardEvent("keydown", { key: "r", code: "KeyR", bubbles: true, cancelable: true }));
         }
       } else if (msg.type === "arcade:started" || msg.type === "arcade:resumed") {
+        const wasPaused = paused;
         paused = false;
         pausedWithStartOverlay = false;
         global.SketchSFX?.unlock?.();
         releaseButtonFocus();
+        if (msg.type === "arcade:resumed" || wasPaused) {
+          handlers.onResume?.();
+          try { canvasEl.dispatchEvent(new CustomEvent("stp:arcade-resumed", { bubbles: true })); } catch {}
+        }
       } else if (msg.type === "arcade:sfx") {
         global.SketchSFX?.unlock?.();
         const pitchOpts = typeof msg.data?.pitch === "number" ? { pitch: msg.data.pitch } : undefined;
@@ -2610,22 +2684,26 @@
         handlers.onHurt?.({ deaths: lastStats.deaths });
       } else if (msg.type === "arcade:win") {
         lastStats.finished = true;
+        if (typeof msg.data?.deaths === "number") lastStats.deaths = msg.data.deaths;
+        if (typeof msg.data?.timeSec === "number") lastStats.timeSec = msg.data.timeSec;
         handlers.onWin?.({
           coinsGot: lastStats.coinsGot,
           coinsTotal: lastStats.coinsTotal,
-          deaths: msg.data?.deaths ?? lastStats.deaths,
-          timeSec: msg.data?.timeSec ?? lastStats.timeSec,
+          deaths: lastStats.deaths,
+          timeSec: lastStats.timeSec,
           stars: msg.data?.stars ?? 3,
           mode: "custom"
         });
       } else if (msg.type === "arcade:lose") {
         lastStats.finished = true;
+        if (typeof msg.data?.deaths === "number") lastStats.deaths = msg.data.deaths;
+        if (typeof msg.data?.timeSec === "number") lastStats.timeSec = msg.data.timeSec;
         handlers.onLoss?.({
           reason: msg.data?.reason || "Game Over!",
           coinsGot: lastStats.coinsGot,
           coinsTotal: lastStats.coinsTotal,
-          deaths: msg.data?.deaths ?? lastStats.deaths,
-          timeSec: msg.data?.timeSec ?? lastStats.timeSec,
+          deaths: lastStats.deaths,
+          timeSec: lastStats.timeSec,
           mode: "custom"
         });
       } else if (msg.type === "arcade:error") {
@@ -2660,6 +2738,7 @@
         paused = false;
         pausedWithStartOverlay = false;
         iframeReady = false;
+        expectedRunId = 1;
         pendingQueue = [];
         currentFallbackGenre = levelObj?.fallbackGenre || "blaster";
         lastStats = { coinsGot: 0, coinsTotal: 0, deaths: 0, timeSec: 0, finished: false };
@@ -2680,6 +2759,7 @@
         paused = false;
         pausedWithStartOverlay = false;
         iframeReady = false;
+        expectedRunId = 1;
         pendingQueue = [];
         resetSentInputs();
         if (iframe) {
@@ -2813,9 +2893,14 @@
         global.SketchSFX?.resetCoinStreak?.();
         paused = false;
         pausedWithStartOverlay = false;
-        lastStats = { coinsGot: 0, coinsTotal: 0, deaths: 0, timeSec: 0, finished: false };
+        const prevTotal = lastStats.coinsTotal || 0;
+        lastStats = { coinsGot: 0, coinsTotal: prevTotal, deaths: 0, timeSec: 0, finished: false };
+        handlers.onHud?.(lastStats);
         resetSentInputs();
-        postToFrame({ type: "arcade:restart" });
+        if (iframeReady) {
+          expectedRunId++;
+          postToFrame({ type: "arcade:restart", runId: expectedRunId });
+        }
         releaseButtonFocus();
       },
       getStats() {
