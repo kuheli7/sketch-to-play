@@ -314,7 +314,6 @@
 
   function performDash(S, api) {
     if (S.finished || S.paused || !S.playGrid.length) return;
-    wakeFromFirstMove(S);
     if (S.player.dashCooldown > 0) {
       const now = performance.now();
       if (now - (S.player.lastDashCdPopTs || 0) >= 420) {
@@ -350,6 +349,10 @@
       const ny = S.player.y + dy;
       if (ny < 0 || ny >= rows || nx < 0 || nx >= cols) break;
       if (S.playGrid[ny][nx] === "#") break;
+
+      if (stepIdx === 0) {
+        wakeFromFirstMove(S);
+      }
 
       if (stepIdx === 0 && S.foes.some(f => f.x === nx && f.y === ny)) {
         leapedFoePos = { x: nx, y: ny };
@@ -657,11 +660,20 @@
           }
           usedSpawns.add(`${f.x},${f.y}`);
         }
-        // Start patrolling away from P if possible
+        // Start patrolling away from P if possible, and never start facing into a lane endpoint wall
         if (f.axis === "x" && f.y === S.startPos.y) {
           f.dir = f.x >= S.startPos.x ? 1 : -1;
         } else if (f.axis === "y" && f.x === S.startPos.x) {
           f.dir = f.y >= S.startPos.y ? 1 : -1;
+        }
+        if (f.max > f.min) {
+          if (f.axis === "x") {
+            if (f.x <= f.min) f.dir = 1;
+            else if (f.x >= f.max) f.dir = -1;
+          } else {
+            if (f.y <= f.min) f.dir = 1;
+            else if (f.y >= f.max) f.dir = -1;
+          }
         }
         f.spawnX = f.x;
         f.spawnY = f.y;
@@ -819,8 +831,7 @@
         ) {
           return;
         }
-        wakeFromFirstMove(S);
-        // Gentle tactile wall nudge without changing Dash facing direction
+        // Gentle tactile wall nudge without changing Dash facing direction or prematurely starting clocks
         S.player.bumpX = dx * 0.14;
         S.player.bumpY = dy * 0.14;
         if (!S.isRepeatInput && !S.player.fromHoldWalk && now - (S.player.lastBumpSfxTs || 0) >= 280) {
@@ -1542,9 +1553,17 @@
           ctx.stroke();
           ctx.restore();
         } else if (S.canvas.id !== "lensCanvas" && f.max > f.min) {
-          // Crisp leading-edge direction chevron so kids immediately read which way each patrolling foe is heading
-          const pdx = f.axis === "x" ? f.dir : 0;
-          const pdy = f.axis === "y" ? f.dir : 0;
+          // Crisp leading-edge direction chevron telegraphing the foe's next step (flips immediately at lane ends)
+          const nextDir =
+            f.axis === "x"
+              ? f.x + f.dir < f.min || f.x + f.dir > f.max
+                ? -f.dir
+                : f.dir
+              : f.y + f.dir < f.min || f.y + f.dir > f.max
+                ? -f.dir
+                : f.dir;
+          const pdx = f.axis === "x" ? nextDir : 0;
+          const pdy = f.axis === "y" ? nextDir : 0;
           const pang = Math.atan2(pdy, pdx);
           const pOrbit = tile * 0.34;
           const psz = Math.max(3, tile * 0.085);
