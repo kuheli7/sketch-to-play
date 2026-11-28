@@ -488,11 +488,7 @@
     const cid = S?.rawCanvas?.id || S?.canvas?.id || "";
     if (cid !== "playCanvas") return false;
     if (!document.body.classList.contains("is-stage-mode")) return false;
-    const stageBg = document.getElementById("stageBackdrop");
-    if (!stageBg) return false;
-    if (stageBg.classList.contains("has-3d")) return true;
-    const bgImg = document.getElementById("stageBackdropImg");
-    return Boolean(bgImg && !bgImg.hidden && bgImg.classList.contains("loaded"));
+    return Boolean(document.getElementById("stageBackdrop"));
   }
 
   function isDarkStageBackdrop(S) {
@@ -1264,26 +1260,34 @@
         runHasLeftBlock ? 0 : rBottom
       ];
 
-      ctx.fillStyle = darkStage
-        ? "rgba(10, 6, 22, 0.34)"
-        : hasBackdrop
-          ? "rgba(28, 22, 46, 0.22)"
-          : "rgba(38, 32, 64, 0.11)";
+      const shRgb = darkStage ? "10, 6, 22" : hasBackdrop ? "26, 20, 44" : "38, 32, 64";
+      const contactTopA = darkStage ? 0.34 : hasBackdrop ? 0.24 : 0.14;
+      const penumbraTopA = darkStage ? 0.22 : hasBackdrop ? 0.15 : 0.085;
+      const penumbraY = baseBottomY - 2;
+      const penumbraH = shH + Math.round(shDy * 0.65) + 3;
+      const penGrad = ctx.createLinearGradient(0, penumbraY, 0, penumbraY + penumbraH);
+      penGrad.addColorStop(0, `rgba(${shRgb}, ${penumbraTopA})`);
+      penGrad.addColorStop(0.58, `rgba(${shRgb}, ${(penumbraTopA * 0.55).toFixed(3)})`);
+      penGrad.addColorStop(1, `rgba(${shRgb}, 0)`);
+      ctx.fillStyle = penGrad;
       ctx.beginPath();
-      ctx.roundRect(shLeft, baseBottomY - 2 + Math.round(shDy * 0.38), shW, shH + 2, shRadii);
+      ctx.roundRect(shLeft, penumbraY, shW, penumbraH, shRadii);
       ctx.fill();
 
-      ctx.fillStyle = darkStage
-        ? "rgba(10, 6, 22, 0.24)"
-        : hasBackdrop
-          ? "rgba(28, 22, 46, 0.16)"
-          : "rgba(38, 32, 64, 0.09)";
+      // Tighter ambient-occlusion contact shadow darkest right under the floating underside (fades smoothly downward!)
+      const contactY = baseBottomY - 3;
+      const contactH = Math.max(6, Math.round(shH * 0.72));
+      const contactGrad = ctx.createLinearGradient(0, contactY, 0, contactY + contactH);
+      contactGrad.addColorStop(0, `rgba(${shRgb}, ${contactTopA})`);
+      contactGrad.addColorStop(0.65, `rgba(${shRgb}, ${(contactTopA * 0.45).toFixed(3)})`);
+      contactGrad.addColorStop(1, `rgba(${shRgb}, 0)`);
+      ctx.fillStyle = contactGrad;
       ctx.beginPath();
       ctx.roundRect(
         shLeft + (runHasLeftBlock ? 0 : 1),
-        baseBottomY - 3,
-        shW - (runHasLeftBlock ? 0 : 1) - (runHasRightBlock ? 0 : 2),
-        Math.max(5, Math.round(shH * 0.65)),
+        contactY,
+        Math.max(4, shW - (runHasLeftBlock ? 0 : 1) - (runHasRightBlock ? 0 : 2)),
+        contactH,
         shRadii
       );
       ctx.fill();
@@ -1299,8 +1303,8 @@
       const sideBotFrontY = hasLowerRight ? py - bumpLift + tile : ry + rh;
       const sideBotBackY = sideBotFrontY - topDepth;
 
-      // Lower earth / platform body right-side face
-      const sideGrad = ctx.createLinearGradient(sideFrontX, sideTopFrontY, sideBackX, sideBotFrontY);
+      // Lower earth / platform body right-side face (horizontal depth gradient avoids vertical seams on stacked cliffs!)
+      const sideGrad = ctx.createLinearGradient(sideFrontX, sideTopFrontY, sideBackX, sideTopFrontY);
       sideGrad.addColorStop(0, bodySideColor);
       sideGrad.addColorStop(1, mixHex(bodySideColor, "#1F1A30", 0.22));
       ctx.fillStyle = sideGrad;
@@ -1327,13 +1331,17 @@
       }
     }
 
-    // 3. Main front earth / platform body face (subtle top-left to bottom-right directional light)
+    // 3. Main front earth / platform body face (solid on interior stacked rows for zero horizontal seams; subtle sunlit top gradient on exposed top rows)
     const frontBase = isThinFloating ? pal.ledgeBody : pal.soil;
-    const frontLight = mixHex(frontBase, "#FFFFFF", 0.06);
-    const frontGrad = ctx.createLinearGradient(rx, ry, rx, ry + Math.min(rh, tile * 1.4));
-    frontGrad.addColorStop(0, frontLight);
-    frontGrad.addColorStop(1, frontBase);
-    ctx.fillStyle = frontGrad;
+    if (hasTop) {
+      ctx.fillStyle = frontBase;
+    } else {
+      const frontLight = mixHex(frontBase, "#FFFFFF", 0.06);
+      const frontGrad = ctx.createLinearGradient(rx, ry, rx, ry + Math.min(rh, tile * 1.4));
+      frontGrad.addColorStop(0, frontLight);
+      frontGrad.addColorStop(1, frontBase);
+      ctx.fillStyle = frontGrad;
+    }
     ctx.beginPath();
     ctx.roundRect(rx, ry, rw, rh, radii);
     ctx.fill();
@@ -2277,9 +2285,16 @@
     else if (offBottom) arrow = "↓";
 
     const uiScale = clamp(ch / 420, 0.86, 1.18);
-    const ix = offRight ? cw - 34 * uiScale : offLeft ? 34 * uiScale : clamp(goalScreenX, 38 * uiScale, cw - 38 * uiScale);
-    const iy = offBottom ? ch - 24 * uiScale : offTop ? 24 * uiScale : clamp(goalScreenY, 28 * uiScale, ch - 28 * uiScale);
-    const pulse = (1 + Math.sin((ts || 0) / 220) * 0.05) * uiScale;
+    const dirNudge = Math.sin((ts || 0) / 220) * 2.2 * uiScale;
+    const nudgeX = offRight ? dirNudge : offLeft ? -dirNudge : 0;
+    const nudgeY = offBottom ? dirNudge : offTop ? -dirNudge : 0;
+    const ix =
+      (offRight ? cw - 36 * uiScale : offLeft ? 36 * uiScale : clamp(goalScreenX, 38 * uiScale, cw - 38 * uiScale)) +
+      nudgeX;
+    const iy =
+      (offBottom ? ch - 26 * uiScale : offTop ? 26 * uiScale : clamp(goalScreenY, 28 * uiScale, ch - 28 * uiScale)) +
+      nudgeY;
+    const pulse = (1 + Math.sin((ts || 0) / 220) * 0.04) * uiScale;
     const goalGlyph = S.sprites.goal || "🚩";
     const label = offLeft ? `${arrow} ${goalGlyph}` : `${goalGlyph} ${arrow}`;
 
@@ -2725,12 +2740,13 @@
           plat.vy = 0;
           plat.jumpHoldTracked = false;
           plat.jumpCutApplied = false;
-          if (!wasOnGround && prevVy > 4.2) {
-            plat.squashX = 1.24;
-            plat.squashY = 0.78;
+          if (!wasOnGround && prevVy > 3.6) {
+            const impact = clamp((prevVy - 3.6) / 13.5, 0, 1);
+            plat.squashX = 1.12 + impact * 0.22;
+            plat.squashY = 0.89 - impact * 0.19;
             const landPal = resolvePlatformPalette(S);
-            spawnDust(S, plat.x, plat.y + HERO_HH, 4, 1.5);
-            spawnDust(S, plat.x, plat.y + HERO_HH, 2, 1.8, 0, landPal.capTop || landPal.cap);
+            spawnDust(S, plat.x, plat.y + HERO_HH, impact > 0.65 ? 6 : 4, 1.3 + impact * 0.9);
+            spawnDust(S, plat.x, plat.y + HERO_HH, impact > 0.65 ? 4 : 2, 1.6 + impact * 0.8, 0, landPal.capTop || landPal.cap);
           }
         } else {
           // Corner forgiveness when barely clipping a ledge edge while ascending (strictly wall-safe)
@@ -2884,6 +2900,25 @@
             emitPop(S, api, plat.x, h.row + 0.12, label, burstColor);
             api.triggerDeath(true);
             return;
+          }
+        }
+      }
+
+      // Gentle foe-to-foe bump turnaround so two patrol foes sharing a ledge bounce apart cleanly instead of stacking
+      for (let i = 0; i < S.platFoes.length; i++) {
+        const a = S.platFoes[i];
+        if (!a.alive) continue;
+        for (let j = i + 1; j < S.platFoes.length; j++) {
+          const b = S.platFoes[j];
+          if (!b.alive) continue;
+          if (Math.abs(a.y - b.y) < 0.35 && Math.abs(a.x - b.x) < 0.64) {
+            if (a.x <= b.x && (a.dir > 0 || b.dir < 0)) {
+              a.dir = -1;
+              b.dir = 1;
+            } else if (a.x > b.x && (a.dir < 0 || b.dir > 0)) {
+              a.dir = 1;
+              b.dir = -1;
+            }
           }
         }
       }
