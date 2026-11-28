@@ -1178,19 +1178,19 @@
         setKeyState(n, msg.down);
       }
     } else if (msg.type === "arcade:action") {
-      if (!paused && !ended) {
-        beginPlayIfWaiting();
-        pendingPress.action = true;
-        latchedHeld.action = true;
-        rawHeld.action = true;
-        inputState.action = true;
-        if (actionPulseTimer) clearTimeout(actionPulseTimer);
-        actionPulseTimer = setTimeout(function () {
-          rawHeld.action = false;
-          inputState.action = latchedHeld.action;
-          actionPulseTimer = null;
-        }, 90);
-      }
+      if (ended) return;
+      if (paused && !resumeFromDirectInput()) return;
+      beginPlayIfWaiting();
+      pendingPress.action = true;
+      latchedHeld.action = true;
+      rawHeld.action = true;
+      inputState.action = true;
+      if (actionPulseTimer) clearTimeout(actionPulseTimer);
+      actionPulseTimer = setTimeout(function () {
+        rawHeld.action = false;
+        inputState.action = latchedHeld.action;
+        actionPulseTimer = null;
+      }, 90);
     } else if (msg.type === "start" || msg.type === "arcade:start") {
       silentPaused = false;
       if (paused) {
@@ -1628,12 +1628,25 @@
       ctx.textBaseline = cfg.baseline || "middle";
       var txt = String(str == null ? "" : str);
       var fillCol = cfg.color || (INIT.palette && INIT.palette.ink) || "#23222B";
+      var lines = txt.indexOf("\\n") !== -1 ? txt.split("\\n") : [txt];
+      var lineStep = size * 1.22;
+      var baseLine = cfg.baseline || "middle";
+      var startY = ty;
+      if (lines.length > 1) {
+        if (baseLine === "middle") startY = ty - ((lines.length - 1) * lineStep) / 2;
+        else if (baseLine === "bottom" || baseLine === "alphabetic" || baseLine === "ideographic") {
+          startY = ty - (lines.length - 1) * lineStep;
+        }
+      }
       if (cfg.stroke) {
         ctx.strokeStyle = cfg.stroke;
         ctx.lineWidth = Number(cfg.lineWidth) || 3;
         ctx.lineJoin = "round";
-        if (cfg.maxWidth) ctx.strokeText(txt, tx, ty, cfg.maxWidth);
-        else ctx.strokeText(txt, tx, ty);
+        for (var li = 0; li < lines.length; li++) {
+          var ly = startY + li * lineStep;
+          if (cfg.maxWidth) ctx.strokeText(lines[li], tx, ly, cfg.maxWidth);
+          else ctx.strokeText(lines[li], tx, ly);
+        }
       } else if (backdropImgReady) {
         var txtLum = colorLuminance(fillCol);
         var darkHalo = txtLum !== null ? txtLum > 0.55 : paletteIsDark;
@@ -1641,8 +1654,11 @@
         ctx.shadowBlur = 4;
       }
       ctx.fillStyle = fillCol;
-      if (cfg.maxWidth) ctx.fillText(txt, tx, ty, cfg.maxWidth);
-      else ctx.fillText(txt, tx, ty);
+      for (var lj = 0; lj < lines.length; lj++) {
+        var fy = startY + lj * lineStep;
+        if (cfg.maxWidth) ctx.fillText(lines[lj], tx, fy, cfg.maxWidth);
+        else ctx.fillText(lines[lj], tx, fy);
+      }
       ctx.restore();
     },
     drawHero: function (x, y, size, angle) {
@@ -1801,10 +1817,35 @@
       return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
     },
     circleRect: function (cx, cy, cr, rx, ry, rw, rh) {
-      var nx = Math.max(rx, Math.min(cx, rx + rw));
-      var ny = Math.max(ry, Math.min(cy, ry + rh));
-      var dx = cx - nx, dy = cy - ny;
-      return dx * dx + dy * dy < cr * cr;
+      var x, y, r, bx, by, bw, bh;
+      if (cx && typeof cx === "object" && cy && typeof cy === "object") {
+        x = Number(cx.x);
+        y = Number(cx.y);
+        r = Number(cx.r != null ? cx.r : cx.radius);
+        bx = Number(cy.x);
+        by = Number(cy.y);
+        bw = Number(cy.w != null ? cy.w : cy.width);
+        bh = Number(cy.h != null ? cy.h : cy.height);
+      } else {
+        x = Number(cx);
+        y = Number(cy);
+        r = Number(cr);
+        bx = Number(rx);
+        by = Number(ry);
+        bw = Number(rw);
+        bh = Number(rh);
+      }
+      if (!isFinite(x) || !isFinite(y) || !isFinite(r) || r <= 0 || !isFinite(bx) || !isFinite(by) || !isFinite(bw) || !isFinite(bh)) {
+        return false;
+      }
+      var minX = bw >= 0 ? bx : bx + bw;
+      var maxX = bw >= 0 ? bx + bw : bx;
+      var minY = bh >= 0 ? by : by + bh;
+      var maxY = bh >= 0 ? by + bh : by;
+      var nx = Math.max(minX, Math.min(x, maxX));
+      var ny = Math.max(minY, Math.min(y, maxY));
+      var dx = x - nx, dy = y - ny;
+      return dx * dx + dy * dy < r * r;
     },
     hud: function (h) {
       var nextTotal = Number(h && h.total);
@@ -2114,7 +2155,7 @@
       var dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTs) / 1000));
       lastFrameTs = now;
 
-      if (ended && confetti.length > 0 && !paused) {
+      if (ended && confetti.length > 0 && !document.hidden) {
         if (pendingWinSnapshot && !winSnapshot) captureWinSnapshot();
         if (winSnapshot) {
           confettiElapsed += dt;
@@ -2278,7 +2319,7 @@
           var popLum = colorLuminance(q.color);
           var useDarkStroke = paletteIsDark
             ? (popLum === null || popLum >= 0.28)
-            : (popLum !== null && popLum > 0.72);
+            : (popLum !== null && popLum >= 0.60);
           ctx.save();
           ctx.translate(q.x, q.y);
           if (popScale !== 1) ctx.scale(popScale, popScale);
@@ -2288,7 +2329,9 @@
           ctx.textBaseline = "middle";
           ctx.lineJoin = "round";
           ctx.lineWidth = 3.5;
-          ctx.strokeStyle = useDarkStroke ? "rgba(16, 14, 28, 0.9)" : "rgba(255, 255, 255, 0.94)";
+          ctx.strokeStyle = useDarkStroke
+            ? (paletteIsDark ? "rgba(16, 14, 28, 0.9)" : "rgba(34, 28, 48, 0.82)")
+            : "rgba(255, 255, 255, 0.94)";
           ctx.strokeText(q.text, 0, 0);
           ctx.fillStyle = q.color;
           ctx.fillText(q.text, 0, 0);
@@ -2438,6 +2481,41 @@
     let lastMountedTheme = null;
     let lastMountedPaletteRef = null;
     let silentPaused = false;
+    let silentCheckRaf = null;
+    let silentCheckTimer = null;
+
+    function clearSilentPauseChecks() {
+      if (silentCheckRaf !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(silentCheckRaf);
+      }
+      silentCheckRaf = null;
+      if (silentCheckTimer !== null) {
+        clearTimeout(silentCheckTimer);
+        silentCheckTimer = null;
+      }
+    }
+
+    function scheduleSilentPauseChecks() {
+      clearSilentPauseChecks();
+      const check = () => {
+        if (!active || !paused || silentPaused) return;
+        if (isOverlayBlockingKeys()) {
+          silentPaused = true;
+          postToFrame({ type: "arcade:pause", silent: true });
+          clearSilentPauseChecks();
+        }
+      };
+      if (typeof requestAnimationFrame === "function") {
+        silentCheckRaf = requestAnimationFrame(() => {
+          silentCheckRaf = null;
+          check();
+        });
+      }
+      silentCheckTimer = setTimeout(() => {
+        silentCheckTimer = null;
+        check();
+      }, 120);
+    }
 
     function isStageActive() {
       if (stageModeOverride !== null) return Boolean(stageModeOverride);
@@ -2457,7 +2535,7 @@
           postToFrame({ type: "arcade:stage-mode", active: isStageActive() });
           if (heroImageDataUrl) postToFrame({ type: "arcade:hero-image", dataUrl: heroImageDataUrl });
           if (backdropDataUrl) postToFrame({ type: "arcade:backdrop", dataUrl: backdropDataUrl });
-          if (paused) postToFrame({ type: "arcade:pause" });
+          if (paused) postToFrame({ type: "arcade:pause", silent: silentPaused });
         }
         if (resizeObserver) {
           resizeObserver.disconnect();
@@ -2522,6 +2600,7 @@
       }
       paused = false;
       silentPaused = false;
+      clearSilentPauseChecks();
       pausedWithStartOverlay = false;
       global.SketchSFX?.unlock?.();
       postToFrame({ type: "arcade:resume" });
@@ -2749,6 +2828,7 @@
         const wasPaused = paused;
         paused = false;
         silentPaused = false;
+        clearSilentPauseChecks();
         pausedWithStartOverlay = false;
         global.SketchSFX?.unlock?.();
         releaseButtonFocus();
@@ -2842,6 +2922,7 @@
         active = true;
         paused = false;
         silentPaused = false;
+        clearSilentPauseChecks();
         pausedWithStartOverlay = false;
         iframeReady = false;
         expectedRunId = 1;
@@ -2865,6 +2946,7 @@
         active = false;
         paused = false;
         silentPaused = false;
+        clearSilentPauseChecks();
         pausedWithStartOverlay = false;
         iframeReady = false;
         expectedRunId = 1;
@@ -2880,6 +2962,7 @@
         if (!active) return;
         paused = false;
         silentPaused = false;
+        clearSilentPauseChecks();
         pausedWithStartOverlay = false;
         postToFrame({ type: "start" });
         releaseButtonFocus();
@@ -2903,17 +2986,23 @@
         postToFrame({ type: "arcade:stage-mode", active: stageNow });
         if (isStartOverlayVisible()) pausedWithStartOverlay = true;
         const nextSilent = Boolean(opts?.silent || isOverlayBlockingKeys());
-        if (nextSilent) silentPaused = true;
+        if (nextSilent) {
+          silentPaused = true;
+          clearSilentPauseChecks();
+        }
         if (paused) {
           if (nextSilent) postToFrame({ type: "arcade:pause", silent: true });
+          else if (!silentPaused) scheduleSilentPauseChecks();
           return;
         }
         paused = true;
         resetSentInputs();
         postToFrame({ type: "arcade:pause", silent: silentPaused });
+        if (!silentPaused) scheduleSilentPauseChecks();
       },
       resume() {
         if (!active) return;
+        clearSilentPauseChecks();
         const shouldAutoStart = pausedWithStartOverlay && !isStartOverlayVisible() && !isOverlayBlockingKeys();
         pausedWithStartOverlay = false;
         silentPaused = false;
@@ -3009,6 +3098,7 @@
         global.SketchSFX?.resetCoinStreak?.();
         paused = false;
         silentPaused = false;
+        clearSilentPauseChecks();
         pausedWithStartOverlay = false;
         const prevTotal = lastStats.coinsTotal || 0;
         lastStats = { coinsGot: 0, coinsTotal: prevTotal, deaths: 0, timeSec: 0, finished: false };
@@ -3026,6 +3116,8 @@
       destroy() {
         active = false;
         paused = false;
+        silentPaused = false;
+        clearSilentPauseChecks();
         iframeReady = false;
         pendingQueue = [];
         clearFriendlyNotice();

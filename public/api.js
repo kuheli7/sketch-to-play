@@ -221,7 +221,10 @@
   }
 
   function base64UrlToBytes(b64url) {
-    let b64 = String(b64url || "").replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
+    let b64 = String(b64url || "")
+      .replace(/[\s\u200B-\u200D\uFEFF\u00AD]+/g, "")
+      .replace(/-/g, "+")
+      .replace(/_/g, "/");
     while (b64.length % 4) b64 += "=";
     const bin = atob(b64);
     const bytes = new Uint8Array(bin.length);
@@ -271,7 +274,9 @@
   }
 
   function normalizeShareHash(input) {
-    let raw = String(input == null ? "" : input).trim();
+    let raw = String(input == null ? "" : input)
+      .replace(/[\u200B-\u200D\uFEFF\u00AD]+/g, "")
+      .trim();
     if (!raw) return "";
     const hashPos = raw.indexOf("#");
     if (hashPos > 0) raw = raw.slice(hashPos);
@@ -337,6 +342,7 @@
   }
 
   function buildCompactSharePayload(level, { maxUncompressedCustomChars = Infinity } = {}) {
+    if (!level || typeof level !== "object") return { g: [] };
     const rawCode = level.gameMode === "custom" && typeof level.customGame?.code === "string"
       ? level.customGame.code.replace(/\r\n?/g, "\n").trim()
       : "";
