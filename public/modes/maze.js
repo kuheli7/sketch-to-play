@@ -148,7 +148,14 @@
 
     api.burst(nx + 0.5, ny + 0.5, streak >= 2 ? comboColor : "#DFAA44");
     if (soundDelayMs > 0) {
-      setTimeout(() => global.SketchSFX?.play("coin", { pitch }), soundDelayMs);
+      S.coinSfxTimers = S.coinSfxTimers || [];
+      const tid = setTimeout(() => {
+        S.coinSfxTimers = (S.coinSfxTimers || []).filter(id => id !== tid);
+        if (!S.paused && !S.finished) {
+          global.SketchSFX?.play("coin", { pitch });
+        }
+      }, soundDelayMs);
+      S.coinSfxTimers.push(tid);
     } else {
       global.SketchSFX?.play("coin", { pitch });
     }
@@ -475,25 +482,45 @@
     ctx.fill();
     ctx.fillRect(cx - tile * 0.02, cy + tile * 0.04, tile * 0.04, tile * 0.09);
 
-    // Remaining keys mini pill
+    // Remaining keys mini pill (guaranteed comfortable padding on compact 390px phone tiles)
     if (remaining > 0) {
       const label = `${remaining}`;
+      const fontSize = Math.max(9.5, Math.round(tile * 0.23));
+      const badgeW = Math.max(label.length > 1 ? 18 : 14, tile * (label.length > 1 ? 0.42 : 0.34));
+      const badgeH = Math.max(13.5, tile * 0.32);
+      const bx = Math.min(cx + tile * 0.46 - badgeW, cx + tile * 0.12);
+      const by = Math.max(cy - tile * 0.46, cy - tile * 0.42);
       ctx.fillStyle = "#2E1A5E";
       ctx.beginPath();
-      ctx.roundRect(cx + tile * 0.12, cy - tile * 0.42, tile * 0.34, tile * 0.3, 6);
+      ctx.roundRect(bx, by, badgeW, badgeH, Math.min(6, badgeH * 0.45));
       ctx.fill();
       ctx.fillStyle = "#FFD56B";
-      ctx.font = `700 ${Math.max(10, Math.round(tile * 0.22))}px 'DM Sans', sans-serif`;
+      ctx.font = `700 ${fontSize}px 'DM Sans', sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(label, cx + tile * 0.29, cy - tile * 0.27);
+      ctx.fillText(label, bx + badgeW / 2, by + badgeH / 2 + 0.5);
     }
 
     ctx.restore();
   }
 
+  function clearMazeAudioTimers(S) {
+    if (S.unlockSfxTimer) {
+      clearTimeout(S.unlockSfxTimer);
+      S.unlockSfxTimer = null;
+    }
+    if (Array.isArray(S.coinSfxTimers) && S.coinSfxTimers.length) {
+      S.coinSfxTimers.forEach(id => clearTimeout(id));
+      S.coinSfxTimers = [];
+    }
+  }
+
   const mazeMode = {
     isDiscreteMaze: true,
+
+    destroy(S) {
+      clearMazeAudioTimers(S);
+    },
 
     init(S, api, spawnedFoes) {
       S.foes = spawnedFoes.map(f => ({
@@ -511,10 +538,7 @@
         dir: 1
       }));
 
-      if (S.unlockSfxTimer) {
-        clearTimeout(S.unlockSfxTimer);
-        S.unlockSfxTimer = null;
-      }
+      clearMazeAudioTimers(S);
 
       // Maze patrol lane computation (never overlap Start P or Finish F so goals stay visible & spawn stays fair)
       const isPatrolBlocker = (x, y, foe) => {
@@ -709,10 +733,7 @@
     onDeath(S, api, respawn) {
       S.coinStreak = 0;
       S.coinStreakTimer = 0;
-      if (S.unlockSfxTimer) {
-        clearTimeout(S.unlockSfxTimer);
-        S.unlockSfxTimer = null;
-      }
+      clearMazeAudioTimers(S);
       if (S.mode === "rush") {
         S.rushBonusSec -= 2;
         S.rushRemaining = Math.max(0, (S.rushRemaining ?? S.rushLimitSec) - 2);
@@ -1453,14 +1474,28 @@
             ctx.arc(fx, fy, tile * 0.36 * pulse, 0, Math.PI * 2);
             ctx.stroke();
 
-            // Subtle directional intent chevron showing next chase step
+            // Crisp white-outlined directional chevron showing next chase step (matches patrol chevrons)
             const ddx = (f.nextX ?? f.x) - f.x;
             const ddy = (f.nextY ?? f.y) - f.y;
             if (ddx !== 0 || ddy !== 0) {
-              ctx.fillStyle = "rgba(207, 109, 126, 0.88)";
+              const cang = Math.atan2(ddy, ddx);
+              const cOrbit = tile * 0.35;
+              const csz = Math.max(3.2, tile * 0.09);
+              ctx.save();
+              ctx.translate(fx + Math.cos(cang) * cOrbit, fy + Math.sin(cang) * cOrbit);
+              ctx.rotate(cang);
+              ctx.fillStyle = "rgba(207, 109, 126, 0.96)";
+              ctx.strokeStyle = "rgba(255, 255, 255, 0.94)";
+              ctx.lineWidth = 1.5;
+              ctx.lineJoin = "round";
               ctx.beginPath();
-              ctx.arc(fx + ddx * tile * 0.36, fy + ddy * tile * 0.36, Math.max(3, tile * 0.08), 0, Math.PI * 2);
+              ctx.moveTo(csz, 0);
+              ctx.lineTo(-csz * 0.65, -csz * 0.74);
+              ctx.lineTo(-csz * 0.65, csz * 0.74);
+              ctx.closePath();
+              ctx.stroke();
               ctx.fill();
+              ctx.restore();
             }
           }
           ctx.restore();

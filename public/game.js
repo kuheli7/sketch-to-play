@@ -654,6 +654,13 @@
           arcadeHost = global.SketchArcade.createHost(canvas, {
             onHud: h => callbacks.onHudUpdate?.({ ...h, mode: "custom", locked: false }),
             onHurt: d => callbacks.onDeath?.(d),
+            onResume: () => {
+              if (S.mode === "custom" && S.paused) {
+                S.paused = false;
+                S.silentPause = false;
+                pauseStartTs = null;
+              }
+            },
             onWin: w => {
               S.finished = true;
               callbacks.onWin?.(w);
@@ -975,7 +982,13 @@
     }
 
     function setInput(name, down) {
-      if (S.paused) return;
+      if (S.paused) {
+        if (down && canResumeFromDirectInput()) {
+          resume();
+        } else {
+          return;
+        }
+      }
       if (down) S.hasActivePlay = true;
       if (S.mode === "custom" && arcadeHost) {
         arcadeHost.sendInput(name, down);
@@ -1005,7 +1018,11 @@
     }
 
     function triggerAction() {
-      if (S.paused || S.finished) return;
+      if (S.finished) return;
+      if (S.paused) {
+        if (canResumeFromDirectInput()) resume();
+        else return;
+      }
       S.hasActivePlay = true;
       if (S.mode === "custom" && arcadeHost) {
         arcadeHost.triggerAction();
@@ -1017,7 +1034,10 @@
     }
 
     function step(dx, dy) {
-      if (S.paused) return;
+      if (S.paused) {
+        if (canResumeFromDirectInput()) resume();
+        else return;
+      }
       S.hasActivePlay = true;
       if (S.mode === "custom") {
         if (dx < 0) arcadeHost?.sendInput("left", true);
@@ -1346,10 +1366,20 @@
       return true;
     }
 
+    function canResumeFromDirectInput() {
+      if (!canResumeFromCanvasTap()) return false;
+      if (document.body?.classList?.contains("is-stage-mode")) return false;
+      const screen3 = document.getElementById("screen3");
+      if (!screen3 || !screen3.classList.contains("active")) return false;
+      if (S.mode !== "custom" && isCanvasHidden()) return false;
+      return true;
+    }
+
     function drawWinOverlay(dt) {
       const w = S.winData;
       if (!w) return;
       w.t = Math.min(1, w.t + dt * 2.8);
+      w.elapsed = (w.elapsed || 0) + dt;
       const ease = 1 - Math.pow(1 - w.t, 3);
       const htmlSheetActive = isHtmlWinSheetVisible();
 
@@ -1360,16 +1390,23 @@
         : `rgba(247, 244, 251, ${(0.58 * ease).toFixed(3)})`;
       ctx.fillRect(0, 0, viewW, viewH);
 
-      // Update & draw confetti (gentle low-motion scatter when prefers-reduced-motion is enabled)
+      // Update & draw confetti (gentle low-motion scatter under reduced motion; settles cleanly after 3.5s)
       const reducedMotion = Boolean(reducedMotionQuery?.matches);
       const motionScale = reducedMotion ? 0.14 : 1;
+      const allowRespawn = w.elapsed <= 3.5;
       S.confetti.forEach(c => {
+        if (c.done) return;
         c.x += c.vx * dt * motionScale;
         c.y += c.vy * dt * motionScale;
         c.rot += c.vrot * dt * motionScale;
         if (c.y > viewH + 16) {
-          c.y = -12;
-          c.x = Math.random() * viewW;
+          if (allowRespawn) {
+            c.y = -12;
+            c.x = Math.random() * viewW;
+          } else {
+            c.done = true;
+            return;
+          }
         }
         ctx.save();
         ctx.translate(c.x, c.y);
@@ -1525,12 +1562,13 @@
 
     function drawPausedOverlay() {
       const tappable = canResumeFromCanvasTap();
+      const keyResume = canResumeFromDirectInput() && viewW >= 340;
       const freshExit = tappable && !S.hasActivePlay;
       ctx.save();
       ctx.fillStyle = freshExit ? "rgba(247, 244, 251, 0.22)" : "rgba(247, 244, 251, 0.34)";
       ctx.fillRect(0, 0, viewW, viewH);
 
-      const pillW = freshExit ? 168 : tappable ? 176 : 132;
+      const pillW = freshExit ? (keyResume ? 210 : 168) : tappable ? (keyResume ? 208 : 176) : 132;
       const pillH = freshExit ? 44 : tappable ? 50 : 38;
       const cx = viewW / 2;
       const cy = viewH / 2;
@@ -1552,15 +1590,15 @@
       ctx.textBaseline = "middle";
       if (freshExit) {
         ctx.fillStyle = "#4A367A";
-        ctx.font = "700 14px 'DM Sans', sans-serif";
-        ctx.fillText("▶ Tap to play", cx, cy + 0.5);
+        ctx.font = "700 13.5px 'DM Sans', sans-serif";
+        ctx.fillText(keyResume ? "▶ Tap or press a key" : "▶ Tap to play", cx, cy + 0.5);
       } else if (tappable) {
         ctx.fillStyle = "#342852";
         ctx.font = "700 14px 'DM Sans', sans-serif";
         ctx.fillText("⏸ Paused", cx, cy - 8);
         ctx.fillStyle = "#7A5FA8";
         ctx.font = "700 11px 'DM Sans', sans-serif";
-        ctx.fillText("▶ Tap to resume", cx, cy + 10);
+        ctx.fillText(keyResume ? "▶ Tap or press a key" : "▶ Tap to resume", cx, cy + 10);
       } else {
         ctx.fillStyle = "#342852";
         ctx.font = "700 14px 'DM Sans', sans-serif";
@@ -1579,12 +1617,13 @@
         const { tile, offX, offY } = layout;
         const colors = resolveThemeColors();
 
-        // Advance backdrop fade-in even while paused (so painted worlds fade in smoothly behind start screens)
+        // Advance backdrop fade-in even while paused (and during external 3D/Stage backdrops so
+        // modes like Blaster, Racer, and Platformer cross-fade cleanly to reveal the painted world)
         const hasDrawableBackdrop = isDrawableImage(S.backdrop);
         const externalBackdrop = Boolean(S.backdropExternal) || (hasDrawableBackdrop && hasExternalStageBackdrop());
         const backdropReady = Boolean(S.backdropExternal) || hasDrawableBackdrop;
         S.hasBackdrop = backdropReady;
-        if (!externalBackdrop && hasDrawableBackdrop && S.backdropAlpha < 1) {
+        if (backdropReady && S.backdropAlpha < 1) {
           S.backdropAlpha = Math.min(1, S.backdropAlpha + Math.max(0.016, dt) * 2.1);
         }
 
@@ -2215,6 +2254,7 @@
         if (rafId) cancelAnimationFrame(rafId);
         stopFoeTicker();
         clearTapPulseTimers();
+        getModeHandler()?.destroy?.(S);
         wallStampCache = null;
         arcadeHost?.destroy();
         resizeObserver?.disconnect();
