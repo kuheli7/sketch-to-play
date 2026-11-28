@@ -1142,6 +1142,8 @@
         driftCharge: 0,
         driftAudioTier: 0,
         driftVisualSlip: 0,
+        slipstreaming: false,
+        slipstreamSfxCd: 0,
         prevTires: null,
         // Transient expanding shockwave rings
         effects: [],
@@ -1211,6 +1213,7 @@
       if (car.bumpTimer > 0) car.bumpTimer = Math.max(0, car.bumpTimer - dt);
       if (car.crashSoundCd > 0) car.crashSoundCd = Math.max(0, car.crashSoundCd - dt);
       if (car.scrapeSparkCd > 0) car.scrapeSparkCd = Math.max(0, car.scrapeSparkCd - dt);
+      if (car.slipstreamSfxCd > 0) car.slipstreamSfxCd = Math.max(0, car.slipstreamSfxCd - dt);
       if (car.cpHintCd > 0) car.cpHintCd = Math.max(0, car.cpHintCd - dt);
       if (car.smokeCd > 0) car.smokeCd = Math.max(0, car.smokeCd - dt);
       if (car.revSmokeCd > 0) car.revSmokeCd = Math.max(0, car.revSmokeCd - dt);
@@ -1334,6 +1337,7 @@
 
       let isDrifting = false;
       let targetVisualSlip = 0;
+      let isSlipstreaming = false;
 
       if (car.spinTimer > 0) {
         const prevSpin = car.spinTimer;
@@ -1343,7 +1347,8 @@
         car.driftAudioTier = 0;
         car.braking = false;
         car.reversing = false;
-        car.angle += 14 * dt;
+        // Exact 360-degree spin over the 0.45s spinout so player recovers facing down the road
+        car.angle += ((Math.PI * 2) / 0.45) * dt;
         car.vx *= Math.pow(0.15, dt);
         car.vy *= Math.pow(0.15, dt);
         if (Math.hypot(car.vx, car.vy) > 0.7) {
@@ -1362,7 +1367,31 @@
         const nrx = -nfy;
         const nry = nfx;
 
-        const accel = (car.boostTimer > 0 ? 18 : 11.5) * speedScale;
+        // Ghost Slipstream Drafting: tailing closely in the wake of your ★ BEST ghost while throttling gives a subtle aerodynamic draft!
+        const curFwdPre = car.vx * nfx + car.vy * nfy;
+        const draftGhost = getActiveGhost(car);
+        if (draftGhost && gas > 0 && curFwdPre > 2.2) {
+          const gPose = sampleGhostPose(draftGhost, Math.max(0, car.raceTime - car.lapStartTime));
+          if (gPose && gPose.fade > 0.4) {
+            const dxG = gPose.x - car.x;
+            const dyG = gPose.y - car.y;
+            const distG = Math.hypot(dxG, dyG);
+            if (distG > 0.42 && distG < 1.85) {
+              const angToGhost = Math.atan2(dyG, dxG);
+              const inFront = Math.abs(normalizeAngle(angToGhost - car.angle)) < 0.66;
+              const aligned = Math.abs(normalizeAngle(gPose.a - car.angle)) < 0.74;
+              if (inFront && aligned) {
+                isSlipstreaming = true;
+                if (!car.slipstreaming && car.slipstreamSfxCd <= 0) {
+                  car.slipstreamSfxCd = 1.6;
+                  playSfx("click", { pitch: 1.45, volume: 0.35 });
+                }
+              }
+            }
+          }
+        }
+
+        const accel = (car.boostTimer > 0 ? 18 : isSlipstreaming ? 12.6 : 11.5) * speedScale;
         car.vx += nfx * gas * accel * dt;
         car.vy += nfy * gas * accel * dt;
 
@@ -1448,7 +1477,7 @@
         car.vx = nfx * nextFwd + nrx * dampedSide;
         car.vy = nfy * nextFwd + nry * dampedSide;
 
-        const maxSpd = (car.boostTimer > 0 ? 7.8 : 5.1) * speedScale;
+        const maxSpd = (car.boostTimer > 0 ? 7.8 : isSlipstreaming ? 5.45 : 5.1) * speedScale;
         const spd = Math.hypot(car.vx, car.vy);
         if (spd > maxSpd) {
           car.vx = (car.vx / spd) * maxSpd;
@@ -1461,6 +1490,7 @@
         car.vx *= drag;
         car.vy *= drag;
       }
+      car.slipstreaming = isSlipstreaming;
 
       // Smoothly kick car tail out visually when drifting for tactile Mario-Kart feel
       car.driftVisualSlip =
@@ -1583,8 +1613,19 @@
           }
         }
         if (!slidX) {
-          crashImpact = Math.max(crashImpact, Math.abs(car.vx));
-          car.vx = -car.vx * 0.38;
+          const perpX = Math.abs(car.vx);
+          const parY = Math.abs(car.vy);
+          const glancingX = car.spinTimer <= 0 && parY > 1.8 && perpX < parY * 0.65;
+          crashImpact = Math.max(crashImpact, perpX);
+          car.vx = -car.vx * (glancingX ? 0.24 : 0.38);
+          if (glancingX) {
+            const tangentAng = car.vy >= 0 ? Math.PI / 2 : -Math.PI / 2;
+            const diffAng = normalizeAngle(tangentAng - car.angle);
+            const steerDir = (held.right ? 1 : 0) - (held.left ? 1 : 0);
+            if (Math.abs(diffAng) < 0.56 && (steerDir === 0 || Math.sign(steerDir) === Math.sign(diffAng))) {
+              car.angle = lerpAngle(car.angle, tangentAng, Math.min(0.28, dt * 6.5));
+            }
+          }
         }
       }
 
@@ -1611,8 +1652,19 @@
           }
         }
         if (!slidY) {
-          crashImpact = Math.max(crashImpact, Math.abs(car.vy));
-          car.vy = -car.vy * 0.38;
+          const perpY = Math.abs(car.vy);
+          const parX = Math.abs(car.vx);
+          const glancingY = car.spinTimer <= 0 && parX > 1.8 && perpY < parX * 0.65;
+          crashImpact = Math.max(crashImpact, perpY);
+          car.vy = -car.vy * (glancingY ? 0.24 : 0.38);
+          if (glancingY) {
+            const tangentAng = car.vx >= 0 ? 0 : Math.PI;
+            const diffAng = normalizeAngle(tangentAng - car.angle);
+            const steerDir = (held.right ? 1 : 0) - (held.left ? 1 : 0);
+            if (Math.abs(diffAng) < 0.56 && (steerDir === 0 || Math.sign(steerDir) === Math.sign(diffAng))) {
+              car.angle = lerpAngle(car.angle, tangentAng, Math.min(0.28, dt * 6.5));
+            }
+          }
         }
       }
 
@@ -1632,9 +1684,10 @@
         if (crashImpact > 3.5) {
           smartPopup(S, api, car.x, car.y, "BONK!", "#EA580C");
         }
-      } else if (crashImpact > 0.55 && car.scrapeSparkCd <= 0) {
-        // Tactile metallic guardrail sparks on light wall rubs (no shake or hurt SFX)
+      } else if (crashImpact > 0.45 && car.scrapeSparkCd <= 0) {
+        // Tactile metallic guardrail sparks + subtle soft tick on light wall rubs (no shake or hurt SFX)
         car.scrapeSparkCd = 0.18;
+        playSfx("click", { pitch: 1.55, volume: 0.28 });
         const layout = api.getLayout();
         const pScale = Math.max(0.65, layout.tile / 38);
         const sx = layout.offX + car.x * layout.tile;
@@ -1861,6 +1914,10 @@
                   ? ` ★ -${(prevBest - lapSec).toFixed(1)}s`
                   : ` +${(lapSec - prevBest).toFixed(1)}s`
                 : "";
+            if (prevBest !== null) {
+              car.sectorDelta = lapSec - prevBest;
+              car.sectorDeltaTimer = 2.6;
+            }
             const lapBanner = isFinalLap
               ? `FINAL LAP! · ${formatLapTime(lapSec)}${deltaSuffix}`
               : `LAP ${car.lap}/${car.lapsTotal} · ${formatLapTime(lapSec)}${deltaSuffix}`;
@@ -2964,7 +3021,7 @@
           ]
         );
         ctx.clip();
-        ctx.globalAlpha = locked ? 0.52 : 0.82;
+        ctx.globalAlpha = locked ? 0.42 : 0.82;
         for (let r = 0; r < cells; r++) {
           for (let c = 0; c < cells; c++) {
             const onStrip = vertRoad ? r === 1 || r === 2 : c === 1 || c === 2;
@@ -3004,48 +3061,48 @@
 
         if (locked) {
           const lockBob = Math.sin(ts / 290) * Math.max(0.8, tile * 0.03);
-          // Subtle warm-amber dashed lock ring
+          // Subtle warm-amber dashed lock ring (cleanly clear of kerb-mounted pylons)
           ctx.strokeStyle = "rgba(255, 168, 92, 0.72)";
-          ctx.lineWidth = Math.max(1.8, tile * 0.055);
+          ctx.lineWidth = Math.max(1.8, tile * 0.052);
           ctx.setLineDash([4, 3]);
           ctx.beginPath();
-          ctx.arc(cx, cy, tile * 0.37, 0, Math.PI * 2);
+          ctx.arc(cx, cy, tile * 0.34, 0, Math.PI * 2);
           ctx.stroke();
           ctx.setLineDash([]);
 
           // 2.5D ground shadow cast bottom-right
           ctx.fillStyle = "rgba(10, 12, 20, 0.44)";
           ctx.beginPath();
-          ctx.ellipse(cx + 2, cy + tile * 0.14, tile * 0.26, tile * 0.18, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx + 2, cy + tile * 0.14, tile * 0.24, tile * 0.17, 0, 0, Math.PI * 2);
           ctx.fill();
 
           // Dark backing circle so padlock reads crisply against checkered squares
-          ctx.fillStyle = "rgba(20, 22, 32, 0.88)";
+          ctx.fillStyle = "rgba(20, 22, 32, 0.9)";
           ctx.beginPath();
-          ctx.arc(cx, cy + lockBob, tile * 0.28, 0, Math.PI * 2);
+          ctx.arc(cx, cy + lockBob, tile * 0.26, 0, Math.PI * 2);
           ctx.fill();
 
           // Bright silver-white shackle (high contrast on dark asphalt!)
           ctx.strokeStyle = "#F5F7FF";
-          ctx.lineWidth = Math.max(2.4, tile * 0.075);
+          ctx.lineWidth = Math.max(2.3, tile * 0.072);
           ctx.beginPath();
-          ctx.arc(cx, cy - tile * 0.06 + lockBob, tile * 0.1, Math.PI, 0);
+          ctx.arc(cx, cy - tile * 0.055 + lockBob, tile * 0.095, Math.PI, 0);
           ctx.stroke();
 
           // 2.5D lock body: darker lower side face + lighter top face + dark keyhole
           ctx.fillStyle = "#B84930";
           ctx.beginPath();
-          ctx.roundRect(cx - tile * 0.15, cy - tile * 0.01 + lockBob, tile * 0.3, tile * 0.23, 4);
+          ctx.roundRect(cx - tile * 0.14, cy - tile * 0.01 + lockBob, tile * 0.28, tile * 0.22, 4);
           ctx.fill();
 
           ctx.fillStyle = "#F07052";
           ctx.beginPath();
-          ctx.roundRect(cx - tile * 0.15, cy - tile * 0.04 + lockBob, tile * 0.3, tile * 0.21, 4);
+          ctx.roundRect(cx - tile * 0.14, cy - tile * 0.038 + lockBob, tile * 0.28, tile * 0.2, 4);
           ctx.fill();
 
           ctx.fillStyle = "#1E1F2A";
           ctx.beginPath();
-          ctx.arc(cx, cy + tile * 0.065 + lockBob, Math.max(1.6, tile * 0.038), 0, Math.PI * 2);
+          ctx.arc(cx, cy + tile * 0.062 + lockBob, Math.max(1.5, tile * 0.036), 0, Math.PI * 2);
           ctx.fill();
         } else {
           // Unlocked Finish: vibrant pulsing emerald aura + waving 🏁 with ground shadow
@@ -3058,20 +3115,20 @@
           ctx.fill();
 
           ctx.strokeStyle = `rgba(93, 242, 155, ${0.65 + pulse * 0.3})`;
-          ctx.lineWidth = Math.max(2, tile * 0.065);
+          ctx.lineWidth = Math.max(2, tile * 0.062);
           ctx.beginPath();
-          ctx.arc(cx, cy, tile * (0.36 + pulse * 0.04), 0, Math.PI * 2);
+          ctx.arc(cx, cy, tile * (0.35 + pulse * 0.035), 0, Math.PI * 2);
           ctx.stroke();
 
           // Orbiting emerald-gold sparkles draw the player's eye straight to the unlocked finish!
-          const sparkOrbit = tile * 0.44;
+          const sparkOrbit = tile * 0.43;
           for (let sp = 0; sp < 3; sp++) {
             const sa = ts * 0.0026 + (sp * Math.PI * 2) / 3;
             const sx = cx + Math.cos(sa) * sparkOrbit;
             const sy = cy + Math.sin(sa) * sparkOrbit;
             ctx.fillStyle = sp % 2 === 0 ? "rgba(156, 243, 200, 0.9)" : "rgba(255, 229, 127, 0.9)";
             ctx.beginPath();
-            ctx.arc(sx, sy, Math.max(2, tile * 0.055), 0, Math.PI * 2);
+            ctx.arc(sx, sy, Math.max(2, tile * 0.052), 0, Math.PI * 2);
             ctx.fill();
           }
 
@@ -3079,18 +3136,25 @@
           const bob = Math.sin(ts / 210) * Math.max(1.2, tile * 0.035);
           ctx.fillStyle = "rgba(10, 14, 22, 0.42)";
           ctx.beginPath();
-          ctx.ellipse(cx + 2, cy + tile * 0.2, tile * 0.27, tile * 0.16, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx + 2, cy + tile * 0.2, tile * 0.26, tile * 0.15, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.fillStyle = "rgba(16, 48, 38, 0.9)";
+          ctx.fillStyle = "rgba(16, 48, 38, 0.92)";
           ctx.strokeStyle = "rgba(122, 245, 180, 0.92)";
-          ctx.lineWidth = Math.max(1.8, tile * 0.055);
+          ctx.lineWidth = Math.max(1.8, tile * 0.052);
           ctx.beginPath();
-          ctx.arc(cx, cy + bob, tile * 0.28, 0, Math.PI * 2);
+          ctx.arc(cx, cy + bob, tile * 0.27, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
 
-          api.drawEmoji(S.sprites.goal || "🏁", cx, cy + bob, tile * 0.48);
+          // Subtle top-left 2.5D glass specular rim on the medal
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.34)";
+          ctx.lineWidth = Math.max(1.1, tile * 0.03);
+          ctx.beginPath();
+          ctx.arc(cx, cy + bob, tile * 0.225, -Math.PI * 0.85, -Math.PI * 0.22);
+          ctx.stroke();
+
+          api.drawEmoji(S.sprites.goal || "🏁", cx, cy + bob, tile * 0.43);
         }
         ctx.restore();
         return true;
@@ -3386,6 +3450,21 @@
         }
       }
 
+      // Sleek cyan aerodynamic slipstream ribbons when drafting behind the ★ BEST ghost!
+      if (car.slipstreaming && car.spinTimer <= 0) {
+        const flow = (ts * 0.015) % 1;
+        ctx.strokeStyle = `rgba(142, 236, 255, ${(0.58 + 0.22 * Math.sin(ts / 90)).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.4, tile * 0.045);
+        ctx.lineCap = "round";
+        for (const side of [-1, 1]) {
+          const yOut = side * tile * 0.27;
+          ctx.beginPath();
+          ctx.moveTo(tile * (0.44 - flow * 0.14), side * tile * 0.08);
+          ctx.quadraticCurveTo(tile * 0.14, yOut, -tile * (0.28 + flow * 0.18), yOut * 1.12);
+          ctx.stroke();
+        }
+      }
+
       // Dynamic neon chassis underglow ring (sleek fit around vehicle footprint)
       const underGlow =
         car.boostTimer > 0
@@ -3394,8 +3473,8 @@
             ? "rgba(224, 123, 224, 0.42)"
             : car.driftCharge >= 1
               ? "rgba(255, 214, 102, 0.38)"
-              : car.driftCharge > 0.2
-                ? "rgba(108, 224, 255, 0.34)"
+              : car.driftCharge > 0.2 || car.slipstreaming
+                ? "rgba(108, 224, 255, 0.36)"
                 : "rgba(92, 198, 242, 0.26)";
       const underStroke =
         car.boostTimer > 0
@@ -3404,12 +3483,12 @@
             ? "#E88CE8"
             : car.driftCharge >= 1
               ? "#FFE57F"
-              : car.driftCharge > 0.2
+              : car.driftCharge > 0.2 || car.slipstreaming
                 ? "#6CE0FF"
                 : colors.heroCol;
       const hasCustomDoodle = Boolean(S.heroImage);
-      const glowRx = hasCustomDoodle ? tile * 0.43 : tile * 0.34;
-      const glowRy = hasCustomDoodle ? tile * 0.35 : tile * 0.17;
+      const glowRx = hasCustomDoodle ? tile * 0.43 : tile * 0.35;
+      const glowRy = hasCustomDoodle ? tile * 0.35 : tile * 0.185;
       ctx.fillStyle = underGlow;
       ctx.strokeStyle = underStroke;
       ctx.lineWidth = Math.max(1.6, tile * 0.055);
@@ -3419,8 +3498,8 @@
       ctx.stroke();
 
       // Tiny forward nose chevron at front of chassis (clears custom doodle sticker cleanly)
-      const noseTip = hasCustomDoodle ? tile * 0.5 : tile * 0.38;
-      const noseBase = hasCustomDoodle ? tile * 0.39 : tile * 0.27;
+      const noseTip = hasCustomDoodle ? tile * 0.5 : tile * 0.39;
+      const noseBase = hasCustomDoodle ? tile * 0.39 : tile * 0.28;
       ctx.fillStyle = "#FFFFFF";
       ctx.beginPath();
       ctx.moveTo(noseTip, 0);
@@ -3452,7 +3531,7 @@
 
       // Draw Gemini's chosen sprite or kid's cutout doodle via api.drawHero rotated to heading (+ subtle drift slip kick).
       // Emoji scaled generously (0.78*tile) so 🏎️ pops cleanly on both desktop and phone;
-      // left-facing vehicle emojis are shifted slightly along their upright roof axis to compensate for baseline headroom.
+      // left-facing vehicle emojis are shifted slightly along their upright roof axis to sit dead-center inside the oval.
       const blinkAlpha =
         car.invuln > 0 && Math.floor(car.invuln * 12) % 2 === 0 ? 0.58 : 1;
       const heroSize = S.heroImage ? tile * 0.68 : tile * 0.78;
@@ -3461,7 +3540,7 @@
       ctx.save();
       ctx.globalAlpha = blinkAlpha;
       if (!S.heroImage && isLeftFacingVehicle(S.sprites?.hero)) {
-        const roofShift = heroSize * 0.145;
+        const roofShift = heroSize * 0.08;
         if (Math.cos(drawAngle) >= 0) {
           ctx.translate(cx, heroY);
           ctx.scale(-1, 1);
@@ -3866,6 +3945,11 @@
           : charged
             ? "rgba(255, 180, 62, 0.46)"
             : "rgba(108, 224, 255, 0.34)";
+      } else if (car.slipstreaming && car.spinTimer <= 0) {
+        objText = narrowCanvas ? "💨 DRAFT!" : "💨 SLIPSTREAM!";
+        objTextCol = "#CCF4FF";
+        objStroke = "rgba(108, 224, 255, 0.85)";
+        objBg = "rgba(18, 48, 70, 0.9)";
       } else if (car.lapsTotal > 1) {
         if (!car.hitCheckpoint) {
           objText = narrowCanvas ? "◎ HIT CP" : "◎ NEXT: CHECKPOINT";
