@@ -1,5 +1,15 @@
 # Chat 2 Report — Drift Racer (`public/modes/racer.js`)
 
+## Final Summary (Feature Freeze)
+- **Status:** Complete and clean on branch `s2-racer` across 15 overnight runs (no uncommitted work pending; latest code commit `86cfaf6`, ready for Chat 8's final merge of `public/modes/racer.js` into `main`).
+- **Core requirements delivered:**
+  - Car rendered via `api.drawHero` rotated to heading (with upright 360° alignment for vehicle emojis and full support for custom kid doodle cutouts via `S.heroImage`), plus headlights, chassis underglow, brake/reverse lamps, and styled boost plumes.
+  - Strict throttle physics (`held.action` / Turbo never forces throttle on from rest), plus `0.18s` Turbo input buffering, Rocket Start, Tier 1/2 drift mini-turbo (`DRIFT BOOST!` / `SUPER DRIFT!`), Nitro Chain combos (`NITRO x2!`–`x5!`), single-thumb phone cornering assist, and glancing guardrail slide-assist for 1-tile kid-drawn corridors.
+  - Dual-BFS halfway lap checkpoint placement (`CP`) with forward-flow circuit alignment, locked/unlocked checkered finish gate (`isGoalLocked`), BFS path-following waypoint chevron, and debounced `↺ TURN AROUND` guidance.
+  - Full race-day polish: `3 · 2 · 1 · GO!` gantry countdown with live rev tachometer, pause-aware Stage Start framing, lap/best timers, F1 sector splits, origin-matched in-memory `★ BEST` pace ghost with slipstream drafting, drift skid ribbons & sparks, crash `api.shake`/`api.flash`, and rising-pitch `SketchSFX` audio (`boost`, `hurt`, `win`, `click`, `coin`).
+  - Full-bleed 2.5D curved asphalt circuit with seamless clockwise kerbs, multi-biome muted palettes (honoring `data-swatch`, Gemini `palette`, and `S.ignoreStalePalette`), and instant/smooth transparency over Chat 1/7/9's Full-Screen Game Stage, 3D diorama, and painted backdrops.
+- **Verification:** Verified in Run 15 with 52/52 racer checks passing (`test-results/verify-racer.mjs`) and 0 console/page errors across all 11 desktop (`1280×800`) and 11 phone (`390×844`) smoke tests (`npm run smoke -- --port 8082`). No open bugs or cross-chat requests.
+
 ## Done
 
 ### Run 1 (2026-11-28, 01:06–01:18 IST) — All Chat 2 Prompt Items Complete
