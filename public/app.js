@@ -460,12 +460,13 @@
       backBtn.hidden = screenId === "screen1" || screenId === "screenGenerating";
     }
     document.body.classList.toggle("is-play-screen", screenId === "screen3");
+    document.body.classList.toggle("is-review-screen", screenId === "screen2");
 
     if (prev === "screen3" && screenId !== "screen3") {
       if (inStageMode) exitGameStage({ skipHistoryBack: true });
       stopStoryNarration();
       try {
-        game?.pause?.();
+        game?.pause?.({ silent: true });
       } catch {}
     }
 
@@ -1231,7 +1232,7 @@
 
   let svgUid = 0;
 
-  function buildSampleMiniSvg(gridRows, wallColor = "#9266CC", gameMode = "quest") {
+  function buildSampleMiniSvg(gridRows, wallColor = "#9266CC", gameMode = "quest", levelObj = null) {
     const h = gridRows.length;
     const w = gridRows[0].length;
     const vw = w * 10;
@@ -1239,6 +1240,35 @@
     const uid = ++svgUid;
 
     if (gameMode === "custom") {
+      const hintText = `${levelObj?.id || ""} ${levelObj?.title || ""} ${levelObj?.customGame?.genreLabel || ""}`.toLowerCase();
+      const isFlappy = !levelObj || /flappy|dragon/.test(hintText);
+      if (!isFlappy) {
+        const pal = resolveStagePalette(levelObj);
+        const bg1 = pal.bg || "#2B2542";
+        const bg2 = pal.bg2 || "#413763";
+        const acc = pal.accent || wallColor || "#A78DE6";
+        const sp = levelObj?.sprites || {};
+        const heroGlyph = sp.hero || "🎮";
+        const coinGlyph = sp.coin || "✨";
+        const foeGlyph = sp.foe || "⭐";
+        return `
+          <svg viewBox="0 0 120 70" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="cuBg${uid}" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="${bg1}"/>
+                <stop offset="100%" stop-color="${bg2}"/>
+              </linearGradient>
+            </defs>
+            <rect width="120" height="70" fill="url(#cuBg${uid})" rx="6"/>
+            <circle cx="24" cy="18" r="16" fill="${acc}" opacity="0.22"/>
+            <circle cx="98" cy="54" r="20" fill="${acc}" opacity="0.18"/>
+            <rect x="10" y="10" width="100" height="50" rx="10" fill="none" stroke="${acc}" stroke-width="1.5" opacity="0.45"/>
+            <text x="32" y="42" text-anchor="middle" font-size="22">${heroGlyph}</text>
+            <text x="64" y="34" text-anchor="middle" font-size="16">${coinGlyph}</text>
+            <text x="90" y="44" text-anchor="middle" font-size="18">${foeGlyph}</text>
+          </svg>
+        `;
+      }
       // Flappy / Custom Arcade preview: pastel sky, candy pillars, diamonds, and gliding hero
       return `
         <svg viewBox="0 0 120 70" xmlns="http://www.w3.org/2000/svg">
@@ -1471,7 +1501,7 @@
       btn.dataset.category = style.cat;
       const thumbHtml = style.thumb
         ? `<div class="sample-thumb"><img src="${style.thumb}" alt="${s.title || s.name}" decoding="sync" />${bestHtml}<span class="sample-play-chip" aria-hidden="true">▶</span></div>`
-        : `<div class="sample-thumb">${buildSampleMiniSvg(s.grid, style.wall, s.gameMode)}${bestHtml}<span class="sample-play-chip" aria-hidden="true">▶</span></div>`;
+        : `<div class="sample-thumb">${buildSampleMiniSvg(s.grid, style.wall, s.gameMode, s)}${bestHtml}<span class="sample-play-chip" aria-hidden="true">▶</span></div>`;
       btn.innerHTML = `
         ${thumbHtml}
         <div class="sample-name">${s.name}</div>
@@ -1482,7 +1512,7 @@
         img.addEventListener("error", () => {
           const wrap = btn.querySelector(".sample-thumb");
           if (wrap) {
-            wrap.innerHTML = `${buildSampleMiniSvg(s.grid, style.wall, s.gameMode)}${bestHtml}<span class="sample-play-chip" aria-hidden="true">▶</span>`;
+            wrap.innerHTML = `${buildSampleMiniSvg(s.grid, style.wall, s.gameMode, s)}${bestHtml}<span class="sample-play-chip" aria-hidden="true">▶</span>`;
           }
         }, { once: true });
       }
@@ -1736,7 +1766,7 @@
     } else {
       previewCard?.classList.add("no-photo");
       const st = TEMPLATE_STYLE[currentLevel.id] || { wall: "#9266CC" };
-      box.innerHTML = buildSampleMiniSvg(editGrid.map(r => r.join("")), st.wall, currentLevel.gameMode || "quest");
+      box.innerHTML = buildSampleMiniSvg(editGrid.map(r => r.join("")), st.wall, currentLevel.gameMode || "quest", currentLevel);
       if (underlayBar && underlayImg) {
         underlayBar.hidden = true;
         underlayImg.hidden = true;
@@ -1928,7 +1958,8 @@
           $("stampPhotoBox").innerHTML = buildSampleMiniSvg(
             editGrid.map(r => r.join("")),
             st.wall,
-            targetMode
+            targetMode,
+            currentLevel
           );
         }
         renderStampBoard();
@@ -1982,7 +2013,8 @@
       $("stampPhotoBox").innerHTML = buildSampleMiniSvg(
         editGrid.map(r => r.join("")),
         st.wall,
-        currentLevel.gameMode
+        currentLevel.gameMode,
+        currentLevel
       );
     }
     renderStampBoard();
@@ -2057,6 +2089,7 @@
       lastCompletedStats = { ...stats, won: true };
       setMascotImgPose($("winMascotImg"), "cheering");
       if ($("winBadge")) $("winBadge").textContent = "🏆";
+      if ($("winHarderBtn")) $("winHarderBtn").textContent = "Make Harder";
       $("resultHeading").textContent = `Level Cleared! ${"⭐".repeat(stats.stars || 3)}`;
       $("winStats").innerHTML = `
         <span class="hud-chip coins">🪙 ${stats.coinsGot}/${stats.coinsTotal}</span>
@@ -2084,10 +2117,15 @@
       lastCompletedStats = { ...stats, won: false };
       setMascotImgPose($("winMascotImg"), "sad");
       if ($("winBadge")) $("winBadge").textContent = "⏱️";
+      if ($("winHarderBtn")) $("winHarderBtn").textContent = "Make Easier";
       $("resultHeading").textContent = stats.reason || "Time's Up!";
+      const timeChip = typeof stats.timeSec === "number"
+        ? `<span class="hud-chip time">⏱️ ${stats.timeSec}s</span>`
+        : "";
       $("winStats").innerHTML = `
         <span class="hud-chip coins">🪙 ${stats.coinsGot}/${stats.coinsTotal}</span>
         <span class="hud-chip deaths">💀 ${stats.deaths}</span>
+        ${timeChip}
       `;
       if ($("winRecordRow")) {
         $("winRecordRow").innerHTML = "";
@@ -2451,6 +2489,13 @@
       .catch(() => {});
   }
 
+  function buildMediaLevelPayload(level) {
+    if (!level || typeof level !== "object") return level;
+    return uploadedDataUrl && !level.sketchDataUrl
+      ? { ...level, sketchDataUrl: uploadedDataUrl }
+      : level;
+  }
+
   function loadStageBackdropAsync(level) {
     const reqId = ++backdropReqSeq;
     currentStageBackdropImg = null;
@@ -2462,8 +2507,9 @@
     }
     try { game?.setBackdrop?.(null); } catch {}
     if (typeof window.SketchMedia?.backdrop !== "function") return;
+    const mediaLevel = buildMediaLevelPayload(level);
     Promise.resolve()
-      .then(() => window.SketchMedia.backdrop(level))
+      .then(() => window.SketchMedia.backdrop(mediaLevel))
       .then(img => {
         if (reqId !== backdropReqSeq || !img || currentLevel !== level) return;
         currentStageBackdropImg = img;
@@ -2685,6 +2731,7 @@
     const s3 = $("screen3");
     const overlay = $("stageStartOverlay");
     if (overlay) overlay.hidden = true;
+    $("winSheet")?.classList.remove("show", "is-win");
     closeCoachDrawer(true);
     unmountStageScene3D();
     try { game?.pause?.(); } catch {}
@@ -2747,7 +2794,19 @@
     sfxClick();
     $("winSheet").classList.remove("show", "is-win");
   });
-  $("winHarderBtn")?.addEventListener("click", () => runAdapt("harder"));
+  $("winHarderBtn")?.addEventListener("click", () => {
+    runAdapt(lastCompletedStats?.won === false ? "easier" : "harder");
+  });
+  $("winAskCoachBtn")?.addEventListener("click", () => {
+    if (inStageMode) {
+      openCoachDrawer();
+    } else {
+      sfxClick();
+      $("winSheet")?.classList.remove("show", "is-win");
+      $("coachCard")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      setTimeout(() => $("coachRequestInput")?.focus?.(), 220);
+    }
+  });
   $("winShareBtn")?.addEventListener("click", () => {
     $("shareBtn")?.click();
   });
@@ -2776,7 +2835,7 @@
     btn.disabled = true;
     btn.textContent = "🎬 Making trailer…";
     try {
-      const res = await window.SketchMedia.trailer(currentLevel, {
+      const res = await window.SketchMedia.trailer(buildMediaLevelPayload(currentLevel), {
         onProgress: stage => {
           if (stage === "starting") btn.textContent = "🎬 Starting trailer…";
           else if (stage === "in_progress") btn.textContent = "🎬 Rendering 5s clip…";
@@ -2961,7 +3020,7 @@
         closeCoachDrawer();
         return;
       }
-      if (!inStageMode && $("winSheet")?.classList.contains("show")) {
+      if ($("winSheet")?.classList.contains("show")) {
         $("winSheet").classList.remove("show", "is-win");
         return;
       }
@@ -3069,10 +3128,16 @@
       $("adaptEasierBtn"),
       $("adaptHarderBtn"),
       $("winAdaptBtn"),
+      $("winHarderBtn"),
+      $("winAskCoachBtn"),
       $("coachRequestBtn"),
       ...document.querySelectorAll(".coach-quick-chip")
     ].filter(Boolean);
     btns.forEach(b => (b.disabled = true));
+    const prevWinAdaptText = $("winAdaptBtn")?.textContent;
+    const prevAutoAdaptText = $("adaptAutoBtn")?.textContent;
+    if ($("winAdaptBtn")) $("winAdaptBtn").textContent = "⏳ Coach is adapting…";
+    if ($("adaptAutoBtn")) $("adaptAutoBtn").textContent = "⏳ Coach is adapting…";
     $("coachNote").textContent = customRequest
       ? `Coach is updating your game: “${customRequest}”…`
       : T.adapting;
@@ -3162,6 +3227,8 @@
     } catch (err) {
       toast(err.message || "Coach could not adapt right now");
     } finally {
+      if ($("winAdaptBtn") && prevWinAdaptText) $("winAdaptBtn").textContent = prevWinAdaptText;
+      if ($("adaptAutoBtn") && prevAutoAdaptText) $("adaptAutoBtn").textContent = prevAutoAdaptText;
       btns.forEach(b => (b.disabled = false));
     }
   }
@@ -3203,7 +3270,7 @@
     if (!currentLevel) return;
     sfxClick();
     stopStoryNarration();
-    try { game?.pause?.(); } catch {}
+    try { game?.pause?.({ silent: true }); } catch {}
 
     let shareInfo = null;
     try {

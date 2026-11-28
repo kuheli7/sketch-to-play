@@ -2522,6 +2522,9 @@ canvas#playCanvas {
     padding-bottom: 96px;
     animation: none;
   }
+  body.is-review-screen .toast {
+    bottom: max(84px, calc(74px + env(safe-area-inset-bottom, 10px)));
+  }
   #screen2 .editor-card {
     backdrop-filter: none;
     background: rgba(255, 255, 255, 0.94);
@@ -2952,7 +2955,7 @@ body.is-stage-mode .stage {
   position: fixed;
   top: max(12px, env(safe-area-inset-top, 12px));
   right: 14px;
-  z-index: 29;
+  z-index: 35;
   margin: 0;
   display: flex;
   align-items: center;
@@ -3390,6 +3393,15 @@ body.is-stage-mode .stage {
   #screen3.stage-mode .stage-coach-restart {
     width: 28px;
     height: 28px;
+  }
+  #screen3.stage-mode .win-sheet .win-actions {
+    gap: 8px;
+    max-width: 340px;
+  }
+  #screen3.stage-mode .win-sheet .primary-pill,
+  #screen3.stage-mode .win-sheet .ghost-btn {
+    padding: 9px 15px;
+    font-size: 0.84rem;
   }
 }
 

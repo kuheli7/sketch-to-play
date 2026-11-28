@@ -1,8 +1,28 @@
 # Chat 7 Report — UI (`s7-ui`)
 
-Last updated: 2026-11-28 (Run 9, ~05:55 IST)
+Last updated: 2026-11-28 (Run 10, ~06:30 IST)
 
 ## Done
+
+### Run 10 — All Critique 3 (`reviews/critique-0423.md`) UI & Stage Fixes (`public/index.html`, `public/style.css`, `public/app.js`)
+1. **Stage `#winSheet` Stacking, Defeat `"Make Easier"`, `"💬 Ask Coach…"` & Clean Exit/Escape Dismissal (Critique 3 #4)**
+   - Raised `#screen3.stage-mode .play-toolbar` from `z-index: 29` to `z-index: 35` (above `.win-sheet` at `32` and `.coach-drawer-scrim` at `34`, below `.coach-card` at `36`) so `Restart`, `Mute`, `Coach`, `Share`, and `Exit ✕` are always clickable right over Win and Loss screens on both desktop and phone.
+   - Updated `onWin` / `onLoss` and `#winHarderBtn` so **Defeat** screens (`"Too many cone crashes!"`, `"Time's Up!"`) display **`Make Easier`** and call `runAdapt("easier")`, while **Victory** screens keep **`Make Harder`** (`runAdapt("harder")`), and added the elapsed time chip to `onLoss` stats.
+   - Added a **`💬 Ask Coach…`** button (`#winAskCoachBtn`) inside `#winSheet .win-actions` that opens the Stage Coach drawer (`z-index: 36`) directly over `#winSheet` (or scrolls to `#coachCard` and focuses `#coachRequestInput` in Standard Mode); closing the Coach drawer without adapting cleanly returns to `#winSheet`.
+   - Closed `#winSheet` inside `exitGameStage()` (`$("winSheet")?.classList.remove("show", "is-win")`) so exiting Stage never leaves `#winSheet` stuck open over normal Screen 3, and updated the global `Escape` handler to dismiss `#winSheet` cleanly before exiting Stage.
+   - Added compact mobile `.win-actions` wrap spacing (`<= 640px`) so all Victory/Defeat pills wrap symmetrically on `390×844` phones with zero horizontal overflow.
+   - **How to test:** Lose or win a game inside Full-Screen Stage → verify Defeat offers `Make Easier` (Victory offers `Make Harder`), verify top-right `Coach`/`Share`/`Exit ✕` are clickable above `#winSheet`, tap `💬 Ask Coach…`, press `Escape` (dismisses `#winSheet`), and click `Exit ✕` (closes `#winSheet` cleanly). Inspected `test-results/verify-run10-desktop-dark-loss.png`, `verify-run10-desktop-loss-coach.png`, `verify-run10-desktop-after-exit.png`, and `verify-run10-phone-dark-win.png`.
+
+2. **Silent Pause on Share & Instant `/api/adapt` Loading Feedback (Critique 3 #1 & #3)**
+   - Changed `#shareBtn` click (and leaving `#screen3`) to call `game?.pause?.({ silent: true })` so opening Share / `📤 Challenge a Friend` inside Full-Screen Stage never paints a ghost `"⏸ Paused"` pill behind `#qrModal` (while keeping `exitGameStage()` non-silent so Chat 1's `"⏸ Paused / ▶ Tap to resume"` still works on Standard Play).
+   - Added `#winHarderBtn` and `#winAskCoachBtn` to `runAdapt()`'s disabled list and set `#winAdaptBtn` / `#adaptAutoBtn` to **`⏳ Coach is adapting…`** while awaiting `/api/adapt` (restoring original labels in `finally`).
+   - **How to test:** Open Share from Stage Win/Loss (`verify-run10-desktop-stage-share.png`) and click `Make Easier` / `Coach: Adapt My Game` (`verify-run10.mjs` asserts `⏳ Coach is adapting…` and `disabled === true` during `/api/adapt`).
+
+3. **Sketch Style Reference to `/api/art` + Mobile Screen 2 `.toast` Clearance + Theme-Aware Custom Preview SVG (Critique 3 #8 & Critique 2 #5)**
+   - Added `buildMediaLevelPayload(level)` so both `window.SketchMedia.backdrop(...)` and `window.SketchMedia.trailer(...)` include `sketchDataUrl: uploadedDataUrl` whenever a photo/SketchPad sketch was uploaded (sharing the exact same `dataUrlCache` key in `public/media.js` and passing the kid's drawing as a style reference to `/api/art`).
+   - Added `body.is-review-screen` in `showScreen()` and raised `.toast` on `<= 899px` to `bottom: max(84px, calc(74px + env(safe-area-inset-bottom, 10px)))` so Screen 2 toasts (`"Widened finish line..."`, `"Remixed into Drift Racer"`) float cleanly `13 px` *above* the fixed mobile `Reset Grid / Play Game` pill bar (`toastBottom: 760 <= footerTop: 773`, `playClickable: true`).
+   - Updated `buildSampleMiniSvg` so non-Flappy custom games render a theme-colored sprite preview card (using `palette` and `sprites`) instead of hard-coded pink Flappy pipes.
+   - **How to test:** `node --check public/app.js`, `node test-results/verify-run10.mjs` (**ALL RUN 10 CHECKS PASSED, 0 errors**), and `MEDIA_MOCK=1 npm run smoke -- --port 8087` (**ALL SMOKE CHECKS PASSED, 0 errors** across all 11 samples on desktop + phone and `print.html`). Inspected `test-results/verify-run10-phone-screen2-toast.png`, `desktop-landing.png`, `phone-landing.png`, `desktop-turbo-drift-play.png`, and `phone-star-blaster-play.png`.
 
 ### Run 9 — Multi-Template Printable Worksheet, Landscape Phone Stage Polish, 1-Tap Coach Chips & Fullscreen/Thumbnail Edge-Case Fixes
 1. **Multi-Template Kid & Classroom Printable Sketch Sheet (`public/print.html`)**
@@ -240,6 +260,9 @@ Last updated: 2026-11-28 (Run 9, ~05:55 IST)
 
 ## Decisions
 
+- **Keep `#winSheet` open behind `#coachCard` (`z-index: 36 > 34 > 32`) when opening Coach from Win/Loss:** Rather than destroying `#winSheet` on `openCoachDrawer()`, letting `#coachCard` slide over `#winSheet` means tapping `✕` or the scrim without adapting returns the player cleanly to their Victory/Defeat card, while asking Coach to adapt closes both via `launchPlay()`.
+- **Keep `exitGameStage()` pause non-silent while using `{ silent: true }` for `#shareBtn`:** Opening `#qrModal` inside Stage should never paint `"⏸ Paused"` behind the QR code, whereas exiting Stage back to Standard Play intentionally preserves Chat 1 Run 10's `"⏸ Paused / ▶ Tap to resume"` tap-to-resume prompt on the canvas.
+- **Share `buildMediaLevelPayload(level)` between `SketchMedia.backdrop()` and `SketchMedia.trailer()`:** Passing `sketchDataUrl: uploadedDataUrl` into both calls ensures photo builds send the kid's sketch as a style reference to `/api/art` AND keeps `media.js`'s `makeCacheKey(level)` identical so trailer generation hits the cached art.
 - **Use `decoding="sync"` on sample card thumbnails (`public/app.js`):** With `decoding="async"`, Chromium deferred rasterizing off-fold `.sample-extra` thumbnails when expanding `View All (11) →` on `390×844` phones even after `naturalWidth > 0`. Synchronous decoding guarantees all 11 small (~20 KB) JPEGs paint immediately on phone and full-page screenshots.
 - **Hide `#winCloseBtn` inside Full-Screen Stage (`public/style.css`):** In Standard Mode `#winCloseBtn` (`✕`) lets players dismiss `#winSheet` to reach `.play-toolbar` underneath, whereas in Full-Screen Stage `#winSheet` already has an explicit `Exit` button and `#winCloseBtn` sat right over `#stageExitBtn` creating a duplicate `✕`.
 - **Keep 4 compact 1-tap Coach quick chips (`🌋 Lava`, `⚡ Faster`, `🦕 Hero Dino`, `🪙 More Coins`):** Makes live phone demos (`DEMO.md` Step 4) and kid experimentation effortless in 1 tap while still keeping `#coachRequestInput` open for any custom request.
@@ -272,7 +295,7 @@ Last updated: 2026-11-28 (Run 9, ~05:55 IST)
 
 ## Problems
 
-- None! `node --check public/app.js`, `MEDIA_MOCK=1 node test-results/verify-run9.mjs`, and `MEDIA_MOCK=1 npm run smoke -- --port 8087` all passed with **0 errors**, and all browsers/servers exited cleanly.
-- **Next run (Run 10) ideas:**
-  1. Check `SESSIONS.md` after Chat 8's next merge round for any new Chat 11 critic (`s11-critic`) feedback on the updated Cloud Run deploy or any cross-chat requests.
-  2. Test dark-theme Stage Win/Start/Coach screens and any new modes/tweaks from Chats 1–6 & 9.
+- None! `node --check public/app.js`, `node test-results/verify-run10.mjs`, and `MEDIA_MOCK=1 npm run smoke -- --port 8087` all passed with **0 errors**, and all browsers/servers exited cleanly. All Chat 7 items from `reviews/critique-0423.md` (Critique 3 #1, #3, #4, #8) are now resolved on `s7-ui`.
+- **Next run (Run 11) ideas:**
+  1. Check `SESSIONS.md` and `reviews/` after Chat 8 merges & deploys Round 5 for any fresh Critique 4 items or cross-chat requests.
+  2. Minor visual polish spotted on Standard Mode after Stage Exit: remove background color transition delay on `.circle-tool-btn` when leaving Stage Mode and slightly tighten desktop Standard Coach header font size (`0.9rem`) so `"✨ Coach · Custom Arcade"` never truncates next to `"Gentle Path"`.
