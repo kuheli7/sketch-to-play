@@ -1,26 +1,51 @@
 # Chat 6 Report (`s6-gemini` — Gemini Backend, Solver & Server Contracts)
 
-Last updated: Final Summary (2026-11-28, Feature Freeze)
+Last updated: Run 18 (2026-11-28, 07:45 IST — post-extension Critique 4 & 6 fixes)
 
 ## Final Summary
 
-All Chat 6 prompt items (1–10), high-priority user requests (backup key failover, twist, muted palettes, famous-game kid-safe remixing, non-maze samples, instant mode remix defaults), and every Chat 6 item from Critiques `0254`, `0338`, and `0423` are complete and verified. No new code changes were made during this final freeze run, and the working tree was clean prior to this summary.
+All Chat 6 prompt items (1–10), high-priority user requests (backup key failover, twist, muted palettes, famous-game kid-safe remixing, non-maze samples, instant mode remix defaults), and every Chat 6 item from Critiques `0254`, `0338`, `0423`, `0508`, and `0638` are complete and verified.
 
-### Key Deliverables (`lib/gemini.js`, `lib/grid.js`, `lib/samples.js`, `lib/chat6-unit.test.js`, `server.js`, `config.js`)
+### Key Deliverables (`lib/gemini.js`, `lib/grid.js`, `lib/chat6-unit.test.js`, `server.js`, `config.js`)
 - **Calibrated Gemini 4 Routing & Neon Escalation:** `gemini-decision-1` gates kid-safety (`kidSafe` + deterministic post-hackathon backup-key backstop), detects bad/blank/dark/blurry photos (`decision.unusablePhoto`, `decision.photoTip`), routes across 5 crisp genres (with 2025–26 global & India kids' genre coverage), skips the routing wait in parallel only when an explicit mode is chosen, and escalates low-confidence (`< 0.75`) or high-complexity (`>= 1.5`) auto builds to `gemini-4-neon` (`decision.escalated: true`).
 - **Proof-Carrying Solver & `POST /api/validate`:** `validateGrid()` returns `verification: { solvable, pathLength, wallsOpened, checks }` across maze, racer, blaster (zero soft-lock target reachability), chase (zero-foe & sealed-pocket guards), and platformer (grounded `P`, 3-up/4-across jump-arc BFS, lava-basin stepping stones, human-in-control `preserveGoalPosition` for Screen 2 & Coach). `POST /api/validate` serves instant Screen 2 validation and additive `modeDefaults`.
-- **Self-Healing Sandboxed Custom Games:** Every Gemini-generated custom ArcadeSDK game (both `/api/level` and `/api/adapt`) is checked by a 20-frame (~0.9s) isolated `node:vm` pre-flight test with Chrome Canvas 2D parity (`arc`, gradients, `roundRect`, `drawImage`, `setLineDash`, read-only `sdk.time`/`sdk.backdrop`, `NaN`/runaway-hurt/early-lose/no-sketch-walls/restart guards). Failures self-heal via `previous_interaction_id` and fall back cleanly to `fallbackGenre` if still invalid.
-- **Creative Polish, Doodle Boxes, Stateful Coach & Optional TTS:** Added additive `twist` and WCAG-checked muted `palette`, doodle-only `heroBox`/`goalBox` (excluding plain `'P'`/`'F'`), stateful free-text Coach `POST /api/adapt` (`request`, theme/palette preservation, sprite emoji swaps, open-arena wall guard), 3 new non-maze custom samples (`fruit-catcher`, `manor-detective`, `sunstone-runner`), `GET /health`, `POST /api/tts` (cached `gemini-3.8-flash-lite-tts`), and permanent `GEMINI_API_KEY_BACKUP` failover (`gemini-3.8-flash` / flash-lite models). Chat 9's two `registerMediaRoutes` lines in `server.js` remain untouched.
+- **Self-Healing Sandboxed Custom Games:** Every Gemini-generated custom ArcadeSDK game (both `/api/level` and `/api/adapt`) is checked by a 20-frame (~0.9s) isolated `node:vm` pre-flight test with Chrome Canvas 2D parity (`arc`, gradients, `roundRect`, `drawImage`, `setLineDash`, read-only `sdk.time`/`sdk.backdrop`, `NaN`/runaway-hurt/early-lose/no-sketch-walls/restart/`timeLeftSec: 0`/death-rollback guards). Failures self-heal via `previous_interaction_id` and fall back cleanly to `fallbackGenre` if still invalid.
+- **Creative Polish, Living Hero Sprites, Doodle Boxes, Stateful Coach & Optional TTS:** Added additive `twist` and WCAG-checked muted `palette`, `sanitizeHeroEmoji()` living-character/vehicle enforcement (remapping shield/weapon/pirate-flag misfires on `/api/level` and `/api/adapt`), doodle-only `heroBox`/`goalBox` (excluding plain `'P'`/`'F'`), stateful free-text Coach `POST /api/adapt` (`request`, theme/palette preservation, sprite emoji swaps, open-arena wall guard), 3 new non-maze custom samples (`fruit-catcher`, `manor-detective`, `sunstone-runner`), `GET /health`, `POST /api/tts` (cached `gemini-3.8-flash-lite-tts`), and permanent `GEMINI_API_KEY_BACKUP` failover (`gemini-3.8-flash` / flash-lite models). Chat 9's two `registerMediaRoutes` lines in `server.js` remain untouched.
 
-### Verification & Handoff Status for Chat 8 (07:45 Final Merge)
-- **Branch:** `s6-gemini` is clean and has 3 verified commits ahead of `main` (`6049e49`, `cf93155`, `ae76fa2`) ready for Chat 8's final merge (plus this summary commit).
-- **Latest Verification (Run 16, on commit `ae76fa2`):**
-  - `node --check lib/gemini.js lib/grid.js server.js config.js lib/chat6-unit.test.js` & `node lib/chat6-unit.test.js` (Sections 1–20): **PASS**.
-  - `npm test` (`scripts/verify-core.js`): **PASS** (live sketch, Drift Racer, live custom Brick Breaker, and stateful Coach adapt).
+### Verification & Handoff Status for Chat 8 (08:15 Final Merge)
+- **Latest Verification (Run 18):**
+  - `node --check lib/gemini.js lib/grid.js server.js config.js lib/chat6-unit.test.js` & `node lib/chat6-unit.test.js` (Sections 1–21): **PASS**.
+  - `npm test` (`scripts/verify-core.js`): **PASS** (live sketch `9.6s`, Drift Racer `11.0s`, live custom Brick Breaker `16.3s`, stateful Coach adapt `6.7s`).
+  - Live Critique 4/6 checks: *Pirate Mast Hop* (`platformer`, `10×16`, `17`-step path, living hero `🦜`), Knight Coach (`hero: "🤺"`), *Comet Crystal Breaker* (`custom`, `4,392` chars, `hasZeroTimeLeft: false`, `usesSketchWalls: false`, passed 20-frame VM on attempt 1 in `14.0s`): **PASS**.
   - `MEDIA_MOCK=1 npm run smoke -- --port 8086 --live`: **PASS** (0 console/page errors across desktop `1280×800`, phone `390×844`, all 11 samples, `print.html`, and live upload).
 - **Open Problems:** None in Chat 6's files.
 
 ## Done
+
+### Run 18 — Critique 6 (`0638`) #5 & #3 + Critique 4 (`0508`) #6 Fixes: Living Hero Emoji Enforcement, Typed Platformer Pacing & Custom HUD/Reset VM Guards
+
+1. **Living Hero Emoji Schema & Sanitizer (`lib/gemini.js`, `server.js` — Critique 6 #5 & Critique 4 #6)**
+   - Updated `LEVEL_PROPERTIES.heroEmoji` and `ADAPT_SCHEMA.heroEmoji` descriptions in `lib/gemini.js` to require a single living character, person, creature, animal, robot, or vehicle emoji (`🤺, 🧙, 🦸, 🦖, 🐧, 🚀, 🏎️`) — never an inanimate prop, shield (`🛡️`), weapon (`⚔️`), or flag (`🏴‍☠️`/`🚩`).
+   - Added and exported `sanitizeHeroEmoji(raw, fallback)` in `lib/gemini.js` and wired it into both `POST /api/level` and `POST /api/adapt` in `server.js`: remaps combat prop misfires (`🛡️`, `⚔️`, `🗡️`, `🏹`, `🪓`) → `"🤺"` (living knight/fencer), pirate flag (`🏴‍☠️`) → `"🦜"` (living pirate parrot), and plain flags (`🚩`, `🏁`, `🏳️`, `🏴`) → `fallback` (preserving the existing hero on `/api/adapt` or mode default on `/api/level`). Preserved Chat 9's two `registerMediaRoutes` lines in `server.js` untouched.
+   - **How to test:** `node lib/chat6-unit.test.js` (Section 21a–21b) and live `POST /api/level` / `POST /api/adapt`.
+
+2. **Typed Platformer 14–18 Col & 4+ Staggered-Ledge Pacing Guidance (`lib/gemini.js` — Critique 4 #6 Part 2)**
+   - Updated `genreGuidance.platformer` in `buildLevelPrompts()` so text-only platformer builds (`!hasImage`) target `9–12 × 14–18` grids with at least `4` distinct staggered horizontal `#` platforms spanning left-to-right and multiple elevations (avoiding tiny 3-step 6-second staircases while preserving hand-drawn photo geometry when `hasImage` is true).
+   - **How to test:** `node lib/chat6-unit.test.js` (Section 21b) and live platformer builds.
+
+3. **Custom Arcade `timeLeftSec: 0` & Silent-Reset Backend Defense (`lib/gemini.js` — Critique 6 #3)**
+   - Added concise prompt rules in `genreGuidance.custom` and `adaptLevelWithCoach()` instructing Gemini to omit `timeLeftSec` in `sdk.hud(...)` unless actively counting down a positive timer every tick and calling `sdk.lose("Time's up!")` at `0`, and to always call `sdk.lose(reason)` when finite lives run out rather than calling `setup(sdk)` inside `tick()`.
+   - Extended `smokeTestArcadeCode()`'s 20-frame VM pre-flight in `lib/gemini.js` with two zero-false-positive HUD guards: rejects `sdk.hud({ timeLeftSec: <= 0 })` during `setup()` / frame-0 preview (catching the exact frozen `0:00` timer bug via `previous_interaction_id` self-healing) and rejects backward-dropping `sdk.hud({ deaths })` during active play (catching silent resets while resetting cleanly on the Play-Again restart phase).
+   - **How to test:** `node lib/chat6-unit.test.js` (Section 21c–21d).
+
+4. **Run 18 Verification, Live Critique Spot Checks & Browser Smoke**
+   - `node --check lib/gemini.js lib/grid.js server.js config.js lib/chat6-unit.test.js` & `node lib/chat6-unit.test.js` (Sections 1–21): **ALL CHAT 6 UNIT TESTS PASSED**.
+   - `npm test` (`scripts/verify-core.js`): **ALL HYBRID ANY-GAME VERIFICATIONS PASSED** (`2-kid-rough-doodle.png` → `quest 0.99`, `0` fixes, `0` walls opened, `hasHeroBox: false`, `9.6s`; Drift Racer `11.0s`, `0` fixes; live Brick Breaker custom `3,698` chars passed 20-frame VM pre-flight on attempt 1 in `16.3s`; stateful Coach adapt `6.7s`).
+   - Live Critique 4 & 6 scenario verification:
+     - `"pirate island platformer jumping across ship masts and stomping crab bots"` → *Pirate Mast Hop* (`platformer`, `10×16`, `17`-step verified climb, `0` fixes, living hero **`🦜`** instead of `🏴‍☠️`, `13.9s`).
+     - Live Coach `"make the islands wider and turn my hero into a knight"` → **`hero: "🤺"`** (living knight instead of shield `🛡️`, `9.0s`).
+     - `"neon brick breaker bouncing a comet ball off a hover paddle to smash rainbow crystal blocks"` → *Comet Crystal Breaker* (`custom`, `4,392` chars, **`hasZeroTimeLeft: false`**, `usesSketchWalls: false`, `0` fixes, passed 20-frame VM pre-flight on attempt 1 in `14.0s`).
+   - `MEDIA_MOCK=1 npm run smoke -- --port 8086 --live`: **0 errors** across desktop (`1280×800`), phone (`390×844`), all **11 samples**, `print.html`, and live upload; visually inspected `desktop-live-screen2.png` (*Notebook Maze Dash*, `99%`, `Solver verified: 19-step path · 0 walls opened`), `desktop-live-play.png` (living `🧑‍🎨` hero, 2.5D sandstone walls, `0` deaths), `desktop-sky-jumper-play.png`, `phone-turbo-drift-play.png`, and `phone-fruit-catcher-play.png`.
 
 ### Run 16 — Backup-Key Kid-Safety Backstop, Missing-CustomGame Self-Healing, Canvas `setLineDash`/`drawBar` VM Parity & Coach Grid Hygiene
 
@@ -555,6 +580,7 @@ All Chat 6 prompt items (1–10), high-priority user requests (backup key failov
 - **Runtime `forbidSketchWalls` VM guard, `ctx.drawImage`/early-lose parity & human-in-control `preserveGoalPosition` (Run 14):** Turned the no-sketch custom wall prohibition into a self-healing VM invariant (`forbidSketchWalls: !imageBuffer`, keeping photo-backed `sketchEntities().walls` allowed), added Chrome-matching `ctx.drawImage(CanvasImageSource)` + `rotate`/`scale` + `<= 0.25s` `sdk.lose()` guards (and bumped VM timeout from `450ms` to `1200ms` against host CPU spikes), preserved user-placed Goal `F` on `POST /api/validate` and `POST /api/adapt` via `preserveGoalPosition: true`, aligned explicit-mode `decision.confidence: 1.0` (preserving `routerConfidence`) and custom-fallback `bestEngine`, and switched `/api/level` fallback sprites to engine-matched `MODE_REMIX_DEFAULTS`.
 - **Full `arcade.js` VM parity, Coach open-arena guard & bespoke palette preservation (Run 15):** Aligned `smokeTestArcadeCode()` with `public/arcade.js`'s read-only `sdk.time`/`sdk.backdrop` getters, object-form `sdk.dist(a, b)`, swapped `sdk.popup(text, x, y)`, `sdk.sprites.coinLabel`/`foeLabel`, and Play-Again restart zero-draw detection; extended `forbidSketchWalls` to `adaptLevelWithCoach()` whenever the original custom game does not use `sketchEntities()`; shared `inferDifficultyFromRequest()` between live Coach prompts and local fallbacks; and preserved bespoke level palettes on `POST /api/adapt` when Gemini echoes an unchanged `theme` without a new `palette`.
 - **Backup-key Kid-Safety backstop, missing-`customGame` healing & `setLineDash`/`drawBar` parity (Run 16):** Added `isObviouslyUnsafePrompt()` as a deterministic kid-safety backstop used ONLY when `gemini-decision-1` is unavailable (`GEMINI_API_KEY_BACKUP` or transient fallback) so post-hackathon deployments retain kid-safety without wasting Gemini calls; extended `generateLevelFromSketch()` custom self-healing/fallback alignment to cover missing/empty `customGame`; added `ctx.setLineDash` Chrome parity and `sdk.drawBar` `NaN`-ratio checks to `smokeTestArcadeCode()`; trimmed adapted grid rows before shape checks in `POST /api/adapt`; and expanded `adaptGridFallback()` to recognize quantified coin requests (`"add 3 coins"` / `"add two stars"`).
+- **Living hero emoji sanitizer, typed platformer pacing & custom HUD VM guards (Run 18):** Added `sanitizeHeroEmoji()` remapping inanimate shield/weapon props (`🛡️`/`⚔️`/`🗡️` → `🤺`) and pirate flags (`🏴‍☠️` → `🦜`) while rejecting plain flags (`🚩`/`🏁`/`🏳️`) back to safe defaults on `/api/level` and `/api/adapt`; guided typed platformer prompts toward `14–18` cols and `4+` staggered ledges; and added zero-false-positive VM pre-flight guards rejecting `sdk.hud({ timeLeftSec: <= 0 })` at start and backward-dropping `sdk.hud({ deaths })` during active play.
 
 ## Requests for other chats
 
