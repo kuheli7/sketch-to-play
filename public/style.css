@@ -3946,7 +3946,7 @@ canvas#playCanvas {
     gap: 12px;
   }
   .stamp-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   #screen2.active {
     padding-bottom: 96px;
