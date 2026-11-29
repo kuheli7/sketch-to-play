@@ -954,7 +954,7 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
         stats: baseCheck.stats,
         decision: { ...(err?.decision || {}), kidSafe: false },
         source: "safety-gate",
-        model: CONFIG.DECISION_MODEL,
+        model: err?.decision?.source === "gemini-decision-1" ? CONFIG.DECISION_MODEL : "local-safety-filter",
         buildMs: Date.now() - tStart
       });
     }
