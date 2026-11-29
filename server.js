@@ -750,8 +750,16 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
   const tStart = Date.now();
 
   try {
-    const { data, customGame: adaptedCustom, selfHealed, target, interactionId, model, keySlot } =
-      await adaptLevelWithCoach({
+    const {
+      data,
+      customGame: adaptedCustom,
+      customCodeSkipped,
+      selfHealed,
+      target,
+      interactionId,
+      model,
+      keySlot
+    } = await adaptLevelWithCoach({
         grid: origGrid,
         deaths: Number(deaths) || 0,
         timeSec: Number(timeSec) || 0,
@@ -862,14 +870,15 @@ app.post("/api/adapt", apiRateLimit, async (req, res) => {
       })
     );
 
-    const customCodeReverted = safeMode === "custom" && Boolean(customGame?.code) && !adaptedCustom;
+    const customCodeReverted =
+      safeMode === "custom" && Boolean(customGame?.code) && !adaptedCustom && !customCodeSkipped;
     const adaptVerification = {
       ...validated.verification,
       checks: [...(validated.verification?.checks || [])]
     };
     if (adaptedCustom?.smokeTested) {
       adaptVerification.checks.push("Custom ArcadeSDK 20-frame sandbox test passed");
-    } else if (customCodeReverted) {
+    } else if (customCodeSkipped || customCodeReverted) {
       adaptVerification.checks.push("Preserved verified custom game code with tuned difficultyScale");
     }
     if (selfHealed) {

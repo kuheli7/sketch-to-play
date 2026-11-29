@@ -29,6 +29,18 @@
   const FOE_GLIDE_SEC = 0.24;
   const TURN_BUFFER_TTL_SEC = 0.22;
 
+  function getHeroSpeedScale(S) {
+    const raw = Number(S?.physics?.speed);
+    if (!Number.isFinite(raw) || raw <= 0) return 1;
+    return Math.max(0.72, Math.min(1.45, raw));
+  }
+
+  function getFoeSpeedScale(S) {
+    const raw = Number(S?.foeTickScale);
+    if (!Number.isFinite(raw) || raw <= 0) return 1;
+    return Math.max(0.76, Math.min(1.36, raw));
+  }
+
   const UI_FONT = "'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif";
 
   const DIR_VECTORS = {
@@ -2289,7 +2301,9 @@
       const now = performance.now();
       // Pace rapid OS key-repeat events (~30Hz) into smooth controllable walking;
       // direct programmatic game.step(dx, dy) calls have S.isRepeatInput === false and are never throttled.
-      if (S.isRepeatInput && now - (S.player.lastStepTs || 0) < REPEAT_STEP_MIN_MS) {
+      const heroSpeed = getHeroSpeedScale(S);
+      const minRepeatMs = Math.round(REPEAT_STEP_MIN_MS / heroSpeed);
+      if (S.isRepeatInput && now - (S.player.lastStepTs || 0) < minRepeatMs) {
         return;
       }
 
@@ -2338,7 +2352,8 @@
       wakeFromFirstMove(S);
       S.player.lastStepTs = now;
       S.player.holdWalkTimer =
-        S.isRepeatInput || S.player.fromHoldWalk ? HOLD_WALK_INTERVAL_SEC : HOLD_WALK_INITIAL_SEC;
+        (S.isRepeatInput || S.player.fromHoldWalk ? HOLD_WALK_INTERVAL_SEC : HOLD_WALK_INITIAL_SEC) /
+        heroSpeed;
 
       const prevX = S.player.x;
       const prevY = S.player.y;
@@ -2350,7 +2365,7 @@
       S.player.glideFromX = lagDist <= 1.75 ? curVx : prevX;
       S.player.glideFromY = lagDist <= 1.75 ? curVy : prevY;
       S.player.glideT = 0;
-      S.player.glideDur = HERO_GLIDE_SEC;
+      S.player.glideDur = HERO_GLIDE_SEC / heroSpeed;
 
       // Preserve perpendicular turnBuffer across straight steps so early pre-turns fire at the junction!
       if (
@@ -2577,9 +2592,10 @@
       S.player.vy = fromY + (S.player.y - fromY) * heroEase;
       S.player.hop = Math.max(0, S.player.hop - dt * 7.2);
 
-      // Smoothstep foe interpolation (0.24s) + smooth sentinel sight-cone heading
+      // Smoothstep foe interpolation (scaled with foeTickScale) + smooth sentinel sight-cone heading
+      const effFoeGlideSec = FOE_GLIDE_SEC / getFoeSpeedScale(S);
       S.foes.forEach(f => {
-        f.glideT = Math.min(1, (f.glideT ?? 1) + dt / FOE_GLIDE_SEC);
+        f.glideT = Math.min(1, (f.glideT ?? 1) + dt / effFoeGlideSec);
         const ft = f.glideT;
         const fEase = ft * ft * (3 - 2 * ft);
         const fFromX = f.glideFromX ?? f.x;
@@ -2691,7 +2707,7 @@
           S.player.holdWalkTimer = Math.max(0, (S.player.holdWalkTimer || 0) - dt);
           if (
             S.player.holdWalkTimer <= 0 &&
-            performance.now() - (S.player.lastStepTs || 0) >= REPEAT_STEP_MIN_MS
+            performance.now() - (S.player.lastStepTs || 0) >= Math.round(REPEAT_STEP_MIN_MS / getHeroSpeedScale(S))
           ) {
             const [hdx, hdy] = DIR_VECTORS[activeDir];
             S.player.fromHoldWalk = true;

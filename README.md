@@ -142,6 +142,9 @@ Every sketch or idea routes automatically to the best-fitting engine — or remi
 
 ## 🧠 How It Uses Gemini 4
 
+> [!NOTE]
+> **Live demo after the event (29-11-2026):** the temporary Gemini 4 lab keys have been retired, so the public Cloud Run URL now runs on `gemini-3.5-flash-lite` through a personal AI Studio key (`GEMINI_API_KEY_BACKUP`). The code paths are the same; the Gemini 4 models below are used whenever a key with access is set. Demo video: [Google Drive folder](https://drive.google.com/drive/folders/1p_ofTq21ihtRLtgmB4t3vLVX9TkrpCPk).
+
 Every model in the stack serves a distinct, verifiable job — keeping the critical build path fast while enriching the world asynchronously:
 
 | Stage | Gemini Model / Agent | Live Role in Sketch-to-Play | Real Latency & Guardrail |
@@ -159,7 +162,7 @@ Every model in the stack serves a distinct, verifiable job — keeping the criti
 > [!IMPORTANT]
 > **Zero-Breakage Resilience & Post-Hackathon Key Failover (`GEMINI_API_KEY_BACKUP`):**
 > - **Proof-carrying grids (`lib/grid.js`):** Every AI or player-edited grid passes rectangularity, single `P`/`F`, 0-1 BFS minimal wall-opening, blaster/chase anti-soft-lock, and platformer `3-up / 4-across` jump-arc reachability checks — returning `{ solvable, pathLength, wallsOpened, checks }`.
-> - **Post-hackathon continuity:** API keys stay strictly server-side (with automatic key redaction in logs). If `GEMINI_API_KEY` ever hits `401`/`403`/`API_KEY_INVALID`/`PERMISSION_DENIED` after the temporary hackathon lab key expires and `GEMINI_API_KEY_BACKUP` is set, `lib/gemini.js` permanently fails over in-process to `gemini-3.5-flash-lite` / `gemini-3.1-flash-lite` + deterministic kid-safety checks so the live URL keeps working for asynchronous judging.
+> - **Post-hackathon continuity:** API keys stay strictly server-side (with automatic key redaction in logs). If `GEMINI_API_KEY` ever hits `401`/`403`/`API_KEY_INVALID`/`PERMISSION_DENIED` (or the empty-body `400` a deleted key returns) after the temporary hackathon lab key expires and `GEMINI_API_KEY_BACKUP` is set, `lib/gemini.js` permanently fails over in-process to `gemini-3.5-flash-lite` / `gemini-3.1-flash-lite` + deterministic kid-safety checks so the live URL keeps working for asynchronous judging.
 
 ---
 

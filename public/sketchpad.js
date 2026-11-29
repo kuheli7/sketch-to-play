@@ -358,6 +358,64 @@
         box-shadow: 0 10px 22px -8px rgba(91, 53, 150, 0.55);
       }
 
+      /* Midnight Dark Theme support for SketchPad chrome (keeps paper canvas crisp white for Vision) */
+      body[data-swatch="lantern"] .sp-overlay {
+        background:
+          radial-gradient(circle at 88% 10%, rgba(139, 92, 246, 0.22), transparent 36%),
+          radial-gradient(ellipse 48% 20% at 18% 96%, rgba(56, 189, 248, 0.14), transparent 72%),
+          linear-gradient(180deg, #0E0C1A 0%, #141126 64%, #0F0D1E 100%);
+        color: #F4F1FF;
+      }
+      body[data-swatch="lantern"] .sp-brand,
+      body[data-swatch="lantern"] .sp-title {
+        color: #F4F1FF;
+      }
+      body[data-swatch="lantern"] .sp-subtitle {
+        color: #B5ABD6;
+      }
+      body[data-swatch="lantern"] .sp-back-btn,
+      body[data-swatch="lantern"] .sp-legend,
+      body[data-swatch="lantern"] .sp-tool-btn:not(.active),
+      body[data-swatch="lantern"] .sp-pill-btn:not(.active) {
+        background: rgba(34, 29, 58, 0.9);
+        border: 1px solid rgba(168, 144, 244, 0.22);
+        color: #F4F1FF;
+      }
+      body[data-swatch="lantern"] .sp-back-btn:hover,
+      body[data-swatch="lantern"] .sp-tool-btn:not(.active):hover:not(:disabled),
+      body[data-swatch="lantern"] .sp-pill-btn:not(.active):hover:not(:disabled) {
+        background: rgba(155, 114, 255, 0.24);
+      }
+      body[data-swatch="lantern"] .sp-pill-btn.active,
+      body[data-swatch="lantern"] .sp-pill-btn.active:hover:not(:disabled) {
+        background: rgba(155, 114, 255, 0.28);
+        border: 1px solid rgba(196, 181, 253, 0.45);
+        color: #FFFFFF;
+      }
+      body[data-swatch="lantern"] .sp-legend-swatch {
+        background: #9B72FF;
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+      }
+      body[data-swatch="lantern"] .sp-legend-btn {
+        color: #DDD6FE;
+      }
+      body[data-swatch="lantern"] .sp-legend-btn.active,
+      body[data-swatch="lantern"] .sp-legend-btn.active:hover {
+        background: rgba(155, 114, 255, 0.26);
+        color: #FFFFFF;
+      }
+      body[data-swatch="lantern"] .sp-paper-card {
+        background: #231E3C;
+        border-color: rgba(168, 144, 244, 0.28);
+        box-shadow: 0 20px 44px -16px rgba(0, 0, 0, 0.72);
+      }
+      body[data-swatch="lantern"] .sp-notice.sp-info {
+        color: #C4B5FD;
+      }
+      body[data-swatch="lantern"] .sp-notice.sp-tip {
+        color: #B5ABD6;
+      }
+
       .sp-tool-btn.active:hover:not(:disabled) {
         filter: brightness(1.04);
         transform: translateY(-1px);

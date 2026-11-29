@@ -10,3 +10,7 @@ test-results*/
 .playwright-mcp/
 PROMPT_FOR_ANTIGRAVITY.md
 \[External\]*.pdf
+
+# Local-only: demo recordings and overnight build worktrees
+demo-video/
+stp-*/

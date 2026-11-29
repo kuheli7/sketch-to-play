@@ -304,9 +304,22 @@
     document.addEventListener("visibilitychange", onVisibilityChange);
     global.addEventListener("blur", onWindowBlur);
 
+    function getFoeIntervalMs() {
+      const diffScale = Number(S.currentLevelObj?.difficultyScale);
+      const stageNum = Math.max(1, Math.min(5, Math.round(Number(S.currentLevelObj?.currentStage) || 1)));
+      const stagePace = 1 + (stageNum - 1) * 0.04;
+      const rawScale =
+        Number.isFinite(diffScale) && diffScale > 0
+          ? diffScale
+          : stagePace;
+      const clamped = Math.max(0.76, Math.min(1.36, rawScale));
+      S.foeTickScale = clamped;
+      return Math.round(440 / clamped);
+    }
+
     function startFoeTicker() {
       if (tickId || S.paused || S.finished || S.mode === "custom") return;
-      tickId = setInterval(moveFoes, 440);
+      tickId = setInterval(moveFoes, getFoeIntervalMs());
     }
 
     function stopFoeTicker() {

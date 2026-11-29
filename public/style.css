@@ -106,7 +106,6 @@ body[data-swatch="winter"] {
   --foe: #C95B6B;
 }
 
-body[data-swatch="lantern"],
 body[data-swatch="space"],
 body[data-swatch="galaxy"],
 body[data-swatch="castle"],
@@ -126,6 +125,37 @@ body[data-swatch="noir"] {
   --floor-b: #EFEAF8;
   --hero: #F5B52E;
   --foe: #E0637B;
+}
+
+/* Midnight Dark Theme (activated by the dark/black topbar swatch) */
+body[data-swatch="lantern"] {
+  color-scheme: dark;
+  --desk: #110E1E;
+  --paper: rgba(26, 22, 45, 0.88);
+  --paper-solid: #1B1730;
+  --paper-soft: #241F3D;
+  --ink: #F4F1FF;
+  --ink-soft: #B5ABD6;
+  --line: rgba(168, 144, 244, 0.22);
+  --accent: #9B72FF;
+  --accent-deep: #7C4DFF;
+  --accent-light: rgba(155, 114, 255, 0.2);
+  --accent-shadow: rgba(124, 77, 255, 0.52);
+  --action-lip: #4D28A8;
+  --gold: #FBBF24;
+  --sage: #34D399;
+  --coral: #FB7185;
+  --wall-top: #8A6FE8;
+  --wall-front: #5B43B2;
+  --floor-a: #1A162D;
+  --floor-b: #221D38;
+  --hero: #38BDF8;
+  --foe: #FB7185;
+  --tint-mint: rgba(52, 211, 153, 0.16);
+  --tint-amber: rgba(251, 191, 36, 0.16);
+  --tint-rose: rgba(244, 63, 94, 0.18);
+  --tint-lav: rgba(155, 114, 255, 0.2);
+  --shadow-card: 0 20px 44px -16px rgba(0, 0, 0, 0.68), 0 2px 10px rgba(0, 0, 0, 0.36);
 }
 
 body[data-swatch="candy"] {
@@ -5512,4 +5542,359 @@ body.is-stage-mode .stage {
   .stage-start-title {
     font-size: 1.45rem;
   }
+}
+
+/* =========================================================
+   MIDNIGHT DARK THEME SURFACE OVERRIDES (body[data-swatch="lantern"])
+   ========================================================= */
+body[data-swatch="lantern"] {
+  background:
+    radial-gradient(ellipse 68% 45% at 15% 8%, rgba(139, 92, 246, 0.2), transparent 65%),
+    radial-gradient(ellipse 55% 42% at 88% 18%, rgba(56, 189, 248, 0.12), transparent 60%),
+    linear-gradient(180deg, #0D0B18 0%, var(--desk) 55%, #0F0C1D 100%);
+}
+
+body[data-swatch="lantern"] .cloud.c1 { background: #5B35B5; opacity: 0.22; }
+body[data-swatch="lantern"] .cloud.c2 { background: #831843; opacity: 0.16; }
+body[data-swatch="lantern"] .cloud.c3 { background: #1E3A8A; opacity: 0.18; }
+body[data-swatch="lantern"] .cloud.c4 { background: #4C1D95; opacity: 0.22; }
+body[data-swatch="lantern"] .bg-waves path:nth-child(1) { fill: rgba(76, 29, 149, 0.24); }
+body[data-swatch="lantern"] .bg-waves path:nth-child(2) { fill: rgba(91, 33, 182, 0.18); }
+body[data-swatch="lantern"] .bg-waves path:nth-child(3) { fill: rgba(30, 27, 75, 0.34); }
+
+body[data-swatch="lantern"] .topbar {
+  background: rgba(22, 18, 38, 0.86);
+  box-shadow: 0 14px 32px -14px rgba(0, 0, 0, 0.65);
+}
+
+body[data-swatch="lantern"] .swatch {
+  border-color: rgba(244, 241, 255, 0.72);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+body[data-swatch="lantern"] .swatch.active {
+  border-color: #FFFFFF;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+body[data-swatch="lantern"] .icon-pill,
+body[data-swatch="lantern"] .ghost-btn,
+body[data-swatch="lantern"] .quick-link-btn,
+body[data-swatch="lantern"] .view-all-btn,
+body[data-swatch="lantern"] .filter-pill:not(.active),
+body[data-swatch="lantern"] .sticker-count-pill,
+body[data-swatch="lantern"] .symbol-strip,
+body[data-swatch="lantern"] .sample-sketches-summary,
+body[data-swatch="lantern"] .idea-example-chip,
+body[data-swatch="lantern"] .coach-quick-chip,
+body[data-swatch="lantern"] .char-style-pill:not(.active),
+body[data-swatch="lantern"] .char-reroll-btn,
+body[data-swatch="lantern"] .remix-chip:not(.active),
+body[data-swatch="lantern"] .maze-var-pill:not(.active),
+body[data-swatch="lantern"] .stage-pill:not(.active),
+body[data-swatch="lantern"] .circle-tool-btn {
+  background: rgba(36, 31, 61, 0.88);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+body[data-swatch="lantern"] .icon-pill:hover,
+body[data-swatch="lantern"] .ghost-btn:hover:not(:disabled),
+body[data-swatch="lantern"] .quick-link-btn:hover,
+body[data-swatch="lantern"] .view-all-btn:hover,
+body[data-swatch="lantern"] .filter-pill:not(.active):hover,
+body[data-swatch="lantern"] .sticker-count-pill:hover,
+body[data-swatch="lantern"] .idea-example-chip:hover,
+body[data-swatch="lantern"] .coach-quick-chip:hover:not(:disabled),
+body[data-swatch="lantern"] .char-style-pill:not(.active):hover:not(:disabled),
+body[data-swatch="lantern"] .remix-chip:not(.active):hover:not(:disabled),
+body[data-swatch="lantern"] .stage-pill:not(.active):hover,
+body[data-swatch="lantern"] .circle-tool-btn:hover {
+  background: rgba(155, 114, 255, 0.24);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+body[data-swatch="lantern"] .view-all-btn,
+body[data-swatch="lantern"] .dc-tag,
+body[data-swatch="lantern"] .dc-go,
+body[data-swatch="lantern"] .resume-game-tag,
+body[data-swatch="lantern"] .or-divider.step-divider,
+body[data-swatch="lantern"] .link-mini,
+body[data-swatch="lantern"] .review-meta-pill,
+body[data-swatch="lantern"] .hero-cutout-badge:not(.is-off),
+body[data-swatch="lantern"] .sketch-count-badge,
+body[data-swatch="lantern"] .mode-badge,
+body[data-swatch="lantern"] .listen-btn:not(.is-speaking),
+body[data-swatch="lantern"] .ctrl-ic {
+  color: #C4B5FD;
+}
+
+body[data-swatch="lantern"] .resume-game-bar {
+  background: rgba(28, 23, 48, 0.92);
+  border-color: rgba(155, 114, 255, 0.34);
+  box-shadow: 0 14px 30px -16px rgba(0, 0, 0, 0.65);
+}
+
+body[data-swatch="lantern"] .hero-video-wrap {
+  border-color: rgba(196, 181, 253, 0.35);
+  background: #1B1630;
+  box-shadow: 0 20px 44px -14px rgba(0, 0, 0, 0.72), 0 0 28px -8px rgba(139, 92, 246, 0.35);
+}
+
+body[data-swatch="lantern"] .mascot-stage.has-video .mascot-presenter,
+body[data-swatch="lantern"] .mascot-badge,
+body[data-swatch="lantern"] .review-peeking-mascot,
+body[data-swatch="lantern"] .coach-mascot {
+  background: linear-gradient(145deg, #2A2347 0%, #1E1936 100%);
+  border-color: rgba(196, 181, 253, 0.34);
+  box-shadow: 0 12px 26px -10px rgba(0, 0, 0, 0.68);
+}
+
+body[data-swatch="lantern"] .step-tile {
+  border-color: rgba(196, 181, 253, 0.18);
+  box-shadow: 0 14px 30px -16px rgba(0, 0, 0, 0.65);
+}
+body[data-swatch="lantern"] .step-tile.tile-lav {
+  background: linear-gradient(180deg, #251E42 0%, #1B1633 100%);
+}
+body[data-swatch="lantern"] .step-tile.tile-cream {
+  background: linear-gradient(180deg, #2C241D 0%, #201A15 100%);
+}
+body[data-swatch="lantern"] .step-tile.tile-pink {
+  background: linear-gradient(180deg, #2E1D30 0%, #211524 100%);
+}
+body[data-swatch="lantern"] .step-icon.icon-gold {
+  color: #FBBF24;
+}
+
+body[data-swatch="lantern"] .daily-challenge-pill {
+  background: linear-gradient(90deg, rgba(45, 35, 68, 0.92) 0%, rgba(32, 27, 56, 0.94) 100%);
+  border-color: rgba(167, 139, 250, 0.3);
+  box-shadow: 0 12px 26px -14px rgba(0, 0, 0, 0.6);
+}
+
+body[data-swatch="lantern"] .sample-card,
+body[data-swatch="lantern"] .sample-card.tint-lav,
+body[data-swatch="lantern"] .sample-card.tint-pink,
+body[data-swatch="lantern"] .sample-card.tint-blue,
+body[data-swatch="lantern"] .sample-card.tint-cream,
+body[data-swatch="lantern"] .sample-card.tint-aqua,
+body[data-swatch="lantern"] .sample-card.tint-peach,
+body[data-swatch="lantern"] .sample-card.tint-mint {
+  background: linear-gradient(180deg, #1F1B36 0%, #171428 100%);
+  border-color: rgba(168, 144, 244, 0.2);
+  box-shadow: 0 14px 30px -16px rgba(0, 0, 0, 0.68);
+}
+body[data-swatch="lantern"] .sample-card:hover {
+  border-color: rgba(167, 139, 250, 0.55);
+  box-shadow: 0 20px 38px -16px rgba(0, 0, 0, 0.78), 0 0 22px -8px rgba(139, 92, 246, 0.35);
+}
+body[data-swatch="lantern"] .sample-thumb,
+body[data-swatch="lantern"] .sample-card > svg {
+  background: #120F22;
+  border-color: rgba(168, 144, 244, 0.18);
+}
+body[data-swatch="lantern"] .sample-best-tag {
+  background: rgba(34, 27, 18, 0.92);
+  border-color: rgba(251, 191, 36, 0.55);
+  color: #FDE68A;
+}
+
+body[data-swatch="lantern"] .sample-genre-pill.genre-racing {
+  background: rgba(244, 63, 94, 0.18);
+  border-color: rgba(251, 113, 133, 0.34);
+  color: #FDA4AF;
+}
+body[data-swatch="lantern"] .sample-genre-pill.genre-platformer {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(52, 211, 153, 0.34);
+  color: #6EE7B7;
+}
+body[data-swatch="lantern"] .sample-genre-pill.genre-arcade {
+  background: rgba(59, 130, 246, 0.2);
+  border-color: rgba(96, 165, 250, 0.34);
+  color: #93C5FD;
+}
+body[data-swatch="lantern"] .sample-genre-pill.genre-maze {
+  background: rgba(139, 92, 246, 0.22);
+  border-color: rgba(167, 139, 250, 0.36);
+  color: #DDD6FE;
+}
+
+body[data-swatch="lantern"] .trust-pill {
+  background: rgba(24, 38, 36, 0.86);
+  border-color: rgba(52, 211, 153, 0.32);
+  color: #A7F3D0;
+}
+body[data-swatch="lantern"] .trust-pill:hover {
+  background: rgba(30, 50, 46, 0.95);
+}
+body[data-swatch="lantern"] .sticker-count-pill.has-earned {
+  background: rgba(251, 191, 36, 0.18);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #FDE68A;
+}
+
+/* Create, Generating & Modals in Midnight Dark */
+body[data-swatch="lantern"] .choice-card.choice-draw,
+body[data-swatch="lantern"] .choice-card.choice-upload,
+body[data-swatch="lantern"] .choice-card.choice-gallery {
+  background: linear-gradient(135deg, rgba(38, 32, 66, 0.94) 0%, rgba(26, 22, 46, 0.94) 100%);
+  border-color: rgba(168, 144, 244, 0.24);
+}
+body[data-swatch="lantern"] .choice-icon {
+  background: rgba(20, 17, 36, 0.88);
+  border-color: var(--line);
+}
+body[data-swatch="lantern"] .idea-input,
+body[data-swatch="lantern"] .screen2-seq-input,
+body[data-swatch="lantern"] .coach-request-input {
+  background: rgba(18, 15, 32, 0.92);
+  border-color: var(--line);
+  color: var(--ink);
+}
+body[data-swatch="lantern"] .idea-input::placeholder,
+body[data-swatch="lantern"] .screen2-seq-input::placeholder,
+body[data-swatch="lantern"] .coach-request-input::placeholder {
+  color: rgba(181, 171, 214, 0.58);
+}
+body[data-swatch="lantern"] .sample-sketches-menu,
+body[data-swatch="lantern"] .modal-panel {
+  background: #1C1832;
+  border-color: var(--line);
+  color: var(--ink);
+  box-shadow: 0 28px 60px -16px rgba(0, 0, 0, 0.8);
+}
+body[data-swatch="lantern"] .modal-bg {
+  background: rgba(8, 6, 16, 0.7);
+}
+body[data-swatch="lantern"] .sticker-tile.unlocked {
+  background: linear-gradient(135deg, rgba(58, 46, 28, 0.72) 0%, rgba(44, 34, 72, 0.82) 100%);
+  border-color: rgba(251, 191, 36, 0.5);
+}
+body[data-swatch="lantern"] .sticker-tile.unlocked .sticker-tile-icon {
+  background: rgba(251, 191, 36, 0.2);
+  color: #FDE68A;
+}
+body[data-swatch="lantern"] .photo-tip-card {
+  background: rgba(54, 42, 20, 0.65);
+  border-color: rgba(251, 191, 36, 0.42);
+}
+body[data-swatch="lantern"] .toast {
+  background: #2D2550;
+  border: 1px solid rgba(196, 181, 253, 0.32);
+  color: #FFFFFF;
+  box-shadow: 0 14px 32px -10px rgba(0, 0, 0, 0.75);
+}
+
+/* Review Screen ("Gemini's View") & Editor in Midnight Dark */
+body[data-swatch="lantern"] .decision-card,
+body[data-swatch="lantern"] #screen2 .editor-card,
+body[data-swatch="lantern"] #screen2 .editor-footer {
+  background: rgba(26, 22, 45, 0.94);
+  border-color: var(--line);
+}
+body[data-swatch="lantern"] .gemini-decision-box,
+body[data-swatch="lantern"] .char-art-bar,
+body[data-swatch="lantern"] .level-stage-bar,
+body[data-swatch="lantern"] .maze-variant-bar {
+  background: linear-gradient(145deg, rgba(38, 32, 64, 0.9) 0%, rgba(27, 36, 48, 0.86) 100%);
+  border-color: rgba(168, 144, 244, 0.24);
+  box-shadow: none;
+}
+body[data-swatch="lantern"] .solver-banner,
+body[data-swatch="lantern"] .decision-safe,
+body[data-swatch="lantern"] .info-chip {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.34);
+  color: #6EE7B7;
+}
+body[data-swatch="lantern"] .info-chip.speed,
+body[data-swatch="lantern"] .validate-note,
+body[data-swatch="lantern"] .decision-safe.is-blocked {
+  background: rgba(251, 191, 36, 0.16);
+  border-color: rgba(251, 191, 36, 0.38);
+  color: #FDE68A;
+}
+body[data-swatch="lantern"] .info-chip.decision {
+  background: rgba(155, 114, 255, 0.2);
+  border-color: rgba(167, 139, 250, 0.34);
+  color: #DDD6FE;
+}
+body[data-swatch="lantern"] .info-chip.healed {
+  background: rgba(52, 211, 153, 0.18);
+  color: #A7F3D0;
+}
+body[data-swatch="lantern"] .decision-twist {
+  background: linear-gradient(135deg, rgba(48, 36, 78, 0.88) 0%, rgba(54, 43, 26, 0.78) 100%);
+  border-color: rgba(167, 139, 250, 0.3);
+  color: #E9D5FF;
+}
+body[data-swatch="lantern"] .decision-twist .twist-ic {
+  color: #FDE68A;
+}
+body[data-swatch="lantern"] .kidsafe-note,
+body[data-swatch="lantern"] .coach-note.is-safety,
+body[data-swatch="lantern"] .mute-btn[aria-pressed="true"],
+body[data-swatch="lantern"] .circle-tool-btn[aria-pressed="true"] {
+  background: rgba(244, 63, 94, 0.2);
+  border-color: rgba(251, 113, 133, 0.42);
+  color: #FECDD3;
+}
+body[data-swatch="lantern"] .remix-chip.remix-any:not(.active) {
+  background: linear-gradient(135deg, rgba(62, 48, 28, 0.85) 0%, rgba(48, 36, 78, 0.88) 100%);
+  border-color: rgba(167, 139, 250, 0.38);
+  color: #FDE68A;
+}
+body[data-swatch="lantern"] .custom-banner-controls kbd {
+  background: #17132A;
+  border-color: rgba(168, 144, 244, 0.35);
+  color: #DDD6FE;
+}
+body[data-swatch="lantern"] .char-mini-ic,
+body[data-swatch="lantern"] .char-mini-icon {
+  background: #2B2448;
+  border-color: rgba(168, 144, 244, 0.3);
+}
+body[data-swatch="lantern"] .sketch-box {
+  background: #161329;
+  border-color: var(--line);
+}
+body[data-swatch="lantern"] .stamp-tool.active {
+  background: rgba(155, 114, 255, 0.26);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+body[data-swatch="lantern"] .stamp-board-wrap {
+  background: rgba(15, 12, 28, 0.72);
+  border-color: var(--line);
+}
+body[data-swatch="lantern"] .tile-btn {
+  background: rgba(36, 31, 61, 0.88);
+  color: var(--ink);
+}
+body[data-swatch="lantern"] .stamp-board.has-underlay .tile-btn:not(.is-wall) {
+  background: rgba(26, 22, 45, 0.58);
+}
+body[data-swatch="lantern"] .tile-btn.is-wall {
+  background: var(--wall-top);
+  box-shadow: inset 0 -3px 0 var(--wall-front);
+  color: #FFFFFF;
+}
+body[data-swatch="lantern"] .tile-btn.is-start {
+  background: rgba(14, 116, 144, 0.38);
+  color: #7DD3FC;
+  box-shadow: inset 0 0 0 2px #38BDF8;
+}
+body[data-swatch="lantern"] .tile-btn.is-goal {
+  background: rgba(6, 95, 70, 0.42);
+  box-shadow: inset 0 0 0 2px #34D399;
+}
+body[data-swatch="lantern"] .t-start { color: #7DD3FC; }
+body[data-swatch="lantern"] .t-goal { color: #6EE7B7; }
+body[data-swatch="lantern"] .canvas-frame {
+  background: #161329;
+}
+body[data-swatch="lantern"] .win-sheet:not(.stage-mode *) {
+  background: rgba(22, 18, 38, 0.96);
 }

@@ -565,10 +565,29 @@
     }
   }
 
-  function applyTheme(swatch) {
-    document.body.setAttribute("data-swatch", swatch || "pastel");
+  const SWATCH_STORAGE_KEY = "stp_swatch_pref";
+  let userPreferredSwatch = (() => {
+    try {
+      return localStorage.getItem(SWATCH_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  })();
+
+  function applyTheme(swatch, { explicit = false } = {}) {
+    if (explicit && swatch) {
+      userPreferredSwatch = swatch;
+      try {
+        localStorage.setItem(SWATCH_STORAGE_KEY, swatch);
+      } catch {}
+    }
+    const effectiveSwatch =
+      !explicit && userPreferredSwatch === "lantern"
+        ? "lantern"
+        : swatch || userPreferredSwatch || "pastel";
+    document.body.setAttribute("data-swatch", effectiveSwatch);
     document.querySelectorAll(".swatch").forEach(btn => {
-      btn.classList.toggle("active", btn.dataset.swatch === swatch);
+      btn.classList.toggle("active", btn.dataset.swatch === effectiveSwatch);
     });
   }
 
@@ -704,12 +723,15 @@
   $("muteBtn")?.addEventListener("click", toggleMute);
   $("playMuteBtn")?.addEventListener("click", toggleMute);
   syncMuteUi();
+  if (userPreferredSwatch) {
+    applyTheme(userPreferredSwatch);
+  }
 
   document.querySelectorAll(".swatch").forEach(btn => {
     btn.addEventListener("click", () => {
       sfxClick();
       const sw = btn.dataset.swatch;
-      applyTheme(sw);
+      applyTheme(sw, { explicit: true });
       if (currentLevel && sw) {
         currentLevel.theme = sw;
         currentLevel.palette = null;
@@ -4663,6 +4685,17 @@
     scheduleSaveSession({ skipUrlSync: true });
   }
 
+  function syncCoachDifficultyUi() {
+    const tag = String(currentLevel?.coachTag || "").toLowerCase();
+    const easierBtn = $("adaptEasierBtn");
+    const autoBtn = $("adaptAutoBtn");
+    const harderBtn = $("adaptHarderBtn");
+    const active = tag === "easier" ? easierBtn : tag === "harder" ? harderBtn : autoBtn;
+    [easierBtn, autoBtn, harderBtn].filter(Boolean).forEach(btn => {
+      btn.classList.toggle("is-primary", btn === active);
+    });
+  }
+
   function openCoachDrawer() {
     if (!inStageMode) return;
     const s3 = $("screen3");
@@ -4670,7 +4703,11 @@
     sfxClick();
     lastCoachTriggerEl = document.activeElement;
     syncLevelStageUi();
+    syncCoachDifficultyUi();
     syncCharacterStyleUi();
+    if ($("coachNote") && $("coachNote").textContent.trim()) {
+      $("coachNote").hidden = false;
+    }
     s3.classList.add("coach-open");
     $("coachCard")?.classList.add("open");
     try { game?.pause?.({ silent: true }); } catch {}
@@ -5126,10 +5163,14 @@
         ? stripEmojis(currentLevel.customGame.controlsHint)
         : "Arrow keys · WASD · Space · Touch";
     $("coachModeTag").textContent = currentLevel.coachTag || "Original";
+    syncCoachDifficultyUi();
     if ($("coachTitle")) {
       $("coachTitle").textContent = T.coachTitles[gm] || "Adapt & Levels";
     }
-    if ($("coachNote")) $("coachNote").classList.remove("is-safety");
+    if ($("coachNote")) {
+      $("coachNote").hidden = false;
+      $("coachNote").classList.remove("is-safety");
+    }
     if (currentLevel.hint) {
       $("coachNote").textContent = stripEmojis(currentLevel.hint);
     } else if (gm === "custom" && currentLevel.customGame?.genreLabel) {
@@ -5472,7 +5513,7 @@
   actionBtn.addEventListener("pointerleave", releaseAction);
 
   // In-Game Studio Adapt (supports difficulty balance + custom text request from menu or end card)
-  async function runAdapt(requestedMode, customRequest = "") {
+  async function runAdapt(requestedMode, customRequest = "", triggerBtn = null) {
     if (!currentLevel) return;
     const reqId = ++adaptSessionSeq;
     const levelRef = currentLevel;
@@ -5492,15 +5533,41 @@
       ...document.querySelectorAll(".coach-quick-chip")
     ].filter(Boolean);
     btns.forEach(b => (b.disabled = true));
-    const prevWinAdaptText = $("winAdaptBtn")?.textContent;
-    const prevWinQuickText = $("winQuickAdaptBtn")?.textContent;
-    const prevAutoAdaptText = $("adaptAutoBtn")?.textContent;
-    if ($("winAdaptBtn")) $("winAdaptBtn").textContent = "Adapting…";
-    if ($("winQuickAdaptBtn")) $("winQuickAdaptBtn").textContent = "Adapting…";
-    if ($("adaptAutoBtn")) $("adaptAutoBtn").textContent = "Adapting…";
-    $("coachNote").textContent = customRequest
-      ? `Applying change: “${customRequest}”…`
-      : T.adapting;
+
+    const coachNoteEl = $("coachNote");
+    const prevCoachNote = coachNoteEl?.textContent || "";
+    const prevCoachWasSafety = Boolean(coachNoteEl?.classList.contains("is-safety"));
+
+    const activeBtn =
+      triggerBtn ||
+      (customRequest
+        ? $("coachRequestBtn")
+        : requestedMode === "easier"
+          ? $("adaptEasierBtn")
+          : requestedMode === "harder"
+            ? $("adaptHarderBtn")
+            : $("adaptAutoBtn"));
+    const savedBtnLabels = new Map();
+    const markBusyBtn = btn => {
+      if (!btn || savedBtnLabels.has(btn)) return;
+      savedBtnLabels.set(btn, btn.textContent);
+      btn.textContent = "Adapting…";
+    };
+    markBusyBtn(activeBtn);
+    if (!triggerBtn) {
+      if (customRequest) markBusyBtn($("winQuickAdaptBtn"));
+      else if (requestedMode === "easier") markBusyBtn($("winEasierBtn"));
+      else if (requestedMode === "harder") markBusyBtn($("winHarderBtn"));
+      else markBusyBtn($("winAdaptBtn"));
+    }
+
+    if (coachNoteEl) {
+      coachNoteEl.hidden = false;
+      coachNoteEl.classList.remove("is-safety");
+      coachNoteEl.textContent = customRequest
+        ? `Applying change: “${customRequest}”…`
+        : T.adapting;
+    }
 
     try {
       const payload = {
@@ -5531,9 +5598,10 @@
       if (res.decision?.kidSafe === false) {
         const safeMsg =
           res.hint || "Let's keep it kid-friendly! Try another fun twist for your game.";
-        if ($("coachNote")) {
-          $("coachNote").textContent = safeMsg;
-          $("coachNote").classList.add("is-safety");
+        if (coachNoteEl) {
+          coachNoteEl.hidden = false;
+          coachNoteEl.textContent = safeMsg;
+          coachNoteEl.classList.add("is-safety");
         }
         if ($("coachRequestInput")) $("coachRequestInput").value = "";
         if ($("winQuickAdaptInput")) $("winQuickAdaptInput").value = "";
@@ -5541,7 +5609,7 @@
         return;
       }
 
-      if ($("coachNote")) $("coachNote").classList.remove("is-safety");
+      if (coachNoteEl) coachNoteEl.classList.remove("is-safety");
       currentLevel.isModifiedByUser = true;
       const prevTheme = currentLevel.theme;
       currentLevel.grid = res.grid;
@@ -5551,7 +5619,7 @@
           currentLevel.palette = null;
         }
         currentLevel.theme = res.theme;
-        applyTheme(res.theme);
+        applyTheme(res.theme, { explicit: true });
       }
       if ((res.theme && res.theme !== prevTheme) || (res.palette && typeof res.palette === "object")) {
         restoredBackdropImg = null;
@@ -5598,30 +5666,36 @@
         }
       }
       syncLevelStageUi();
+      syncCoachDifficultyUi();
       if ($("coachRequestInput")) $("coachRequestInput").value = "";
       if ($("winQuickAdaptInput")) $("winQuickAdaptInput").value = "";
       closeCoachDrawer(true);
       $("winSheet")?.classList.remove("show", "is-win");
       launchPlay({ showStart: false, openStage: true });
       scheduleSaveSession({ syncAssets: true });
-      toast(`Game updated (${currentLevel.coachTag})`);
+      const cleanCoachHint = stripEmojis(res.hint || "").trim();
+      toast(cleanCoachHint ? `${currentLevel.coachTag}: ${cleanCoachHint}` : `Game updated (${currentLevel.coachTag})`);
     } catch (err) {
       if (reqId !== adaptSessionSeq || currentLevel !== levelRef || activeScreen !== "screen3") {
         return;
       }
+      if (coachNoteEl) {
+        coachNoteEl.textContent = prevCoachNote || T.defaultCoachNotes[levelRef.gameMode] || T.defaultCoachNotes.quest;
+        coachNoteEl.classList.toggle("is-safety", prevCoachWasSafety);
+      }
       toast(err.message || "Could not adapt game right now");
     } finally {
-      if ($("winAdaptBtn") && prevWinAdaptText) $("winAdaptBtn").textContent = prevWinAdaptText;
-      if ($("winQuickAdaptBtn") && prevWinQuickText) $("winQuickAdaptBtn").textContent = prevWinQuickText;
-      if ($("adaptAutoBtn") && prevAutoAdaptText) $("adaptAutoBtn").textContent = prevAutoAdaptText;
+      for (const [btn, prevText] of savedBtnLabels.entries()) {
+        if (btn && prevText != null) btn.textContent = prevText;
+      }
       btns.forEach(b => (b.disabled = false));
     }
   }
 
-  $("adaptAutoBtn").addEventListener("click", () => runAdapt("auto"));
-  $("winAdaptBtn").addEventListener("click", () => runAdapt("auto"));
-  $("adaptEasierBtn").addEventListener("click", () => runAdapt("easier"));
-  $("adaptHarderBtn").addEventListener("click", () => runAdapt("harder"));
+  $("adaptAutoBtn").addEventListener("click", e => runAdapt("auto", "", e.currentTarget));
+  $("winAdaptBtn").addEventListener("click", e => runAdapt("auto", "", e.currentTarget));
+  $("adaptEasierBtn").addEventListener("click", e => runAdapt("easier", "", e.currentTarget));
+  $("adaptHarderBtn").addEventListener("click", e => runAdapt("harder", "", e.currentTarget));
 
   function submitCoachRequest() {
     const req = $("coachRequestInput")?.value?.trim() || "";
@@ -5630,7 +5704,7 @@
       $("coachRequestInput")?.focus();
       return;
     }
-    runAdapt("auto", req);
+    runAdapt("auto", req, $("coachRequestBtn"));
   }
   $("coachRequestBtn")?.addEventListener("click", submitCoachRequest);
   $("coachRequestInput")?.addEventListener("keydown", e => {
@@ -5645,7 +5719,7 @@
       if (!req) return;
       const inp = $("coachRequestInput");
       if (inp) inp.value = req;
-      runAdapt("auto", req);
+      runAdapt("auto", req, btn);
     });
   });
 
