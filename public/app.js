@@ -3221,7 +3221,10 @@
 
     if (currentLevel.decision) {
       const engine = T.modeLabels[currentLevel.decision.bestEngine] || currentLevel.decision.bestEngine || modeName;
-      if (currentLevel.decision.modeOverride) {
+      const ranDecision1 = currentLevel.decision.source === "gemini-decision-1";
+      if (!ranDecision1) {
+        chips.innerHTML += `<span class="info-chip decision">Engine: ${engine}${currentLevel.decision.modeOverride ? " (Picked)" : ""}</span>`;
+      } else if (currentLevel.decision.modeOverride) {
         const routerNote = currentLevel.decision.routerBestEngine
           ? ` (Decision 1 suggested ${T.modeLabels[currentLevel.decision.routerBestEngine] || currentLevel.decision.routerBestEngine})`
           : "";
@@ -3242,7 +3245,7 @@
 
     if (isRealGeminiModel) {
       const secPart = currentLevel.buildMs ? ` · ${(currentLevel.buildMs / 1000).toFixed(1)}s` : "";
-      const escHint = !isEscalated && currentLevel.decision ? " (Neon <78%)" : "";
+      const escHint = !isEscalated && currentLevel.decision?.source === "gemini-decision-1" ? " (Neon <78%)" : "";
       chips.innerHTML += `<span class="info-chip speed">Built by ${realModel}${secPart}${escHint}</span>`;
     } else if (currentLevel.buildMs) {
       const sec = (currentLevel.buildMs / 1000).toFixed(1);
