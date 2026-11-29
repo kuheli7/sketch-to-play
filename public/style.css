@@ -5900,3 +5900,54 @@ body[data-swatch="lantern"] .canvas-frame {
 body[data-swatch="lantern"] .win-sheet:not(.stage-mode *) {
   background: rgba(22, 18, 38, 0.96);
 }
+
+/* Home side doodles: fill the empty gutters on wide screens (decorative only) */
+.home-doodles { display: none; }
+@media (min-width: 1220px) and (min-height: 560px) {
+  body.is-home-screen .home-doodles {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+}
+.home-doodle {
+  position: absolute;
+  width: clamp(38px, 3.4vw, 56px);
+  height: clamp(38px, 3.4vw, 56px);
+  opacity: 0.34;
+  animation: homeDoodleFloat 7s ease-in-out infinite;
+  will-change: transform;
+}
+.home-doodle svg { width: 100%; height: 100%; display: block; }
+.home-doodle.c-accent { color: var(--accent); }
+.home-doodle.c-gold { color: var(--gold, #E8A93A); }
+.home-doodle.c-coral { color: var(--coral, #E8766A); }
+.home-doodle.c-sage { color: var(--sage, #4BAE84); }
+body[data-swatch="lantern"] .home-doodle { opacity: 0.42; }
+/* Centre each column in the gutter beside the 980px home column */
+.hd-l1, .hd-l2, .hd-l3, .hd-l4, .hd-l5 { left: calc((100vw - 980px) / 4 - 28px); }
+.hd-r1, .hd-r2, .hd-r3, .hd-r4, .hd-r5 { right: calc((100vw - 980px) / 4 - 28px); }
+.hd-l1 { top: 17%; margin-left: -18px; animation-duration: 7.5s; }
+.hd-l2 { top: 34%; margin-left: 26px; animation-duration: 6.2s; animation-delay: -2s; }
+.hd-l3 { top: 51%; margin-left: -10px; animation-duration: 8.1s; animation-delay: -4s; }
+.hd-l4 { top: 67%; margin-left: 30px; animation-duration: 9s; animation-delay: -1s; }
+.hd-l5 { top: 83%; margin-left: -4px; animation: homeDoodleTwinkle 3.6s ease-in-out infinite; }
+.hd-r1 { top: 20%; margin-right: -12px; animation-duration: 8.4s; animation-delay: -3s; }
+.hd-r2 { top: 37%; margin-right: 30px; animation-duration: 6.8s; animation-delay: -5s; }
+.hd-r3 { top: 54%; margin-right: -16px; animation: homeDoodleTwinkle 4.2s ease-in-out infinite -1.5s; }
+.hd-r4 { top: 70%; margin-right: 24px; animation-duration: 7.2s; animation-delay: -2.5s; }
+.hd-r5 { top: 86%; margin-right: -6px; animation-duration: 8.8s; animation-delay: -6s; }
+@keyframes homeDoodleFloat {
+  0%, 100% { transform: translateY(0) rotate(-6deg); }
+  50% { transform: translateY(-14px) rotate(6deg); }
+}
+@keyframes homeDoodleTwinkle {
+  0%, 100% { transform: scale(0.82) rotate(0deg); opacity: 0.2; }
+  50% { transform: scale(1.08) rotate(45deg); opacity: 0.45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-doodle { animation: none !important; }
+}

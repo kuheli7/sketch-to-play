@@ -649,6 +649,7 @@
       backBtn.hidden = screenId === "screen1" || screenId === "screenGenerating";
     }
     document.body.classList.toggle("is-play-screen", screenId === "screen3");
+    document.body.classList.toggle("is-home-screen", screenId === "screen1" || screenId === "screenCreate");
     document.body.classList.toggle("is-review-screen", screenId === "screen2");
     setTabScreenMarker(screenId === "screenCreate" ? "screen1" : screenId);
 
