@@ -4017,6 +4017,11 @@ canvas#playCanvas {
     display: none;
   }
   .swatch-tray { display: none; }
+  /* Keep step pills + mute button inside the bar on phones */
+  .brand-name { display: none; }
+  .topbar { gap: 4px; }
+  .step-nav { gap: 1px; padding: 3px; }
+  .step-pill { padding: 6px; font-size: 0.72rem; }
   .composer-bar {
     flex-wrap: wrap;
     padding: 8px 10px;
@@ -4125,7 +4130,7 @@ canvas#playCanvas {
   .step-tile span:last-child { font-size: 0.72rem; }
   .hero-cta { width: 100%; min-width: 0; padding: 14px 24px; }
   .quick-links {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: 6px;
     width: 100%;
     justify-content: center;
