@@ -5903,7 +5903,7 @@ body[data-swatch="lantern"] .win-sheet:not(.stage-mode *) {
 
 /* Home side doodles: fill the empty gutters on wide screens (decorative only) */
 .home-doodles { display: none; }
-@media (min-width: 1220px) and (min-height: 560px) {
+@media (min-width: 1280px) and (min-height: 560px) {
   body.is-home-screen .home-doodles {
     display: block;
     position: fixed;
