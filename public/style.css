@@ -4017,6 +4017,7 @@ canvas#playCanvas {
     display: none;
   }
   .swatch-tray { display: none; }
+  .mascot-stage.has-video .sparkle.sp-right { right: 4px; }
   /* Keep step pills + mute button inside the bar on phones */
   .brand-name { display: none; }
   .topbar { gap: 4px; }
