@@ -50,6 +50,11 @@
   </tr>
 </table>
 
+<p align="center">
+  <a href="https://sketch-to-play-1097141934092.asia-south1.run.app"><img src="docs/images/home-midnight-dark.webp" alt="Sketch-to-Play home screen in the Midnight Dark theme" width="100%" /></a>
+  <sub><strong>Midnight Dark theme</strong> · tap the dark swatch in the top bar; the choice is remembered on the device.</sub>
+</p>
+
 **Sketch-to-Play** is designed for a specific player: **a 9-year-old who doodles mazes, race tracks, and monster castles in a school notebook** and wants to play, hear, remix, and share them with friends on a phone or laptop in seconds — **with zero coding, zero accounts, zero ads, and zero chat with strangers**.
 
 - **Paper-first & venue-proof:** Snap a live camera photo (`capture="environment"`), pick an existing photo from your **Phone Gallery**, print our 4-guide [grid sheet](https://sketch-to-play-1097141934092.asia-south1.run.app/print.html) (`Grid`, `Race Track`, `Sky Ledges`, `Freehand`), or draw directly in the built-in **SketchPad** with optional non-exported tracing stencils — paired with a spoken or typed game idea.
