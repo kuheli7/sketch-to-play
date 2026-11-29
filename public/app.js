@@ -3016,7 +3016,7 @@
     const rows = editGrid.length;
     const cols = editGrid[0]?.length || 1;
     $("stampBoardWrap")?.style.setProperty("--grid-aspect", (cols / rows).toFixed(3));
-    board.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    board.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
     board.innerHTML = "";
     editGrid.forEach((row, y) => {
       row.forEach((sym, x) => {
